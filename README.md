@@ -8,7 +8,7 @@
 
 A 3D inventory for freezers, fridges, nitrogen tanks and shelves, stored in plain Excel files.
 
-[**Try the online demo**](https://yoann314.github.io/cryotheque/) · [**Download**](https://github.com/Yoann314/cryotheque/releases/latest) · [User guide](docs/GUIDE-en.md) · [Guide en français](docs/GUIDE.md)
+[**Try the online demo**](https://yoann314.github.io/cryotheque/) · [**Download**](https://github.com/Yoann314/cryotheque/releases/latest) · [**AI and automation**](#connect-your-ai-assistant-or-your-scripts) · [User guide](docs/GUIDE-en.md) · [Guide en français](docs/GUIDE.md)
 
 [![Tests, downloads and demo](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml/badge.svg)](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml)
 
@@ -38,6 +38,8 @@ freezer, so anyone in the team can find a sample.
 - **Find anything:** search by name, address, tag, sample type or date.
 - **Safe to use:** undo, full history, a backup before each change, and restore.
 - **On paper too:** A4 box maps, and QR codes for boxes and tubes.
+- **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or
+  drive everything from the command line with JSON output.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
 
 ## Try it
@@ -76,6 +78,63 @@ The program is not signed yet, so your system does not know its author.
   [issue](https://github.com/Yoann314/cryotheque/issues).
 
 </details>
+
+## Connect your AI assistant or your scripts
+
+Everything you can do on screen can also be done by a program.
+
+### AI assistants, through MCP
+
+Cryothèque includes an [MCP](https://modelcontextprotocol.io) server. Any assistant that supports local MCP servers can
+then answer questions such as:
+
+> *Where are Ada's HeLa pellets?*
+>
+> *Which box in the −80 has room for 12 more tubes?*
+>
+> *Move this box to the first free place and show me what will change.*
+
+Add this to your assistant's MCP settings, with your own two paths:
+
+```json
+{
+  "mcpServers": {
+    "cryotheque": {
+      "command": "python3",
+      "args": [
+        "-I", "/path/to/Cryothèque (software)/logiciel/cryotheque.pyz",
+        "-d", "/path/to/Cryothèque (software)",
+        "mcp"
+      ]
+    }
+  }
+}
+```
+
+This needs Python 3.9 or later on the computer. On Windows, write `py` instead of `python3`.
+
+- **Read-only by default.** Add `"--autoriser-ecriture"` after `"mcp"` to let the assistant make changes.
+- **Preview first.** Each change is first shown as a preview. It is saved only when the assistant sends that preview back,
+  and refused if the inventory has changed since. Ask your assistant to show you the preview before it saves.
+- **Hide what you want.** `"--masquer-champ", "remarques"` removes a field from the answers. Box photos are not shared
+  unless you allow them one by one.
+- **Mind your data.** The server opens no network port, but your assistant may send what it reads to its AI provider.
+
+### Scripts, through the command line
+
+Add `--json` to get structured output that any language can read:
+
+```bash
+CRYO='python3 -I "/path/to/Cryothèque (software)/logiciel/cryotheque.pyz" -d "/path/to/Cryothèque (software)"'
+
+eval "$CRYO --json chercher HeLa"          # search
+eval "$CRYO --json libres"                 # free places
+eval "$CRYO --json actions"                # every possible action, with its parameters
+eval "$CRYO ranger --contenu 'New box' --ou premiere-libre --tags Ada"   # preview a change
+```
+
+A change is only a preview until you run it again with `--appliquer --apercu` and the code shown by the preview.
+Command names and messages are in French. The full reference is in [the guide for AI assistants](docs/LIRE_MOI_IA.md).
 
 ## Your data stays yours
 
