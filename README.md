@@ -21,9 +21,13 @@ A 3D inventory for freezers, fridges, nitrogen tanks and shelves, stored in plai
 Open the freezer, pull out the rack, open the box, find the tube. The screen shows the same thing as the real
 freezer, so anyone in the team can find a sample.
 
-| Pull out a rack | Open a box |
+| **Look inside a −20 °C freezer** | **Pull out a rack** |
 | --- | --- |
-| <img src="docs/images/rack.jpg" alt="A rack pulled out of the freezer, with coloured boxes inside"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes, each holding small aliquots, next to its table"> |
+| <img src="docs/images/freezer-20.jpg" alt="A −20 °C freezer with kits, bottles and clear drawers"> | <img src="docs/images/rack.jpg" alt="A rack pulled out of the −80 °C freezer, with coloured boxes inside"> |
+| **Slide a drawer open** | **Open a box** |
+| <img src="docs/images/drawer.jpg" alt="A rack drawer holding five boxes full of tubes"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
+| **Take the small tubes out of a 50 mL tube** | **Lift a canister out of a nitrogen tank** |
+| <img src="docs/images/falcon.jpg" alt="Nineteen labelled small tubes floating above an open 50 mL tube"> | <img src="docs/images/nitrogen.jpg" alt="A canister with six boxes lifted out of a nitrogen tank"> |
 
 - **Four views of the same inventory:** 3D, 2D, list and Excel.
 - **Your own equipment:** build freezers, fridges, nitrogen tanks, cabinets and shelves by dragging in shelves,
