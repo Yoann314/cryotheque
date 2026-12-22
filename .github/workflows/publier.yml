@@ -63,7 +63,7 @@ jobs:
 
   release:
     if: github.event_name != 'pull_request'
-    needs: open-packages
+    needs: [tests, open-packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write

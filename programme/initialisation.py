@@ -53,7 +53,7 @@ def creer(destination, langue="fr", nom=None):
         if destination.exists() or destination.is_symlink():
             raise Erreur("USAGE", f"Le chemin « {destination} » a été créé entre-temps. Aucun fichier ne l'a remplacé.")
         try:
-            os.rename(temporaire, destination)
+            stockage.insister(lambda: os.rename(temporaire, destination))
         except OSError as e:
             raise Erreur("FICHIERS_INVALIDES", f"Impossible de finaliser l'inventaire dans {destination} : {e}") from e
     return destination
@@ -230,7 +230,7 @@ def dupliquer(source, destination, nom=None):
                 raise Erreur("SOURCE_MODIFIEE", "L'inventaire source a changé pendant la copie. Recommencez.")
             if destination.exists() or destination.is_symlink():
                 raise Erreur("USAGE", f"Le chemin « {destination} » a été créé entre-temps. Aucun fichier ne l'a remplacé.")
-            os.rename(staging, destination)
+            stockage.insister(lambda: os.rename(staging, destination))
         finally:
             shutil.rmtree(staging_parent, ignore_errors=True)
     return destination

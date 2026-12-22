@@ -718,6 +718,9 @@ def main(argv=None):
     for flux in ("stdout", "stderr"):
         if getattr(sys, flux) is None:
             setattr(sys, flux, open(os.devnull, "w", encoding="utf-8"))
+        elif hasattr(getattr(sys, flux), "reconfigure"):
+            # Windows écrit sinon les accents dans un autre codage quand un script ou une IA lit la sortie.
+            getattr(sys, flux).reconfigure(encoding="utf-8")
     a = analyseur().parse_args(argv)
     try:
         return lancer(a)

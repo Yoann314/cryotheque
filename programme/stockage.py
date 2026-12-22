@@ -24,6 +24,29 @@ NOM_VERROU = "Cryotheque.verrou"
 NOM_JOURNAL_OPERATION = re.compile(r"[0-9]{20}-[0-9a-f]{64}\.csv")
 
 
+# --- Fichiers tenus un instant par Windows ----------------------------------------
+
+def insister(action, delai=5.0):
+    """Exécute une action sur un fichier ; sous Windows, recommence tant qu'un autre programme le tient.
+
+    L'antivirus ou l'indexation ouvrent souvent un fichier qui vient d'être écrit : Windows refuse alors
+    quelques instants de le remplacer (codes 5 et 32). Ailleurs, un refus est définitif et remonte aussitôt.
+    """
+    fin, pause = time.monotonic() + delai, 0.01
+    while True:
+        try:
+            return action()
+        except PermissionError as e:
+            if getattr(e, "winerror", None) not in (5, 32) or time.monotonic() >= fin:
+                raise
+        time.sleep(pause)
+        pause = min(pause * 2, 0.25)
+
+
+def remplacer(source, cible):
+    insister(lambda: os.replace(source, cible))
+
+
 # --- Excel et LibreOffice -------------------------------------------------------
 
 def marques_excel(chemins):
@@ -80,7 +103,7 @@ class Verrou:
                     continue
                 ancien = v["age_minutes"] >= self.delai
                 if ancien and self.reprendre:
-                    os.replace(self.chemin, self.chemin.with_name(f"{NOM_VERROU}.repris"))
+                    remplacer(self.chemin, self.chemin.with_name(f"{NOM_VERROU}.repris"))
                     continue
                 conseil = " Il semble abandonné : ajoutez --reprendre-verrou." if ancien else ""
                 raise Erreur("VERROUILLE", f"Inventaire en cours de modification par {v['auteur']} "
@@ -98,7 +121,7 @@ class Verrou:
     def __exit__(self, *exc):
         v = lire_verrou(self.dossier)
         if v and v.get("session") == self.session:
-            self.chemin.unlink(missing_ok=True)
+            insister(lambda: self.chemin.unlink(missing_ok=True))
         return False
 
 
@@ -176,7 +199,7 @@ def ajouter_journal(dossier, lignes):
         temporaire = operations / (uuid.uuid4().hex + ".tmp")
         try:
             _ecrire_sur(temporaire, contenu)
-            os.replace(temporaire, chemin)
+            remplacer(temporaire, chemin)
         finally:
             temporaire.unlink(missing_ok=True)
 
@@ -193,7 +216,7 @@ def _ecrire_sur(chemin, donnees):
 def _remplacer_texte(chemin, texte):
     temp = chemin.with_name(chemin.name + ".tmp")
     _ecrire_sur(temp, texte.encode("utf-8"))
-    os.replace(temp, chemin)
+    remplacer(temp, chemin)
 
 
 def _manifeste(dossier):
@@ -407,12 +430,12 @@ def _terminer(dossier, manifeste):
                      "Rien n'est écrasé. Les originaux sont dans "
                      f"historique/sauvegardes/{manifeste['sauvegarde']}.")
     for temp, final in a_faire:
-        os.replace(temp, final)
+        remplacer(temp, final)
     ajouter_journal(dossier, manifeste["journal"])
     _remplacer_texte(historique / "reference.json",
                      json.dumps(manifeste["reference"], ensure_ascii=False, indent=1))
     _noter_operation_client(dossier, manifeste)
-    _manifeste(dossier).unlink()
+    insister(_manifeste(dossier).unlink)
     shutil.rmtree(temporaires, ignore_errors=True)
 
 

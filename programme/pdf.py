@@ -17,7 +17,7 @@ from modeles.generateur import catalogue
 from modeles.generateur.edition import marque
 from modeles.generateur.modele import ObjetPose
 
-from . import metier, objets_poses, temperature as affichage_temperature
+from . import metier, objets_poses, stockage, temperature as affichage_temperature
 from .erreurs import Erreur
 from .lecture import normaliser
 
@@ -529,5 +529,5 @@ def ecrire(dossier, inv):
     chemin = dossier / nom_fichier(inv)
     temporaire = chemin.with_name(chemin.name + ".tmp")
     temporaire.write_bytes(consultation(inv))
-    os.replace(temporaire, chemin)
+    stockage.remplacer(temporaire, chemin)
     return chemin
