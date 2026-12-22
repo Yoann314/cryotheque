@@ -41,4 +41,4 @@ La construction locale ne signe pas les exécutables. Documenter l'autorisation 
 
 ## Téléchargements et démonstration sur GitHub
 
-`python -m outils.paquets DOSSIER` fabrique `Cryotheque-Mac.zip`, `Cryotheque-Windows.zip` et `Cryotheque-Linux.zip` : le programme, son Python portable (empreinte vérifiée) et le laboratoire fictif. À chaque envoi sur `main`, `.github/workflows/publier.yml` lance les tests sur les trois systèmes, ouvre chaque paquet sur le sien, puis publie les paquets et la démonstration en ligne. Dans les réglages du dépôt, **Pages › Source** doit valoir **GitHub Actions**.
+`python -m outils.paquets DOSSIER` fabrique `Cryotheque-Mac.zip`, `Cryotheque-Windows.zip`, `Cryotheque-Linux.zip` et `Cryotheque-All-systems.zip` (les trois lanceurs dans un seul dossier, à partager dans une équipe) : le programme, son Python portable (empreinte vérifiée) et le laboratoire fictif. À chaque envoi sur `main`, `.github/workflows/publier.yml` lance les tests sur les trois systèmes, ouvre chaque paquet sur le sien, puis publie les paquets et la démonstration en ligne. Dans les réglages du dépôt, **Pages › Source** doit valoir **GitHub Actions**.

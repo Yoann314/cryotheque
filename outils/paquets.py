@@ -1,4 +1,6 @@
-"""Fabrique les téléchargements pour Mac, Windows et Linux : le programme, son Python et le labo fictif.
+"""Fabrique les téléchargements : un par système, et un seul dossier pour toute une équipe (All-systems).
+
+Chacun contient le programme, son Python et le labo fictif.
 
     .venv/bin/python -m outils.paquets DOSSIER
 
@@ -35,6 +37,7 @@ PYTHONS = {
          "af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19")],
 }
 LANCEURS = {"Mac": "Cryothèque.app", "Windows": "Cryothèque (Windows).vbs", "Linux": "Cryothèque (Linux).desktop"}
+TOUS = "All-systems"   # un seul dossier à partager : chacun ouvre le lanceur de son ordinateur
 
 
 def recuperer(systeme, vers):
@@ -58,11 +61,11 @@ def archiver(dossier, cible):
 
 
 def paquet(systeme, labo, pythons, vers):
-    """Cryotheque-<système>.zip : un dossier « Cryotheque » prêt à ouvrir, avec le seul lanceur utile."""
+    """Cryotheque-<système>.zip : un dossier « Cryotheque » prêt à ouvrir, avec les seuls lanceurs utiles."""
     with tempfile.TemporaryDirectory() as provisoire:
         logiciel = distribution.construire(labo, Path(provisoire) / "Cryotheque", pythons=pythons)
         for autre, lanceur in LANCEURS.items():
-            if autre != systeme:
+            if systeme not in (autre, TOUS):
                 chemin = logiciel / lanceur
                 shutil.rmtree(chemin) if chemin.is_dir() else chemin.unlink()
         return archiver(Path(provisoire) / "Cryotheque", Path(vers) / f"Cryotheque-{systeme}.zip")
@@ -73,8 +76,12 @@ def main(vers):
     vers.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as provisoire:
         labo = inventaire.creer(Path(provisoire) / "labo")
+        tous = Path(provisoire) / TOUS
         for systeme in PYTHONS:
-            print(paquet(systeme, labo, recuperer(systeme, Path(provisoire) / systeme), vers), flush=True)
+            pythons = recuperer(systeme, Path(provisoire) / systeme)
+            print(paquet(systeme, labo, pythons, vers), flush=True)
+            shutil.copytree(pythons, tous, dirs_exist_ok=True)
+        print(paquet(TOUS, labo, tous, vers), flush=True)
 
 
 if __name__ == "__main__":

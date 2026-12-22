@@ -50,6 +50,9 @@ jobs:
           - { os: ubuntu-latest, file: Cryotheque-Linux.zip }
           - { os: windows-latest, file: Cryotheque-Windows.zip }
           - { os: macos-latest, file: Cryotheque-Mac.zip }
+          - { os: ubuntu-latest, file: Cryotheque-All-systems.zip }
+          - { os: windows-latest, file: Cryotheque-All-systems.zip }
+          - { os: macos-latest, file: Cryotheque-All-systems.zip }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

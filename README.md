@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="interface/logo.png" alt="Cryothèque logo" width="150">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="interface/logo-sombre.png">
+  <img src="interface/logo.png" alt="Cryothèque logo" width="150">
+</picture>
 
 # Cryothèque
 
@@ -58,6 +61,10 @@ There is nothing to install. The download holds the program and the same fiction
 | **Mac** (Apple chip or Intel) | [Cryotheque-Mac.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Mac.zip) | `Cryothèque.app` |
 | **Windows** (Intel, AMD or ARM) | [Cryotheque-Windows.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Windows.zip) | `Cryothèque (Windows).vbs` |
 | **Linux** (x86-64) | [Cryotheque-Linux.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Linux.zip) | `Cryothèque (Linux).desktop` |
+| **All three, for a team** | [Cryotheque-All-systems.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-All-systems.zip) | the file for your computer |
+
+**Working as a team?** Take the last one and put the unzipped folder on your shared drive. It holds the launchers for
+Mac, Windows and Linux side by side, so everyone opens the same inventory from their own computer.
 
 1. Unzip the **whole** file and keep its contents together.
 2. Open the folder `Cryotheque`, then `Cryothèque (software)`.
