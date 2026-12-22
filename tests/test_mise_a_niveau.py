@@ -73,7 +73,7 @@ class MiseANiveauPlans(unittest.TestCase):
                 mettre_a_niveau_plans(self.dossier)
         self.assertTrue(stockage._manifeste(self.dossier).exists())
         self.assertTrue(stockage.reparer(self.dossier))
-        self.assertIn("_Titres", load_workbook(self.plans, read_only=True).sheetnames)
+        self.assertIn("_Titres", load_workbook(self.plans).sheetnames)
         self.assertFalse(stockage._manifeste(self.dossier).exists())
 
 

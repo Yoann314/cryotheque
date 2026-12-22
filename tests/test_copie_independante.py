@@ -55,7 +55,7 @@ class CopieIndependante(unittest.TestCase):
         self.assertEqual(copie.reference["revision"], copie.revision)
 
         for role, chemin in copie.chemins.items():
-            wb = load_workbook(chemin, read_only=True, data_only=True)
+            wb = load_workbook(chemin, data_only=True)
             metadata = {r[0]: r[1] for r in wb["_Cryotheque"].iter_rows(
                 min_row=2, max_col=2, values_only=True)}
             self.assertEqual(metadata["inventaire_id"], copie.inv.id)

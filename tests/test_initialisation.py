@@ -25,7 +25,7 @@ class Initialisation(unittest.TestCase):
             lot = lecture.lire(dossier)
             identites.append(lot.inv.id)
             for role, chemin in lot.chemins.items():
-                wb = load_workbook(chemin, read_only=True, data_only=True)
+                wb = load_workbook(chemin, data_only=True)
                 meta = {r[0]: r[1] for r in wb["_Cryotheque"].iter_rows(min_row=2, max_col=2, values_only=True)}
                 self.assertEqual(meta["classeur"], role)
                 self.assertEqual(meta["inventaire_id"], lot.inv.id)

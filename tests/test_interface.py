@@ -289,7 +289,7 @@ class Interface(Base):
         self.assertEqual(api.etat(self.d)["corbeille"][0]["tubes"], len(tubes))
         self.faire("supprimer_definitivement", type_objet="boite", objet="BX17")
         self.assertEqual(api.etat(self.d)["corbeille"], [])
-        ws = load_workbook(self.d / "Détails.xlsx", read_only=True, data_only=True)["Tubes"]
+        ws = load_workbook(self.d / "Détails.xlsx", data_only=True)["Tubes"]
         headers = [c.value for c in ws[1]]
         ids = {row[headers.index("ID")] for row in ws.iter_rows(min_row=2, values_only=True)}
         self.assertFalse(tubes & ids)
@@ -300,7 +300,7 @@ class Interface(Base):
         self.faire("modifier_tube", tube="TU42", statut="corbeille")
         self.faire("supprimer_definitivement", type_objet="tube", objet="TU42")
         self.assertNotIn("TU42", api.etat(self.d)["tubes"])
-        ws = load_workbook(self.d / "Détails.xlsx", read_only=True, data_only=True)["Tubes"]
+        ws = load_workbook(self.d / "Détails.xlsx", data_only=True)["Tubes"]
         headers = [c.value for c in ws[1]]
         self.assertNotIn("TU42", {row[headers.index("ID")] for row in ws.iter_rows(min_row=2, values_only=True)})
 
@@ -329,7 +329,7 @@ class Interface(Base):
         api.agir_session(self.d, {"action": "annuler", "appliquer": True, "apercu": retour["apercu"]},
                          "test", session)
         self.assertIn("BX17", {x["id"] for x in api.etat(self.d)["corbeille"]})
-        ws = load_workbook(self.d / "Détails.xlsx", read_only=True, data_only=True)["Tubes"]
+        ws = load_workbook(self.d / "Détails.xlsx", data_only=True)["Tubes"]
         headers = [c.value for c in ws[1]]
         ids = {row[headers.index("ID")] for row in ws.iter_rows(min_row=2, values_only=True)}
         self.assertTrue(tubes <= ids)
@@ -337,7 +337,7 @@ class Interface(Base):
         retablir = api.agir_session(self.d, {"action": "retablir"}, "test", session)
         api.agir_session(self.d, {"action": "retablir", "appliquer": True, "apercu": retablir["apercu"]},
                          "test", session)
-        ws = load_workbook(self.d / "Détails.xlsx", read_only=True, data_only=True)["Tubes"]
+        ws = load_workbook(self.d / "Détails.xlsx", data_only=True)["Tubes"]
         ids = {row[headers.index("ID")] for row in ws.iter_rows(min_row=2, values_only=True)}
         self.assertFalse(tubes & ids)
 

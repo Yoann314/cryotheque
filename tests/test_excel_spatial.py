@@ -32,7 +32,7 @@ class GeometrieSpatiale(unittest.TestCase):
 
         dossier = Path(tempfile.mkdtemp(prefix="cryo-spatial-"))
         ecrire_inventaire(inv, dossier, **details)
-        wb = load_workbook(dossier / "Cryothèque.xlsx", read_only=True, data_only=True)
+        wb = load_workbook(dossier / "Cryothèque.xlsx", data_only=True)
         cases = wb[schema.ONGLETS["cases"][0]]
         app_index = schema.COLS_CASES.index(next(c for c in schema.COLS_CASES if c.cle == "appareil"))
         self.assertEqual(sum(l[app_index] == frigo.id for l in
