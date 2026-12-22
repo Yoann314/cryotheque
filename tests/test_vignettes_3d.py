@@ -1,4 +1,5 @@
 """Contrat du moteur de vignettes, sans navigateur ni carte graphique."""
+import re
 import shutil
 import subprocess
 import unittest
@@ -8,10 +9,8 @@ from pathlib import Path
 @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
 class Vignettes3D(unittest.TestCase):
     def test_cache_file_repli_et_changement_de_palette(self):
-        source = (Path(__file__).resolve().parents[1] / "interface/3d/vignettes.js").read_text()
-        source = source.replace('import * as THREE from "../lib/three.module.min.js";', '')
-        source = source.replace('import { RoomEnvironment } from "../lib/RoomEnvironment.js";', '')
-        source = source.replace('import { cadrerVignette, sansCibles, vider } from "./outils.js";', '')
+        source = (Path(__file__).resolve().parents[1] / "interface/3d/vignettes.js").read_text(encoding="utf-8")
+        source = re.sub(r'^import .* from "[^"]+";$', "", source, flags=re.M)   # remplacés par la simulation
         source = source.replace('import(`./${chemin}`)', 'Promise.resolve(apercusTest)')
         source = source.replace('export async function vignette3d', 'async function vignette3d')
         source = source.replace('export function placerVignette3d', 'function placerVignette3d')
@@ -30,10 +29,13 @@ const document = { documentElement: { dataset: {} }, createElement: (tag) => new
   querySelectorAll: () => zones, getElementById: () => null };
 const window = { devicePixelRatio: 2, CryoPalettes: { fond3d: () => palette },
   requestIdleCallback: (f) => setTimeout(f, 0), addEventListener: (n, f) => { fonctions[n] = f; } };
-const fetch = async (url) => ({ ok: true, json: async () => url.includes("catalogue")
+const fetch = async (url) => ({ ok: true, json: async () => String(url).includes("catalogue")
   ? { objets: [{ id: "exemple" }] } : { tubes: {} } });
 const apercusTest = { apercus: { exemple: () => ({ isObject3D: true }) } };
 const cadrerVignette = () => {};
+const teintesTheme = () => ({});
+class RoundedBoxGeometry {}
+const construireDasri = () => ({});
 const sansCibles = (f) => f();
 const vider = () => { liberes++; };
 class Vector3 { set() {} }
@@ -45,7 +47,7 @@ class Camera { constructor() { this.position = new Vector3(); } lookAt() {} }
 class WebGLRenderer {
   constructor() { if (erreurWebGL) throw Error("WebGL indisponible"); constructions++;
     this.domElement = {toDataURL: () => "data:image/png;base64,QQ=="}; }
-  setPixelRatio() {} setClearColor() {} setSize() {} render() { if (erreurRendu) throw Error("rendu impossible"); rendus++; }
+  dispose() {} setPixelRatio() {} setClearColor() {} setSize() {} render() { if (erreurRendu) throw Error("rendu impossible"); rendus++; }
 }
 class PMREMGenerator { fromScene() { return {texture: {}}; } dispose() {} }
 class RoomEnvironment {}
@@ -88,5 +90,5 @@ await new Promise((f) => setTimeout(f, 20));
 assert.equal(rendus, 3);
 '''
         resultat = subprocess.run([shutil.which("node"), "--input-type=module"],
-                                  input=simulation + source + verification, text=True, capture_output=True)
+                                  input=simulation + source + verification, text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(resultat.returncode, 0, resultat.stderr)

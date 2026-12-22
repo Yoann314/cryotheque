@@ -7,11 +7,16 @@ class Element {
   constructor(tag, attrs = {}, children = []) {
     this.tag = tag; this.attrs = attrs || {}; this.children = []; this.textContent = "";
     this.value = this.attrs.value || ""; this.replaceCount = 0;
+    this.style = { setProperty: (cle, v) => { this.style[cle] = v; } };
     this.append(...children);
   }
   append(...children) { this.children.push(...children.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false)); }
   replaceChildren(...children) { assert.ok(!children.includes(null), "replaceChildren afficherait le texte null"); this.replaceCount++; this.children = []; this.append(...children); }
   querySelector() { return this.cell || null; }
+  querySelectorAll(tag) { return this.all().filter((e) => e.tag === tag); }
+  getBoundingClientRect() { return { left: 0, top: 0, bottom: 20, width: 20, height: 20 }; }
+  contains(e) { return this.all().includes(e); }
+  remove() { corps.children = corps.children.filter((e) => e !== this); }
   focus() { this.focused = true; }
   showModal() {}
   close() {}
@@ -19,6 +24,7 @@ class Element {
   all() { return [this, ...this.children.filter((x) => x instanceof Element).flatMap((x) => x.all())]; }
   text() { return this.children.map((x) => x instanceof Element ? x.text() : String(x)).join(""); }
 }
+const corps = new Element("body");
 const h = (tag, attrs, ...children) => new Element(tag, attrs, children);
 const racine = process.cwd();
 const source = fs.readFileSync(`${racine}/interface/tableau-boite.js`, "utf8");
@@ -29,7 +35,7 @@ const donnees = {
     types: [{ nom: "Organoïde", champs: [{ cle: "souche", libelle: "Souche", visible: true }] }],
     gabarits_boites: [{ id: "GB01", types_codes: ["TT01"] }], vues_colonnes_boites: [],
   },
-  bouchons: { Bleu: "#2671B8" },
+  bouchons: { Bleu: "#2671B8", Rouge: "#C62828" },
 };
 const tubes = Array.from({ length: 150 }, (_, i) => ({
   id: `TU${i + 1}`, nom: `Tube ${i + 1}`, boite: "BX1", statut: "present", position: `A${i + 1}`,
@@ -38,13 +44,14 @@ const tubes = Array.from({ length: 150 }, (_, i) => ({
 const appels = [];
 let annuler = false;
 const nomModeleColonnes = vm.runInNewContext(sourceModeles + "\nnomModeleColonnes", {
-  traduire: (s) => s, texteBrut: (s) => s,
+  traduire: (s) => s, texteBrut: (s) => s, termeFourni: (s) => s,
 });
 const table = vm.runInNewContext(source + "\nwindow.CryoTableauBoite", {
   window: { dispatchEvent: (e) => assert.equal(e.type, "cryo-selection-tableau") },
   CustomEvent: class { constructor(type, { detail }) { this.type = type; this.detail = detail; } },
   localStorage: { getItem: (k) => memoire.get(k) || null, setItem: (k, v) => memoire.set(k, v) },
-  texteBrut: (s) => s, nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" } }, CSS: { escape: (s) => s },
+  texteBrut: (s) => s, termeFourni: (s) => s, libVariable: (s) => s, teinteBouchon: (nom) => donnees.bouchons[nom] || "", nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" }, body: corps,
+    addEventListener() {}, removeEventListener() {} }, innerWidth: 1280, innerHeight: 800, setInterval: () => 0, clearInterval() {}, CSS: { escape: (s) => s },
   requestAnimationFrame: () => {},
   ouvrirModelesTubes: (...args) => appels.push(["modeles", ...args]),
   etat: donnees, ui: {}, h, traduire: (s) => s, agir: async (...args) => { appels.push(args); if (annuler) return null; return { applique: true, resultat: "VC1" }; }, dessiner: () => {},
@@ -56,7 +63,12 @@ assert.ok(racineTable.all().some((e) => e.attrs.placeholder === "Nouveau tube en
 // La ligne « Nouveau tube » propose la couleur du bouchon (celle du dernier tube) et range le tube avec.
 const choixBouchon = racineTable.all().find((e) => e.attrs["aria-label"] === "Couleur du bouchon du nouveau tube");
 assert.ok(choixBouchon);
-assert.ok(choixBouchon.children.some((o) => o.attrs?.value === "Bleu" && o.attrs.selected));
+const clic = { stopPropagation() {} };
+/** Ouvre la palette d'une pastille, comme un clic, et rend ses nuances. */
+const nuances = (pastille) => { pastille.attrs.onclick(clic); return corps.querySelectorAll("button"); };
+assert.equal(nuances(choixBouchon).find((n) => n.attrs["aria-selected"] === "true").attrs.title, "Bleu");
+choixBouchon.attrs.onclick(clic);
+assert.equal(corps.children.length, 0, "Un second clic referme la palette");
 // Plus d'épingle ni de barre de saisie à part : on écrit directement dans les cases.
 assert.ok(!racineTable.all().some((e) => String(e.attrs["aria-label"] || "").startsWith("Épingler")));
 assert.ok(!racineTable.all().some((e) => e.attrs.class === "tableau-boite-editeur"));
@@ -66,9 +78,8 @@ ligne4.all().find((e) => e.attrs["aria-label"] === "Sortir Tube 4").attrs.onclic
 assert.deepEqual(JSON.parse(JSON.stringify(appels.at(-1))), ["modifier_tubes", { modifications: [
   { tube: "TU4", statut: "sorti", attendu: { boite: "BX1", statut: "present" } },
 ] }]);
-ligne4.all().find((e) => e.attrs["aria-label"] === "Couleur du bouchon").attrs.onchange({
-  currentTarget: { value: "Rouge" },
-});
+nuances(ligne4.all().find((e) => e.attrs["aria-label"] === "Couleur du bouchon"))
+  .find((n) => n.attrs.title === "Rouge").attrs.onclick(clic);
 assert.deepEqual(JSON.parse(JSON.stringify(appels.at(-1))), ["modifier_tubes", { modifications: [
   { tube: "TU4", bouchon: "Rouge", attendu: { boite: "BX1", statut: "present", bouchon: "Bleu" } },
 ] }]);

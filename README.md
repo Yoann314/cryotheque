@@ -163,7 +163,7 @@ It needs Python 3.9 or later. On Windows, use `.venv\Scripts\python` instead of 
 | --- | --- |
 | Create an empty inventory | `.venv/bin/python -m programme initialiser --vers my-lab --langue en --nom "My lab"` |
 | Open it | `.venv/bin/python -m programme -d my-lab ouvrir` |
-| Run the tests | `.venv/bin/python -m unittest discover -s tests -t .` |
+| Run the tests | `.venv/bin/python -m outils.essais` |
 | Build the three downloads | `.venv/bin/python -m outils.paquets dist` |
 | Build the online demo | `.venv/bin/python -m outils.site_demo.construire site` |
 
