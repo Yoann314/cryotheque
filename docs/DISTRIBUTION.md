@@ -1,0 +1,44 @@
+# Construire la distribution Cryothèque
+
+La construction produit un dossier avec un inventaire vide, un jeu fictif séparé, les guides français et anglais en PDF, les licences des bibliothèques embarquées, le programme `cryotheque.pyz` et, avec `--executable`, un binaire autonome pour l'architecture de construction. Le `.pyz` fonctionne avec Python 3.9 ou plus récent, sans module à installer. Les binaires macOS Intel, Windows et Linux demandent une construction sur leurs systèmes et architectures respectifs.
+
+## Inventaires français et anglais
+
+Depuis la racine du dépôt, exécuter une fois par langue :
+
+```sh
+python3 outils/construire.py --inventaire modeles/vide-fr --vers "dist/Cryothèque-fr"
+python3 outils/construire.py --inventaire modeles/vide-en --vers "dist/Cryothèque-en"
+```
+
+Chaque dossier contient son inventaire vide et ses trois lanceurs. Le mode normal écoute uniquement sur l'ordinateur local.
+
+## Disposition livrée et Python portables (13/12/2026)
+
+La construction place `Plans.xlsx` seul à la racine et tout le reste dans `Cryothèque (logiciel)/` (`Cryothèque (software)/` en anglais). Le logiciel cherche `Plans.xlsx` dans son dossier, puis dans le dossier parent. Dans `Plans.xlsx`, seuls les plans et la légende sont visibles : les cases de contenu sont modifiables, tout le reste est protégé sans mot de passe.
+
+Pour que les postes n'aient rien à installer, `--pythons DOSSIER` embarque dans `logiciel/python/<système>-<architecture>/` un Python portable par système. Le dossier doit contenir les archives `python-3.x.y-embed-amd64.zip` / `-embed-arm64.zip` de python.org, ainsi que les archives `cpython-…-install_only_stripped.tar.gz` de python-build-standalone pour `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` et `aarch64-unknown-linux-gnu`. Les liens symboliques sont remplacés par des copies, et terminfo, Tcl/Tk, pip et les tests sont écartés. Le Python Windows trouve `cryotheque.pyz` grâce à son fichier `._pth`. Les lanceurs utilisent d'abord ce Python portable, puis l'exécutable natif, puis un Python du poste. Le lanceur Windows utilise `pushd`, qui accepte un chemin `\\serveur\partage`.
+
+```sh
+.venv/bin/python outils/construire.py --inventaire INVENTAIRE --vers SORTIE --pythons ARCHIVES
+```
+
+## Lancement sans terminal (22/12/2026)
+
+`Cryothèque.app`, `Cryothèque (Windows).vbs` et `Cryothèque (Linux).desktop` viennent des modèles de `outils/lancement/`. Ils démarrent le programme avec `ouvrir --arret-auto --fenetre` : fenêtre sans barre d'adresse si un navigateur de la famille Chrome ou Edge est présent, onglet du navigateur habituel sinon, erreurs dans une boîte de dialogue. Les anciens lanceurs avec terminal sont dans `logiciel/depannage/`. Les lanceurs Windows et Linux sont vérifiés par les tests sur leur contenu et leurs arguments ; il reste à les essayer sur de vrais postes.
+
+## Exécutable natif
+
+Pour ajouter l'exécutable sans Python, installer PyInstaller dans l'environnement de construction, puis ajouter `--executable` à la commande. PyInstaller fabrique uniquement l'exécutable du système et de l'architecture sur lequel la construction est lancée. Construire séparément sur macOS Apple Silicon, macOS Intel, Windows et Linux avant de rassembler leurs dossiers `logiciel/mac`, `logiciel/windows` et `logiciel/linux`. Les lanceurs préfèrent l'exécutable natif lorsqu'il existe et gardent le `.pyz` comme solution de repli.
+
+La compilation macOS peut demander une copie temporaire du dépôt : un bac à sable peut refuser l'opération `codesign` de PyInstaller dans le chemin du projet. Les binaires obtenus sont signés ad hoc, sans identité de développement de l'équipe. Le dossier `dist/` n'est pas versionné : les distributions sont reconstruites à partir de la version en cours.
+
+## Inventaire de travail et publication
+
+Pour livrer une copie de l'inventaire d'un laboratoire, fournir son dossier complet à `--inventaire`. La sortie doit être neuve ou vide. Ne pas publier une distribution ni l'inventaire fictif sur un serveur avant que l'équipe ait choisi la licence et l'hébergement (décisions D8 et D11).
+
+La construction locale ne signe pas les exécutables. Documenter l'autorisation du premier lancement pour chaque système ou fournir des binaires signés selon les règles de l'établissement.
+
+## Téléchargements et démonstration sur GitHub
+
+`python -m outils.paquets DOSSIER` fabrique `Cryotheque-Mac.zip`, `Cryotheque-Windows.zip` et `Cryotheque-Linux.zip` : le programme, son Python portable (empreinte vérifiée) et le laboratoire fictif. À chaque envoi sur `main`, `.github/workflows/publier.yml` lance les tests sur les trois systèmes, ouvre chaque paquet sur le sien, puis publie les paquets et la démonstration en ligne. Dans les réglages du dépôt, **Pages › Source** doit valoir **GitHub Actions**.

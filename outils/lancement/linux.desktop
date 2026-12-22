@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Cryothèque
+Terminal=false
+Exec=sh -c "exec sh \\"\\$(dirname \\"\\$1\\")/logiciel/depannage/Ouvrir Cryothèque (Linux).sh\\" --fenetre" sh %k

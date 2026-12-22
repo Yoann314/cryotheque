@@ -1,0 +1,83 @@
+/* Démonstration en ligne : les demandes que l'interface adresse d'ordinaire au programme partent ici vers
+ * un « worker » du navigateur, où tourne le même programme. Rien ne quitte le poste du visiteur.
+ * Chargé avant tous les autres scripts de la page.
+ */
+(() => {
+  const anglais = !(navigator.language || "fr").toLowerCase().startsWith("fr");
+  const dire = (fr, en) => (anglais ? en : fr);
+  const ACCUEIL = 2000;   // le logo d'accueil reste au moins deux secondes, même si tout est prêt avant
+  const moteur = new Worker("demo-moteur.js", { type: "module" });
+  const attentes = new Map();
+  let numero = 0, pret = false, voile, message;
+
+  moteur.onmessage = ({ data }) => {
+    if (data.etape) return avancer(data);
+    const suite = attentes.get(data.id);
+    attentes.delete(data.id);
+    if (!pret) { pret = true; setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now())); }
+    suite?.(new Response([204, 304].includes(data.statut) ? null : data.corps, { status: data.statut, headers: data.entetes }));
+  };
+  moteur.onerror = () => avancer({ etape: "echec" });
+
+  function avancer({ etape, detail }) {
+    const textes = {
+      moteur: dire("Chargement du programme (une dizaine de Mo la première fois)…", "Loading the program (about 10 MB the first time)…"),
+      inventaire: dire("Ouverture du laboratoire de démonstration…", "Opening the demo lab…"),
+      echec: dire("La démonstration n'a pas pu démarrer. Essayez avec un navigateur récent, sur ordinateur.",
+        "The demo could not start. Please try a recent browser on a computer."),
+    };
+    if (message) message.textContent = textes[etape];
+    if (etape === "echec") { voile?.classList.add("echec"); console.error("Démonstration :", detail || ""); }
+  }
+
+  const reseau = window.fetch.bind(window);
+  window.fetch = async (cible, options = {}) => {
+    const url = new URL(cible instanceof Request ? cible.url : cible, location.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return reseau(cible, options);
+    if (url.pathname === "/api/battement") return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    // Le délai limite de l'interface (options.signal) est ignoré : ici, un calcul long n'est pas une panne.
+    return new Promise((resoudre) => {
+      attentes.set(++numero, resoudre);
+      moteur.postMessage({ id: numero, methode: options.method || "GET", chemin: url.pathname + url.search,
+        entetes: Object.fromEntries(new Headers(options.headers || {})), corps: options.body ?? "" });
+    });
+  };
+  navigator.sendBeacon = () => true;
+
+  // Le plan A4 s'ouvre dans un onglet : on l'ouvre au clic, puis on y écrit la page une fois prête.
+  const ouvrir = window.open.bind(window);
+  window.open = (url, ...reste) => {
+    if (!String(url).startsWith("/api/")) return ouvrir(url, ...reste);
+    const onglet = ouvrir("", "_blank");
+    window.fetch(url).then((r) => r.text()).then((page) => { onglet?.document.write(page); onglet?.document.close(); });
+    return onglet;
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = `
+      #demo-voile { position: fixed; inset: 0; z-index: 100000; display: grid; place-content: center; justify-items: center;
+        gap: 18px; padding: 24px; text-align: center; background: #eef3f8; color: #1d3550; font: 16px/1.45 system-ui, sans-serif; }
+      #demo-voile img { width: 112px; height: 112px; }
+      #demo-voile strong { font-size: 26px; }
+      #demo-voile p { margin: 0; max-width: 46ch; }
+      #demo-voile i { width: 180px; height: 4px; border-radius: 2px; overflow: hidden; background: #cddaE7; }
+      #demo-voile i::after { content: ""; display: block; width: 40%; height: 100%; background: #2f74b5; animation: demo-attente 1.4s ease-in-out infinite alternate; }
+      #demo-voile.echec i { display: none; }
+      @keyframes demo-attente { to { transform: translateX(150%); } }
+      @media (prefers-reduced-motion: reduce) { #demo-voile i::after { animation: none; width: 100%; } }
+      @media print { #demo-voile { display: none; } }`;
+    document.head.append(style);
+    {
+      voile = document.createElement("div");
+      voile.id = "demo-voile";
+      voile.setAttribute("role", "status");
+      const logo = Object.assign(new Image(), { src: "logo.png", alt: "" });
+      const titre = Object.assign(document.createElement("strong"), { textContent: dire("Cryothèque, démonstration", "Cryothèque demo") });
+      message = document.createElement("p");
+      voile.append(logo, titre, document.createElement("i"), message);
+      document.body.append(voile);
+      avancer({ etape: "moteur" });
+    }
+  });
+})();

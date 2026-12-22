@@ -1,0 +1,53 @@
+import unittest
+from openpyxl import Workbook
+
+from modeles.generateur.demos import Fabrique, inventaire_vide
+from modeles.generateur.ecriture import feuilles_tubes, onglets_tubes_prevus, tous_onglets_tubes
+from programme import metier, recherche
+
+
+class AdressesRapides(unittest.TestCase):
+    def test_noms_onglets_longueurs_et_collisions(self):
+        inv, _ = inventaire_vide()
+        fab = Fabrique(inv)
+        for suffixe in (" A", " B"):
+            appareil = fab.appareil_tiroirs("Congélateur au nom très long" + suffixe, "-20 °C", [1])
+            boite = fab.boite(appareil, (None, None, 1, 1), "Essai", detaillee=True)
+        noms = [titre for niveaux in tous_onglets_tubes(inv).values() for _, titre in niveaux]
+        self.assertEqual(len(set(n.casefold() for n in noms)), 2)
+        self.assertTrue(all(len(n) <= 31 for n in noms))
+
+    def test_recherche_conserve_les_tags_herites_et_les_coupures(self):
+        inv, _ = inventaire_vide()
+        fab = Fabrique(inv)
+        appareil = fab.appareil_tiroirs("Essai", "-20 °C", [2], gabarit_boite="GB03")
+        appareil.tags = ["Projet"]
+        boite = fab.boite(appareil, (None, None, 1, 1), "Essai")
+        tube = fab.tube(boite, 1, 1, "Tube", "Fictif")
+        self.assertIn(tube.id, {t["id"] for t in recherche.chercher(inv, tags=["Projet"])[1]})
+        boite.heriter_tags = False
+        self.assertNotIn(tube.id, {t["id"] for t in recherche.chercher(inv, tags=["Projet"])[1]})
+
+    def test_tubes_dans_un_tiroir_sans_etage(self):
+        inv, _ = inventaire_vide()
+        fab = Fabrique(inv)
+        appareil = fab.appareil_tiroirs("Essai", "-20 °C", [2], gabarit_boite="GB03")
+        boite = fab.boite(appareil, (None, None, 1, 1), "Essai")
+        tube = fab.tube(boite, 1, 1, "Tube", "Fictif")
+        self.assertEqual(len(onglets_tubes_prevus(inv, appareil)), 1)
+        titres, cases = feuilles_tubes(Workbook(), inv, appareil)
+        self.assertEqual(len(titres), 1)
+        self.assertIn(tube.id, {c["tube"] for c in cases})
+
+    def test_numerotation_numerique_dans_tous_les_ordres(self):
+        inv, _ = inventaire_vide()
+        fab = Fabrique(inv)
+        appareil = fab.appareil_tiroirs("Essai", "-80 °C", [1], gabarit_boite="GB03")
+        boite = fab.boite(appareil, (None, None, 1, 1), "Essai")
+        boite.notation_positions = "numerique"
+        for ordre in ("ligne", "colonne", "serpentin"):
+            boite.ordre_remplissage = ordre
+            for numero, (ligne, colonne) in enumerate(metier.positions_boite(inv, boite), 1):
+                self.assertEqual(metier.texte_position(inv, boite.gabarit, ligne, colonne, boite), str(numero))
+            self.assertEqual(metier.texte_position(inv, boite.gabarit, 0, 1, boite), "")
+            self.assertEqual(metier.texte_position(inv, boite.gabarit, 6, 1, boite), "")

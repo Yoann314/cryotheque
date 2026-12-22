@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galerie des objets 3D — Cryothèque</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fond: #f4f6f8; --carte: #ffffff; --texte: #16202a; --doux: #5b6b7a; --trait: #d7dee5;
+    --fait: #16803c; --refaire: #b45309; --afaire: #64748b; --accent: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fond: #11161c; --carte: #1a222b; --texte: #e6edf3; --doux: #93a3b3; --trait: #2c3946;
+            --fait: #4ade80; --refaire: #fbbf24; --afaire: #94a3b8; --accent: #60a5fa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--fond); color: var(--texte); }
+  header { position: sticky; top: 0; z-index: 2; background: var(--fond); border-bottom: 1px solid var(--trait);
+           padding: 14px 22px 10px; }
+  h1 { margin: 0 0 4px; font-size: 21px; }
+  .resume { color: var(--doux); margin: 0 0 10px; }
+  .barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .barre button, .barre input { font: inherit; border: 1px solid var(--trait); background: var(--carte);
+           color: var(--texte); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .barre input { border-radius: 8px; cursor: text; min-width: 220px; }
+  .barre button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .barre .sep { width: 1px; height: 24px; background: var(--trait); margin: 0 4px; }
+  main { padding: 8px 22px 40px; }
+  h2 { font-size: 16px; margin: 26px 0 10px; display: flex; gap: 10px; align-items: baseline; }
+  h2 small { color: var(--doux); font-weight: 500; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; overflow: hidden;
+           display: flex; flex-direction: column; }
+  .carte.cliquable { cursor: pointer; }
+  .carte.cliquable:hover { border-color: var(--accent); }
+  .vignette { aspect-ratio: 4 / 3; display: grid; place-items: center; background:
+              radial-gradient(circle at 50% 35%, rgba(127,140,155,.16), transparent 70%); }
+  .vignette canvas, .vignette img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .vignette.vide { border-bottom: 1px dashed var(--trait); color: var(--doux); font-size: 13px; text-align: center; padding: 14px; }
+  .texte { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .nom { font-weight: 600; }
+  .note { color: var(--doux); font-size: 13px; }
+  .pastille { align-self: flex-start; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px;
+              border: 1px solid currentColor; }
+  .fait { color: var(--fait); } .a-refaire { color: var(--refaire); } .a-faire { color: var(--afaire); }
+  .ident { color: var(--doux); font: 12px ui-monospace, monospace; }
+  dialog { width: min(1100px, 94vw); height: min(780px, 90vh); padding: 0; border: 1px solid var(--trait);
+           border-radius: 14px; background: var(--carte); color: var(--texte); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .visionneuse { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
+  .visionneuse header { position: static; display: flex; justify-content: space-between; align-items: center; }
+  .visionneuse header button { font: inherit; border: 1px solid var(--trait); background: var(--fond); color: var(--texte);
+           border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  #scene { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .aide { color: var(--doux); font-size: 13px; padding: 8px 22px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Galerie des objets 3D</h1>
+  <p class="resume" id="resume">Chargement…</p>
+  <div class="barre" id="filtres"></div>
+</header>
+<main id="liste"></main>
+<dialog id="dialogue">
+  <div class="visionneuse">
+    <header><strong id="titre"></strong><button id="fermer" type="button">Fermer</button></header>
+    <canvas id="scene"></canvas>
+    <div class="aide">Glisser pour tourner · molette pour zoomer · Échap pour fermer</div>
+  </div>
+</dialog>
+<script type="module" src="galerie.js"></script>
+</body>
+</html>

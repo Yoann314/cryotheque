@@ -1,0 +1,1612 @@
+{
+  "explication": "Liste officielle des objets 3D de Cryothèque, affichée par 3d/galerie.html. statut : fait, a-refaire ou a-faire. Un objet fait a un aperçu : la fonction apercus[id] du module indiqué (par défaut apercus.js), qui reçoit les exemples fictifs et rend un objet Three.js. Pour ajouter un objet : écrire son module dans objets/, y exporter apercus = { id: (exemples) => objet }, puis mettre ici statut fait et module.",
+  "familles": [
+    "Tubes",
+    "Boîtes et portoirs",
+    "Plaques et culture cellulaire",
+    "Bouteilles et flacons",
+    "Rangement dans les appareils",
+    "Appareils et meubles",
+    "Salle et décor"
+  ],
+  "objets": [
+    {
+      "id": "micro-0-5",
+      "nom": "Microtube 0,5 mL à bouchon à pression",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "micro-1-5",
+      "nom": "Microtube 1,5 mL à bouchon à pression (type Eppendorf)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "micro-2",
+      "nom": "Microtube 2 mL à bouchon à pression (fond rond)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "micro-vis",
+      "nom": "Microtube 1,5 / 2 mL à bouchon à vis",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "cryo-1-2",
+      "nom": "Cryotube 1 / 1,2 mL à vis",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "cryo-2",
+      "nom": "Cryotube 2 mL à vis (filetage intérieur ou extérieur, jupe)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "cryo-4-5",
+      "nom": "Cryotube 4 / 5 mL à vis",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "tube-5",
+      "nom": "Tube 5 mL à bouchon à vis (type Eppendorf 5 mL)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "tube-5-pression",
+      "nom": "Tube 5 mL à bouchon à pression (type Eppendorf 5 mL)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "facs",
+      "nom": "Tube FACS 5 mL (fond rond, bouchon pression)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "falcon-15",
+      "nom": "Tube Falcon 15 mL (couché et debout)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "falcon-50",
+      "nom": "Tube Falcon 50 mL (couché et debout)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "hemolyse",
+      "nom": "Tube à hémolyse et tube de prélèvement sanguin (bouchon coloré selon l'additif)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "paillette",
+      "nom": "Paillette d'azote",
+      "famille": "Tubes",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "tube-pcr",
+      "nom": "Tube PCR 0,2 mL à paroi fine (bouchon plat ou bombé)",
+      "famille": "Tubes",
+      "statut": "fait",
+      "module": "objets/portoirs.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-grille",
+      "nom": "Boîte carton ou plastique 9 × 9, 10 × 10, 5 × 5, 7 × 7, 8 × 8",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "note": "À décliner : carton blanc, plastique coloré, couvercle à charnière ou posé.",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-falcon",
+      "nom": "Boîte Falcon 15 mL (6 × 6 ou 5 × 5) et 50 mL (4 × 4) avec couvercle transparent",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-falcon-couches",
+      "nom": "Boîte à 4 Falcon couchés",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-lames",
+      "nom": "Boîte à lames 25 et 50",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "sachet",
+      "nom": "Sachet ou sac",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-fermee",
+      "nom": "Boîte fermée dans son tiroir (couvercle étiqueté)",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "portoir-ouvert",
+      "nom": "Portoir ouvert pour microtubes : grille 80 places et portoir flottant",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "module": "objets/portoirs.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "portoir-pcr",
+      "nom": "Portoir PCR 96 (barrettes et plaques)",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "module": "objets/portoirs.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-3-pouces",
+      "nom": "Boîte plastique haute 3\" pour tubes de 4 / 5 mL",
+      "famille": "Boîtes et portoirs",
+      "legacy": true,
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "plaques",
+      "nom": "Plaques 6, 12, 24, 48 et 96 puits, avec couvercle",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "plaque-384",
+      "nom": "Plaque 384 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "deep-well",
+      "nom": "Plaque deep-well 96 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "petri",
+      "nom": "Boîte de Pétri 35, 60, 90 / 100 et 150 mm, et empilement de boîtes",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "flasques",
+      "nom": "Flasques T25, T75, T175 (bouchon ventilé, col incliné)",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "flasque-multicouche",
+      "nom": "Flasque multicouche (HYPERFlask ou CellSTACK)",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "flacon-milieu",
+      "nom": "Flacon de milieu 500 mL (DMEM, PBS), en plastique carré, format trapu, élancé ou à col penché au choix",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "schott",
+      "nom": "Bouteille de laboratoire en verre à bouchon bleu GL 45 : 100, 250, 500 mL, 1 L et 2 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "flacon-svf",
+      "nom": "Flacon de sérum (SVF) 500 mL, format trapu, élancé ou à col penché au choix",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "vial",
+      "nom": "Petit flacon de réactif ou d'enzyme (verre à sertir, vial)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "erlenmeyer",
+      "nom": "Erlenmeyer en verre à col GL 45 et bouchon bleu (250, 500 mL, 1 L)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "bidon",
+      "nom": "Bidon en plastique à poignée intégrée (2,5 L, 5 L)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "objet-generique",
+      "nom": "Objet générique (boîte, bac, pot, bouteille, instrument)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/generique.js",
+      "interne": true,
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "boite-kit",
+      "nom": "Boîte d'anticorps ou de kit (carton de kit commercial)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [
+        "Tubes"
+      ],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "rack-tiroirs",
+      "nom": "Rack à tiroirs",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-grille",
+        "boite-falcon",
+        "boite-falcon-couches",
+        "boite-lames",
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "rack-tablettes",
+      "nom": "Étagère à boîtes",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-grille",
+        "boite-falcon",
+        "boite-falcon-couches",
+        "boite-lames",
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "rack-falcon",
+      "nom": "Rack à tiroirs pour boîtes à Falcon",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-grille",
+        "boite-falcon",
+        "boite-falcon-couches",
+        "boite-lames",
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "rack-tablettes-falcon",
+      "nom": "Étagère à boîtes à Falcon",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-grille",
+        "boite-falcon",
+        "boite-falcon-couches",
+        "boite-lames",
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "tiroir",
+      "nom": "Tiroir de rack",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "boite-kit"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "rack-etagere",
+      "nom": "Rack « étagère » à boîtes empilées, sans tiroirs (type Thermo)",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "Boîtes et portoirs"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "portoir-azote",
+      "nom": "Portoir de cuve d'azote (rack vertical)",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "moins-80",
+      "nom": "Congélateur -80 °C vertical (porte, joints, porte intérieure)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "peutContenir": [
+        "rack-tiroirs"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "moins-80-coffre",
+      "nom": "Congélateur −80 °C coffre (horizontal), couvercle relevable, paniers de boîtes",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/electromenager.js",
+      "peutContenir": [
+        "rack-tiroirs"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "moins-20",
+      "nom": "Congélateur −20 °C de laboratoire à tiroirs (écran tactile dans la poignée)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/electromenager.js",
+      "peutContenir": [
+        "tiroir"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "frigo-4",
+      "nom": "Réfrigérateur +4 °C à clayettes et contre-porte, modulable (clayettes, balconnets)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/electromenager.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "petri",
+        "plaques",
+        "plaque-384",
+        "deep-well"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "combine",
+      "nom": "Combiné réfrigérateur et congélateur à tiroirs, modulable",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/electromenager.js",
+      "peutContenir": [
+        "tiroir",
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "plaques"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "cuve-azote",
+      "nom": "Cuve d'azote (cylindrique, couvercle)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "peutContenir": [
+        "portoir-azote"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "etagere",
+      "nom": "Étagère murale ou sur pieds",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "Plaques et culture cellulaire",
+        "classeur",
+        "carton"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "paillasse",
+      "nom": "Paillasse (plan de travail, rehausse technique, sans tiroirs)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "Plaques et culture cellulaire",
+        "classeur",
+        "carton"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "placard",
+      "nom": "Placard à rideaux (lamelles souples qui coulissent à l'intérieur), étagères",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "Plaques et culture cellulaire",
+        "classeur",
+        "carton"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "armoire-produits",
+      "nom": "Armoire à produits (sécurité, ventilée)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons",
+        "Plaques et culture cellulaire",
+        "classeur",
+        "carton"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "incubateur",
+      "nom": "Incubateur à CO₂ (s'il faut y suivre des flasques)",
+      "famille": "Appareils et meubles",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "flasques",
+        "flasque-multicouche",
+        "petri",
+        "plaques",
+        "plaque-384",
+        "deep-well"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "salle",
+      "nom": "Salle (sol, murs)",
+      "famille": "Salle et décor",
+      "statut": "fait",
+      "note": "Visible dans le logiciel, vue « Salle ».",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "dasri",
+      "nom": "Poubelle DASRI",
+      "famille": "Salle et décor",
+      "statut": "fait",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "panneaux",
+      "nom": "Étiquettes de porte, panneaux de danger (biohazard, azote), thermomètre",
+      "famille": "Salle et décor",
+      "statut": "fait",
+      "module": "objets/panneaux.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "carton",
+      "nom": "Carton de laboratoire",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons"
+      ],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "classeur",
+      "nom": "Classeur de lames",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "module": "objets/meubles.js",
+      "peutContenir": [
+        "boite-lames"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 3,
+        "hauteur": 3,
+        "unite": "cases"
+      }
+    },
+    {
+      "id": "plaque-6",
+      "nom": "Plaque 6 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "plaques",
+      "options": {
+        "puits": 6
+      },
+      "variante": true
+    },
+    {
+      "id": "plaque-12",
+      "nom": "Plaque 12 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "plaques",
+      "options": {
+        "puits": 12
+      },
+      "variante": true
+    },
+    {
+      "id": "plaque-24",
+      "nom": "Plaque 24 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "plaques",
+      "options": {
+        "puits": 24
+      },
+      "variante": true
+    },
+    {
+      "id": "plaque-48",
+      "nom": "Plaque 48 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "plaques",
+      "options": {
+        "puits": 48
+      },
+      "variante": true
+    },
+    {
+      "id": "plaque-96",
+      "nom": "Plaque 96 puits",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "plaques",
+      "options": {
+        "puits": 96
+      },
+      "variante": true
+    },
+    {
+      "id": "flasque-t25",
+      "nom": "Flasque T25",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flasques",
+      "options": {
+        "format": "T25"
+      },
+      "variante": true
+    },
+    {
+      "id": "flasque-t75",
+      "nom": "Flasque T75",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flasques",
+      "options": {
+        "format": "T75"
+      },
+      "variante": true
+    },
+    {
+      "id": "flasque-t175",
+      "nom": "Flasque T175",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flasques",
+      "options": {
+        "format": "T175"
+      },
+      "variante": true
+    },
+    {
+      "id": "schott-500",
+      "nom": "Bouteille Schott 500 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "schott",
+      "options": {
+        "volume": 500
+      },
+      "variante": true
+    },
+    {
+      "id": "schott-1000",
+      "nom": "Bouteille Schott 1 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "schott",
+      "options": {
+        "volume": 1000
+      },
+      "variante": true
+    },
+    {
+      "id": "schott-2000",
+      "nom": "Bouteille Schott 2 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "schott",
+      "options": {
+        "volume": 2000
+      },
+      "variante": true
+    },
+    {
+      "id": "schott-100",
+      "nom": "Bouteille Schott 100 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "schott",
+      "options": {
+        "volume": 100
+      },
+      "variante": true
+    },
+    {
+      "id": "schott-250",
+      "nom": "Bouteille Schott 250 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "schott",
+      "options": {
+        "volume": 250
+      },
+      "variante": true
+    },
+    {
+      "id": "erlen-250",
+      "nom": "Erlenmeyer 250 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "erlenmeyer",
+      "options": {
+        "volume": 250
+      },
+      "variante": true
+    },
+    {
+      "id": "erlen-500",
+      "nom": "Erlenmeyer 500 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "erlenmeyer",
+      "options": {
+        "volume": 500
+      },
+      "variante": true
+    },
+    {
+      "id": "erlen-1000",
+      "nom": "Erlenmeyer 1 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "erlenmeyer",
+      "options": {
+        "volume": 1000
+      },
+      "variante": true
+    },
+    {
+      "id": "milieu-trapu",
+      "nom": "Flacon de milieu 500 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flacon-milieu",
+      "options": {
+        "format": "trapu"
+      },
+      "variante": true
+    },
+    {
+      "id": "milieu-elance",
+      "nom": "Flacon de milieu élancé 500 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flacon-milieu",
+      "options": {
+        "format": "elance"
+      },
+      "variante": true
+    },
+    {
+      "id": "serum-trapu",
+      "nom": "Flacon de sérum 500 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flacon-svf",
+      "options": {
+        "format": "trapu"
+      },
+      "variante": true
+    },
+    {
+      "id": "serum-elance",
+      "nom": "Flacon de sérum élancé",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "flacon-svf",
+      "options": {
+        "format": "elance"
+      },
+      "variante": true
+    },
+    {
+      "id": "vial-2",
+      "nom": "Flacon à sertir 2 mL",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "vial",
+      "options": {
+        "genre": "petit"
+      },
+      "variante": true
+    },
+    {
+      "id": "vial-lyophilisat",
+      "nom": "Flacon de lyophilisat",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "vial",
+      "options": {
+        "genre": "lyophilisat"
+      },
+      "variante": true
+    },
+    {
+      "id": "flacon-ambre",
+      "nom": "Flacon ambré d'enzyme",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "vial",
+      "options": {
+        "genre": "ambre"
+      },
+      "variante": true
+    },
+    {
+      "id": "bidon-2-5",
+      "nom": "Bidon 2,5 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "bidon",
+      "options": {
+        "volume": 2.5
+      },
+      "variante": true
+    },
+    {
+      "id": "bidon-5",
+      "nom": "Bidon 5 L",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "bidon",
+      "options": {
+        "volume": 5
+      },
+      "variante": true
+    },
+    {
+      "id": "kit-petit",
+      "nom": "Petit kit (anticorps)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "boite-kit",
+      "options": {
+        "taille": "petit"
+      },
+      "variante": true
+    },
+    {
+      "id": "kit-moyen",
+      "nom": "Kit moyen (ELISA)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "boite-kit",
+      "options": {
+        "taille": "moyen"
+      },
+      "variante": true
+    },
+    {
+      "id": "kit-grand",
+      "nom": "Grand kit (extraction)",
+      "famille": "Bouteilles et flacons",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "boite-kit",
+      "options": {
+        "taille": "grand"
+      },
+      "variante": true
+    },
+    {
+      "id": "carton-petit",
+      "nom": "Petit carton",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons"
+      ],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "carton",
+      "options": {
+        "taille": "petit"
+      },
+      "variante": true
+    },
+    {
+      "id": "carton-moyen",
+      "nom": "Carton moyen",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons"
+      ],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "carton",
+      "options": {
+        "taille": "moyen"
+      },
+      "variante": true
+    },
+    {
+      "id": "carton-grand",
+      "nom": "Grand carton",
+      "famille": "Boîtes et portoirs",
+      "statut": "fait",
+      "retire": true,
+      "module": "objets/flacons.js",
+      "peutContenir": [
+        "Boîtes et portoirs",
+        "Bouteilles et flacons"
+      ],
+      "encombrement": {
+        "largeur": 3,
+        "profondeur": 3,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "carton",
+      "options": {
+        "taille": "grand"
+      },
+      "variante": true
+    },
+    {
+      "id": "petri-35",
+      "nom": "Boîte de Pétri 35 mm",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "petri",
+      "options": {
+        "diametre": 35
+      },
+      "variante": true
+    },
+    {
+      "id": "petri-60",
+      "nom": "Boîte de Pétri 60 mm",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "petri",
+      "options": {
+        "diametre": 60
+      },
+      "variante": true
+    },
+    {
+      "id": "petri-90",
+      "nom": "Boîte de Pétri 90 mm",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "petri",
+      "options": {
+        "diametre": 90
+      },
+      "variante": true
+    },
+    {
+      "id": "petri-150",
+      "nom": "Boîte de Pétri 150 mm",
+      "famille": "Plaques et culture cellulaire",
+      "statut": "fait",
+      "module": "objets/culture.js",
+      "peutContenir": [],
+      "encombrement": {
+        "largeur": 2,
+        "profondeur": 2,
+        "hauteur": 1,
+        "unite": "cases"
+      },
+      "modele": "petri",
+      "options": {
+        "diametre": 150
+      },
+      "variante": true
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+~$*
+.~lock.*
+.claude/
+# Distributions construites par outils/construire.py, jamais versionnées
+dist/

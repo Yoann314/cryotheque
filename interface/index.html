@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="jeton" content="__JETON__">
+  <meta name="partage" content="__PARTAGE__">
+  <meta name="inventaire" content="__INVENTAIRE_ID__">
+  <meta name="contexte-utilisateur" content="__CONTEXTE_UTILISATEUR__">
+  <title>Cryothèque</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="apple-touch-icon" href="icone-ecran.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="appli">
+  <!-- Une seule barre pour les actions de tous les jours ; le reste est rangé dans le menu ☰. -->
+  <header id="barre-haut">
+    <button id="accueil" class="titre" title="Vue d'ensemble" data-i18n-title="Vue d'ensemble"><img class="logo" src="logo.png" alt="" width="28" height="28"><span id="nom">Cryothèque</span></button>
+    <button id="renommer-labo" class="renommer-labo" type="button" title="Renommer le labo" aria-label="Renommer le labo" data-i18n-title="Renommer le labo" data-i18n-aria-label="Renommer le labo">✎</button>
+    <div class="zone-recherche">
+      <input id="recherche" type="search" placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" aria-label="Chercher" data-i18n-placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" data-i18n-aria-label="Chercher" autocomplete="off">
+    </div>
+    <button id="filtres-bouton" class="bouton-filtres" aria-expanded="false" aria-controls="tags" title="Tags, risques, filtres détaillés et couleurs des tubes" data-i18n-title="Tags, risques, filtres détaillés et couleurs des tubes"><span class="icone-texte" aria-hidden="true">⚲</span> <span class="libelle" data-i18n="Filtres">Filtres</span><b id="filtres-compte" class="pastille-compte" hidden></b></button>
+    <span class="groupe-boutons" role="group">
+      <button id="annuler" class="icone" aria-label="Annuler" data-i18n-aria-label="Annuler" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action">↶</button>
+      <button id="retablir" class="icone" aria-label="Rétablir" data-i18n-aria-label="Rétablir" title="Rétablir la dernière action annulée" data-i18n-title="Rétablir la dernière action annulée">↷</button>
+    </span>
+    <details id="menu-principal" class="menu-principal">
+      <summary title="Plus d'actions" data-i18n-title="Plus d'actions" aria-label="Plus d'actions" data-i18n-aria-label="Plus d'actions"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><b id="menu-compte" class="pastille-compte" hidden></b></summary>
+      <div class="menu-contenu">
+        <button id="salle-attente" data-i18n="📥 Salle d'attente">📥 Salle d'attente (0)</button>
+        <button id="scanner" title="Lire un code QR avec la webcam" data-i18n-title="Lire un code QR avec la webcam" data-i18n="⌖ Scanner">⌖ Scanner</button>
+        <button id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><span data-i18n="⇧ Importer">⇧ Importer</span></button>
+        <button id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits">⚙ <span data-i18n="Configuration">Configuration</span></button>
+        <button id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 9a8 8 0 1 1 .5 7M12 7v5l3 2"/></svg> <span data-i18n="Historique">Historique</span></button>
+        <button id="corbeille" data-i18n="Corbeille">Corbeille</button>
+        <button id="visite-guidee" title="Revoir la présentation des gestes de base" data-i18n-title="Revoir la présentation des gestes de base">🎓 <span data-i18n="Visite guidée">Visite guidée</span></button>
+        <button id="actualiser" title="Relire les fichiers Excel" data-i18n-title="Relire les fichiers Excel">⟳ <span data-i18n="Actualiser">Actualiser</span></button>
+        <hr>
+        <div class="preferences-affichage">
+          <label class="choix-langue"><span data-i18n="Langue">Langue</span><select id="langue" aria-label="Langue" data-i18n-aria-label="Langue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="zh">中文（简体）</option><option value="ko">한국어</option></select></label>
+          <label><span data-i18n="Thème">Thème</span>
+            <select id="theme-affichage" aria-label="Thème" data-i18n-aria-label="Thème">
+              <option value="systeme" data-i18n="Système">Système</option>
+              <option value="clair" data-i18n="Clair">Clair</option>
+              <option value="sombre" data-i18n="Sombre">Sombre</option>
+            </select></label>
+          <label><span data-i18n="Palette">Palette</span>
+            <select id="palette-interface" aria-label="Palette de couleurs" data-i18n-aria-label="Palette de couleurs"></select></label>
+          <a class="lien-palettes" href="palettes.html" target="_blank" rel="noopener" data-i18n="Comparer les palettes">Comparer les palettes</a>
+          <label><span data-i18n="Taille du texte">Taille du texte</span>
+            <select id="taille-texte" aria-label="Taille du texte" data-i18n-aria-label="Taille du texte">
+              <option value="1" data-i18n="Standard">Standard</option>
+              <option value="1.15" data-i18n="Grand">Grand</option>
+              <option value="1.3" data-i18n="Très grand">Très grand</option>
+            </select></label>
+          <label><span data-i18n="Unité de température">Unité de température</span>
+            <select id="unite-temperature" aria-label="Unité de température" data-i18n-aria-label="Unité de température">
+              <option value="C" data-i18n="Celsius (°C)">Celsius (°C)</option>
+              <option value="F" data-i18n="Fahrenheit (°F)">Fahrenheit (°F)</option>
+            </select></label>
+          <button type="button" id="effacer-donnees-locales" data-i18n="Effacer les données locales">Effacer les données locales</button>
+        </div>
+      </div>
+    </details>
+  </header>
+  <!-- Deuxième ligne : où l'on est (appareils) et comment on le regarde (2D / 3D). -->
+  <nav id="appareils" aria-label="Appareils" data-i18n-aria-label="Appareils"></nav>
+  <div id="bandeaux"></div>
+  <main>
+    <div id="tags" class="panneau-filtres" role="dialog" aria-label="Filtres" data-i18n-aria-label="Filtres" hidden></div>
+    <section id="vue"></section>
+    <div id="poignee-fiche" role="separator" aria-orientation="vertical" tabindex="0" hidden
+      aria-label="Largeur de la fiche : glisser, ou flèches gauche et droite" data-i18n-aria-label="Largeur de la fiche : glisser, ou flèches gauche et droite"
+      title="Glisser pour agrandir la fiche ou la vue · double-clic : taille normale" data-i18n-title="Glisser pour agrandir la fiche ou la vue · double-clic : taille normale"></div>
+    <aside id="fiche" hidden></aside>
+  </main>
+  <div id="message" role="status" hidden></div>
+  <dialog id="dialogue"></dialog>
+  <dialog id="boite-dialogue" aria-labelledby="boite-dialogue-titre"></dialog>
+  <script src="preferences.js"></script>
+  <script src="palettes.js"></script>
+  <script src="langues.js"></script>
+  <script src="langues-v2.js"></script>
+  <script src="langues-complement.js"></script>
+  <script src="codes.js"></script>
+  <script src="importation.js"></script>
+  <script src="couleurs.js"></script>
+  <script src="app.js"></script>
+  <script src="configuration.js"></script>
+  <script src="rangement.js"></script>
+  <script src="tableur.js"></script>
+  <script src="vue-excel.js"></script>
+  <script src="modeles-tubes.js"></script>
+  <script src="tableau-boite.js"></script>
+  <script src="visite.js"></script>
+  <script type="module" src="vue3d.js"></script>
+</body>
+</html>

@@ -1,0 +1,536 @@
+"""Serveur d'interface : local par défaut, réseau privé seulement en mode partagé explicite."""
+
+import json
+import errno
+import gc
+import gzip
+import hashlib
+import html
+import re
+import ipaddress
+import secrets
+import socket
+import ssl
+import threading
+import time
+import webbrowser
+import zipfile
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import api, application, lecture
+from .erreurs import Erreur
+from .fenetre import ouvrir as fenetre_application
+
+INTERFACE = Path(__file__).resolve().parents[1] / "interface"
+FICHIERS = {
+    "/": ("index.html", "text/html"),
+    "/preferences.js": ("preferences.js", "text/javascript"),
+    "/importation.js": ("importation.js", "text/javascript"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/plan-a4.js": ("plan-a4.js", "text/javascript"),
+    "/configuration.js": ("configuration.js", "text/javascript"),
+    "/vue3d.js": ("vue3d.js", "text/javascript"),
+    "/rangement.js": ("rangement.js", "text/javascript"),
+    "/tableur.js": ("tableur.js", "text/javascript"),
+    "/vue-excel.js": ("vue-excel.js", "text/javascript"),
+    "/modeles-tubes.js": ("modeles-tubes.js", "text/javascript"),
+    "/couleurs.js": ("couleurs.js", "text/javascript"),
+    "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
+    "/visite.js": ("visite.js", "text/javascript"),
+    "/langues.js": ("langues.js", "text/javascript"),
+    "/langues-v2.js": ("langues-v2.js", "text/javascript"),
+    "/langues-complement.js": ("langues-complement.js", "text/javascript"),
+    "/connexion.js": ("connexion.js", "text/javascript"),
+    "/codes.js": ("codes.js", "text/javascript"),
+    "/palettes.js": ("palettes.js", "text/javascript"),
+    "/palettes.html": ("palettes.html", "text/html"),
+    "/palettes-demo.js": ("palettes-demo.js", "text/javascript"),
+    "/lib/three.module.min.js": ("lib/three.module.min.js", "text/javascript"),
+    "/lib/RoundedBoxGeometry.js": ("lib/RoundedBoxGeometry.js", "text/javascript"),
+    "/lib/RoomEnvironment.js": ("lib/RoomEnvironment.js", "text/javascript"),
+    "/style.css": ("style.css", "text/css"),
+    "/logo.png": ("logo.png", "image/png"),
+    "/logo-sombre.png": ("logo-sombre.png", "image/png"),
+    "/icone-ecran.png": ("icone-ecran.png", "image/png"),
+}
+
+TYPES_3D = {"js": "text/javascript", "json": "application/json", "html": "text/html"}
+
+SANS_SIGNE_DE_VIE = 180  # s : onglet fermé, navigateur quitté (les onglets cachés battent au moins 1×/min)
+APRES_FERMETURE = 25     # s : délai après la fermeture de l'onglet (laisse le temps de recharger)
+
+
+def contexte_utilisateur(mode, auteur, session=""):
+    """Clé stable locale, ou propre à la connexion, sans exposer de nom d'utilisateur."""
+    if mode == "partage":
+        source = f"partage\0{session}"
+    else:
+        source = f"local\0{auteur}"
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()[:32]
+
+
+def scoper_index(contenu, inventaire_id, contexte):
+    """Insère l'inventaire et le contexte de session dans les métadonnées de la page."""
+    contenu = contenu.replace(b"__INVENTAIRE_ID__", html.escape(str(inventaire_id), quote=True).encode("utf-8"))
+    return contenu.replace(b"__CONTEXTE_UTILISATEUR__", html.escape(str(contexte), quote=True).encode("utf-8"))
+
+
+def lire_interface(nom):
+    """Fichier de l'interface, sur le disque ou dans l'archive cryotheque.pyz."""
+    try:
+        return (INTERFACE / nom).read_bytes()
+    except (FileNotFoundError, NotADirectoryError):
+        archive = getattr(__loader__, "archive", None)
+        if not archive:
+            raise
+        with zipfile.ZipFile(archive) as z:
+            return z.read(f"interface/{nom}")
+
+
+class Serveur(ThreadingHTTPServer):
+    # La page demande une quarantaine de fichiers d'un coup : avec la file de 5 connexions prévue par
+    # défaut, le système en refusait et la page restait parfois vide.
+    request_queue_size = 128
+
+
+def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securise=False):
+    if partager and not securise:
+        raise Erreur("USAGE", "Le mode partagé exige HTTPS et un certificat approuvé.")
+    inventaire_id = lecture.lire(dossier).inv.id
+    jeton = secrets.token_urlsafe(24)
+    un_a_la_fois = threading.Lock()
+    annulation = application.SessionAnnulation()
+    vie = dict(derniere=None, fermeture=None)  # heure de la dernière requête, de la dernière fermeture
+    sessions = {}
+    verrou_sessions = threading.Lock()
+    tentatives = {}
+    verrou_tentatives = threading.Lock()
+    delai_session = 8 * 60 * 60
+    code = code or (secrets.token_urlsafe(12) if partager else "")
+    session_locale = dict(jeton=jeton, auteur=auteur, annulation=annulation,
+                          contexte_stockage=contexte_utilisateur("local", auteur))
+
+    class Requete(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def handle_one_request(self):
+            super().handle_one_request()
+            if getattr(self, "path", "").startswith("/api/fermer"):
+                vie["fermeture"] = time.monotonic()
+            elif getattr(self, "path", None):
+                vie["derniere"], vie["fermeture"] = time.monotonic(), None
+
+        def _repondre(self, statut, corps, type_, entetes=(), reprise=False):
+            """reprise : le navigateur peut garder ce fichier et demander seulement s'il a changé (304)."""
+            if reprise:
+                etiquette = f'"{hashlib.sha256(corps).hexdigest()[:32]}"'
+                entetes = (*entetes, ("ETag", etiquette))
+                if self.headers.get("If-None-Match", "").removeprefix("W/") == etiquette:
+                    statut, corps = 304, b""
+            # Compression en réseau seulement : sur le poste lui-même, elle coûterait plus qu'elle ne rapporte.
+            if (partager and len(corps) > 2048 and type_ != "text/html"
+                    and "gzip" in self.headers.get("Accept-Encoding", "")):
+                corps = gzip.compress(corps, 5)
+                entetes = (*entetes, ("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"))
+            self.send_response(statut)
+            if statut != 304:
+                self.send_header("Content-Type", f"{type_}; charset=utf-8")
+                self.send_header("Content-Length", str(len(corps)))
+            self.send_header("Cache-Control", "no-cache" if reprise and type_ != "application/json" else "no-store")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; "
+                             "style-src 'self' 'unsafe-inline'; "
+                             "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for cle, valeur in entetes:
+                self.send_header(cle, valeur)
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def _json(self, donnees, statut=200, entetes=()):
+            self._repondre(statut, json.dumps(donnees, ensure_ascii=False, default=str).encode(),
+                           "application/json", entetes)
+
+        def _local(self):
+            hote = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            return hote in ("127.0.0.1", "localhost")
+
+        def _client_autorise(self):
+            if not partager:
+                return self._local()
+            try:
+                adresse = ipaddress.ip_address(self.client_address[0].split("%", 1)[0])
+                return adresse.is_private or adresse.is_loopback or adresse.is_link_local
+            except ValueError:
+                return False
+
+        def _origine_valide(self):
+            origine = urlparse(self.headers.get("Origin", ""))
+            hote = self.headers.get("Host", "").casefold()
+            schema = "https" if securise else "http"
+            return origine.scheme == schema and origine.netloc.casefold() == hote
+
+        def _session(self):
+            if not self._client_autorise():
+                return None
+            if not partager:
+                return session_locale
+            cookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+                ident = cookie.get("CryoSession").value if cookie.get("CryoSession") else ""
+            except Exception:
+                return None
+            if not ident:
+                return None
+            maintenant = time.monotonic()
+            with verrou_sessions:
+                session = sessions.get(ident)
+                if not session or maintenant - session["derniere"] > delai_session:
+                    sessions.pop(ident, None)
+                    return None
+                session["derniere"] = maintenant
+                return session
+
+        def _jeton_valide(self, session):
+            return session is not None and secrets.compare_digest(
+                self.headers.get("X-Cryotheque", ""), session["jeton"])
+
+        def _api(self, fonction, reprise=False):
+            session = self._session()
+            if not self._jeton_valide(session):
+                return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
+            statut = 200
+            try:
+                with un_a_la_fois:
+                    corps = json.dumps(fonction(), ensure_ascii=False, default=str).encode()
+            except Erreur as e:
+                statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
+            except Exception as e:  # l'interface doit toujours recevoir une explication
+                statut, reponse = 500, dict(erreur="ERREUR", message=f"Erreur inattendue : {e}")
+            if statut != 200:
+                return self._json(reponse, statut)
+            # L'envoi se fait hors du verrou : un poste au réseau lent ne bloque pas les autres.
+            self._repondre(200, corps, "application/json", reprise=reprise)
+
+        def _exporter(self, q, fabriquer=None):
+            session = self._session()
+            if not self._jeton_valide(session):
+                return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
+            un = {k: v[0] for k, v in q.items()}
+            try:
+                with un_a_la_fois:
+                    nom, corps, type_ = fabriquer() if fabriquer else api.exporter(
+                        dossier, un.pop("format", "xlsx"), {k: un.get(k) for k in ("appareil", "boite", "tag", "q")}
+                        | {"tubes": [x for x in un.get("tubes", "").split(",") if x],
+                           "unite": un.get("unite", "C")})
+            except Erreur as e:
+                return self._json(dict(erreur=e.code, message=e.message), 409)
+            self.send_response(200)
+            self.send_header("Content-Type", type_)
+            self.send_header("Content-Length", str(len(corps)))
+            self.send_header("Content-Disposition", f'attachment; filename="{nom}"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def do_GET(self):
+            if not self._client_autorise():
+                return self._repondre(403, b"", "text/plain")
+            url = urlparse(self.path)
+            if url.path == "/deconnexion" and partager:
+                session = self._session()
+                if session:
+                    cookie = SimpleCookie()
+                    cookie.load(self.headers.get("Cookie", ""))
+                    ident = cookie.get("CryoSession").value if cookie.get("CryoSession") else ""
+                    with verrou_sessions:
+                        sessions.pop(ident, None)
+                return self._repondre(303, b"", "text/plain", (("Location", "/"),
+                    ("Set-Cookie", "CryoSession=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")))
+            if url.path == "/" and partager and not self._session():
+                return self._repondre(200, lire_interface("connexion.html"), "text/html")
+            if url.path == "/api/etat":
+                session = self._session()
+                from . import lecture_rapide
+                return self._api(lambda: lecture_rapide.etat(dossier, session["annulation"].etat()), reprise=True)
+            if url.path == "/api/photo-boite":
+                ident = parse_qs(url.query).get("id", [""])[0]
+                return self._api(lambda: api.photo_boite(dossier, ident))
+            if url.path == "/api/plan-boite-a4":
+                session = self._session()
+                if session is None:
+                    return self._repondre(401, "Session expirée".encode("utf-8"), "text/plain")
+                ident = parse_qs(url.query).get("id", [""])[0]
+                try:
+                    with un_a_la_fois:
+                        document = api.plan_boite_a4(dossier, ident)
+                    return self._repondre(200, document.encode("utf-8"), "text/html")
+                except Erreur as e:
+                    return self._repondre(409, (f"<!doctype html><meta charset=utf-8><title>Plan indisponible</title>"
+                                               f"<p>{html.escape(e.message)}</p>").encode("utf-8"), "text/html")
+            if url.path == "/api/photo-appareil":
+                ident = parse_qs(url.query).get("id", [""])[0]
+                return self._api(lambda: api.photo_appareil(dossier, ident))
+            if url.path == "/api/recherche":
+                parametres = parse_qs(url.query)
+                q = parametres.get("q", [""])[0]
+                mode = parametres.get("mode", ["et"])[0]
+                anciens = parametres.get("anciens", ["0"])[0] in ("1", "oui", "true")
+                return self._api(lambda: api.chercher(dossier, q, mode, inclure_anciens=anciens))
+            if url.path == "/api/classeurs":
+                from . import vue_excel
+                return self._api(lambda: vue_excel.classeurs(dossier))
+            if url.path == "/api/feuille":
+                from . import vue_excel
+                un = {k: v[0] for k, v in parse_qs(url.query).items()}
+                return self._api(lambda: vue_excel.feuille(dossier, un.get("classeur", ""), un.get("feuille", ""),
+                                                           un.get("debut", "1")))
+            if url.path == "/api/export":
+                return self._exporter(parse_qs(url.query))
+            if url.path == "/api/consultation":
+                parametres = parse_qs(url.query)
+                unite = parametres.get("unite", ["C"])[0]
+                return self._exporter(parametres, lambda: api.consultation(dossier, unite=unite))
+            if url.path == "/api/battement":
+                return self._api(lambda: {})
+            objet_3d = re.fullmatch(r"/(3d/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(js|json|html))", url.path)
+            if objet_3d:
+                # Objets 3D, styles et galerie : un fichier par objet, rangés dans interface/3d/.
+                try:
+                    corps = lire_interface(objet_3d.group(1))
+                except (FileNotFoundError, KeyError):
+                    return self._repondre(404, b"Introuvable", "text/plain")
+                return self._repondre(200, corps, TYPES_3D[objet_3d.group(2)], reprise=True)
+            if url.path not in FICHIERS:
+                return self._repondre(404, b"Introuvable", "text/plain")
+            nom, type_ = FICHIERS[url.path]
+            corps = lire_interface(nom)
+            if nom == "index.html":
+                # Un navigateur n'envoie pas d'en-tête en ouvrant la page : en local, la page
+                # reçoit le jeton de la session locale ; en partage, il faut une session ouverte.
+                session = self._session()
+                if session is None:
+                    if partager:
+                        return self._repondre(200, lire_interface("connexion.html"), "text/html")
+                    return self._repondre(403, b"Rechargez la page", "text/plain")
+                corps = corps.replace(b"__JETON__", session["jeton"].encode())
+                corps = corps.replace(b"__PARTAGE__", b"oui" if partager else b"non")
+                corps = scoper_index(corps, inventaire_id, session["contexte_stockage"])
+            self._repondre(200, corps, type_, reprise=nom != "index.html")
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            chemin = url.path
+            if not self._client_autorise():
+                return self._repondre(403, b"", "text/plain")
+            if partager and chemin == "/api/connexion":
+                if not self._origine_valide():
+                    return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de connexion refusée."), 403)
+                try:
+                    taille = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    taille = 0
+                if taille <= 0 or taille > 8192:
+                    return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête de connexion invalide."), 413)
+                try:
+                    donnees = json.loads(self.rfile.read(taille))
+                except (ValueError, UnicodeDecodeError):
+                    return self._json(dict(erreur="FICHIERS_INVALIDES", message="Formulaire de connexion invalide."), 400)
+                if not isinstance(donnees, dict):
+                    return self._json(dict(erreur="FICHIERS_INVALIDES", message="Formulaire de connexion invalide."), 400)
+                nom = " ".join(str(donnees.get("nom") or "").split())
+                saisie = str(donnees.get("code") or "") if isinstance(donnees, dict) else ""
+                ip = self.client_address[0]
+                maintenant = time.monotonic()
+                with verrou_tentatives:
+                    recentes = [t for t in tentatives.get(ip, []) if maintenant - t < 300]
+                    tentatives[ip] = recentes
+                    if len(recentes) >= 10:
+                        return self._json(dict(erreur="TROP_ESSAIS", message="Trop d'essais. Attendez cinq minutes."), 429)
+                nom_valide = (bool(nom) and len(nom) <= 60
+                              and all(ord(c) >= 32 and ord(c) != 127 for c in nom)
+                              and not nom.lstrip().startswith(("=", "+", "-", "@")))
+                if not nom_valide or not secrets.compare_digest(saisie, code):
+                    with verrou_tentatives:
+                        tentatives.setdefault(ip, []).append(maintenant)
+                    return self._json(dict(erreur="CONNEXION_REFUSEE", message="Code ou nom invalide."), 403)
+                with verrou_sessions:
+                    for ident, session in list(sessions.items()):
+                        if maintenant - session["derniere"] > delai_session:
+                            sessions.pop(ident, None)
+                    if len(sessions) >= 1000:
+                        return self._json(dict(erreur="TROP_SESSIONS", message="Trop de sessions actives."), 429)
+                    ident = secrets.token_urlsafe(32)
+                    sessions[ident] = dict(jeton=secrets.token_urlsafe(24), auteur=nom,
+                        contexte_stockage=contexte_utilisateur("partage", nom, ident),
+                        annulation=application.SessionAnnulation(), derniere=maintenant)
+                return self._json(dict(ok=True), 200, (("Set-Cookie",
+                    f"CryoSession={ident}; Path=/; Max-Age={delai_session}; HttpOnly; SameSite=Strict"
+                    + ("; Secure" if securise else "")),))
+            if chemin == "/api/fermer":  # navigator.sendBeacon : pas d'en-tête possible, jeton dans l'adresse
+                session = self._session()
+                ok = self._jeton_valide(session) and secrets.compare_digest(
+                    parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
+                return self._repondre(204 if ok else 403, b"", "text/plain")
+            if chemin not in ("/api/action", "/api/apercu", "/api/calcul"):
+                return self._repondre(403, b"", "text/plain")
+            if partager and not self._origine_valide():
+                return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
+            session = self._session()
+            if not self._jeton_valide(session):
+                return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
+            try:
+                taille = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._json(dict(erreur="FICHIERS_INVALIDES", message="Taille de requête invalide."), 400)
+            if taille <= 0 or self.headers.get("Transfer-Encoding"):
+                return self._json(dict(erreur="FICHIERS_INVALIDES", message="Taille de requête invalide."), 400)
+            if taille > 36_000_000:
+                erreur = '{"erreur":"FICHIERS_INVALIDES","message":"La requête dépasse 36 Mo."}'.encode("utf-8")
+                return self._repondre(413, erreur,
+                                      "application/json")
+            corps = self.rfile.read(taille)
+            try:
+                demande = json.loads(corps)
+            except (ValueError, UnicodeDecodeError):
+                return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête JSON invalide."), 400)
+            if chemin == "/api/calcul":
+                return self._api(lambda: api.calcul(dossier, demande))
+            if chemin == "/api/apercu":
+                return self._api(lambda: api.apercu_appareil(dossier, demande))
+
+            def agir():
+                # Une écriture crée des centaines de milliers de cellules, toutes gardées jusqu'au bout :
+                # les passages du ramasse-miettes n'y trouvent rien et coûtent 15 à 20 % du temps.
+                gc.disable()
+                try:
+                    return api.agir_session(dossier, demande, session["auteur"], session["annulation"],
+                                            pdf_en_arriere=True)
+                finally:
+                    gc.enable()
+            self._api(agir)
+
+    serveur = Serveur((hote or ("0.0.0.0" if partager else "127.0.0.1"), port), Requete)
+    serveur.jeton = jeton
+    serveur.vie = vie
+    serveur.partage = partager
+    serveur.code_partage = code
+    return serveur
+
+
+def a_quitter(vie, maintenant, sans_vie=SANS_SIGNE_DE_VIE, apres=APRES_FERMETURE):
+    """Vrai quand plus aucun onglet n'est ouvert (fermé depuis `apres` s, ou muet depuis `sans_vie` s)."""
+    if vie["derniere"] is None:  # la page n'a pas encore été chargée
+        return False
+    if vie["fermeture"] is not None and maintenant - vie["fermeture"] > apres:
+        return True
+    return maintenant - vie["derniere"] > sans_vie
+
+
+def _surveiller(serveur):
+    while True:
+        time.sleep(2)
+        if a_quitter(serveur.vie, time.monotonic()):
+            print("Onglet fermé : Cryothèque s'arrête.", flush=True)
+            serveur.shutdown()
+            return
+
+
+def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False):
+    print("Lecture de l'inventaire…", flush=True)
+    api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
+    try:  # Cryothèque.xlsx d'une version précédente : onglets libérés, titres renommables
+        from .excel import mettre_a_niveau_numerotation, mettre_a_niveau_plans
+        from .lecture import dossier_inventaire
+        inventaire = dossier_inventaire(dossier)
+        if mettre_a_niveau_numerotation(inventaire):
+            print("Numérotation des niveaux migrée du bas vers le haut (sauvegarde créée).", flush=True)
+        if mettre_a_niveau_plans(inventaire):
+            print("Cryothèque.xlsx mis à niveau : onglets déplaçables, noms d'étage et de rack modifiables.",
+                  flush=True)
+    except Exception as e:  # jamais bloquant : le fichier sera mis à niveau à la prochaine écriture
+        print(f"Mise à niveau de Cryothèque.xlsx reportée : {e}", flush=True)
+    if port:
+        serveur = creer(dossier, auteur, port)
+    else:
+        # Une origine stable permet au navigateur de retrouver une écriture
+        # mise en attente si le serveur local doit être relancé.
+        serveur = None
+        for port_local in range(8765, 8800):
+            try:
+                serveur = creer(dossier, auteur, port_local)
+                break
+            except OSError as e:
+                if e.errno != errno.EADDRINUSE:
+                    raise
+        if serveur is None:
+            serveur = creer(dossier, auteur, 0)
+    adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
+    print(f"Cryothèque est ouverte : {adresse}")
+    print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
+          else "Laissez cette fenêtre ouverte. Pour quitter : Ctrl + C.", flush=True)
+    if navigateur:
+        if not (fenetre and fenetre_application(adresse)):
+            webbrowser.open(adresse)
+    if arret_auto:
+        threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
+    try:
+        serveur.serve_forever()
+    except KeyboardInterrupt:
+        print("\nFermé.")
+    finally:
+        serveur.server_close()
+
+
+def partager(dossier, port=8765, certificat=None, cle_privee=None):
+    """Sert explicitement l'application aux clients du réseau privé, jusqu'à Ctrl+C."""
+    if not certificat or not cle_privee:
+        raise Erreur("USAGE", "Le mode partagé exige --certificat et --cle-privee.")
+    contexte = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    try:
+        contexte.load_cert_chain(certfile=certificat, keyfile=cle_privee)
+    except (OSError, ssl.SSLError) as e:
+        raise Erreur("USAGE", f"Certificat HTTPS invalide : {e}") from e
+    from .excel import mettre_a_niveau_numerotation
+    mettre_a_niveau_numerotation(lecture.dossier_inventaire(dossier))
+    api.etat(dossier)
+    serveur = creer(dossier, "", port, partager=True, securise=True)
+    try:
+        serveur.socket = contexte.wrap_socket(serveur.socket, server_side=True)
+    except (OSError, ssl.SSLError):
+        serveur.server_close()
+        raise
+    adresse_port = serveur.server_address[1]
+    adresses = set()
+    try:
+        resultats = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_STREAM)
+    except OSError:
+        resultats = []
+    for resultat in resultats:
+        adresse = resultat[4][0]
+        try:
+            ip = ipaddress.ip_address(adresse)
+            if (ip.is_private or ip.is_link_local) and not ip.is_loopback:
+                adresses.add(adresse)
+        except ValueError:
+            continue
+    print("Mode partagé local démarré. Laissez cette fenêtre ouverte ; Ctrl+C arrête le serveur.", flush=True)
+    for adresse in sorted(adresses):
+        print(f"Adresse : https://{adresse}:{adresse_port}/", flush=True)
+    if not adresses:
+        print("Aucune adresse privée détectée automatiquement ; consultez la configuration réseau de ce poste.",
+              flush=True)
+    print(f"Code d'accès temporaire : {serveur.code_partage}", flush=True)
+    print("HTTPS actif ; les navigateurs doivent faire confiance au certificat présenté.", flush=True)
+    print("Le code et les sessions ne sont gardés qu'en mémoire.", flush=True)
+    try:
+        serveur.serve_forever()
+    except KeyboardInterrupt:
+        print("\nMode partagé arrêté.", flush=True)
+    finally:
+        serveur.server_close()

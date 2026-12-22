@@ -1,0 +1,872 @@
+"""Déroulé commun à toutes les écritures : lire, rapprocher, simuler, enregistrer."""
+
+import hashlib
+import json
+import math
+import uuid
+from copy import deepcopy
+from datetime import date, datetime
+from dataclasses import asdict
+
+from . import excel, metier, pdf, stockage, structure
+from .erreurs import Erreur
+from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, texte
+from .lecture_rapide import lire_lot as lire
+from .rapprochement import rapprocher
+
+
+def _type_corbeille(ligne):
+    type_objet = texte(ligne.get("type_objet")).casefold()
+    return "boite" if type_objet in ("boîte", "boite", "box") else type_objet
+
+
+def _ids_corbeille(ligne):
+    """IDs retenus par un objet de la corbeille et les enfants de sa structure."""
+    ids = {texte(ligne.get("objet"))} - {""}
+    try:
+        donnees = json.loads(texte(ligne.get("donnees")) or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return ids
+    if not isinstance(donnees, dict):
+        return ids
+    type_objet = _type_corbeille(ligne)
+    cles = {"appareil": ("appareil", "etages", "racks", "tiroirs", "contenants"),
+            "etage": ("etage", "racks", "tiroirs"),
+            "rack": ("rack", "tiroirs"),
+            "tiroir": ("tiroir",),
+            "boite": ("boite",)}.get(type_objet, ())
+    for cle in cles:
+        objets = donnees.get(cle, [])
+        if isinstance(objets, dict):
+            objets = [objets]
+        if isinstance(objets, list):
+            ids.update(texte(o.get("id")) for o in objets
+                       if isinstance(o, dict) and texte(o.get("id")))
+    return ids
+
+
+def _normaliser_tags(inv, objets):
+    for objet in objets:
+        tags = getattr(objet, "tags", [])
+        if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+            raise Erreur("FICHIERS_INVALIDES", "Les tags de l'objet à restaurer sont illisibles.")
+        objet.tags, _ = metier.resoudre_tags(inv, tags)
+
+
+def consulter(dossier, resolutions=None):
+    """Lecture seule : état courant, saisies Excel comprises. Ne modifie rien."""
+    stockage.exiger_aucune_transaction(dossier)
+    lot = lire(dossier)
+    return lot, rapprocher(lot, resolutions)
+
+
+class Contexte:
+    """Ce qu'une opération peut modifier."""
+
+    def __init__(self, lot, rapprochement, auteur):
+        self.lot, self.inv, self.auteur = lot, rapprochement.apres, auteur
+        self.retraits = list(rapprochement.retraits)  # [(boîte, données)]
+        self.ajouts_corbeille = []  # contenants de configuration retirés et restaurables
+        self.retires_config = set()
+        self.restauration = None
+        self.restaures = set()
+        self.supprimer_tubes = set()
+        self.suppressions_definitives = set()
+        self.mouvements = {}  # {n° de ligne de l'onglet Mouvements: (état, motif)}
+        self.ajouts_mouvements = []  # nouvelles demandes persistantes de la salle d'attente
+        self.ajouts_a_verifier = []
+        self.remplacer_corbeille = None  # instantané complet, réservé à annuler/rétablir
+        self.remplacer_mouvements = None
+        self.remplacer_a_verifier = None
+        self.remplacer_parametres = None
+        self.remplacer_tubes = False
+        self.source_lot = None
+        self.signature_details = []
+
+    def ids_pris(self):
+        ids = [texte(l.get("objet")) for l in self.lot.corbeille]
+        return ids + list((self.lot.reference or {}).get("boites", {}))
+
+    def retirer(self, ref):
+        self.retraits.append(metier.retirer(self.inv, ref))
+        return self.retraits[-1][0]
+
+    def restaurer(self, ident, vers=None, type_objet=None):
+        type_objet = _type_corbeille({"type_objet": type_objet}) if type_objet else ""
+        ligne = next((l for l in reversed(self.lot.corbeille)
+                      if texte(l.get("objet")).casefold() == ident.casefold() and l.get("donnees")
+                      and (not type_objet or _type_corbeille(l) == type_objet)), None)
+        if not ligne:
+            raise Erreur("INTROUVABLE", f"Pas d'objet « {ident} » restaurable dans la corbeille.")
+        type_ligne = _type_corbeille(ligne)
+        if type_ligne == "objet_pose":
+            from . import objets_poses
+            objet = objets_poses.restaurer(self.inv, ident, ligne.get("donnees"))
+            self.remplacer_corbeille = [l for l in self.lot.corbeille if l is not ligne]
+            return objet
+        if type_ligne in ("appareil", "etage", "rack", "tiroir"):
+            try:
+                donnees = json.loads(texte(ligne.get("donnees")) or "{}")
+            except json.JSONDecodeError as e:
+                raise Erreur("FICHIERS_INVALIDES", f"Les données de « {ident} » dans la corbeille sont illisibles.") from e
+            if not isinstance(donnees, dict):
+                raise Erreur("FICHIERS_INVALIDES", f"Les données de « {ident} » dans la corbeille sont illisibles.")
+            if type_ligne == "appareil":
+                try:
+                    brut_appareil = dict(donnees["appareil"])
+                    for cle in ("date_achat", "dernier_degivrage", "prochaine_maintenance"):
+                        valeur = jour(brut_appareil.get(cle))
+                        if valeur and not isinstance(valeur, date):
+                            raise ValueError(f"date invalide : {cle}")
+                        brut_appareil[cle] = valeur
+                    dimensions = brut_appareil.get("dimensions") or (None, None, None)
+                    if not isinstance(dimensions, (list, tuple)) or len(dimensions) != 3:
+                        raise ValueError("dimensions invalides")
+                    dimensions = tuple(None if v in (None, "") else float(v) for v in dimensions)
+                    if any(v is not None and (not math.isfinite(v) or v <= 0) for v in dimensions):
+                        raise ValueError("dimensions invalides")
+                    brut_appareil["dimensions"] = dimensions
+                    libelles = brut_appareil.get("libelles_niveaux") or ()
+                    if not isinstance(libelles, (list, tuple)) or any(not isinstance(x, str) for x in libelles):
+                        raise ValueError("libellés invalides")
+                    brut_appareil["libelles_niveaux"] = tuple(libelles)
+                    appareil = structure.Appareil(**brut_appareil)
+                    appareil.photo = self.lot.photos_appareils.get(appareil.id, "")
+                    empreinte_photo = metier.empreinte_photo(appareil.photo)
+                    if appareil.photo_sha256 and empreinte_photo != appareil.photo_sha256:
+                        raise Erreur("FICHIERS_INVALIDES", f"La photo de l'appareil « {ident} » manque ou ne correspond plus.")
+                    appareil.photo_sha256 = empreinte_photo
+                    etages = [structure.Etage(**e) for e in donnees.get("etages", [])]
+                    racks = [structure.Rack(**r) for r in donnees.get("racks", [])]
+                    tiroirs = [structure.Tiroir(**t) for t in donnees.get("tiroirs", [])]
+                    contenants = [structure.Contenant(**c) for c in donnees.get("contenants", [])]
+                    self.inv.g_boite(appareil.gabarit_boite)
+                    [self.inv.g_rack(r.gabarit) for r in racks]
+                    if appareil.type != "tiroirs" and not appareil.hierarchie_libre:
+                        self.inv.g_rack(appareil.gabarit_rack)
+                except (KeyError, TypeError, ValueError, Erreur) as e:
+                    raise Erreur("FICHIERS_INVALIDES", f"L'appareil « {ident} » ne peut pas être restauré avec les données de la corbeille.") from e
+                if (appareil.id != texte(ligne.get("objet")) or appareil.id in {a.id for a in self.inv.appareils}
+                        or any(metier.normaliser(a.nom) == metier.normaliser(appareil.nom) for a in self.inv.appareils)
+                        or not isinstance(appareil.nom, str) or not appareil.nom.strip()
+                        or appareil.type not in structure.TYPES
+                        or not isinstance(appareil.hierarchie_libre, bool)
+                        or (appareil.hierarchie_libre and appareil.type != "personnalise")
+                        or (appareil.type == "personnalise" and appareil.hierarchie_libre and
+                            (not 1 <= len(appareil.libelles_niveaux) <= 32 or
+                             any(not x or len(x) > 40 or "›" in x for x in appareil.libelles_niveaux)))
+                        or (appareil.type == "personnalise" and not appareil.hierarchie_libre and
+                            (len(appareil.libelles_niveaux) != 4 or
+                             any(not x or len(x) > 40 or "›" in x for x in appareil.libelles_niveaux)))
+                        or (appareil.type != "personnalise" and appareil.libelles_niveaux)
+                        or (appareil.type == "tiroirs" and (etages or racks or contenants))
+                        or (appareil.hierarchie_libre and (etages or racks or tiroirs))
+                        or (not appareil.hierarchie_libre and appareil.type != "tiroirs" and not etages)
+                        or (appareil.type == "tiroirs" and not tiroirs)
+                        or (contenants and not appareil.hierarchie_libre)
+                        or any(e.appareil != appareil.id for e in etages)
+                        or any(r.appareil != appareil.id for r in racks)
+                        or any(t.appareil != appareil.id for t in tiroirs)
+                        or any(c.appareil != appareil.id for c in contenants)):
+                    raise Erreur("USAGE", "L'appareil existe déjà ou sa configuration a changé ; renommez l'appareil en conflit avant de le restaurer.")
+                ids = [appareil.id] + [e.id for e in etages] + [r.id for r in racks] + \
+                      [t.id for t in tiroirs] + [c.id for c in contenants]
+                ids_actifs = ({a.id for a in self.inv.appareils} | set(self.inv.archives) | {e.id for e in self.inv.etages}
+                              | {r.id for r in self.inv.racks} | {t.id for t in self.inv.tiroirs}
+                              | {c.id for c in self.inv.contenants})
+                ids_actifs.discard(appareil.id)
+                ids_corbeille = set().union(*(_ids_corbeille(l) for l in self.lot.corbeille if l is not ligne))
+                if (any(not isinstance(i, str) or not i.strip() for i in ids)
+                        or len(ids) != len(set(ids)) or set(ids) & ids_actifs
+                        or set(ids) & ids_corbeille):
+                    raise Erreur("FICHIERS_INVALIDES", f"La structure de l'appareil « {ident} » a des IDs déjà utilisés.")
+                numeros_etages = set()
+                for etage in etages:
+                    if (not isinstance(etage.numero, int) or isinstance(etage.numero, bool)
+                            or not 1 <= etage.numero <= 40 or etage.numero in numeros_etages
+                            or etage.disposition not in structure.DISPOSITIONS
+                            or not isinstance(etage.capacite, int) or isinstance(etage.capacite, bool)
+                            # Une étagère ouverte compte ses cases (colonnes × rangées), comme à la création.
+                            or not 0 <= etage.capacite <= structure.LIMITE * (
+                                structure.LIMITE if etage.disposition == "ouverte" else 1)
+                            or (etage.disposition == "racks" and etage.capacite < 1)
+                            or (etage.disposition == "ouverte" and etage.capacite < 1)
+                            or (etage.disposition == "vide" and etage.capacite != 0)
+                            or (appareil.type == "paillasse" and etage.disposition == "racks")
+                            or (appareil.type == "azote" and etage.disposition != "racks")):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les étages de « {ident} » sont incohérents.")
+                    numeros_etages.add(etage.numero)
+                if len(etages) > 40 or (etages and numeros_etages != set(range(1, max(numeros_etages) + 1))):
+                    raise Erreur("FICHIERS_INVALIDES", f"Les étages de « {ident} » ne forment pas une suite valide.")
+                if len(racks) > 1600 or len(tiroirs) > 10000 or len(contenants) > 10000:
+                    raise Erreur("FICHIERS_INVALIDES", f"La structure de l'appareil « {ident} » dépasse les limites autorisées.")
+                positions = set()
+                for rack in racks:
+                    etage = next((e for e in etages if e.numero == rack.etage), None)
+                    cle = (rack.etage, rack.position)
+                    if (not etage or etage.disposition != "racks"
+                            or not isinstance(rack.position, int) or isinstance(rack.position, bool)
+                            or not 1 <= rack.position <= 40 or rack.position > etage.capacite
+                            or cle in positions):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les racks de « {ident} » sont incohérents.")
+                    positions.add(cle)
+                    if appareil.type == "paillasse":
+                        raise Erreur("FICHIERS_INVALIDES", f"Les racks de « {ident} » sont incompatibles avec une paillasse.")
+                racks_ids = {r.id for r in racks}
+                numeros_tiroirs = set()
+                for tiroir in tiroirs:
+                    parent_valide = (isinstance(tiroir.parent, str) and
+                                     (tiroir.parent in racks_ids or
+                                      (tiroir.parent == appareil.id and appareil.type == "tiroirs")))
+                    cle = (tiroir.parent, tiroir.numero)
+                    if (not parent_valide or not isinstance(tiroir.numero, int) or isinstance(tiroir.numero, bool)
+                            or not 1 <= tiroir.numero <= 40 or not isinstance(tiroir.places, int)
+                            or isinstance(tiroir.places, bool) or not 1 <= tiroir.places <= structure.LIMITE ** 2
+                            or cle in numeros_tiroirs):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs de « {ident} » sont incohérents.")
+                    numeros_tiroirs.add(cle)
+                parents_tiroirs = {t.parent for t in tiroirs}
+                for parent in parents_tiroirs:
+                    numeros = sorted(t.numero for t in tiroirs if t.parent == parent)
+                    if numeros != list(range(1, len(numeros) + 1)):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs de « {ident} » ne forment pas une suite valide.")
+                for rack in racks:
+                    self.inv.g_rack(rack.gabarit)
+                _normaliser_tags(self.inv, [appareil, *etages, *racks, *tiroirs, *contenants])
+                contenants_ids = {c.id for c in contenants}
+                for contenant in contenants:
+                    if (not appareil.hierarchie_libre or
+                            (contenant.parent != appareil.id and contenant.parent not in contenants_ids)):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les contenants de « {ident} » sont incohérents.")
+                self.inv.archives[:] = [i for i in self.inv.archives if i != appareil.id]
+                self.inv.appareils.append(appareil)
+                self.inv.etages.extend(etages)
+                self.inv.racks.extend(racks)
+                self.inv.tiroirs.extend(tiroirs)
+                self.inv.contenants.extend(contenants)
+                _valider_contenants(self.inv)
+                self.restaures.add(texte(ligne.get("objet")))
+                self._restaurer_contenu(ligne, donnees.get("contenu"))
+                return appareil
+            if type_ligne == "etage":
+                try:
+                    etage = structure.Etage(**donnees["etage"])
+                    racks = [structure.Rack(**r) for r in donnees.get("racks", [])]
+                    tiroirs = [structure.Tiroir(**t) for t in donnees.get("tiroirs", [])]
+                    appareil = next(a for a in self.inv.appareils if a.id == etage.appareil)
+                    [self.inv.g_rack(r.gabarit) for r in racks]
+                except (KeyError, StopIteration, TypeError, ValueError) as e:
+                    raise Erreur("FICHIERS_INVALIDES", f"L'étage « {ident} » ne peut pas être restauré avec la configuration actuelle.") from e
+                etages_appareil = [e.numero for e in self.inv.etages if e.appareil == appareil.id]
+                if (etage.id != texte(ligne.get("objet")) or etage.id in {e.id for e in self.inv.etages}
+                        or appareil.type == "tiroirs" or appareil.hierarchie_libre):
+                    raise Erreur("USAGE", "L'appareil de cet étage a changé ; restaurez-le avant cet étage.")
+                numero_origine = etage.numero
+                etage.numero = max(etages_appareil, default=0) + 1
+                for rack in racks:
+                    rack.etage = etage.numero
+                ids_racks = {r.id for r in self.inv.racks}
+                ids_racks_payload = {r.id for r in racks}
+                if len(ids_racks_payload) != len(racks):
+                    raise Erreur("FICHIERS_INVALIDES", f"Les racks enregistrés avec l'étage « {ident} » ont des IDs répétés.")
+                positions = set()
+                for rack in racks:
+                    cle = (rack.etage, rack.position)
+                    if (rack.id in ids_racks or rack.appareil != appareil.id or rack.etage != etage.numero
+                            or cle in positions or any(r.appareil == appareil.id and
+                                                       (r.etage, r.position) == cle for r in self.inv.racks)):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les racks enregistrés avec l'étage « {ident} » sont incohérents.")
+                    positions.add(cle)
+                ids_tiroirs = {t.id for t in self.inv.tiroirs}
+                ids_tiroirs_payload = {t.id for t in tiroirs}
+                if len(ids_tiroirs_payload) != len(tiroirs):
+                    raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs enregistrés avec l'étage « {ident} » ont des IDs répétés.")
+                numeros_tiroirs = set()
+                for tiroir in tiroirs:
+                    cle = (tiroir.parent, tiroir.numero)
+                    if (tiroir.id in ids_tiroirs or tiroir.appareil != appareil.id
+                            or tiroir.parent not in ids_racks_payload or cle in numeros_tiroirs):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs enregistrés avec l'étage « {ident} » sont incohérents.")
+                    numeros_tiroirs.add(cle)
+                for rack_id in ids_racks_payload:
+                    numeros = sorted(t.numero for t in tiroirs if t.parent == rack_id)
+                    if numeros and numeros != list(range(1, len(numeros) + 1)):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs du rack « {rack_id} » ne forment pas une suite valide.")
+                if etage.disposition != "racks" and (racks or tiroirs):
+                    raise Erreur("FICHIERS_INVALIDES", f"L'étage « {ident} » contient des racks incompatibles avec son type.")
+                _normaliser_tags(self.inv, [etage, *racks, *tiroirs])
+                self.inv.etages.append(etage)
+                self.inv.racks.extend(racks)
+                self.inv.tiroirs.extend(tiroirs)
+                self.restaures.add(texte(ligne.get("objet")))
+                if etage.numero != numero_origine:
+                    self.restauration = {"adresse": f"{appareil.nom} — étage {etage.numero}"}
+                return etage
+            if type_ligne == "rack":
+                try:
+                    rack = structure.Rack(**donnees["rack"])
+                    tiroirs = [structure.Tiroir(**t) for t in donnees.get("tiroirs", [])]
+                    appareil = next(a for a in self.inv.appareils if a.id == rack.appareil)
+                    etage = self.inv.etage(rack.appareil, rack.etage)
+                    self.inv.g_rack(rack.gabarit)
+                except (KeyError, StopIteration, TypeError, ValueError) as e:
+                    raise Erreur("FICHIERS_INVALIDES", f"Le rack « {ident} » ne peut pas être restauré avec la configuration actuelle.") from e
+                if (rack.id != texte(ligne.get("objet")) or rack.id in {r.id for r in self.inv.racks}
+                        or not etage or etage.disposition != "racks"
+                        or appareil.type == "tiroirs" or appareil.hierarchie_libre):
+                    raise Erreur("USAGE", "L'étage de ce rack a changé ; restaurez la structure d'origine avant de continuer.")
+                position_origine = rack.position
+                if any(r.appareil == rack.appareil and (r.etage, r.position) == (rack.etage, rack.position)
+                       for r in self.inv.racks):
+                    prises = {r.position for r in self.inv.racks
+                              if r.appareil == rack.appareil and r.etage == rack.etage}
+                    limite = max([etage.capacite, *prises], default=0) + 1
+                    rack.position = next(p for p in range(1, limite + 1) if p not in prises)
+                    etage.capacite = max(etage.capacite, rack.position)
+                ids_tiroirs = {t.id for t in self.inv.tiroirs}
+                numeros = set()
+                ids_tiroirs_payload = {t.id for t in tiroirs}
+                if len(ids_tiroirs_payload) != len(tiroirs):
+                    raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs enregistrés avec le rack « {ident} » ont des IDs répétés.")
+                for tiroir in tiroirs:
+                    if (tiroir.id in ids_tiroirs or tiroir.parent != rack.id or tiroir.appareil != rack.appareil
+                            or tiroir.numero in numeros):
+                        raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs enregistrés avec le rack « {ident} » sont incohérents.")
+                    numeros.add(tiroir.numero)
+                if numeros and sorted(numeros) != list(range(1, len(numeros) + 1)):
+                    raise Erreur("FICHIERS_INVALIDES", f"Les tiroirs du rack « {ident} » ne forment pas une suite valide.")
+                _normaliser_tags(self.inv, [rack, *tiroirs])
+                self.inv.racks.append(rack)
+                self.inv.tiroirs.extend(tiroirs)
+                self.restaures.add(texte(ligne.get("objet")))
+                if rack.position != position_origine:
+                    self.restauration = {"adresse": self.inv.adresse_rack(rack)}
+                return rack
+            try:
+                tiroir = structure.Tiroir(**donnees["tiroir"])
+                appareil = next(a for a in self.inv.appareils if a.id == tiroir.appareil)
+            except (KeyError, StopIteration, TypeError, ValueError) as e:
+                raise Erreur("FICHIERS_INVALIDES", f"Le tiroir « {ident} » ne peut pas être restauré avec la configuration actuelle.") from e
+            rack_parent = next((r for r in self.inv.racks if r.id == tiroir.parent), None)
+            parent_appareil = next((a for a in self.inv.appareils if a.id == tiroir.parent), None)
+            if (tiroir.id != texte(ligne.get("objet")) or tiroir.id in {t.id for t in self.inv.tiroirs}
+                    or tiroir.appareil != appareil.id
+                    or (rack_parent and rack_parent.appareil != appareil.id)
+                    or (parent_appareil and (parent_appareil.id != appareil.id or parent_appareil.type != "tiroirs"))
+                    or not (rack_parent or parent_appareil)):
+                raise Erreur("USAGE", "Le parent de ce tiroir a changé ; il doit exister avant la restauration.")
+            tiroirs_parent = self.inv.tiroirs_de(tiroir.parent)
+            _normaliser_tags(self.inv, [tiroir])
+            numero_origine = tiroir.numero
+            tiroir.numero = max((t.numero for t in tiroirs_parent), default=0) + 1
+            self.inv.tiroirs.append(tiroir)
+            self.restaures.add(texte(ligne.get("objet")))
+            if tiroir.numero != numero_origine:
+                origine = self.inv.adresse_rack(rack_parent) if rack_parent else appareil.nom
+                self.restauration = {"adresse": f"{origine} — tiroir {tiroir.numero}"}
+            return tiroir
+        try:
+            donnees = json.loads(ligne["donnees"])
+        except (json.JSONDecodeError, TypeError) as e:
+            raise Erreur("FICHIERS_INVALIDES", f"Les données de la boîte « {ident} » dans la corbeille sont illisibles.") from e
+        if not isinstance(donnees, dict) or not isinstance(donnees.get("boite"), dict):
+            raise Erreur("FICHIERS_INVALIDES", f"Les données de la boîte « {ident} » dans la corbeille sont illisibles.")
+        b = metier.restaurer(self.inv, donnees, vers)
+        b.photo = self.lot.photos_boites.get(b.id, "")
+        empreinte_photo = metier.empreinte_photo(b.photo)
+        if b.photo_sha256 and empreinte_photo != b.photo_sha256:
+            raise Erreur("FICHIERS_INVALIDES", f"La photo de la boîte « {ident} » manque ou ne correspond plus.")
+        b.photo_sha256 = empreinte_photo
+        _normaliser_tags(self.inv, [b])
+        self.restaures.add(texte(ligne.get("objet")))
+        adresse = metier.adresse(self.inv, b)
+        if adresse != texte(donnees.get("origine")):
+            self.restauration = {"adresse": adresse}
+        return b
+
+    def _restaurer_contenu(self, ligne_appareil, contenu):
+        """Ce qui était parti à la corbeille avec l'appareil revient avec lui, s'il y est encore."""
+        rendues = [ligne_appareil]
+        for type_objet, ident in contenu or []:
+            ligne = next((l for l in reversed(self.lot.corbeille) if texte(l.get("objet")) == ident
+                          and l.get("donnees") and _type_corbeille(l) == type_objet), None)
+            if not ligne:
+                continue   # déjà restauré ailleurs, ou supprimé définitivement
+            try:
+                self.restaurer(ident, type_objet=type_objet)
+            except Erreur:
+                continue   # il reste dans la corbeille, d'où l'on peut le restaurer seul
+            rendues.append(ligne)
+        if len(rendues) > 1:
+            self.restauration = None
+            self.remplacer_corbeille = [l for l in self.lot.corbeille if not any(l is r for r in rendues)]
+
+    def retirer_rack(self, ident, avec_contenu=False):
+        """Met le rack à la corbeille. Plein, il est refusé, sauf si l'on demande d'y mettre aussi ses
+        boîtes : chacune garde alors sa propre ligne de corbeille et se restaure séparément."""
+        rack = structure.trouver_rack(self.inv, ident)
+        if avec_contenu is True:
+            for boite in [b for b in self.inv.boites
+                          if (b.appareil, b.etage, b.rack) == (rack.appareil, rack.etage, rack.position)]:
+                self.retirer(boite.id)
+        donnees = dict(rack=asdict(rack), tiroirs=[asdict(t) for t in self.inv.tiroirs_de(rack.id)])
+        structure.retirer_rack(self.inv, rack.id)
+        self.ajouts_corbeille.append(dict(objet=rack.id, type_objet="rack", nom=rack.nom,
+                                          origine=self.inv.adresse_rack(rack), donnees=donnees))
+        return rack.id
+
+    def archiver_appareil(self, ident, avec_contenu=False):
+        """Met l'appareil à la corbeille. Plein, il est refusé, sauf si l'on demande d'y mettre aussi ce qu'il
+        contient : chaque boîte et chaque objet garde sa ligne, et revient avec l'appareil restauré."""
+        appareil = structure.trouver_appareil(self.inv, ident)
+        boites = [b.id for b in self.inv.boites if b.appareil == appareil.id]
+        objets = [o.id for o in self.inv.objets_poses if o.appareil == appareil.id]
+        if avec_contenu is True:
+            for boite in boites:
+                self.retirer(boite)
+            for objet in objets:
+                # Un objet empilé a pu partir avec celui qui le portait.
+                if any(o.id == objet for o in self.inv.objets_poses):
+                    self.retirer_objet_pose(objet)
+        elif objets:
+            raise Erreur("NON_VIDE", f"{appareil.nom} porte encore {len(objets)} objet(s) posé(s). "
+                         "Déplacez-les d'abord, puis recommencez.")
+        appareil_sans_photo = asdict(appareil)
+        appareil_sans_photo.pop("photo", None)
+        donnees = dict(appareil=appareil_sans_photo,
+                       etages=[asdict(e) for e in self.inv.etages if e.appareil == appareil.id],
+                       racks=[asdict(r) for r in self.inv.racks if r.appareil == appareil.id],
+                       tiroirs=[asdict(t) for t in self.inv.tiroirs if t.appareil == appareil.id],
+                       contenants=[asdict(c) for c in self.inv.contenants if c.appareil == appareil.id])
+        if avec_contenu is True:
+            donnees["contenu"] = [["boite", b] for b in boites] + [["objet_pose", o] for o in objets]
+        structure.archiver_appareil(self.inv, appareil.id)
+        self.inv.etages[:] = [e for e in self.inv.etages if e.appareil != appareil.id]
+        self.inv.racks[:] = [r for r in self.inv.racks if r.appareil != appareil.id]
+        self.inv.tiroirs[:] = [t for t in self.inv.tiroirs if t.appareil != appareil.id]
+        self.inv.contenants[:] = [c for c in self.inv.contenants if c.appareil != appareil.id]
+        self.ajouts_corbeille.append(dict(objet=appareil.id, type_objet="appareil", nom=appareil.nom,
+                                          origine=appareil.nom, donnees=donnees))
+        return appareil.id
+
+    def retirer_etage(self, ident, numero=None):
+        appareil = structure.trouver_appareil(self.inv, ident)
+        etages = sorted((e for e in self.inv.etages if e.appareil == appareil.id), key=lambda e: e.numero)
+        etage = (etages[-1] if etages else None) if numero in (None, "") else \
+            next((e for e in etages if e.numero == int(numero)), None)
+        if not etage:
+            return structure.retirer_etage(self.inv, ident, numero).id
+        racks = [r for r in self.inv.racks if r.appareil == appareil.id and r.etage == etage.numero]
+        tiroirs = [t for t in self.inv.tiroirs if t.parent in {r.id for r in racks}]
+        donnees = dict(etage=asdict(etage), racks=[asdict(r) for r in racks],
+                       tiroirs=[asdict(t) for t in tiroirs])
+        structure.retirer_etage(self.inv, ident, numero)
+        self.ajouts_corbeille.append(dict(objet=etage.id, type_objet="etage",
+                                          nom=str(etage.numero), origine=appareil.nom, donnees=donnees))
+        return etage.id
+
+    def retirer_objet_pose(self, ident):
+        """Met un objet posé à la corbeille, avec ce qui repose dessus : chacun s'y restaure."""
+        from . import objets_poses
+        pile = objets_poses.retirer(self.inv, texte(ident))
+        for objet in pile:
+            self.ajouts_corbeille.append(dict(
+                objet=objet.id, type_objet="objet_pose", nom=objet.nom,
+                origine=f"{self.inv.appareil(objet.appareil).nom} · P{objet.plateau}",
+                # Un type créé par l'équipe voyage avec l'objet : supprimé entre-temps, il revient avec lui.
+                donnees={"objet_pose": asdict(objet),
+                         **({"type": self.inv.catalogue_objets[objet.type]}
+                            if objet.type in self.inv.catalogue_objets else {})}))
+        return pile[0].id
+
+    def supprimer_type_objet(self, ident, avec_objets=False):
+        """Retire un type d'objet créé par l'équipe ; ses objets encore posés vont à la corbeille."""
+        if ident not in self.inv.catalogue_objets:
+            raise Erreur("USAGE", "Seuls les types d'objets que vous avez créés peuvent être supprimés.")
+        poses = [o.id for o in self.inv.objets_poses if o.type == ident]
+        if poses and not avec_objets:
+            raise Erreur("USAGE", f"Ce type sert encore à {len(poses)} objet(s) posé(s).")
+        for objet in poses:
+            # Un objet empilé a pu partir avec celui qui le portait.
+            if any(o.id == objet for o in self.inv.objets_poses):
+                self.retirer_objet_pose(objet)
+        del self.inv.catalogue_objets[ident]
+        return ident
+
+    def retirer_tiroir(self, ident, numero=None):
+        tiroir = structure.retirer_tiroir(self.inv, ident, numero)
+        rack = next((r for r in self.inv.racks if r.id == tiroir.parent), None)
+        origine = self.inv.adresse_rack(rack) if rack else self.inv.appareil(tiroir.appareil).nom
+        self.ajouts_corbeille.append(dict(objet=tiroir.id, type_objet="tiroir",
+                                          nom=str(tiroir.numero), origine=origine,
+                                          donnees={"tiroir": asdict(tiroir)}))
+        return tiroir.id
+
+    def supprimer_definitivement(self, type_objet, ident):
+        ident = texte(ident)
+        if type_objet == "boite":
+            ligne = next((l for l in reversed(self.lot.corbeille)
+                          if texte(l.get("objet")).casefold() == ident.casefold()), None)
+            if not ligne:
+                raise Erreur("INTROUVABLE", f"Pas de boîte « {ident} » dans la corbeille.")
+            try:
+                donnees = json.loads(texte(ligne.get("donnees")) or "{}")
+            except json.JSONDecodeError as e:
+                raise Erreur("FICHIERS_INVALIDES", f"Les données de la boîte « {ident} » dans la corbeille sont illisibles.") from e
+            if not isinstance(donnees, dict):
+                raise Erreur("FICHIERS_INVALIDES", f"Les données de la boîte « {ident} » dans la corbeille sont illisibles.")
+            boite_data = donnees.get("boite")
+            if not isinstance(boite_data, dict):
+                raise Erreur("FICHIERS_INVALIDES", f"Les données de la boîte « {ident} » dans la corbeille sont illisibles.")
+            boite = texte(boite_data.get("id")) or ident
+            tubes = [t for t in self.inv.tubes if t.boite == boite and t.statut == "corbeille"]
+            if any(metier.emprunt_actif(self.inv, t.id) for t in tubes):
+                raise Erreur("USAGE", "Un tube de cette boîte a un emprunt en cours. Enregistrez son retour avant la suppression.")
+            ids = {t.id for t in tubes}
+            self.inv.tubes[:] = [t for t in self.inv.tubes if t.id not in ids]
+            self.supprimer_tubes.update(ids)
+            self.remplacer_corbeille = [l for l in self.lot.corbeille
+                                        if texte(l.get("objet")).casefold() != ident.casefold()]
+            self.suppressions_definitives.add(texte(ligne.get("objet")) or ident)
+            self.suppressions_definitives.update(ids)
+            return ident
+        if type_objet == "tube":
+            tube = next((t for t in self.inv.tubes if t.id.casefold() == ident.casefold()), None)
+            if not tube or tube.statut != "corbeille":
+                raise Erreur("INTROUVABLE", f"Pas de tube « {ident} » dans la corbeille.")
+            for ligne in self.lot.corbeille:
+                try:
+                    donnees = json.loads(texte(ligne.get("donnees")) or "{}")
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(donnees, dict):
+                    continue
+                boite_data = donnees.get("boite")
+                if isinstance(boite_data, dict) and texte(boite_data.get("id")) == tube.boite:
+                    raise Erreur("USAGE", "Ce tube appartient à une boîte retirée. Supprimez la boîte de la corbeille pour retirer aussi son contenu.")
+            if metier.emprunt_actif(self.inv, tube.id):
+                raise Erreur("USAGE", "Ce tube a un emprunt en cours. Enregistrez son retour avant la suppression.")
+            self.inv.tubes.remove(tube)
+            self.supprimer_tubes.add(tube.id)
+            self.suppressions_definitives.add(tube.id)
+            return tube.id
+        if type_objet in ("rack", "tiroir", "etage", "objet_pose"):
+            ligne = next((l for l in reversed(self.lot.corbeille)
+                          if texte(l.get("objet")).casefold() == ident.casefold()
+                          and _type_corbeille(l) == type_objet), None)
+            if not ligne:
+                raise Erreur("INTROUVABLE", f"Pas de {type_objet.replace('_', ' ')} « {ident} » dans la corbeille.")
+            self.remplacer_corbeille = [l for l in self.lot.corbeille if l is not ligne]
+            self.suppressions_definitives.add(texte(ligne.get("objet")) or ident)
+            return ident
+        if type_objet == "appareil":
+            ligne = next((l for l in reversed(self.lot.corbeille)
+                          if texte(l.get("objet")).casefold() == ident.casefold()
+                          and _type_corbeille(l) == "appareil"), None)
+            if not ligne:
+                raise Erreur("INTROUVABLE", f"Pas d'appareil « {ident} » dans la corbeille.")
+            self.inv.archives[:] = [i for i in self.inv.archives if i != texte(ligne.get("objet"))]
+            self.retires_config.add(texte(ligne.get("objet")))
+            self.remplacer_corbeille = [l for l in self.lot.corbeille if l is not ligne]
+            self.suppressions_definitives.add(texte(ligne.get("objet")) or ident)
+            return ident
+        raise Erreur("USAGE", "Choisissez une boîte, un tube, un appareil, un étage, un rack, un tiroir ou un objet de la corbeille.")
+
+    def vider_corbeille(self):
+        objets = {texte(l.get("objet")) for l in self.lot.corbeille if texte(l.get("objet"))}
+        tubes = [t for t in self.inv.tubes if t.statut == "corbeille"]
+        if not objets and not tubes:
+            raise Erreur("USAGE", "La corbeille est déjà vide.")
+        if any(metier.emprunt_actif(self.inv, t.id) for t in tubes):
+            raise Erreur("USAGE", "Un tube de la corbeille a un emprunt en cours. Enregistrez son retour avant de la vider.")
+        self.inv.tubes[:] = [t for t in self.inv.tubes if t.statut != "corbeille"]
+        self.supprimer_tubes.update(t.id for t in tubes)
+        self.suppressions_definitives.update(objets)
+        self.suppressions_definitives.update(t.id for t in tubes)
+        for ligne in self.lot.corbeille:
+            if _type_corbeille(ligne) == "appareil":
+                ident = texte(ligne.get("objet"))
+                self.inv.archives[:] = [i for i in self.inv.archives if i != ident]
+                self.retires_config.add(ident)
+        self.remplacer_corbeille = []
+        return len(objets) + len(tubes)
+
+
+def executer(dossier, operation=None, *, appliquer=False, auteur="inconnu", resolutions=None,
+             apercu=None, reprendre_verrou=False, origine="commande", operation_id=None, pdf_en_arriere=False):
+    """Simule (par défaut) ou applique une opération.
+
+    Renvoie un dict : applique, effets, avertissements, apercu, operation, resultat.
+    """
+    stockage.exiger_aucune_transaction(dossier)
+    if not appliquer:
+        return _derouler(dossier, operation, None, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere)
+    parametres = lire_parametres_configuration(dossier)
+    valeur_delai = {texte(p.get("cle")): p.get("valeur") for p in parametres}.get("delai_verrou")
+    delai = entier(valeur_delai)
+    delai = delai if isinstance(delai, int) and delai > 0 else 15
+    if origine != "migration":
+        from .numerotation import convention_parametres
+        if not convention_parametres(parametres):
+            excel.mettre_a_niveau_numerotation(dossier)
+    with stockage.Verrou(dossier, auteur, delai, reprendre_verrou) as verrou:
+        return _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere)
+
+
+def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False):
+    lot = lire(dossier)
+    if verrou:
+        if origine != "migration":
+            from .numerotation import convention_lot
+            if not convention_lot(lot):
+                raise Erreur("FICHIERS_INVALIDES", "La numérotation des niveaux doit être mise à niveau avant toute écriture.")
+        stockage.exiger_excel_ferme(lot.chemins)
+    r = rapprocher(lot, resolutions)
+    if r.conflits:
+        raise Erreur("CONFLIT", f"{len(r.conflits)} point(s) à trancher avant de pouvoir écrire. "
+                     "Rien n'a été modifié.", r.conflits)
+
+    ctx = Contexte(lot, r, auteur)
+    for grille in lot.grilles:
+        for cellule in grille.get("colonnes_inconnues", []):
+            ctx.ajouts_a_verifier.append(dict(
+                gravite="info", fichier="Cryothèque.xlsx", onglet=grille["onglet"],
+                cellule=cellule["cellule"], objet=cellule.get("objet") or "",
+                probleme="Colonne ajoutée au tableau de tubes", valeur=cellule["valeur"],
+                proposition="Créer une variable dans la bibliothèque et reporter la valeur",
+                detecte_le=date.today(), resolu="non"))
+    inv = ctx.inv
+    photo_avant_excel = metier.photo(r.avant)
+    depuis_excel = metier.differences(photo_avant_excel, metier.photo(inv))
+    if lot.reference and isinstance(lot.reference.get("configuration"), dict):
+        depuis_excel.extend(metier.differences_configuration(
+            lot.reference["configuration"], metier.photo_config(inv)))
+    avant_op = metier.photo(inv)
+    resultat = operation(ctx) if operation else None
+    from . import objets_poses
+    if operation:
+        cat = objets_poses.catalogue(inv)
+        for objet in inv.objets_poses:
+            objets_poses.verifier(inv, objet, cat)
+    apres_op = metier.photo(inv)
+    par_commande = metier.differences(avant_op, apres_op)
+
+    du_catalogue = getattr(lot.inv, "gabarits_du_catalogue", set())
+    effets = ([dict(e, origine="catalogue" if e["objet"] in du_catalogue else "Excel") for e in depuis_excel]
+              + [dict(e, origine=origine) for e in par_commande])
+    if ctx.remplacer_mouvements is not None:
+        effets.extend(dict(e, origine=origine) for e in _effets_lignes_session(
+            "mouvement", lot.mouvements, ctx.remplacer_mouvements))
+    if ctx.remplacer_corbeille is not None:
+        effets.extend(dict(e, origine=origine) for e in _effets_lignes_session(
+            "corbeille", lot.corbeille, ctx.remplacer_corbeille, ctx.suppressions_definitives))
+    if ctx.remplacer_a_verifier is not None:
+        effets.extend(dict(e, origine=origine) for e in _effets_lignes_session(
+            "a_verifier", lot.a_verifier, ctx.remplacer_a_verifier))
+    effets.extend(dict(objet=x.get("objet") or x.get("cellule") or "import",
+                       adresse=x.get("adresse", ""), champ="À vérifier", avant="",
+                       apres=x.get("probleme", "ligne à vérifier"), origine=origine)
+                   for x in ctx.ajouts_a_verifier)
+    if ctx.remplacer_parametres is not None:
+        parametres_avant = {texte(x.get("cle")): texte(x.get("valeur")) for x in lot.parametres}
+        effets.extend(dict(objet=x.get("cle", "configuration"), adresse="Configuration.xlsx",
+                           champ="paramètre d'inventaire",
+                           avant=parametres_avant.get(texte(x.get("cle")), ""),
+                           apres=texte(x.get("valeur")), origine=origine)
+                       for x in ctx.remplacer_parametres
+                       if parametres_avant.get(texte(x.get("cle")), "") != texte(x.get("valeur")))
+    empreintes_source = ({role: hashlib.sha256(octets).hexdigest()
+                          for role, octets in ctx.source_lot.octets.items()}
+                         if ctx.source_lot else {})
+    signature = hashlib.sha256(json.dumps([lot.empreintes, effets, ctx.ajouts_corbeille,
+                                           ctx.restauration,
+                                           ctx.remplacer_mouvements,
+                                           ctx.remplacer_corbeille, ctx.remplacer_a_verifier,
+                                           ctx.remplacer_parametres, ctx.remplacer_tubes, empreintes_source,
+                                           ctx.signature_details], sort_keys=True,
+                                          default=str).encode()).hexdigest()[:12]
+    if ctx.mouvements or ctx.ajouts_mouvements:
+        # Les refus ne changent rien à l'inventaire mais doivent être notés dans l'onglet.
+        signature = hashlib.sha256((signature + json.dumps(
+            [sorted(ctx.mouvements.items()), ctx.ajouts_mouvements], sort_keys=True, default=str)).encode()).hexdigest()[:12]
+    reponse = dict(applique=False, effets=effets, avertissements=r.avertissements,
+                   apercu=signature, operation=None, resultat=resultat,
+                   restauration=ctx.restauration)
+    if apercu and apercu != signature:
+        raise Erreur("SOURCE_MODIFIEE", "L'inventaire ou la demande a changé depuis l'aperçu validé. "
+                     "Refaites la simulation.")
+    if not verrou:
+        return reponse
+    if (not effets and not resolutions and lot.reference and not ctx.mouvements and not ctx.ajouts_mouvements
+            and not ctx.ajouts_a_verifier and ctx.remplacer_mouvements is None
+            and ctx.remplacer_corbeille is None and ctx.remplacer_a_verifier is None
+            and ctx.remplacer_parametres is None and not ctx.remplacer_tubes):
+        return reponse
+
+    op = operation_id or f"OP-{datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:8]}"
+    maintenant = datetime.now().astimezone().isoformat(timespec="seconds")
+    journal = [dict(date=maintenant, auteur=auteur, operation=op, effet=k, **e)
+               for k, e in enumerate(effets, start=1)]
+
+    inv.date, inv.auteur = date.today(), auteur
+    revision = lot.revision + 1
+    inv.revision = revision
+    modifiees = {e["objet"] for e in effets}
+    retraits = [dict(objet=b.id, type_objet="boîte" if inv.langue == "fr" else "box", nom=b.contenu,
+                     origine=d["origine"], retire_le=date.today(), retire_par=auteur, operation=op,
+                     donnees=json.dumps(d, ensure_ascii=False))
+                for b, d in ctx.retraits]
+    retraits.extend(dict(objet=x["objet"], type_objet=x["type_objet"], nom=x["nom"],
+                         origine=x["origine"], retire_le=date.today(), retire_par=auteur, operation=op,
+                    donnees=json.dumps(x["donnees"], ensure_ascii=False, default=str))
+                    for x in ctx.ajouts_corbeille)
+
+    # Objets de configuration retirés par l'opération (rack vide, tag fusionné…) : leur ligne part.
+    retires = {i for section in ("structure", "tags", "gabarits", "glossaire")
+               for i in avant_op["config"][section] if i not in apres_op["config"][section]}
+    retires.update(ctx.retires_config)
+    base = ctx.source_lot or lot
+    # Une modification de tube sans effet sur les plans physiques conserve leurs feuilles.
+    # Comparer aussi les saisies Excel reprises avant la commande.
+    ids_tubes = set(photo_avant_excel["tubes"]) | set(apres_op["tubes"])
+    conserver_plans = (bool((base.reference or {}).get("zones_plans")) and ctx.source_lot is None
+                       and all(e["objet"] in ids_tubes for e in effets)
+                       and all(photo_avant_excel[k] == apres_op[k] for k in photo_avant_excel if k != "tubes"))
+    boites_tubes_modifies = set()
+    if conserver_plans:
+        for ident in ids_tubes:
+            avant, apres = photo_avant_excel["tubes"].get(ident), apres_op["tubes"].get(ident)
+            if avant != apres:
+                boites_tubes_modifies.update(t["boite"] for t in (avant, apres) if t and t.get("boite"))
+    plans, zones = excel.construire_plans(base, inv, modifiees, revision, auteur, retires,
+                                         conserver_plans=conserver_plans,
+                                         boites_tubes_modifies=boites_tubes_modifies)
+    nouveaux = dict(
+        plans=plans,
+        details=excel.construire_details(base, inv, apres_op, modifiees, retraits, ctx.restaures,
+                                         (base.journal if ctx.source_lot else stockage.lire_journal(dossier)) + journal,
+                                         revision, auteur,
+                                         mouvements=ctx.mouvements,
+                                         ajouts_mouvements=ctx.ajouts_mouvements,
+                                         remplacer_corbeille=ctx.remplacer_corbeille,
+                                         remplacer_mouvements=ctx.remplacer_mouvements,
+                                         ajouts_a_verifier=ctx.ajouts_a_verifier,
+                                         remplacer_a_verifier=ctx.remplacer_a_verifier,
+                                         remplacer_tubes=ctx.remplacer_tubes and ctx.source_lot is None,
+                                         supprimer_tubes=ctx.supprimer_tubes, migration=origine == "migration"),
+        configuration=excel.construire_configuration(base, inv, revision, auteur, retires,
+                                                      # La migration ajoute son marqueur sans reconstruire l’onglet.
+                                                      remplacer_parametres=None if origine == "migration"
+                                                      else ctx.remplacer_parametres))
+    reference = dict(inventaire_id=inv.id, revision=revision, boites=apres_op["boites"],
+                     objets_poses=apres_op["objets_poses"],
+                     tags=apres_op["tags"], configuration=apres_op["config"], zones_plans=zones)
+    _, avertissements_rotation = stockage.publier(lot, nouveaux, reference, journal, op, verrou)
+    reponse.update(applique=True, operation=op)
+    reponse["avertissements"].extend(avertissements_rotation)
+    try:
+        if pdf_en_arriere:
+            from . import pdf_differe
+            pdf_differe.demander(dossier, inv)
+        else:
+            pdf.ecrire(dossier, inv)  # PDF de consultation pour les téléphones (§ 17.2)
+    except Exception as e:  # les classeurs sont déjà enregistrés : on prévient sans annuler
+        reponse["avertissements"] = list(reponse["avertissements"]) + [f"PDF de consultation non recréé : {e}"]
+    return reponse
+
+
+def _effets_lignes_session(type_, avant, apres, suppressions_definitives=()):
+    """Décrit les changements de lignes Excel restaurées par annuler/rétablir."""
+    cle = "id" if type_ == "mouvement" else "objet"
+    avant = {texte(l.get(cle)) or f"ligne-{i}": l for i, l in enumerate(avant, start=1)}
+    apres = {texte(l.get(cle)) or f"ligne-{i}": l for i, l in enumerate(apres, start=1)}
+    res = []
+    for ident in dict.fromkeys([*avant, *apres]):
+        ancien, nouveau = avant.get(ident), apres.get(ident)
+        if ancien == nouveau:
+            continue
+        if type_ == "mouvement":
+            lieu = texte((nouveau or ancien).get("objet"))
+            label = lambda ligne: ("absente" if ligne is None else
+                                   f"{texte(ligne.get('action'))} — {texte(ligne.get('etat')) or 'en attente'}")
+            champ = "demande de mouvement"
+        elif type_ == "corbeille":
+            lieu = texte((nouveau or ancien).get("origine"))
+            label = lambda ligne: ("supprimée définitivement" if ident in suppressions_definitives
+                                   else "restaurée") if ligne is None else "dans la corbeille"
+            champ = "corbeille"
+        else:
+            lieu = texte((nouveau or ancien).get("cellule"))
+            label = lambda ligne: "absente" if ligne is None else texte(ligne.get("probleme")) or "à vérifier"
+            champ = "À vérifier"
+        res.append(dict(objet=ident, adresse=lieu, champ=champ,
+                        avant=label(ancien), apres=label(nouveau)))
+    return res
+
+
+class InstantaneSession:
+    """État métier et lignes de travail nécessaires pour annuler une écriture."""
+
+    def __init__(self, inv, corbeille, mouvements, a_verifier=(), lot=None, conserver_classeurs=False):
+        self.inv = deepcopy(inv)
+        self.corbeille = deepcopy(corbeille)
+        self.mouvements = deepcopy(mouvements)
+        self.a_verifier = deepcopy(a_verifier)
+        self.source_lot = deepcopy(lot) if conserver_classeurs and lot is not None else None
+        empreintes_lot = ({cle: hashlib.sha256(valeur).hexdigest() for cle, valeur in lot.octets.items()}
+                          if conserver_classeurs and lot is not None else {})
+        self.empreinte = self.calculer_empreinte(inv, corbeille, mouvements, a_verifier, empreintes_lot)
+
+    @staticmethod
+    def calculer_empreinte(inv, corbeille, mouvements, a_verifier, empreintes_lot=None):
+        brut = json.dumps([inv.id, metier.photo(inv), corbeille, mouvements, a_verifier, empreintes_lot or {}],
+                          ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        return hashlib.sha256(brut).hexdigest()
+
+
+class SessionAnnulation:
+    """Pile en mémoire propre à un serveur d'interface, détruite à sa fermeture."""
+
+    def __init__(self):
+        self.annulations = []
+        self.retablissements = []
+        self.courant = None
+        self.operations_client = {}
+
+    def resultat_client(self, identifiant):
+        resultat = self.operations_client.get(identifiant)
+        return deepcopy(resultat) if resultat is not None else None
+
+    def noter_resultat_client(self, identifiant, resultat):
+        self.operations_client[identifiant] = deepcopy(resultat)
+        while len(self.operations_client) > 128:
+            self.operations_client.pop(next(iter(self.operations_client)))
+
+    def enregistrer(self, avant, apres, description):
+        if self.courant and self.courant.empreinte == avant.empreinte:
+            avant = self.courant
+        self.annulations.append(dict(avant=avant, apres=apres, description=description))
+        self.retablissements.clear()
+        self.courant = apres
+
+    def prochain(self, action):
+        pile = self.annulations if action == "annuler" else self.retablissements
+        if not pile:
+            nom = "annuler" if action == "annuler" else "rétablir"
+            raise Erreur("INTROUVABLE", f"Aucune action à {nom} dans cette session.")
+        return pile[-1]
+
+    def confirmer(self, action):
+        if action == "annuler":
+            entree = self.annulations.pop()
+            self.retablissements.append(entree)
+            self.courant = entree["avant"]
+        else:
+            entree = self.retablissements.pop()
+            self.annulations.append(entree)
+            self.courant = entree["apres"]
+
+    def etat(self):
+        return dict(annuler=bool(self.annulations), retablir=bool(self.retablissements),
+                    annuler_description=self.annulations[-1]["description"] if self.annulations else "",
+                    retablir_description=self.retablissements[-1]["description"] if self.retablissements else "")

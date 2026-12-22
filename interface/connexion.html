@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Connexion · Cryothèque</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="apple-touch-icon" href="icone-ecran.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="connexion-partagee">
+  <main class="carte-connexion">
+    <h1><picture><source srcset="logo-sombre.png" media="(prefers-color-scheme: dark)"><img class="logo" src="logo.png" alt="" width="56" height="56"></picture> Cryothèque</h1>
+    <p>Accès au serveur de votre laboratoire. Demandez le code temporaire à la personne qui l’a démarré.</p>
+    <form id="connexion">
+      <label for="code">Code d’accès temporaire</label>
+      <input id="code" name="code" type="password" autocomplete="off" required maxlength="64" autocapitalize="none" spellcheck="false">
+      <label for="nom">Votre nom pour le journal</label>
+      <input id="nom" name="nom" type="text" autocomplete="name" required maxlength="60">
+      <button class="principal" type="submit">Ouvrir l’inventaire</button>
+      <p id="erreur-connexion" role="alert" aria-live="polite"></p>
+    </form>
+    <p class="aide">Le nom est une étiquette déclarée par la personne connectée, pas un compte vérifié. Le serveur n’enregistre pas le code.</p>
+  </main>
+  <script src="connexion.js" defer></script>
+</body>
+</html>

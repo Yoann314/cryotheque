@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lance la commande cryotheque depuis n'importe quel dossier.
+RACINE=$(dirname "$0")
+PYTHONPATH="$RACINE${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 \
+    exec "$RACINE/.venv/bin/python" -m programme "$@"

@@ -1,0 +1,130 @@
+<div align="center">
+
+<img src="interface/logo.png" alt="Cryothèque logo" width="150">
+
+# Cryothèque
+
+**See inside your lab freezers without opening them.**
+
+A 3D inventory for freezers, fridges, nitrogen tanks and shelves, stored in plain Excel files.
+
+[**Try the online demo**](https://yoann314.github.io/cryotheque/) · [**Download**](https://github.com/Yoann314/cryotheque/releases/latest) · [User guide](docs/GUIDE-en.md) · [Guide en français](docs/GUIDE.md)
+
+[![Tests, downloads and demo](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml/badge.svg)](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml)
+
+<img src="docs/images/freezer.jpg" alt="A −80 °C freezer opened in 3D, with four shelves of racks" width="860">
+
+</div>
+
+## What it does
+
+Open the freezer, pull out the rack, open the box, find the tube. The screen shows the same thing as the real
+freezer, so anyone in the team can find a sample.
+
+| Pull out a rack | Open a box |
+| --- | --- |
+| <img src="docs/images/rack.jpg" alt="A rack pulled out of the freezer, with coloured boxes inside"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes, each holding small aliquots, next to its table"> |
+
+- **Four views of the same inventory:** 3D, 2D, list and Excel.
+- **Your own equipment:** build freezers, fridges, nitrogen tanks, cabinets and shelves by dragging in shelves,
+  drawers and racks.
+- **All kinds of storage:** tube boxes, 15 and 50 mL tubes (even with small tubes inside), slides, plates, bags,
+  bottles and kits.
+- **Fast entry:** paste a list from Excel, import a table, or type straight into the box.
+- **Find anything:** search by name, address, tag, sample type or date.
+- **Safe to use:** undo, full history, a backup before each change, and restore.
+- **On paper too:** A4 box maps, and QR codes for boxes and tubes.
+- **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
+
+## Try it
+
+### In your browser
+
+Open the [online demo](https://yoann314.github.io/cryotheque/) on a computer. It is the real program with a fictional
+lab. Change anything you like: your changes stay in your browser, and reloading the page starts over.
+
+### On your computer
+
+There is nothing to install. The download holds the program and the same fictional lab.
+
+| System | Download | Then double-click |
+| --- | --- | --- |
+| **Mac** (Apple chip or Intel) | [Cryotheque-Mac.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Mac.zip) | `Cryothèque.app` |
+| **Windows** (Intel, AMD or ARM) | [Cryotheque-Windows.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Windows.zip) | `Cryothèque (Windows).vbs` |
+| **Linux** (x86-64) | [Cryotheque-Linux.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Linux.zip) | `Cryothèque (Linux).desktop` |
+
+1. Unzip the **whole** file and keep its contents together.
+2. Open the folder `Cryotheque`, then `Cryothèque (software)`.
+3. Double-click the file shown in the table. Close the window to stop the program.
+
+<details>
+<summary><strong>My computer shows a warning or refuses to open it</strong></summary>
+
+<br>
+
+The program is not signed yet, so your system does not know its author.
+
+- **Mac:** open **System Settings › Privacy & Security** and choose **Open Anyway**. If the app then says it is not in
+  its folder, move it to another folder in Finder and move it back.
+- **Windows:** if a security warning appears, choose to open the file. Some institutions block `.vbs` files.
+- **Linux:** right-click the file and choose **Run as a Program** or **Allow Launching**.
+- **Still stuck?** The folder `logiciel/depannage` holds launchers that show the error message. Copy it into an
+  [issue](https://github.com/Yoann314/cryotheque/issues).
+
+</details>
+
+## Your data stays yours
+
+- Everything is saved in three Excel files that you can read without the program.
+- There is no account and no cloud. The program runs on your computer and sends nothing out.
+- Put the folder on a shared drive and several people can use it. Each action is saved at once. If two people save at
+  the same moment, one waits for the other; if both change the same tube, the program shows the conflict.
+- Keep your own backup of the folder, as for any important file: see [Independent backup](docs/SAUVEGARDE.md) (in French).
+
+## For developers
+
+The program is written in Python with one dependency, `openpyxl`. The interface is plain JavaScript with Three.js and
+needs no build step.
+
+```bash
+git clone https://github.com/Yoann314/cryotheque.git
+cd cryotheque
+python3 -m venv .venv
+.venv/bin/python -m pip install openpyxl
+.venv/bin/python -m programme -d demo/labo-fictif ouvrir
+```
+
+It needs Python 3.9 or later. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
+
+| To do this | Run |
+| --- | --- |
+| Create an empty inventory | `.venv/bin/python -m programme initialiser --vers my-lab --langue en --nom "My lab"` |
+| Open it | `.venv/bin/python -m programme -d my-lab ouvrir` |
+| Run the tests | `.venv/bin/python -m unittest discover -s tests -t .` |
+| Build the three downloads | `.venv/bin/python -m outils.paquets dist` |
+| Build the online demo | `.venv/bin/python -m outils.site_demo.construire site` |
+
+| Folder | Contents |
+| --- | --- |
+| `programme/` | Inventory rules, Excel files, local server |
+| `interface/` | Pages, 3D scene, translations |
+| `modeles/` | Empty inventories and their generator |
+| `outils/` | Downloads, online demo, launchers |
+| `tests/` | Automatic tests |
+| `docs/` | Guides, [file format](docs/format-fichiers.md), [building a release](docs/DISTRIBUTION.md) (in French) |
+
+The code and its comments are in French. Issues and pull requests are welcome in English or French.
+
+## Contributing
+
+- **A problem or an idea?** Open an [issue](https://github.com/Yoann314/cryotheque/issues). Say which system you use
+  and what you expected to see.
+- **A change to the code?** Open a pull request. The tests run by themselves, and the maintainer decides what goes in.
+- **Never attach a real inventory.** Show the problem with the fictional lab.
+
+## Licence
+
+No licence has been chosen yet. You may download the program and try it; all other rights are reserved for now.
+
+Three.js is included under the MIT licence ([text](interface/lib/LICENSE-three.txt)). The downloads also contain Python
+and openpyxl, with their own licences.

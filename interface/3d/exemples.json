@@ -1,0 +1,8397 @@
+{
+ "boites_galerie": {
+  "falcon15": "BX18",
+  "falcon50": "BX19",
+  "lames25": "BX20",
+  "falcon4": "BX21",
+  "grille10": "BX22",
+  "compartiments": "BX23",
+  "libre": "BX24",
+  "azote": "BX25",
+  "grille9": "BX17"
+ },
+ "appareils": [
+  {
+   "id": "AP1",
+   "nom": "FIFI",
+   "type": "Congélateur vertical",
+   "genre": "vertical",
+   "temperature": "-80 °C",
+   "piece": "",
+   "tags": [],
+   "blocs": [
+    {
+     "titre": [
+      "Étage 1"
+     ],
+     "entetes": [
+      "Rack 1",
+      "Rack 2",
+      "Rack 3",
+      "Rack 4"
+     ],
+     "lignes": [
+      {
+       "libelle": "T1",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-1-1-1-1",
+          "boite": "BX1"
+         },
+         {
+          "adresse": "FIFI-1-1-1-2",
+          "boite": "BX2"
+         },
+         {
+          "adresse": "FIFI-1-1-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-2-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-3-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-4-1-1",
+          "boite": "BX18"
+         },
+         {
+          "adresse": "FIFI-1-4-1-2",
+          "boite": "BX19"
+         },
+         {
+          "adresse": "FIFI-1-4-1-3",
+          "boite": "BX20"
+         },
+         {
+          "adresse": "FIFI-1-4-1-4",
+          "boite": "BX21"
+         },
+         {
+          "adresse": "FIFI-1-4-1-5",
+          "boite": "BX22"
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T2",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-1-1-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-2-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-3-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-4-2-1",
+          "boite": "BX23"
+         },
+         {
+          "adresse": "FIFI-1-4-2-2",
+          "boite": "BX24"
+         },
+         {
+          "adresse": "FIFI-1-4-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-2-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T3",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-1-1-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-2-3-1",
+          "boite": "BX3"
+         },
+         {
+          "adresse": "FIFI-1-2-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-3-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-4-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-3-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T4",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-1-1-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-1-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-2-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-2-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-3-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-3-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-1-4-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-1-4-4-5",
+          "boite": null
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "titre": [
+      "Étage 2"
+     ],
+     "entetes": [
+      "Rack 1",
+      "Rack 2",
+      "Rack 3  ·  Neuro",
+      "Rack 4  ·  Équipe B"
+     ],
+     "lignes": [
+      {
+       "libelle": "T1",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-2-1-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-2-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-3-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-1-4",
+          "boite": "BX17"
+         },
+         {
+          "adresse": "FIFI-2-3-1-5",
+          "boite": "BX4"
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-4-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-1-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T2",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-2-1-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-2-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-3-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-4-2-1",
+          "boite": "BX5"
+         },
+         {
+          "adresse": "FIFI-2-4-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-2-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T3",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-2-1-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-2-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-3-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-4-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-3-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T4",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-2-1-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-1-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-2-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-2-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-3-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-3-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-2-4-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-2-4-4-5",
+          "boite": null
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "titre": [
+      "Étage 3"
+     ],
+     "entetes": [
+      "Rack 1",
+      "Rack 2",
+      "Rack 3",
+      "Rack 4"
+     ],
+     "lignes": [
+      {
+       "libelle": "T1",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-3-1-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-2-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-3-1-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-1-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-4-1-1",
+          "boite": "BX7"
+         },
+         {
+          "adresse": "FIFI-3-4-1-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-1-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-1-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-1-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T2",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-3-1-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-2-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-3-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-2-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-4-2-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-2-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-2-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-2-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-2-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T3",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-3-1-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-2-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-3-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-3-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-4-3-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-3-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-3-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-3-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-3-5",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "T4",
+       "groupes": [
+        [
+         {
+          "adresse": "FIFI-3-1-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-1-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-2-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-4-3",
+          "boite": "BX6"
+         },
+         {
+          "adresse": "FIFI-3-2-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-2-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-3-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-3-4-5",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "FIFI-3-4-4-1",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-4-2",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-4-3",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-4-4",
+          "boite": null
+         },
+         {
+          "adresse": "FIFI-3-4-4-5",
+          "boite": null
+         }
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "places": 240,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "heriter_tags": true,
+   "photo_disponible": false,
+   "gabarit_boite": "GB01",
+   "colonnes_tiroirs": 1,
+   "rangees_tiroirs": null,
+   "marque": "",
+   "modele": "",
+   "numero_serie": "",
+   "numero_inventaire": "",
+   "date_achat": "",
+   "contrat_maintenance": "",
+   "dernier_degivrage": "",
+   "prochaine_maintenance": "",
+   "jours_maintenance": null,
+   "alerte_maintenance": "",
+   "contact_alarme": "",
+   "emplacement_cle": "",
+   "consigne_panne": "",
+   "boites": 15,
+   "description": {
+    "nom": "FIFI",
+    "type": "vertical",
+    "temperature": "-80 °C",
+    "piece": "",
+    "gabarit_boite": "GB01",
+    "tags": [],
+    "dimensions": [
+     null,
+     null,
+     null
+    ],
+    "libelles_niveaux": [],
+    "hierarchie_libre": false,
+    "notation_positions": "",
+    "ordre_remplissage": "",
+    "sauter_i": null,
+    "heriter_tags": true,
+    "etages": [
+     {
+      "disposition": "racks",
+      "racks": 4,
+      "gabarit": "GR04"
+     },
+     {
+      "disposition": "racks",
+      "racks": 4,
+      "gabarit": "GR04"
+     },
+     {
+      "disposition": "racks",
+      "racks": 4,
+      "gabarit": "GR04"
+     }
+    ]
+   },
+   "racks": [
+    {
+     "id": "RK1",
+     "nom": "Rack 1",
+     "adresse": "FIFI-1-1",
+     "etage": 1,
+     "position": 1,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 2
+    },
+    {
+     "id": "RK2",
+     "nom": "Rack 2",
+     "adresse": "FIFI-1-2",
+     "etage": 1,
+     "position": 2,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 1
+    },
+    {
+     "id": "RK3",
+     "nom": "Rack 3",
+     "adresse": "FIFI-1-3",
+     "etage": 1,
+     "position": 3,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK4",
+     "nom": "Rack 4",
+     "adresse": "FIFI-1-4",
+     "etage": 1,
+     "position": 4,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 7
+    },
+    {
+     "id": "RK5",
+     "nom": "Rack 1",
+     "adresse": "FIFI-2-1",
+     "etage": 2,
+     "position": 1,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK6",
+     "nom": "Rack 2",
+     "adresse": "FIFI-2-2",
+     "etage": 2,
+     "position": 2,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK7",
+     "nom": "Rack 3",
+     "adresse": "FIFI-2-3",
+     "etage": 2,
+     "position": 3,
+     "gabarit": "4 × 5",
+     "tags": [
+      "Neuro"
+     ],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 2
+    },
+    {
+     "id": "RK8",
+     "nom": "Rack 4",
+     "adresse": "FIFI-2-4",
+     "etage": 2,
+     "position": 4,
+     "gabarit": "4 × 5",
+     "tags": [
+      "Équipe B"
+     ],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 1
+    },
+    {
+     "id": "RK9",
+     "nom": "Rack 1",
+     "adresse": "FIFI-3-1",
+     "etage": 3,
+     "position": 1,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK10",
+     "nom": "Rack 2",
+     "adresse": "FIFI-3-2",
+     "etage": 3,
+     "position": 2,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 1
+    },
+    {
+     "id": "RK11",
+     "nom": "Rack 3",
+     "adresse": "FIFI-3-3",
+     "etage": 3,
+     "position": 3,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK12",
+     "nom": "Rack 4",
+     "adresse": "FIFI-3-4",
+     "etage": 3,
+     "position": 4,
+     "gabarit": "4 × 5",
+     "tags": [],
+     "couleur": "",
+     "heriter_tags": true,
+     "tiroirs": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "boites": 1
+    }
+   ],
+   "etages": [
+    {
+     "numero": 1,
+     "nom": "",
+     "disposition": "racks",
+     "boites": 10
+    },
+    {
+     "numero": 2,
+     "nom": "",
+     "disposition": "racks",
+     "boites": 3
+    },
+    {
+     "numero": 3,
+     "nom": "",
+     "disposition": "racks",
+     "boites": 2
+    }
+   ],
+   "tiroirs": []
+  },
+  {
+   "id": "AP2",
+   "nom": "CUVE 1",
+   "type": "Cuve d’azote",
+   "genre": "azote",
+   "temperature": "-196 °C (azote)",
+   "piece": "",
+   "tags": [],
+   "blocs": [
+    {
+     "titre": [
+      "Canister 1"
+     ],
+     "entetes": [
+      "Canne 1",
+      "Canne 2",
+      "Canne 3",
+      "Canne 4"
+     ],
+     "lignes": [
+      {
+       "libelle": "Niveau 1",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-1-1",
+          "boite": "BX25"
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-1-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-1-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-1-1",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "Niveau 2",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-2-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-2-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-2-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-2-1",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "Niveau 3",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-3-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-3-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-3-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-3-1",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "Niveau 4",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-4-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-4-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-4-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-4-1",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "Niveau 5",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-5-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-5-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-5-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-5-1",
+          "boite": null
+         }
+        ]
+       ]
+      },
+      {
+       "libelle": "Niveau 6",
+       "groupes": [
+        [
+         {
+          "adresse": "CUVE 1-1-1-6-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-2-6-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-3-6-1",
+          "boite": null
+         }
+        ],
+        [
+         {
+          "adresse": "CUVE 1-1-4-6-1",
+          "boite": null
+         }
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "places": 24,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "heriter_tags": true,
+   "photo_disponible": false,
+   "gabarit_boite": "GB01",
+   "colonnes_tiroirs": 1,
+   "rangees_tiroirs": null,
+   "marque": "",
+   "modele": "",
+   "numero_serie": "",
+   "numero_inventaire": "",
+   "date_achat": "",
+   "contrat_maintenance": "",
+   "dernier_degivrage": "",
+   "prochaine_maintenance": "",
+   "jours_maintenance": null,
+   "alerte_maintenance": "",
+   "contact_alarme": "",
+   "emplacement_cle": "",
+   "consigne_panne": "",
+   "boites": 1,
+   "description": {
+    "nom": "CUVE 1",
+    "type": "azote",
+    "temperature": "-196 °C (azote)",
+    "piece": "",
+    "gabarit_boite": "GB01",
+    "tags": [],
+    "dimensions": [
+     null,
+     null,
+     null
+    ],
+    "libelles_niveaux": [],
+    "hierarchie_libre": false,
+    "notation_positions": "",
+    "ordre_remplissage": "",
+    "sauter_i": null,
+    "heriter_tags": true,
+    "etages": [
+     {
+      "disposition": "racks",
+      "racks": 4,
+      "gabarit": "GR9"
+     }
+    ]
+   },
+   "racks": [
+    {
+     "id": "RK13",
+     "nom": "Canne 1",
+     "adresse": "CUVE 1-1-1",
+     "etage": 1,
+     "position": 1,
+     "gabarit": "Rack 6 tiroirs × 1 boîtes",
+     "tags": [],
+     "couleur": "#0072B2",
+     "heriter_tags": true,
+     "tiroirs": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "boites": 1
+    },
+    {
+     "id": "RK14",
+     "nom": "Canne 2",
+     "adresse": "CUVE 1-1-2",
+     "etage": 1,
+     "position": 2,
+     "gabarit": "Rack 6 tiroirs × 1 boîtes",
+     "tags": [],
+     "couleur": "#D55E00",
+     "heriter_tags": true,
+     "tiroirs": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK15",
+     "nom": "Canne 3",
+     "adresse": "CUVE 1-1-3",
+     "etage": 1,
+     "position": 3,
+     "gabarit": "Rack 6 tiroirs × 1 boîtes",
+     "tags": [],
+     "couleur": "#CC79A7",
+     "heriter_tags": true,
+     "tiroirs": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "boites": 0
+    },
+    {
+     "id": "RK16",
+     "nom": "Canne 4",
+     "adresse": "CUVE 1-1-4",
+     "etage": 1,
+     "position": 4,
+     "gabarit": "Rack 6 tiroirs × 1 boîtes",
+     "tags": [],
+     "couleur": "#000000",
+     "heriter_tags": true,
+     "tiroirs": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "boites": 0
+    }
+   ],
+   "etages": [
+    {
+     "numero": 1,
+     "nom": "",
+     "disposition": "racks",
+     "boites": 1
+    }
+   ],
+   "tiroirs": []
+  }
+ ],
+ "boites": {
+  "BX1": {
+   "id": "BX1",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-1-1-1",
+   "contenu": "Sérums cohorte A",
+   "tags": [
+    "Alice"
+   ],
+   "tags_herites": [],
+   "couleur": "#F9D9A0",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB02",
+   "capacite": 100,
+   "lignes": 10,
+   "colonnes": 10,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 1,
+     "colonne": 10,
+     "texte": "A10"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 10,
+     "texte": "B10"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 10,
+     "texte": "C10"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 10,
+     "texte": "D10"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 10,
+     "texte": "E10"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 10,
+     "texte": "F10"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 10,
+     "texte": "G10"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 10,
+     "texte": "H10"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 10,
+     "texte": "I10"
+    },
+    {
+     "ligne": 10,
+     "colonne": 1,
+     "texte": "J1"
+    },
+    {
+     "ligne": 10,
+     "colonne": 2,
+     "texte": "J2"
+    },
+    {
+     "ligne": 10,
+     "colonne": 3,
+     "texte": "J3"
+    },
+    {
+     "ligne": 10,
+     "colonne": 4,
+     "texte": "J4"
+    },
+    {
+     "ligne": 10,
+     "colonne": 5,
+     "texte": "J5"
+    },
+    {
+     "ligne": 10,
+     "colonne": 6,
+     "texte": "J6"
+    },
+    {
+     "ligne": 10,
+     "colonne": 7,
+     "texte": "J7"
+    },
+    {
+     "ligne": 10,
+     "colonne": 8,
+     "texte": "J8"
+    },
+    {
+     "ligne": 10,
+     "colonne": 9,
+     "texte": "J9"
+    },
+    {
+     "ligne": 10,
+     "colonne": 10,
+     "texte": "J10"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX2": {
+   "id": "BX2",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-1-1-2",
+   "contenu": "Sérums cohorte B",
+   "tags": [
+    "Alice"
+   ],
+   "tags_herites": [],
+   "couleur": "#F9D9A0",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB02",
+   "capacite": 100,
+   "lignes": 10,
+   "colonnes": 10,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 1,
+     "colonne": 10,
+     "texte": "A10"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 10,
+     "texte": "B10"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 10,
+     "texte": "C10"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 10,
+     "texte": "D10"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 10,
+     "texte": "E10"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 10,
+     "texte": "F10"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 10,
+     "texte": "G10"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 10,
+     "texte": "H10"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 10,
+     "texte": "I10"
+    },
+    {
+     "ligne": 10,
+     "colonne": 1,
+     "texte": "J1"
+    },
+    {
+     "ligne": 10,
+     "colonne": 2,
+     "texte": "J2"
+    },
+    {
+     "ligne": 10,
+     "colonne": 3,
+     "texte": "J3"
+    },
+    {
+     "ligne": 10,
+     "colonne": 4,
+     "texte": "J4"
+    },
+    {
+     "ligne": 10,
+     "colonne": 5,
+     "texte": "J5"
+    },
+    {
+     "ligne": 10,
+     "colonne": 6,
+     "texte": "J6"
+    },
+    {
+     "ligne": 10,
+     "colonne": 7,
+     "texte": "J7"
+    },
+    {
+     "ligne": 10,
+     "colonne": 8,
+     "texte": "J8"
+    },
+    {
+     "ligne": 10,
+     "colonne": 9,
+     "texte": "J9"
+    },
+    {
+     "ligne": 10,
+     "colonne": 10,
+     "texte": "J10"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX3": {
+   "id": "BX3",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-2-3-1",
+   "contenu": "Anticorps primaires",
+   "tags": [
+    "Bruno"
+   ],
+   "tags_herites": [],
+   "couleur": "#BFE3F7",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": true,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX17": {
+   "id": "BX17",
+   "appareil": "AP1",
+   "adresse": "FIFI-2-3-1-4",
+   "contenu": "RB1",
+   "tags": [
+    "LEC2"
+   ],
+   "tags_herites": [
+    "Neuro"
+   ],
+   "couleur": null,
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "4 / 81",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX4": {
+   "id": "BX4",
+   "appareil": "AP1",
+   "adresse": "FIFI-2-3-1-5",
+   "contenu": "RB2",
+   "tags": [
+    "LEC2"
+   ],
+   "tags_herites": [
+    "Neuro"
+   ],
+   "couleur": null,
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX5": {
+   "id": "BX5",
+   "appareil": "AP1",
+   "adresse": "FIFI-2-4-2-1",
+   "contenu": "Lysats WB 2026",
+   "tags": [],
+   "tags_herites": [
+    "Équipe B"
+   ],
+   "couleur": null,
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX6": {
+   "id": "BX6",
+   "appareil": "AP1",
+   "adresse": "FIFI-3-2-4-3",
+   "contenu": "AAV-GFP lots 1-3",
+   "tags": [
+    "Bruno"
+   ],
+   "tags_herites": [],
+   "couleur": "#BFE3F7",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "OGM",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX7": {
+   "id": "BX7",
+   "appareil": "AP1",
+   "adresse": "FIFI-3-4-1-1",
+   "contenu": "RB3 / RB4",
+   "tags": [
+    "Alice"
+   ],
+   "tags_herites": [],
+   "couleur": "#F9D9A0",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "Ancienne habitude : deux boîtes notées dans la même case.",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX18": {
+   "id": "BX18",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-1-1",
+   "contenu": "Milieux 15 mL",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#E69F00",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "13 / 25",
+   "genre": "grille",
+   "gabarit": "GB14",
+   "capacite": 25,
+   "lignes": 5,
+   "colonnes": 5,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "15",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX19": {
+   "id": "BX19",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-1-2",
+   "contenu": "Sérums 50 mL",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#56B4E9",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "7 / 16",
+   "genre": "grille",
+   "gabarit": "GB15",
+   "capacite": 16,
+   "lignes": 4,
+   "colonnes": 4,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "50",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX20": {
+   "id": "BX20",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-1-3",
+   "contenu": "Coupes cerveau",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#009E73",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "3 / 25",
+   "genre": "grille",
+   "gabarit": "GB11",
+   "capacite": 25,
+   "lignes": 5,
+   "colonnes": 5,
+   "horizontal": false,
+   "lames": true,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX21": {
+   "id": "BX21",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-1-4",
+   "contenu": "Falcon couchés",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#F0E442",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "2 / 4",
+   "genre": "libre",
+   "gabarit": "GB10",
+   "capacite": 4,
+   "lignes": null,
+   "colonnes": null,
+   "horizontal": true,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX22": {
+   "id": "BX22",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-1-5",
+   "contenu": "Microtubes",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#0072B2",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "4 / 100",
+   "genre": "grille",
+   "gabarit": "GB02",
+   "capacite": 100,
+   "lignes": 10,
+   "colonnes": 10,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 1,
+     "colonne": 10,
+     "texte": "A10"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 10,
+     "texte": "B10"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 10,
+     "texte": "C10"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 10,
+     "texte": "D10"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 10,
+     "texte": "E10"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 10,
+     "texte": "F10"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 10,
+     "texte": "G10"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 10,
+     "texte": "H10"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 10,
+     "texte": "I10"
+    },
+    {
+     "ligne": 10,
+     "colonne": 1,
+     "texte": "J1"
+    },
+    {
+     "ligne": 10,
+     "colonne": 2,
+     "texte": "J2"
+    },
+    {
+     "ligne": 10,
+     "colonne": 3,
+     "texte": "J3"
+    },
+    {
+     "ligne": 10,
+     "colonne": 4,
+     "texte": "J4"
+    },
+    {
+     "ligne": 10,
+     "colonne": 5,
+     "texte": "J5"
+    },
+    {
+     "ligne": 10,
+     "colonne": 6,
+     "texte": "J6"
+    },
+    {
+     "ligne": 10,
+     "colonne": 7,
+     "texte": "J7"
+    },
+    {
+     "ligne": 10,
+     "colonne": 8,
+     "texte": "J8"
+    },
+    {
+     "ligne": 10,
+     "colonne": 9,
+     "texte": "J9"
+    },
+    {
+     "ligne": 10,
+     "colonne": 10,
+     "texte": "J10"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX23": {
+   "id": "BX23",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-2-1",
+   "contenu": "Gros tubes",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#D55E00",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "2 / 12",
+   "genre": "compartiments",
+   "gabarit": "GB07",
+   "capacite": 12,
+   "lignes": null,
+   "colonnes": 12,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": null,
+     "colonne": 1,
+     "texte": "#1"
+    },
+    {
+     "ligne": null,
+     "colonne": 2,
+     "texte": "#2"
+    },
+    {
+     "ligne": null,
+     "colonne": 3,
+     "texte": "#3"
+    },
+    {
+     "ligne": null,
+     "colonne": 4,
+     "texte": "#4"
+    },
+    {
+     "ligne": null,
+     "colonne": 5,
+     "texte": "#5"
+    },
+    {
+     "ligne": null,
+     "colonne": 6,
+     "texte": "#6"
+    },
+    {
+     "ligne": null,
+     "colonne": 7,
+     "texte": "#7"
+    },
+    {
+     "ligne": null,
+     "colonne": 8,
+     "texte": "#8"
+    },
+    {
+     "ligne": null,
+     "colonne": 9,
+     "texte": "#9"
+    },
+    {
+     "ligne": null,
+     "colonne": 10,
+     "texte": "#10"
+    },
+    {
+     "ligne": null,
+     "colonne": 11,
+     "texte": "#11"
+    },
+    {
+     "ligne": null,
+     "colonne": 12,
+     "texte": "#12"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX24": {
+   "id": "BX24",
+   "appareil": "AP1",
+   "adresse": "FIFI-1-4-2-2",
+   "contenu": "Sachet",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#CC79A7",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "3",
+   "genre": "libre",
+   "gabarit": "GB12",
+   "capacite": null,
+   "lignes": null,
+   "colonnes": null,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": true,
+   "positions": [],
+   "groupes_positions": [],
+   "photo_disponible": false
+  },
+  "BX25": {
+   "id": "BX25",
+   "appareil": "AP2",
+   "adresse": "CUVE 1-1-1-1-1",
+   "contenu": "Lignées HEK",
+   "tags": [],
+   "tags_herites": [],
+   "couleur": "#000000",
+   "heriter_tags": true,
+   "notation_positions": "",
+   "ordre_remplissage": "",
+   "sauter_i": null,
+   "remarques": "",
+   "precieuse": false,
+   "risque": "",
+   "empruntee": false,
+   "emprunteur": "",
+   "remplissage": "3 / 81",
+   "genre": "grille",
+   "gabarit": "GB01",
+   "capacite": 81,
+   "lignes": 9,
+   "colonnes": 9,
+   "horizontal": false,
+   "lames": false,
+   "falcon": "",
+   "sachet": false,
+   "positions": [
+    {
+     "ligne": 1,
+     "colonne": 1,
+     "texte": "A1"
+    },
+    {
+     "ligne": 1,
+     "colonne": 2,
+     "texte": "A2"
+    },
+    {
+     "ligne": 1,
+     "colonne": 3,
+     "texte": "A3"
+    },
+    {
+     "ligne": 1,
+     "colonne": 4,
+     "texte": "A4"
+    },
+    {
+     "ligne": 1,
+     "colonne": 5,
+     "texte": "A5"
+    },
+    {
+     "ligne": 1,
+     "colonne": 6,
+     "texte": "A6"
+    },
+    {
+     "ligne": 1,
+     "colonne": 7,
+     "texte": "A7"
+    },
+    {
+     "ligne": 1,
+     "colonne": 8,
+     "texte": "A8"
+    },
+    {
+     "ligne": 1,
+     "colonne": 9,
+     "texte": "A9"
+    },
+    {
+     "ligne": 2,
+     "colonne": 1,
+     "texte": "B1"
+    },
+    {
+     "ligne": 2,
+     "colonne": 2,
+     "texte": "B2"
+    },
+    {
+     "ligne": 2,
+     "colonne": 3,
+     "texte": "B3"
+    },
+    {
+     "ligne": 2,
+     "colonne": 4,
+     "texte": "B4"
+    },
+    {
+     "ligne": 2,
+     "colonne": 5,
+     "texte": "B5"
+    },
+    {
+     "ligne": 2,
+     "colonne": 6,
+     "texte": "B6"
+    },
+    {
+     "ligne": 2,
+     "colonne": 7,
+     "texte": "B7"
+    },
+    {
+     "ligne": 2,
+     "colonne": 8,
+     "texte": "B8"
+    },
+    {
+     "ligne": 2,
+     "colonne": 9,
+     "texte": "B9"
+    },
+    {
+     "ligne": 3,
+     "colonne": 1,
+     "texte": "C1"
+    },
+    {
+     "ligne": 3,
+     "colonne": 2,
+     "texte": "C2"
+    },
+    {
+     "ligne": 3,
+     "colonne": 3,
+     "texte": "C3"
+    },
+    {
+     "ligne": 3,
+     "colonne": 4,
+     "texte": "C4"
+    },
+    {
+     "ligne": 3,
+     "colonne": 5,
+     "texte": "C5"
+    },
+    {
+     "ligne": 3,
+     "colonne": 6,
+     "texte": "C6"
+    },
+    {
+     "ligne": 3,
+     "colonne": 7,
+     "texte": "C7"
+    },
+    {
+     "ligne": 3,
+     "colonne": 8,
+     "texte": "C8"
+    },
+    {
+     "ligne": 3,
+     "colonne": 9,
+     "texte": "C9"
+    },
+    {
+     "ligne": 4,
+     "colonne": 1,
+     "texte": "D1"
+    },
+    {
+     "ligne": 4,
+     "colonne": 2,
+     "texte": "D2"
+    },
+    {
+     "ligne": 4,
+     "colonne": 3,
+     "texte": "D3"
+    },
+    {
+     "ligne": 4,
+     "colonne": 4,
+     "texte": "D4"
+    },
+    {
+     "ligne": 4,
+     "colonne": 5,
+     "texte": "D5"
+    },
+    {
+     "ligne": 4,
+     "colonne": 6,
+     "texte": "D6"
+    },
+    {
+     "ligne": 4,
+     "colonne": 7,
+     "texte": "D7"
+    },
+    {
+     "ligne": 4,
+     "colonne": 8,
+     "texte": "D8"
+    },
+    {
+     "ligne": 4,
+     "colonne": 9,
+     "texte": "D9"
+    },
+    {
+     "ligne": 5,
+     "colonne": 1,
+     "texte": "E1"
+    },
+    {
+     "ligne": 5,
+     "colonne": 2,
+     "texte": "E2"
+    },
+    {
+     "ligne": 5,
+     "colonne": 3,
+     "texte": "E3"
+    },
+    {
+     "ligne": 5,
+     "colonne": 4,
+     "texte": "E4"
+    },
+    {
+     "ligne": 5,
+     "colonne": 5,
+     "texte": "E5"
+    },
+    {
+     "ligne": 5,
+     "colonne": 6,
+     "texte": "E6"
+    },
+    {
+     "ligne": 5,
+     "colonne": 7,
+     "texte": "E7"
+    },
+    {
+     "ligne": 5,
+     "colonne": 8,
+     "texte": "E8"
+    },
+    {
+     "ligne": 5,
+     "colonne": 9,
+     "texte": "E9"
+    },
+    {
+     "ligne": 6,
+     "colonne": 1,
+     "texte": "F1"
+    },
+    {
+     "ligne": 6,
+     "colonne": 2,
+     "texte": "F2"
+    },
+    {
+     "ligne": 6,
+     "colonne": 3,
+     "texte": "F3"
+    },
+    {
+     "ligne": 6,
+     "colonne": 4,
+     "texte": "F4"
+    },
+    {
+     "ligne": 6,
+     "colonne": 5,
+     "texte": "F5"
+    },
+    {
+     "ligne": 6,
+     "colonne": 6,
+     "texte": "F6"
+    },
+    {
+     "ligne": 6,
+     "colonne": 7,
+     "texte": "F7"
+    },
+    {
+     "ligne": 6,
+     "colonne": 8,
+     "texte": "F8"
+    },
+    {
+     "ligne": 6,
+     "colonne": 9,
+     "texte": "F9"
+    },
+    {
+     "ligne": 7,
+     "colonne": 1,
+     "texte": "G1"
+    },
+    {
+     "ligne": 7,
+     "colonne": 2,
+     "texte": "G2"
+    },
+    {
+     "ligne": 7,
+     "colonne": 3,
+     "texte": "G3"
+    },
+    {
+     "ligne": 7,
+     "colonne": 4,
+     "texte": "G4"
+    },
+    {
+     "ligne": 7,
+     "colonne": 5,
+     "texte": "G5"
+    },
+    {
+     "ligne": 7,
+     "colonne": 6,
+     "texte": "G6"
+    },
+    {
+     "ligne": 7,
+     "colonne": 7,
+     "texte": "G7"
+    },
+    {
+     "ligne": 7,
+     "colonne": 8,
+     "texte": "G8"
+    },
+    {
+     "ligne": 7,
+     "colonne": 9,
+     "texte": "G9"
+    },
+    {
+     "ligne": 8,
+     "colonne": 1,
+     "texte": "H1"
+    },
+    {
+     "ligne": 8,
+     "colonne": 2,
+     "texte": "H2"
+    },
+    {
+     "ligne": 8,
+     "colonne": 3,
+     "texte": "H3"
+    },
+    {
+     "ligne": 8,
+     "colonne": 4,
+     "texte": "H4"
+    },
+    {
+     "ligne": 8,
+     "colonne": 5,
+     "texte": "H5"
+    },
+    {
+     "ligne": 8,
+     "colonne": 6,
+     "texte": "H6"
+    },
+    {
+     "ligne": 8,
+     "colonne": 7,
+     "texte": "H7"
+    },
+    {
+     "ligne": 8,
+     "colonne": 8,
+     "texte": "H8"
+    },
+    {
+     "ligne": 8,
+     "colonne": 9,
+     "texte": "H9"
+    },
+    {
+     "ligne": 9,
+     "colonne": 1,
+     "texte": "I1"
+    },
+    {
+     "ligne": 9,
+     "colonne": 2,
+     "texte": "I2"
+    },
+    {
+     "ligne": 9,
+     "colonne": 3,
+     "texte": "I3"
+    },
+    {
+     "ligne": 9,
+     "colonne": 4,
+     "texte": "I4"
+    },
+    {
+     "ligne": 9,
+     "colonne": 5,
+     "texte": "I5"
+    },
+    {
+     "ligne": 9,
+     "colonne": 6,
+     "texte": "I6"
+    },
+    {
+     "ligne": 9,
+     "colonne": 7,
+     "texte": "I7"
+    },
+    {
+     "ligne": 9,
+     "colonne": 8,
+     "texte": "I8"
+    },
+    {
+     "ligne": 9,
+     "colonne": 9,
+     "texte": "I9"
+    }
+   ],
+   "groupes_positions": [],
+   "photo_disponible": false
+  }
+ },
+ "tubes": {
+  "TU40": {
+   "id": "TU40",
+   "boite": "BX17",
+   "nom": "LEC2-S1",
+   "type": "Tissu animal",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "B5",
+   "adresse": "FIFI-2-3-1-4:B5",
+   "tags": [],
+   "tags_herites": [
+    "LEC2",
+    "Neuro"
+   ],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 5,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "2026-10-11",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {
+    "espece": "Souris",
+    "cohorte": "LEC2",
+    "organe": "Hippocampe",
+    "conditionnement": "Sec"
+   }
+  },
+  "TU41": {
+   "id": "TU41",
+   "boite": "BX17",
+   "nom": "LEC2-S2",
+   "type": "Tissu animal",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "B6",
+   "adresse": "FIFI-2-3-1-4:B6",
+   "tags": [],
+   "tags_herites": [
+    "LEC2",
+    "Neuro"
+   ],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 6,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "2026-10-11",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {
+    "espece": "Souris",
+    "cohorte": "LEC2",
+    "organe": "Hippocampe",
+    "conditionnement": "Sec"
+   }
+  },
+  "TU42": {
+   "id": "TU42",
+   "boite": "BX17",
+   "nom": "LEC2-S3",
+   "type": "Tissu animal",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "B7",
+   "adresse": "FIFI-2-3-1-4:B7",
+   "tags": [],
+   "tags_herites": [
+    "LEC2",
+    "Neuro"
+   ],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 7,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "2026-10-11",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {
+    "espece": "Souris",
+    "cohorte": "LEC2",
+    "organe": "Hippocampe",
+    "conditionnement": "Sec"
+   }
+  },
+  "TU43": {
+   "id": "TU43",
+   "boite": "BX17",
+   "nom": "LEC2-S4",
+   "type": "Tissu animal",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "B8",
+   "adresse": "FIFI-2-3-1-4:B8",
+   "tags": [],
+   "tags_herites": [
+    "LEC2",
+    "Neuro"
+   ],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 8,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "2026-10-11",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {
+    "espece": "Souris",
+    "cohorte": "LEC2",
+    "organe": "Hippocampe",
+    "conditionnement": "Sec"
+   }
+  },
+  "TU44": {
+   "id": "TU44",
+   "boite": "BX18",
+   "nom": "DMEM 1",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "A1",
+   "adresse": "FIFI-1-4-1-1:A1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU45": {
+   "id": "TU45",
+   "boite": "BX18",
+   "nom": "DMEM 2",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "A2",
+   "adresse": "FIFI-1-4-1-1:A2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU46": {
+   "id": "TU46",
+   "boite": "BX18",
+   "nom": "DMEM 3",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "A3",
+   "adresse": "FIFI-1-4-1-1:A3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU47": {
+   "id": "TU47",
+   "boite": "BX18",
+   "nom": "DMEM 4",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "A4",
+   "adresse": "FIFI-1-4-1-1:A4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 4,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU48": {
+   "id": "TU48",
+   "boite": "BX18",
+   "nom": "DMEM 5",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "A5",
+   "adresse": "FIFI-1-4-1-1:A5",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 5,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU49": {
+   "id": "TU49",
+   "boite": "BX18",
+   "nom": "DMEM 6",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "B1",
+   "adresse": "FIFI-1-4-1-1:B1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU50": {
+   "id": "TU50",
+   "boite": "BX18",
+   "nom": "DMEM 7",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "B2",
+   "adresse": "FIFI-1-4-1-1:B2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU51": {
+   "id": "TU51",
+   "boite": "BX18",
+   "nom": "DMEM 8",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "B3",
+   "adresse": "FIFI-1-4-1-1:B3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU52": {
+   "id": "TU52",
+   "boite": "BX18",
+   "nom": "DMEM 9",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "B4",
+   "adresse": "FIFI-1-4-1-1:B4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 4,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU53": {
+   "id": "TU53",
+   "boite": "BX18",
+   "nom": "DMEM 10",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "B5",
+   "adresse": "FIFI-1-4-1-1:B5",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 5,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU54": {
+   "id": "TU54",
+   "boite": "BX18",
+   "nom": "DMEM 11",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "C1",
+   "adresse": "FIFI-1-4-1-1:C1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 3,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU55": {
+   "id": "TU55",
+   "boite": "BX18",
+   "nom": "DMEM 12",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "C2",
+   "adresse": "FIFI-1-4-1-1:C2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 3,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU56": {
+   "id": "TU56",
+   "boite": "BX18",
+   "nom": "DMEM 13",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "C3",
+   "adresse": "FIFI-1-4-1-1:C3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 3,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU57": {
+   "id": "TU57",
+   "boite": "BX19",
+   "nom": "SVF lot 1",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "A1",
+   "adresse": "FIFI-1-4-1-2:A1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU58": {
+   "id": "TU58",
+   "boite": "BX19",
+   "nom": "SVF lot 2",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "A2",
+   "adresse": "FIFI-1-4-1-2:A2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU59": {
+   "id": "TU59",
+   "boite": "BX19",
+   "nom": "SVF lot 3",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "A3",
+   "adresse": "FIFI-1-4-1-2:A3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU60": {
+   "id": "TU60",
+   "boite": "BX19",
+   "nom": "SVF lot 4",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "A4",
+   "adresse": "FIFI-1-4-1-2:A4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 4,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU61": {
+   "id": "TU61",
+   "boite": "BX19",
+   "nom": "SVF lot 5",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "B1",
+   "adresse": "FIFI-1-4-1-2:B1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU62": {
+   "id": "TU62",
+   "boite": "BX19",
+   "nom": "SVF lot 6",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "B2",
+   "adresse": "FIFI-1-4-1-2:B2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU63": {
+   "id": "TU63",
+   "boite": "BX19",
+   "nom": "SVF lot 7",
+   "type": "",
+   "type_tube": "Tube 50 mL",
+   "statut": "present",
+   "position": "B3",
+   "adresse": "FIFI-1-4-1-2:B3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 2,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU64": {
+   "id": "TU64",
+   "boite": "BX20",
+   "nom": "Coupe 1",
+   "type": "",
+   "type_tube": "Lame de microscope",
+   "statut": "present",
+   "position": "A1",
+   "adresse": "FIFI-1-4-1-3:A1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU65": {
+   "id": "TU65",
+   "boite": "BX20",
+   "nom": "Coupe 2",
+   "type": "",
+   "type_tube": "Lame de microscope",
+   "statut": "present",
+   "position": "A2",
+   "adresse": "FIFI-1-4-1-3:A2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU66": {
+   "id": "TU66",
+   "boite": "BX20",
+   "nom": "Coupe 3",
+   "type": "",
+   "type_tube": "Lame de microscope",
+   "statut": "present",
+   "position": "A3",
+   "adresse": "FIFI-1-4-1-3:A3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU67": {
+   "id": "TU67",
+   "boite": "BX21",
+   "nom": "Surnageant",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "",
+   "adresse": "FIFI-1-4-1-4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": null,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU68": {
+   "id": "TU68",
+   "boite": "BX21",
+   "nom": "Culot",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "",
+   "adresse": "FIFI-1-4-1-4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": null,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU69": {
+   "id": "TU69",
+   "boite": "BX22",
+   "nom": "ARN 1",
+   "type": "",
+   "type_tube": "Microtube 1,5 mL",
+   "statut": "present",
+   "position": "A1",
+   "adresse": "FIFI-1-4-1-5:A1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU70": {
+   "id": "TU70",
+   "boite": "BX22",
+   "nom": "ARN 2",
+   "type": "",
+   "type_tube": "Microtube 1,5 mL",
+   "statut": "present",
+   "position": "A2",
+   "adresse": "FIFI-1-4-1-5:A2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU71": {
+   "id": "TU71",
+   "boite": "BX22",
+   "nom": "ARN 3",
+   "type": "",
+   "type_tube": "Microtube 1,5 mL",
+   "statut": "present",
+   "position": "A3",
+   "adresse": "FIFI-1-4-1-5:A3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU72": {
+   "id": "TU72",
+   "boite": "BX22",
+   "nom": "ARN 4",
+   "type": "",
+   "type_tube": "Microtube 1,5 mL",
+   "statut": "present",
+   "position": "A4",
+   "adresse": "FIFI-1-4-1-5:A4",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 4,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU73": {
+   "id": "TU73",
+   "boite": "BX23",
+   "nom": "Tampon A",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "#1",
+   "adresse": "FIFI-1-4-2-1:#1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU74": {
+   "id": "TU74",
+   "boite": "BX23",
+   "nom": "Tampon B",
+   "type": "",
+   "type_tube": "Tube 15 mL",
+   "statut": "present",
+   "position": "#2",
+   "adresse": "FIFI-1-4-2-1:#2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU75": {
+   "id": "TU75",
+   "boite": "BX24",
+   "nom": "Aliquote 1",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "",
+   "adresse": "FIFI-1-4-2-2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": null,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU76": {
+   "id": "TU76",
+   "boite": "BX24",
+   "nom": "Aliquote 2",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "",
+   "adresse": "FIFI-1-4-2-2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": null,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU77": {
+   "id": "TU77",
+   "boite": "BX24",
+   "nom": "Aliquote 3",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "",
+   "adresse": "FIFI-1-4-2-2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": null,
+   "colonne": null,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU78": {
+   "id": "TU78",
+   "boite": "BX25",
+   "nom": "HEK 293T",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "A1",
+   "adresse": "CUVE 1-1-1-1-1:A1",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 1,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU79": {
+   "id": "TU79",
+   "boite": "BX25",
+   "nom": "HEK 293T",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "A2",
+   "adresse": "CUVE 1-1-1-1-1:A2",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 2,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  },
+  "TU80": {
+   "id": "TU80",
+   "boite": "BX25",
+   "nom": "HeLa",
+   "type": "",
+   "type_tube": "Cryotube 2 mL à vis",
+   "statut": "present",
+   "position": "A3",
+   "adresse": "CUVE 1-1-1-1-1:A3",
+   "tags": [],
+   "tags_herites": [],
+   "notes": "",
+   "heriter_tags": true,
+   "ligne": 1,
+   "colonne": 3,
+   "bouchon": "",
+   "quantite": "",
+   "issu_de": "",
+   "provenance": "",
+   "groupe": "",
+   "lien": "",
+   "lien_b414": "",
+   "lien_cle": "",
+   "precieux": false,
+   "risque": "",
+   "cycles": 0,
+   "congele": "",
+   "peremption": "",
+   "alerte_peremption": "",
+   "champs": {}
+  }
+ },
+ "bouchons": {
+  "orange": "#F28C28",
+  "rouge": "#D62828",
+  "jaune": "#F4D35E",
+  "vert": "#3A9D23",
+  "bleu": "#1D4ED8",
+  "violet": "#7E3FBF",
+  "rose": "#F08CC0",
+  "turquoise": "#2EC4B6",
+  "marron": "#8B5A2B",
+  "blanc": "#FFFFFF",
+  "gris": "#9CA3AF",
+  "noir": "#111111"
+ }
+}
