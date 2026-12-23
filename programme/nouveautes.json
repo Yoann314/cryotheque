@@ -51,6 +51,14 @@
     "ko": "휴대전화: 3D 메모리 사용량이 10분의 1로 줄어 페이지가 저절로 닫히지 않습니다."
    },
    {
+    "fr": "Téléphone : une boîte s'ouvre à plat, un rond par tube. Un bouton passe de la 2D à la 3D, et un autre de la 3D à la liste.",
+    "en": "Phone: a box opens flat, one circle per tube. One button switches between 2D and 3D, another between 3D and the list.",
+    "de": "Telefon: Eine Box öffnet sich flach, ein Kreis pro Röhrchen. Ein Knopf wechselt zwischen 2D und 3D, ein anderer zwischen 3D und Liste.",
+    "es": "Teléfono: una caja se abre en plano, un círculo por tubo. Un botón cambia entre 2D y 3D, y otro entre 3D y la lista.",
+    "zh": "手机：盒子以平面方式打开，每支管一个圆点。一个按钮切换 2D 和 3D，另一个切换 3D 和列表。",
+    "ko": "휴대전화: 박스가 평면으로 열리고 튜브마다 원 하나로 표시됩니다. 버튼으로 2D와 3D, 3D와 목록을 전환합니다."
+   },
+   {
     "fr": "Après une coupure de courant pendant un enregistrement, Cryothèque le termine seule à la réouverture.",
     "en": "After a power cut during a save, Cryothèque completes it by itself when reopened.",
     "de": "Nach einem Stromausfall beim Speichern schließt Cryothèque den Vorgang beim nächsten Öffnen selbst ab.",

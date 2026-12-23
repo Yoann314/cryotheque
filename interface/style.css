@@ -2448,6 +2448,20 @@ html.telephone .vue3d > .barre3d { flex-direction: row; }
 html.telephone .vue3d > .barre3d > .chemin { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; overflow: hidden; }
 html.telephone .vue3d > .barre3d > .chemin strong { padding-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.telephone .vue3d > .barre3d > .outils { overflow: visible; }
+html.telephone .tel-vues { flex: none; display: flex; }
+html.telephone .tel-vues button { min-width: 48px; min-height: 44px; font-weight: 650; }
+html.telephone #vue.tel-plan { display: block; flex: 0 0 auto; max-height: 62%; overflow: auto; }
+html.telephone #vue.tel-plan ~ #fiche { flex: 1 1 0; }
+.tel-grille { display: grid; grid-template: 18px repeat(var(--lignes), auto) / 18px repeat(var(--colonnes), minmax(0, 1fr)); gap: 3px;
+  max-width: calc((52dvh - 80px) * var(--colonnes) / var(--lignes)); margin: 6px auto 0; padding: 4px 8px 8px 4px; border: 1px solid var(--trait); border-radius: 14px; background: var(--carte); }
+.tel-grille > span { display: grid; place-items: center; color: var(--gris); font-size: 11px; font-weight: 650; }
+.tel-grille .tel-puits { min-width: 0; min-height: 0 !important; width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid rgb(0 0 0 / .25); border-radius: 50%;
+  background: var(--couleur-tube, var(--gris)); box-shadow: none; }
+.tel-grille .tel-puits.libre { border: 1px dashed var(--trait); background: none; }
+.tel-grille .tel-puits.sorti { border: 2px dashed var(--accent); opacity: .5; }
+.tel-grille .tel-puits[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; opacity: 1; }
+.tel-grille.en-file { display: flex; flex-wrap: wrap; max-width: none; gap: 6px; padding: 8px; }
+.tel-grille.en-file .tel-puits { width: 44px; aspect-ratio: auto; min-height: 40px !important; border-radius: 10px; font-size: 12px; }
 html.telephone .tel-onglets { display: flex; width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 html.telephone .tel-onglets button { flex: 1; font-size: calc(14px * var(--echelle-texte)); }
 html.telephone #dialogue { width: calc(100vw - 20px); max-width: 560px; max-height: calc(100dvh - 20px); box-sizing: border-box; }
@@ -2455,6 +2469,8 @@ html.telephone #dialogue select { width: 100%; min-height: 44px; }
 /* Couché : la 3D à gauche, le panneau à droite. */
 @media (orientation: landscape) and (max-height: 500px) {
   html.telephone main { flex-direction: row; }
+  html.telephone #vue.tel-plan, html.telephone #vue.tel-plan ~ #fiche { flex: 1 1 0; max-height: none; }
+  .tel-grille { max-width: calc((100dvh - 150px) * var(--colonnes) / var(--lignes)); }
   html.telephone #fiche { flex: 0 0 50%; border-top: 0; border-left: 1px solid var(--trait); border-radius: 0; padding-top: 10px; }
   html.telephone #fiche.haute { position: static; }
   html.telephone .tel-poignee { display: none; }

@@ -2605,7 +2605,7 @@ function boutonsTelephone() {
   barre.replaceChildren(
     h("div", { class: "chemin" }, h("button", { onclick: remonter }, "◀ ", traduire("Retour")), titre ? h("strong", {}, texteBrut(titre)) : null),
     h("div", { class: "outils" },
-      n === "appareil" ? h("button", { onclick: () => choisirVue("liste") }, iconeInterface("☰"), " ", traduire("Liste")) : null,
+      n === "objet" ? null : ModeTelephone.choixVue(),
       h("button", { onclick: () => { derniereVue = null; appliquerNiveau(true); }, title: "Recentrer la vue", "aria-label": "Recentrer la vue" },
         pictogramme("recentrer"))));
   bandeRevele.hidden = true;

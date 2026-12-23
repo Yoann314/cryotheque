@@ -1358,7 +1358,8 @@ function dessiner() {
   else if (telephone && ui.recherche) ModeTelephone.resultats();
   else if (ui.recherche || filtresAvancesActifs()) dessinerResultats();
   else if (telephone && !appareil) ModeTelephone.accueil();
-  else if (telephone && ui.liste) ModeTelephone.liste(appareil);
+  else if (telephone && ui.boite && !ui.en3d) ModeTelephone.plan(etat.boites[ui.boite]);
+  else if (telephone && ui.liste && !ui.boite) ModeTelephone.liste(appareil);
   else if (ui.excel && !ui.boite && !ui.nouvelle && !ui.deplacement) dessinerExcel();
   else if (ui.liste && appareil && planBoiteAuCentre()) dessinerBoiteCentrale(etat.boites[ui.boite]);
   else if (ui.liste && !ui.deplacement && !ui.nouvelle) dessinerListeVue(appareil);

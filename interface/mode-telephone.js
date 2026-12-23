@@ -43,12 +43,28 @@
   const sans3d = () => localStorage.getItem(CLE_PAUSE) === "pause";
   const reprendre3d = () => { localStorage.removeItem(CLE_PAUSE); if (ui.appareil) choisirVue("3d"); else dessiner(); };
 
-  /** Avant chaque dessin : l'écran étroit n'a que la 3D et la liste. */
+  /* Un appareil se parcourt en 3D ou en liste ; une boîte s'ouvre à plat (« 2D »), plus facile à toucher,
+   * sauf si la personne a choisi la 3D sur ce téléphone. */
+  const CLE_BOITE = "telephone-cryotheque-boite";
+  const boiteAPlat = () => sans3d() || localStorage.getItem(CLE_BOITE) !== "3d";
+  function choixVue() {
+    const bouton = (nom, actif, choisir) => h("button", { type: "button", "aria-pressed": String(actif), onclick: choisir }, nom);
+    const boite = ui.boite, plat = boiteAPlat();
+    return h("div", { class: "segments tel-vues", role: "group", "aria-label": "Affichage" }, boite ? [
+      bouton("2D", plat, () => { localStorage.setItem(CLE_BOITE, "2d"); dessiner(); }),
+      bouton("3D", !plat, () => { localStorage.removeItem(CLE_PAUSE); localStorage.setItem(CLE_BOITE, "3d"); dessiner(); }),
+    ] : [
+      bouton("3D", !ui.liste, reprendre3d),
+      bouton("Liste", Boolean(ui.liste), () => choisirVue("liste")),
+    ]);
+  }
+
+  /** Avant chaque dessin : l'écran étroit a la 3D, la liste, et le plan à plat d'une boîte. */
   function preparer() {
     if (!enTelephone()) return;
     if (sans3d()) ui.liste = true;
     ui.excel = ui.tableur = ui.rangement = null;
-    ui.en3d = !ui.liste;
+    ui.en3d = ui.boite ? !boiteAPlat() : !ui.liste;
     ui.duplicationBoites = null;
     ui.panneauFiltres = false;
     if (ui.config) ui.config = null;
@@ -176,11 +192,37 @@
       h("div", { class: "tel-barre" },
         h("button", { type: "button", onclick: () => { ui.liste = false; aller(null); } }, "◀ ", traduire("Retour")),
         h("strong", {}, texteBrut(a.nom)),
-        h("button", { type: "button", onclick: reprendre3d }, texteBrut("3D"))),
-      boites.length ? h("ul", { class: "tel-liste" }, boites.map((b) => ligne(() => { ui.liste = false; ouvrirBoite(b.id); },
+        choixVue()),
+      boites.length ? h("ul", { class: "tel-liste" }, boites.map((b) => ligne(() => ouvrirBoite(b.id),
         carre(b), b.contenu, adresseCourte(b),
         h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0))))))
         : h("p", { class: "aide" }, "Aucune boîte dans cet appareil."));
+  }
+
+  // --- Plan à plat d'une boîte : un rond par place ------------------------------------------------
+
+  function plan(b) {
+    const parPlace = new Map(occupants(b).map((t) => [t.position, t]));
+    const places = b.positions || [];
+    const enGrille = places.length && b.colonnes > 2 && places.every((p) => p.ligne && p.colonne);
+    const rond = (p) => {
+      const t = parPlace.get(p.texte), choisi = t ? ui.tube === t.id : ui.position === p.texte;
+      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${t?.statut === "sorti" ? " sorti" : ""}`,
+        "aria-pressed": String(choisi), "aria-label": t ? `${p.texte} — ${t.nom}` : `${p.texte} — ${traduire("place libre")}`,
+        style: [enGrille ? `grid-area:${p.ligne + 1}/${p.colonne + 1}` : "", t && couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : ""].filter(Boolean).join(";") || null,
+        onclick: () => { ui.tube = t ? t.id : null; ui.position = t ? null : p.texte; dessiner(); } },
+        enGrille ? null : texteBrut(p.texte));
+    };
+    const repere = (texte, zone) => h("span", { "aria-hidden": "true", style: `grid-area:${zone}` }, texteBrut(texte));
+    const reperes = enGrille ? reperesGrille(b) : null;
+    $("vue").className = "tel-plan";
+    $("vue").replaceChildren(...[
+      h("div", { class: "tel-barre" }, h("button", { type: "button", onclick: refermer }, "◀ ", traduire("Retour")), h("strong", {}), choixVue()),
+      !places.length ? null : h("div", { class: `tel-grille${enGrille ? "" : " en-file"}`, role: "group", "aria-label": "Plan de la boîte",
+        style: `--colonnes:${b.colonnes || 1};--lignes:${b.lignes || 1}` },
+        reperes ? [reperes.colonnes.map((c, i) => repere(c, `1/${i + 2}`)), reperes.lignes.map((l, i) => repere(l, `${i + 2}/1`))].flat() : [],
+        places.map(rond)),
+    ].filter(Boolean));
   }
 
   // --- Panneau du bas : une boîte, ou un de ses tubes ----------------------------------------------
@@ -237,7 +279,7 @@
     return (b.positions || []).map((p) => p.texte).filter((p) => !prises.has(p));
   };
 
-  /** Une place libre touchée dans la 3D ouvre l'ajout à cette place. */
+  /** Une place libre touchée ouvre l'ajout à cette place. */
   function ajout(b) {
     const libres = placesLibres(b);
     if (b.positions?.length && !libres.length) return null;
@@ -355,5 +397,5 @@
     d.showModal();
   }
 
-  window.ModeTelephone = Object.freeze({ preparer, accueil, resultats, liste, fiche, basculer });
+  window.ModeTelephone = Object.freeze({ preparer, accueil, resultats, liste, plan, fiche, basculer, choixVue });
 })();

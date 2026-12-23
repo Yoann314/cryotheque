@@ -40,6 +40,12 @@ assert.equal(points(o.creerToile(100, 50)), 100 * 50 * 4, "un ordinateur garde s
         self.assertGreaterEqual(len(cles), 3)
         self.assertFalse([c for c in cles if c.startswith("cryotheque-")])
 
+    def test_une_boite_s_ouvre_a_plat_et_le_bouton_se_voit(self):
+        mode = (INTERFACE / "mode-telephone.js").read_text(encoding="utf-8")
+        self.assertIn('localStorage.getItem(CLE_BOITE) !== "3d"', mode)
+        self.assertEqual(mode.count("choixVue())"), 2, "liste et plan de boîte")
+        self.assertIn("ModeTelephone.choixVue()", (INTERFACE / "vue3d.js").read_text(encoding="utf-8"))
+
     def test_la_visite_du_telephone_est_courte(self):
         etapes = re.findall(r"telephone: (true|\"seul\")", (INTERFACE / "visite.js").read_text(encoding="utf-8"))
         self.assertEqual(len(etapes), 4)
