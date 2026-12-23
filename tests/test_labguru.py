@@ -45,6 +45,26 @@ class AvecLabguru(Base):
     def relier(self):
         return self.cahier.agir(dict(action="relier", serveur="cle.inserm.fr/", jeton=f" {JETON} "))
 
+    def _outil(self, nom, **arguments):
+        profil = {"mode": "legacy", "initialise": True, "ecriture": True, "labguru": True}
+        r = mcp.traiter({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": nom, "arguments": arguments}},
+                        self.d, "test", profil)["result"]
+        self.assertFalse(r["isError"], r)
+        return json.loads(r["content"][0]["text"])
+
+    def lancer(self, *arguments):
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            self.assertEqual(cli.main(["--json", "-d", str(self.d), *arguments]), 0)
+        return json.loads(sortie.getvalue())
+
+    def _grille(self, ident):
+        inv = self.etat().apres
+        g = inv.g_boite(next(b.gabarit for b in inv.boites if b.id == ident))
+        return g["genre"] == "grille" and g.get("lignes")
+
+
+class Cahier(AvecLabguru):
     def test_jeton_garde_sur_ce_poste_et_jamais_rendu(self):
         self.assertFalse(self.cahier.etat()["relie"])
         etat = self.relier()
@@ -173,19 +193,13 @@ class AvecLabguru(Base):
             self.cahier.agir(dict(action="extraire_boite", boite=99))
         self.assertEqual(refus.exception.code, "INTROUVABLE")
 
-    def _outil(self, nom, **arguments):
-        profil = {"mode": "legacy", "initialise": True, "ecriture": True, "labguru": True}
-        r = mcp.traiter({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": nom, "arguments": arguments}},
-                        self.d, "test", profil)["result"]
-        self.assertFalse(r["isError"], r)
-        return json.loads(r["content"][0]["text"])
-
     def test_assistant_relie_a_labguru(self):
         self.relier()
         noms = lambda **profil: {o["name"] for o in mcp._outils_autorises(profil) if "labguru" in o["name"]}
         self.assertEqual(noms(ecriture=True), set(), "rien sans --labguru")
-        self.assertEqual(noms(labguru=True), {"cryo_labguru_chercher", "cryo_labguru_boite"})
-        self.assertEqual(len(noms(labguru=True, ecriture=True)), 5)
+        self.assertEqual(noms(labguru=True), {"cryo_labguru_chercher", "cryo_labguru_boite",
+                                               "cryo_labguru_liens", "cryo_labguru_comparer"})
+        self.assertEqual(len(noms(labguru=True, ecriture=True)), 7)
         self.assertEqual(self._outil("cryo_labguru_chercher", genre="boites", q="plasmides")["elements"][0]["id"], 3)
         self.assertEqual(self._outil("cryo_labguru_boite", boite=3)["tubes"][0]["position"], "A1")
         # Importer : aperçu, puis la même demande avec son empreinte.
@@ -205,12 +219,7 @@ class AvecLabguru(Base):
 
     def test_labguru_en_ligne_de_commande(self):
         self.relier()
-
-        def lancer(*arguments):
-            sortie = io.StringIO()
-            with contextlib.redirect_stdout(sortie):
-                self.assertEqual(cli.main(["--json", "-d", str(self.d), *arguments]), 0)
-            return json.loads(sortie.getvalue())
+        lancer = self.lancer
         self.assertEqual(lancer("labguru-chercher", "experiences", "hippocampes")["elements"][0]["id"], 7)
         self.assertEqual(len(lancer("labguru-boite", "3")["tubes"]), 4)
         apercu = lancer("labguru-importer", "3")
@@ -219,43 +228,6 @@ class AvecLabguru(Base):
         plan = lancer("labguru-noter", "7", tube)
         self.assertFalse(plan["ecrit"])
         self.assertTrue(lancer("labguru-noter", "7", tube, "--appliquer", "--apercu", plan["apercu"])["ecrit"])
-
-    def test_boite_envoyee_puis_completee_sans_doublon(self):
-        self.relier()
-        photo = labguru.metier.photo(self.etat().apres)
-        ident = max((b for b in photo["boites"] if self._grille(b)), key=lambda b: sum(
-            t["boite"] == b and t["statut"] == "present" for t in photo["tubes"].values()))
-        tubes = {i: t for i, t in photo["tubes"].items() if t["boite"] == ident and t["statut"] == "present" and t["position"]}
-        self.assertGreater(len(tubes), 2)
-        plan = self._outil("cryo_labguru_envoyer", boite=ident)
-        self.assertEqual((plan["ecrit"], plan["labguru"], len(plan["tubes"])), (False, None, len(tubes)))
-        self.assertFalse([d for d in self.faux.demandes if d[0] == "POST"], "l'aperçu n'envoie rien")
-        with self.assertRaises(Erreur):
-            self.cahier.transmettre(dict(boite=ident, appliquer=True))
-        # Une panne au milieu, puis une relance : une seule boîte, une seule fiche, aucun tube en double.
-        self.faux.panne_apres = 2
-        with self.assertRaisesRegex(Erreur, "Relancez"):
-            self.cahier.envoyer(dict(boite=ident, empreinte=plan["empreinte"]))
-        self.faux.panne_apres = None
-        reprise = self.cahier.preparer_envoi(dict(boite=ident))
-        self.assertEqual((reprise["deja"], len(reprise["tubes"])), (2, len(tubes) - 2))
-        fini = self.cahier.envoyer(dict(boite=ident, empreinte=reprise["empreinte"]))
-        self.assertEqual((fini["ecrit"], fini["envoyes"]), (True, len(tubes) - 2))
-        creees = [b for b in self.faux.boites.values() if b.get("barcode")]
-        self.assertEqual((len(creees), len(self.faux.consommables)), (1, 2))
-        la = {labguru.position(s, creees[0]): s["name"] for s in creees[0]["stocks"]}
-        self.assertEqual(la, {t["position"]: t["nom"] or i for i, t in tubes.items()})
-        encore = self.cahier.preparer_envoi(dict(boite=ident))
-        self.assertFalse(self.cahier.envoyer(dict(boite=ident, empreinte=encore["empreinte"]))["ecrit"])
-        # Une place prise par autre chose dans Labguru n'est jamais remplacée.
-        creees[0]["stocks"][0]["name"] = "Autre"
-        plan = self.cahier.preparer_envoi(dict(boite=ident))
-        self.assertEqual((len(plan["occupees"]), plan["tubes"]), (1, []))
-
-    def _grille(self, ident):
-        inv = self.etat().apres
-        g = inv.g_boite(next(b.gabarit for b in inv.boites if b.id == ident))
-        return g["genre"] == "grille" and g.get("lignes")
 
     def test_position_dans_la_grille(self):
         boite = dict(rows=8, cols=12)

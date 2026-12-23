@@ -63,6 +63,10 @@ ACTIONS = {
     "traiter_mouvements": ("Excel", "Applique ou refuse les demandes de l'onglet Mouvements (numéros de lignes ; refuser = {ligne: motif}).", "appliquer, refuser"),
     "importer_donnees": ("imports", "Importe un tableau, ou remplace l'inventaire par une archive (contenu en base64 ; à lire d'abord avec le calcul lire_import).",
                          "nom, contenu, fichiers, lignes, correspondance, mode, boite, appareil, creer_boites"),
+    "recevoir_tournee": ("imports", "Refait les mouvements rapportés par un téléphone parti sans réseau. Aperçu : l'état de chaque mouvement ; garder = [uid…] retient ceux-là.",
+                         "retour*, garder"),
+    "recevoir_labguru": ("imports", "Écrit dans une boîte ce que Labguru a de différent, en une fois (préparé par cryo_labguru_synchroniser, à préférer).",
+                         "boite*, nom, modifications, deplaces, ajouts"),
     "importer_gabarits": ("imports", "Importe des modèles d'appareils, de racks ou de boîtes (JSON en base64).", "contenu"),
     "traiter_revue_annuelle": ("imports", "Applique les décisions d'une revue annuelle remplie (xlsx en base64).", "contenu, proprietaire"),
     # Appareils

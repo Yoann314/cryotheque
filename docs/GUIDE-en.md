@@ -126,14 +126,49 @@ Labels and available options can vary with the installed version and the type of
 
 In **☰ › Labguru**, enter your Labguru address and paste the access token from your profile. The token stays on your computer, never in the shared folder.
 
-- **Record in an experiment:** choose tubes, then the experiment. Cryothèque shows the text before adding it, and can keep the experiment's link in the tube records.
-- **Import a box** from Labguru: the usual import preview appears before anything is saved.
+### One box, two places
 
-Nothing is changed or deleted in Labguru: Cryothèque reads, and only adds what you confirm.
+A **linked** box exists in both Cryothèque and Labguru. Open it, then click **Labguru** in its record:
+
+- **Not in Labguru yet:** Cryothèque creates it there with its tubes in the same places. You can choose the Labguru location and the item its tubes go under.
+- **Already there:** choose it from the list. Cryothèque compares the two before writing.
+- **Already linked:** you see only what differs.
+
+On each line, the arrow shows where to write: to Labguru or to here. Click it to change direction or do nothing. What changed on one side only is already chosen. A tube that disappeared, or changed on both sides, always waits for your decision.
+
+The **☰ › Labguru** page lists the linked boxes and their state. **Sync all** handles the simple cases of every box; the rest waits. A box imported from Labguru is linked from the start.
+
+These go from one side to the other: box name, tube names, places, amounts, added tubes and used-up tubes. In Labguru, a used-up tube is marked "consumed". Cryothèque never deletes anything in Labguru.
+
+### Record in an experiment
+
+Choose tubes in a box, then **Record in Labguru** and the experiment. The text is shown before it is added. The addition is permanent.
 
 ## Use a phone
 
-Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is no app to install.
+Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is no app to install. There are two ways to use it, in **☰ › Phone**:
+
+- **offline:** the phone takes a copy with it and brings your movements back;
+- **live:** the phone and the computer are on the same network.
+
+### At the freezer, without a network
+
+**Once only**, with a connection: scan the code shown on the computer. The phone keeps the program (about 10 MB) and the key to your inventory. Wait for the two green ticks.
+
+**Before you go:** click **Prepare the copy**, send yourself the file (e-mail or messaging), save it on the phone, then tap **Open the round file**.
+
+**At the freezers:** take out, store, move and write notes without any network. Each step is kept on the phone, even if the page closes.
+
+**When you are back:** tap **Send back**, send yourself the small file, then click **Open the return** on the computer. You can also paste its text. Each movement is shown before it is saved, under the name of the person who made it.
+
+- If a tube changed on the computer while you were away, the line says "To decide": tick it to repeat the movement anyway.
+- Sending the same round twice counts nothing twice.
+- The files are encrypted. Only your computer and the phones that scanned the code can read them. Anyone who has the code can therefore open them: do not publish it.
+- Bring the round back within the week: Safari may erase a site's data when it has not been opened for seven days.
+- Always open the page the same way: on iPhone, an icon placed on the home screen does not share its data with Safari.
+- Importing a file, syncing with Labguru and restoring a backup are done on the computer.
+
+### Live, on the same network
 
 1. On the computer, open **☰ › Phone**, then **Allow phones**.
 2. Scan the code on the screen with the phone's camera, then open the link.
@@ -142,7 +177,7 @@ Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is 
 
 The phone shows the essentials: equipment in 3D, box contents, search and the tubes that are out. You can take out, return, move, add and aliquot a tube, write a note and scan a label. The phone's ☰ menu also offers the full version.
 
-- The phone and the computer must be on the same Wi-Fi. Some institutional networks stop devices from seeing each other: try the phone's hotspot instead.
+- Wired computer, eduroam or guest Wi-Fi: the phone usually cannot see the computer. Go [offline](#at-the-freezer-without-a-network) instead.
 - Access lasts as long as Cryothèque stays open on the computer, or until **Close access**. The code changes each time.
 - The exchange is encrypted, and only private-network addresses are accepted.
 

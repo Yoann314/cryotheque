@@ -255,7 +255,7 @@
           agir("modifier_tubes", { modifications: choisis.map((t) => ({ tube: t.id,
             tags: [...new Set([...t.tags.filter((x) => !communs.includes(x)), ...tags])].join(", ") })) }));
       }),
-      labguruRelie() ? bouton("📝", "Labguru", () => noterDansLabguru(choisis)) : null,
+      labguruRelie() ? bouton("📝", "Noter dans Labguru", () => noterDansLabguru(choisis)) : null,
       bouton("🗑", "Corbeille", async () => {
         if (await confirmer("Mettre les tubes sélectionnés à la corbeille ?", choisis.map((t) => `${t.position} — ${t.nom}`),
           "Mettre à la corbeille")) changerStatut("corbeille");

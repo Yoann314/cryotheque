@@ -14,7 +14,8 @@ from datetime import date
 
 from . import (application, export, gabarits, groupes_positions, historique, importation, lecture_rapide, metier,
                mouvements, pdf,
-               objets_poses, placement, quantites, recherche, revue, statistiques, stockage, structure, tri, variables)
+               objets_poses, placement, pont_labguru, quantites, recherche, revue, statistiques, stockage, structure, tri,
+               variables)
 from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
 
@@ -1123,6 +1124,11 @@ def _operation(nom, p, dossier=None):
             p.get("communs") or {})]
     if nom == "modifier_tubes":
         return lambda c: metier.modifier_tubes(c.inv, p.get("modifications") or [])
+    if nom == "recevoir_tournee":
+        from . import tournee
+        return lambda c: tournee.rejouer(c, dossier, p)
+    if nom == "recevoir_labguru":
+        return lambda c: pont_labguru.recevoir(c.inv, p)
     if nom == "deplacer_tube":
         return lambda c: metier.deplacer_tube(c.inv, exiger("tube"), exiger("boite"),
                                               p.get("position") or None).id
@@ -1259,14 +1265,20 @@ def _operation(nom, p, dossier=None):
 def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
     """Simule ou applique une action demandée par l'interface."""
     client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
+    if demande.get("action") == "recevoir_tournee":
+        from . import tournee
+        auteur = tournee.signature(demande.get("parametres") or {}, auteur)
     try:
-        return application.executer(
-        dossier, _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier),
-        appliquer=bool(demande.get("appliquer")), auteur=auteur, apercu=demande.get("apercu"),
-        resolutions=demande.get("resolutions") or None,
-        reprendre_verrou=True, origine=origine,
-        operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
-        photographier=_photographie if demande.get("etat") else None)
+        fait = application.executer(
+            dossier, _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier),
+            appliquer=bool(demande.get("appliquer")), auteur=auteur, apercu=demande.get("apercu"),
+            resolutions=demande.get("resolutions") or None,
+            reprendre_verrou=True, origine=origine,
+            operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
+            photographier=_photographie if demande.get("etat") else None)
+        if fait["applique"] and demande.get("action") == "recevoir_tournee":
+            tournee.noter_recue(dossier, fait["resultat"])
+        return fait
     except Erreur as e:
         if e.code == "SOURCE_MODIFIEE" and e.details and isinstance(e.details[0], dict) and e.details[0].get("tube"):
             ident = e.details[0]["tube"]

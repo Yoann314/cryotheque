@@ -1,17 +1,21 @@
 /* Démonstration en ligne : les demandes que l'interface adresse d'ordinaire au programme partent ici vers
  * un « worker » du navigateur, où tourne le même programme. Rien ne quitte le poste du visiteur.
+ * La page de tournée (tournee-poche.js) s'en sert aussi, avec l'inventaire que le téléphone a en poche.
  * Chargé avant tous les autres scripts de la page.
  */
 (() => {
   const anglais = !(navigator.language || "fr").toLowerCase().startsWith("fr");
   const dire = (fr, en) => (anglais ? en : fr);
   const ACCUEIL = 2000;   // le logo d'accueil reste au moins deux secondes, même si tout est prêt avant
-  const moteur = new Worker("demo-moteur.js", { type: "module" });
+  const tournee = window.CryoTournee;
+  // Rien en poche : la page montre comment recevoir une tournée, et ses demandes attendent.
+  const moteur = tournee && !tournee.fiche ? { postMessage() {} } : new Worker(tournee ? "tournee-moteur.js" : "demo-moteur.js", { type: "module" });
   const attentes = new Map();
   let numero = 0, pret = false, voile, message, derniere = { etape: "moteur" };
 
   moteur.onmessage = ({ data }) => {
     if (data.etape) return avancer(data);
+    if ("mouvements" in data) return tournee.noter(data.mouvements);
     const suite = attentes.get(data.id);
     attentes.delete(data.id);
     if (!pret) { pret = true; setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now())); }
@@ -24,8 +28,8 @@
     derniere = { etape, detail };   // la page n'est peut-être pas encore dessinée
     const textes = {
       moteur: dire("Chargement du programme (une dizaine de Mo la première fois)…", "Loading the program (about 10 MB the first time)…"),
-      inventaire: dire("Ouverture du laboratoire de démonstration…", "Opening the demo lab…"),
-      echec: dire("La démonstration n'a pas pu démarrer. Vérifiez la connexion, ou essayez avec un navigateur récent ou un ordinateur.",
+      inventaire: tournee ? dire("Ouverture de votre inventaire…", "Opening your inventory…") : dire("Ouverture du laboratoire de démonstration…", "Opening the demo lab…"),
+      echec: tournee ? dire("La tournée n'a pas pu s'ouvrir. Vos mouvements sont gardés dans ce téléphone.", "The round could not open. Your movements are kept on this phone.") : dire("La démonstration n'a pas pu démarrer. Vérifiez la connexion, ou essayez avec un navigateur récent ou un ordinateur.",
         "The demo could not start. Check your connection, or try a recent browser or a computer."),
     };
     if (message) message.textContent = textes[etape];
@@ -35,6 +39,8 @@
     voile.classList.add("echec");
     voile.append(Object.assign(document.createElement("button"), { type: "button", textContent: dire("Réessayer", "Try again"),
       onclick: () => location.reload() }));
+    if (tournee?.mouvements) voile.append(Object.assign(document.createElement("button"), { type: "button",
+      textContent: dire("Rapporter les mouvements", "Send the movements back"), onclick: () => window.rapporterTournee() }));
   }
 
   const reseau = window.fetch.bind(window);
@@ -61,6 +67,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
+    if (tournee && !tournee.fiche) return;
     const style = document.createElement("style");
     style.textContent = `
       #demo-voile { position: fixed; inset: 0; z-index: 100000; display: grid; place-content: center; justify-items: center;
@@ -81,7 +88,7 @@
       voile.id = "demo-voile";
       voile.setAttribute("role", "status");
       const logo = Object.assign(new Image(), { src: "logo.png", alt: "" });
-      const titre = Object.assign(document.createElement("strong"), { textContent: dire("Cryothèque, démonstration", "Cryothèque demo") });
+      const titre = Object.assign(document.createElement("strong"), { textContent: tournee ? tournee.fiche.nom : dire("Cryothèque, démonstration", "Cryothèque demo") });
       message = document.createElement("p");
       voile.append(logo, titre, document.createElement("i"), message);
       document.body.append(voile);

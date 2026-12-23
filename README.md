@@ -40,10 +40,12 @@ freezer, so anyone in the team can find a sample.
 - **Fast entry:** paste a list from Excel, import a table, or type straight into the box.
 - **Find anything:** search by name, address, tag, sample type or date.
 - **Safe to use:** undo, full history, a backup before each change, and restore.
-- **On your phone:** open the inventory from **☰ › Phone**, scan a code, and take tubes out or put them back in front
-  of the freezer. It opens in the phone's browser, with nothing to install, and the 3D view is there too.
+- **On your phone, even offline:** scan a code, take a copy of the inventory with you, and take tubes out or put them
+  back in front of the freezer with no network at all. Back at the computer, you check each movement before it is saved.
+  It opens in the phone's browser, with nothing to install, and the 3D view is there too.
 - **On paper too:** A4 box maps, and QR code labels that the phone reads.
-- **Linked to Labguru:** record tubes in an experiment of your electronic notebook, import a box or send one.
+- **Linked to Labguru, both ways:** a box can live in Cryothèque and in your electronic notebook. Compare the two, see
+  what changed on each side, and bring them back in line. You can also record tubes in an experiment.
 - **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or
   drive everything from the command line with JSON output.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
@@ -134,8 +136,8 @@ This needs Python 3.9 or later on the computer. On Windows, write `py` instead o
 - **Preview first.** Each change is first shown as a preview. It is saved only when the assistant sends that preview back,
   and refused if the inventory has changed since. Ask your assistant to show you the preview before it saves.
 - **Labguru too, if you want.** Add `"--labguru"` to let the assistant search the Labguru account linked to this computer
-  and read a box. With `"--autoriser-ecriture"` it can also import that box or record tubes in an experiment. Your token is
-  never shown to it.
+  and compare a box with its twin. With `"--autoriser-ecriture"` it can also import a box, sync it both ways or record
+  tubes in an experiment. Your token is never shown to it.
 - **Hide what you want.** `"--masquer-champ", "remarques"` removes a field from the answers. Box photos are not shared
   unless you allow them one by one.
 - **Mind your data.** The server opens no network port, but your assistant may send what it reads to its AI provider.
@@ -150,6 +152,7 @@ CRYO='python3 -I "/path/to/Cryothèque (software)/logiciel/cryotheque.pyz" -d "/
 eval "$CRYO --json chercher HeLa"          # search
 eval "$CRYO --json libres"                 # free places
 eval "$CRYO --json labguru-chercher experiences HeLa"   # search your linked Labguru
+eval "$CRYO --json labguru-synchroniser BX1"               # compare a box with its Labguru twin
 eval "$CRYO --json actions"                # every possible action, with its parameters
 eval "$CRYO ranger --contenu 'New box' --ou premiere-libre --tags Ada"   # preview a change
 ```

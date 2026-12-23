@@ -240,6 +240,7 @@ async function confirmerImport() {
   }
   if (applique?.applique) {
     Object.assign(i, { resultat: applique.resultat, apercu: null });
+    if (i.labguru) demanderLabguru({ action: "relier_importee", labguru: i.labguru }).then(() => relirePontLabguru(true)).catch((e) => message(e.message, true));
     // La grille déjà enregistrée s'efface : un second clic n'importerait pas deux fois.
     if (i.mode !== "remplacer") Object.assign(i, { source: null, lignes: [], fichier: null, base64: "" });
     dessiner();

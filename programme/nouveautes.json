@@ -3,6 +3,14 @@
   "version": "",
   "notes": [
    {
+    "fr": "Téléphone sans réseau : emportez une copie de l'inventaire devant les congélateurs, puis rapportez vos mouvements. Menu ☰ › Téléphone.",
+    "en": "Phone without a network: take a copy of the inventory to the freezers, then bring your movements back. ☰ menu › Phone.",
+    "de": "Telefon ohne Netz: Nehmen Sie eine Kopie des Inventars mit zu den Gefrierschränken und bringen Sie Ihre Bewegungen zurück. Menü ☰ › Telefon.",
+    "es": "Teléfono sin red: lleve una copia del inventario a los congeladores y devuelva después sus movimientos. Menú ☰ › Teléfono.",
+    "zh": "手机离线使用：带上库存副本到冰箱前操作，然后带回您的操作记录。菜单 ☰ › 手机。",
+    "ko": "네트워크 없는 휴대전화: 인벤토리 사본을 냉동고 앞으로 가져가고, 작업 내용을 다시 가져옵니다. 메뉴 ☰ › 휴대전화."
+   },
+   {
     "fr": "Téléphone : cherchez, scannez, sortez et rangez des tubes devant le congélateur, avec la 3D. Menu ☰ › Téléphone.",
     "en": "Phone: find, scan, take out and store tubes in front of the freezer, with 3D. ☰ menu › Phone.",
     "de": "Telefon: Röhrchen vor dem Gefrierschrank suchen, scannen, entnehmen und einlagern, mit 3D. Menü ☰ › Telefon.",
@@ -11,12 +19,12 @@
     "ko": "휴대전화: 냉동고 앞에서 튜브를 찾고, 스캔하고, 꺼내고, 보관할 수 있으며 3D도 됩니다. 메뉴 ☰ › 휴대전화."
    },
    {
-    "fr": "Labguru : notez des tubes dans une expérience, importez une boîte ou envoyez-en une. Menu ☰ › Labguru.",
-    "en": "Labguru: record tubes in an experiment, import a box or send one. ☰ menu › Labguru.",
-    "de": "Labguru: Röhrchen in einem Experiment festhalten, eine Box importieren oder senden. Menü ☰ › Labguru.",
-    "es": "Labguru: anote tubos en un experimento, importe una caja o envíe una. Menú ☰ › Labguru.",
-    "zh": "Labguru：将样管记录到实验中，导入或发送盒子。菜单 ☰ › Labguru。",
-    "ko": "Labguru: 실험에 튜브를 기록하고, 박스를 가져오거나 보냅니다. 메뉴 ☰ › Labguru."
+    "fr": "Labguru, dans les deux sens : reliez une boîte à la sienne, voyez ce qui a changé de chaque côté et mettez les deux d'accord. Menu ☰ › Labguru.",
+    "en": "Labguru, both ways: link a box to its twin, see what changed on each side and bring them in line. ☰ menu › Labguru.",
+    "de": "Labguru, in beide Richtungen: Verknüpfen Sie eine Box, sehen Sie die Änderungen auf jeder Seite und gleichen Sie beide ab. Menü ☰ › Labguru.",
+    "es": "Labguru, en ambos sentidos: vincule una caja con la suya, vea qué cambió en cada lado y póngalas de acuerdo. Menú ☰ › Labguru.",
+    "zh": "Labguru 双向同步：关联盒子，查看每一侧的更改，并使两者一致。菜单 ☰ › Labguru。",
+    "ko": "Labguru 양방향 연결: 박스를 연결하고 양쪽의 변경을 확인한 뒤 일치시킵니다. 메뉴 ☰ › Labguru."
    },
    {
     "fr": "Plus rapide : une action s'affiche presque aussitôt, l'enregistrement se termine derrière.",

@@ -7,9 +7,12 @@ Ce document est le contrat que le programme (J2) et les IA doivent respecter. Le
 ```
 Cryothèque.xlsx (ancien nom Plans.xlsx) · Détails.xlsx (Details.xlsx en anglais) · Configuration.xlsx
 historique/journal.csv · historique/sauvegardes/ · historique/rotations.csv · historique/operations-client/
+historique/labguru.json · historique/tournees.json
 ```
 
 Chaque sous-dossier `historique/sauvegardes/AAAA-MM-JJ_HHMMSS_OPERATION/` contient les trois classeurs tels qu'ils étaient juste avant l'opération, et parfois `reference.json`. La rotation garde les instantanés quotidiens récents, un par semaine pour la période hebdomadaire, puis un par mois ; les durées sont réglées par `sauvegardes_journalieres_jours` et `sauvegardes_hebdomadaires_semaines` dans `Configuration.xlsx › Inventaire`. `historique/rotations.csv` conserve les noms des dossiers supprimés et l'état de la rotation. `historique/operations-client/` garde uniquement les identifiants des écritures de navigateur, pour qu'une reprise après redémarrage ne répète pas une opération déjà inscrite au journal. La consultation historique ouvre des copies temporaires en lecture seule. Une restauration produit une nouvelle publication depuis le circuit normal ; `journal.csv` est uniquement complété et n'est jamais remplacé.
+
+`historique/labguru.json` garde les liens entre les boîtes et Labguru, avec leur dernier état commun, sans jeton. `historique/tournees.json` garde la clé des tournées sans réseau et les mouvements déjà reçus : qui lit ce dossier peut ouvrir ces fichiers, comme il peut lire l'inventaire.
 
 ## Règles communes
 

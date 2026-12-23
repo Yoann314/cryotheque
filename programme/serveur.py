@@ -20,7 +20,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, stockage, telephone
+from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -44,6 +44,7 @@ FICHIERS = {
     "/mise-a-jour.js": ("mise-a-jour.js", "text/javascript"),
     "/sauvegarde.js": ("sauvegarde.js", "text/javascript"),
     "/labguru.js": ("labguru.js", "text/javascript"),
+    "/tournee.js": ("tournee.js", "text/javascript"),
     "/visite.js": ("visite.js", "text/javascript"),
     "/langues.js": ("langues.js", "text/javascript"),
     "/langues-v2.js": ("langues-v2.js", "text/javascript"),
@@ -415,7 +416,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     vie["fermeture"] = time.monotonic()
                 return self._repondre(204 if ok else 403, b"", "text/plain")
             if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour",
-                              "/api/sauvegarde", "/api/labguru", "/api/telephone"):
+                              "/api/sauvegarde", "/api/labguru", "/api/telephone", "/api/tournee"):
                 return self._repondre(403, b"", "text/plain")
             if partager and not self._origine_valide():
                 return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
@@ -445,6 +446,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._api(lambda: cahier.agir(demande), attendre=False)
             if chemin == "/api/telephone":
                 return self._api(lambda: mobiles.agir(demande), attendre=False)
+            if chemin == "/api/tournee":
+                return self._api(lambda: tournee.agir(dossier, demande))
             if chemin == "/api/calcul":
                 return self._api(lambda: api.calcul(dossier, demande))
             if chemin == "/api/apercu":

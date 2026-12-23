@@ -12,6 +12,9 @@ from .erreurs import Erreur
 NOMS_CLASSEURS = {n for noms in NOMS_FICHIERS.values() for n in noms} | set(NOMS_ANCIENS[0])
 
 
+HISTORIQUE = ("journal.csv", "reference.json", "rotations.csv", "labguru.json", "tournees.json")
+
+
 def _autorise(nom):
     p = PurePosixPath(nom)
     if str(p) != nom or p.is_absolute() or "\\" in nom or ".." in p.parts:
@@ -19,7 +22,7 @@ def _autorise(nom):
     if len(p.parts) == 1:
         return nom in NOMS_CLASSEURS
     if len(p.parts) == 2:
-        return p.parts[0] == "historique" and p.name in ("journal.csv", "reference.json", "rotations.csv")
+        return p.parts[0] == "historique" and p.name in HISTORIQUE
     if len(p.parts) == 3 and p.parts[:2] == ("historique", "journal-operations"):
         return bool(stockage.NOM_JOURNAL_OPERATION.fullmatch(p.name))
     return (len(p.parts) == 4 and p.parts[:2] == ("historique", "sauvegardes")
@@ -54,7 +57,7 @@ def rassembler(source, telle_quelle=False):
         historique = source / "historique"
         if historique.is_symlink() or (historique / "sauvegardes").is_symlink():
             raise Erreur("FICHIERS_INVALIDES", "Le dossier historique ne doit pas être un lien symbolique.")
-        candidats = [historique / n for n in ("journal.csv", "reference.json", "rotations.csv")]
+        candidats = [historique / n for n in HISTORIQUE]
         operations = historique / "journal-operations"
         if operations.is_symlink():
             raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")

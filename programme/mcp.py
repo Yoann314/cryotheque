@@ -3,7 +3,7 @@
 import json
 import sys
 
-from . import actions, api, application, labguru, metier, mouvements, recherche, ressources, stockage, structure, vue_excel
+from . import actions, api, application, labguru, metier, mouvements, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -76,6 +76,11 @@ _TOUS = [
     _outil("cryo_action", "Fait n'importe quelle action de l'interface (liste et paramètres : cryo_actions), y compris annuler et retablir. Écriture protégée par aperçu.",
            {"action": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True},
             **_ECRITURE}, ("action",)),
+    _outil("cryo_tournees", "Tournées sans réseau préparées pour un téléphone : date, mouvements déjà reçus. ", {}, (), True),
+    _outil("cryo_tournee_recevoir", "Refait dans l'inventaire les mouvements rapportés par un téléphone parti sans réseau (retour non chiffré). L'aperçu donne l'état de chacun : fait, conflit, impossible, deja. Écriture protégée par aperçu.",
+           {"retour": {"type": "string", "description": "Texte du fichier de retour"},
+            "garder": {"type": "array", "items": {"type": "string"}, "description": "uid des mouvements à refaire ; sinon tous ceux sans conflit"},
+            **_ECRITURE}, ("retour",)),
     _outil("cryo_labguru_chercher", "Cherche des expériences ou des boîtes dans le Labguru relié à cet ordinateur. Donne leur numéro. Sans texte : les plus récentes.",
            {"genre": {"type": "string", "enum": ["experiences", "boites"]}, "q": {"type": "string"}}, ("genre",), True),
     _outil("cryo_labguru_boite", "Lit une boîte Labguru : nom, format, tubes et positions. N'écrit rien.",
@@ -86,8 +91,18 @@ _TOUS = [
     _outil("cryo_labguru_noter", "Ajoute à une expérience Labguru un tableau de tubes de l'inventaire. Ajout définitif, visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
            {"experience": {"type": "integer"}, "tubes": {"type": "array", "items": {"type": "string"}, "description": "ID des tubes"},
             "langue": {"type": "string", "enum": ["fr", "en"]}, **_ECRITURE}, ("experience", "tubes")),
-    _outil("cryo_labguru_envoyer", "Crée dans Labguru une boîte de l'inventaire avec ses tubes, ou complète celle déjà envoyée. Ajout définitif, visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
-           {"boite": {"type": "string", "description": "ID ou adresse de la boîte dans l'inventaire"}, **_ECRITURE}, ("boite",)),
+    _outil("cryo_labguru_liens", "Boîtes de l'inventaire reliées à une boîte Labguru : dernière comparaison, changements faits ici depuis. N'interroge pas Labguru.",
+           {}, (), True),
+    _outil("cryo_labguru_comparer", "Compare une boîte de l'inventaire à sa jumelle dans Labguru : nom, places, quantités, tubes en plus ou partis. N'écrit rien, sauf la mémoire du lien d'une boîte déjà reliée.",
+           {"boite": {"type": "string", "description": "ID ou adresse de la boîte dans l'inventaire"},
+            "labguru": {"type": "integer", "description": "Numéro de la boîte Labguru, pour une première comparaison"}}, ("boite",), True),
+    _outil("cryo_labguru_synchroniser", "Met d'accord une boîte de l'inventaire et sa jumelle dans Labguru, dans les deux sens ; la crée dans Labguru si elle n'y est pas. Visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
+           {"boite": {"type": "string", "description": "ID ou adresse de la boîte dans l'inventaire"},
+            "labguru": {"type": "integer", "description": "Numéro d'une boîte Labguru existante à relier"},
+            "choix": {"type": "object", "additionalProperties": {"type": "string", "enum": ["ici", "la", ""]},
+                      "description": "Par clé de ligne : « ici » = l'inventaire a raison, « la » = Labguru a raison, « » = ne rien faire. Sans choix : le « defaut » de la ligne."},
+            "lieu": {"type": "integer", "description": "Numéro du lieu de rangement dans Labguru"},
+            **_ECRITURE}, ("boite",)),
 ]
 for _o in _TOUS:
     if _o["name"].startswith("cryo_labguru_"):
@@ -324,6 +339,11 @@ def _appeler(dossier, auteur, nom, args, session=None):
     if nom == "cryo_attendre":
         params = {"elements": args["elements"], "origine": args.get("origine") or "MCP"}
         return _ecrire(dossier, auteur, "ajouter_attente", params, args, session)
+    if nom == "cryo_tournees":
+        return {"tournees": tournee.etat(dossier)["tournees"]}
+    if nom == "cryo_tournee_recevoir":
+        return _ecrire(dossier, auteur, "recevoir_tournee",
+                       {"retour": tournee.deballer(args["retour"])[0], "garder": args.get("garder")}, args, session)
     if nom.startswith("cryo_labguru_"):
         cahier = labguru.Labguru(dossier)
         if nom == "cryo_labguru_chercher":
@@ -334,10 +354,17 @@ def _appeler(dossier, auteur, nom, args, session=None):
             contenu, lignes = cahier.lire_boite(args["boite"])
             return {"boite": contenu, "tubes": lignes}
         if nom == "cryo_labguru_importer":
-            return _ecrire(dossier, auteur, "importer_donnees",
+            fait = _ecrire(dossier, auteur, "importer_donnees",
                            cahier.parametres_import(args["boite"], args.get("appareil")), args, session)
-        if nom == "cryo_labguru_envoyer":
-            return cahier.transmettre(args)
+            if fait["applique"]:
+                pont_labguru.relier_importee(cahier, {"labguru": args["boite"]})
+            return fait
+        if nom == "cryo_labguru_liens":
+            return pont_labguru.suivre(cahier)
+        if nom == "cryo_labguru_comparer":
+            return pont_labguru.comparer(cahier, args)
+        if nom == "cryo_labguru_synchroniser":
+            return pont_labguru.mener(cahier, args, auteur)
         if nom == "cryo_labguru_noter":
             if not isinstance(args["tubes"], list):
                 raise Erreur("USAGE", "tubes doit être une liste d'identifiants.")

@@ -18,7 +18,7 @@ function configTelephones() {
   const zone = h("section", { class: "bloc page-telephones", id: "page-telephones" });
   remplirTelephones(zone);
   suivreTelephones();
-  return zone;
+  return h("div", {}, configTournee(), zone);
 }
 
 /** Tant que la page est affichée : qui est connecté, et l'accès est-il toujours ouvert ? */
@@ -48,7 +48,7 @@ function remplirTelephones(zone) {
   const s = suiviTelephones, cle = JSON.stringify([s, langueCryo]);
   if (zone.dataset.etat === cle) return;     // rien de neuf : le code à scanner ne clignote pas
   zone.dataset.etat = cle;
-  const contenu = [h("h2", {}, "Cryothèque sur votre téléphone"),
+  const contenu = [h("h2", {}, "En direct, sur le même réseau"),
     h("p", { class: "aide" }, "Trouvez, scannez, sortez, remettez et déplacez des tubes depuis un téléphone, devant le congélateur. Rien à installer : il s'ouvre dans son navigateur.")];
   if (!s) contenu.push(h("p", {}, "Chargement…"));
   else if (!s.possible) contenu.push(h("p", {}, s.raison === "demo"

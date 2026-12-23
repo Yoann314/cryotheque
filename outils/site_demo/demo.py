@@ -1,4 +1,4 @@
-"""Amorce de la démonstration, lue par demo-moteur.js : le vrai serveur de Cryothèque, sans réseau."""
+"""Amorce de la démonstration et de la tournée, lue par demo-moteur.js : le vrai serveur de Cryothèque, sans réseau."""
 import io
 import json
 import sys
@@ -30,10 +30,46 @@ serveur.Serveur = SansReseau
 # Le PDF déposé à côté des classeurs après chaque écriture : personne ne voit ce dossier ici.
 # « Exporter les plans » le fabrique toujours à la demande.
 pdf_differe.demander = lambda dossier, inv: None
-_serveur = serveur.creer("/labo", "Visitor")
+_serveur = serveur.creer("/labo", globals().get("AUTEUR", "Visitor"))
+_journal = None         # en tournée : les mouvements à rapporter
+_garder = False
+
+
+def partir(mouvements):
+    """En tournée, chaque action enregistrée est notée : l'ordinateur la refera au retour."""
+    global _journal
+    from programme import tournee
+    _journal = tournee.Journal("/labo", json.loads(mouvements))
+
+
+def a_garder():
+    """Après une action : de quoi rouvrir la tournée telle quelle, à mettre en poche avant de répondre."""
+    global _garder
+    if not _garder:
+        return None
+    from programme import tournee
+    _garder = False
+    return tournee.reprendre("/labo"), json.dumps(_journal.actions, ensure_ascii=False), len(_journal.actions)
 
 
 def repondre(methode, chemin, entetes, corps):
+    global _garder
+    if _journal is None or methode != "POST" or chemin != "/api/action":
+        return _repondre(methode, chemin, entetes, corps)
+    from programme import tournee
+    demande = json.loads(corps)
+    if demande.get("action") in tournee.INTERDITES - {"annuler", "retablir"}:
+        return 400, json.dumps({"Content-Type": "application/json"}), json.dumps(
+            dict(erreur="USAGE", message="Cette action se fait sur l'ordinateur, pas en tournée."), ensure_ascii=False).encode()
+    avant = _journal.photo() if demande.get("appliquer") else None
+    reponse = _repondre(methode, chemin, entetes, corps)
+    if avant is not None and reponse[0] == 200 and json.loads(reponse[2]).get("applique"):
+        _journal.noter(demande, avant, AUTEUR)  # noqa: F821 (donné par demo-moteur.js)
+        _garder = True
+    return reponse
+
+
+def _repondre(methode, chemin, entetes, corps):
     corps = corps.encode("utf-8")
     entetes = json.loads(entetes) | {"host": "localhost", "x-cryotheque": _serveur.jeton, "content-length": len(corps)}
     lignes = [f"{methode} {chemin} HTTP/1.0", *(f"{k}: {v}" for k, v in entetes.items()), "", ""]

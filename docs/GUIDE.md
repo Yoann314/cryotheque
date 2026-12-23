@@ -128,15 +128,49 @@ téléchargez un nouveau paquet. En mode partagé, effectuez la mise à jour sur
 
 Dans **☰ › Labguru**, indiquez l'adresse de votre Labguru et collez le jeton d'accès de votre profil. Le jeton reste sur votre ordinateur, jamais dans le dossier partagé.
 
-- **Noter dans une expérience** : choisissez des tubes, puis l'expérience. Cryothèque montre le texte avant de l'ajouter, et peut garder le lien de l'expérience dans la fiche des tubes.
-- **Importer une boîte** de Labguru : l'aperçu habituel de l'import s'affiche avant tout enregistrement.
-- **Envoyer une boîte** : dans la fiche d'une boîte, **Labguru** la crée dans votre Labguru avec ses tubes à la même place, après un aperçu. Un second envoi n'ajoute que les tubes qui manquent. La boîte arrive sans lieu de stockage : rangez-la ensuite dans Labguru. Les tubes sont rattachés à une fiche commune des consommables, « Échantillons (Cryothèque) ».
+### Une boîte, deux endroits
 
-Rien n'est modifié ni supprimé dans Labguru : Cryothèque lit, et ajoute seulement ce que vous validez.
+Une boîte **reliée** existe dans Cryothèque et dans Labguru. Ouvrez-la, puis cliquez sur **Labguru** dans sa fiche :
+
+- **Elle n'est pas encore dans Labguru** : Cryothèque l'y crée avec ses tubes à la même place. Vous pouvez choisir le lieu Labguru et la fiche sous laquelle ranger les tubes.
+- **Elle y est déjà** : choisissez-la dans la liste. Cryothèque compare les deux avant d'écrire.
+- **Elle est déjà reliée** : vous voyez seulement ce qui diffère.
+
+Sur chaque ligne, la flèche dit où écrire : vers Labguru ou vers ici. Cliquez dessus pour changer de sens ou ne rien faire. Ce qui n'a changé que d'un côté est déjà choisi. Un tube disparu, ou changé des deux côtés, attend toujours votre décision.
+
+La page **☰ › Labguru** liste les boîtes reliées et leur état. **Tout synchroniser** fait les cas simples de toutes les boîtes ; le reste attend. Une boîte importée de Labguru est reliée dès l'import.
+
+Passent d'un côté à l'autre : le nom de la boîte, le nom des tubes, leur place, leur quantité, les tubes ajoutés et les tubes épuisés. Dans Labguru, un tube épuisé est marqué « consommé ». Cryothèque ne supprime jamais rien dans Labguru.
+
+### Noter dans une expérience
+
+Choisissez des tubes dans une boîte, puis **Noter dans Labguru** et l'expérience. Le texte s'affiche avant d'être ajouté. L'ajout est définitif.
 
 ## Utiliser un téléphone
 
-Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox…). Il n'y a aucune application à installer.
+Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox…). Il n'y a aucune application à installer. Il y a deux façons de s'en servir, dans **☰ › Téléphone** :
+
+- **sans réseau** : le téléphone emporte une copie et rapporte vos mouvements ;
+- **en direct** : le téléphone et l'ordinateur sont sur le même réseau.
+
+### Au congélateur, sans réseau
+
+**Une seule fois**, avec du réseau : scannez le code affiché sur l'ordinateur. Le téléphone garde le programme (environ 10 Mo) et la clé de votre inventaire. Attendez les deux coches vertes.
+
+**Avant de partir** : cliquez sur **Préparer la copie**, envoyez-vous le fichier (mail ou messagerie), enregistrez-le sur le téléphone, puis touchez **Ouvrir le fichier de tournée**.
+
+**Devant les congélateurs** : sortez, rangez, déplacez, notez, sans aucun réseau. Chaque geste est gardé dans le téléphone, même si la page se ferme.
+
+**Au retour** : touchez **Rapporter**, envoyez-vous le petit fichier, puis cliquez sur **Ouvrir le retour** sur l'ordinateur. Vous pouvez aussi coller son texte. Chaque mouvement est montré avant d'être enregistré, au nom de la personne qui l'a fait.
+
+- Si un tube a changé sur l'ordinateur pendant votre absence, la ligne dit « À décider » : cochez-la pour refaire le mouvement quand même.
+- Envoyer deux fois la même tournée ne compte rien en double.
+- Les fichiers sont chiffrés. Seuls votre ordinateur et les téléphones qui ont scanné le code peuvent les lire. Toute personne qui a le code peut donc les ouvrir : ne le publiez pas.
+- Rapportez la tournée dans la semaine : Safari peut effacer les données d'un site qui n'a pas été ouvert depuis sept jours.
+- Gardez toujours la même façon d'ouvrir la page : sur iPhone, une icône posée sur l'écran d'accueil ne partage pas ses données avec Safari.
+- Importer un fichier, synchroniser Labguru et restaurer une sauvegarde se font sur l'ordinateur.
+
+### En direct, sur le même réseau
 
 1. Sur l'ordinateur, ouvrez **☰ › Téléphone**, puis **Autoriser les téléphones**.
 2. Scannez le code affiché avec l'appareil photo du téléphone, puis ouvrez le lien.
@@ -145,8 +179,7 @@ Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox�
 
 Le téléphone montre l'essentiel : les appareils en 3D, le contenu des boîtes, la recherche, les tubes sortis. On peut sortir, remettre, déplacer, ajouter et aliquoter un tube, écrire une note et scanner une étiquette. Le menu ☰ du téléphone propose aussi la version complète.
 
-- Le téléphone et l'ordinateur doivent être sur le même réseau.
-- **Ordinateur câblé, eduroam ou Wi-Fi d'invités** : activez le partage de connexion du téléphone, puis connectez l'ordinateur à ce Wi-Fi ; il garde son câble. Un ordinateur sans Wi-Fi a besoin d'une clé USB Wi-Fi. Si plusieurs réseaux sont proposés au-dessus du code, prenez celui du partage. Demandez d'abord au service informatique si c'est permis sur son réseau.
+- Ordinateur câblé, eduroam ou Wi-Fi d'invités : le téléphone ne voit en général pas l'ordinateur. Partez plutôt [sans réseau](#au-congélateur-sans-réseau).
 - L'accès dure tant que Cryothèque reste ouverte sur l'ordinateur, ou jusqu'à **Fermer l'accès**. Le code change à chaque ouverture.
 - L'échange est chiffré et seules les adresses du réseau privé sont acceptées.
 

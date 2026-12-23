@@ -167,9 +167,23 @@ Avec `--labguru` en plus, le Labguru relié à cet ordinateur (**☰ › Labguru
 | `cryo_labguru_boite` | `labguru-boite NUMÉRO` | lire les tubes d'une boîte |
 | `cryo_labguru_importer` | `labguru-importer NUMÉRO` | créer cette boîte dans l'inventaire, à sa taille |
 | `cryo_labguru_noter` | `labguru-noter EXPÉRIENCE TUBE…` | ajouter un tableau de tubes à une expérience ; Cryothèque ne peut pas l'effacer ensuite |
-| `cryo_labguru_envoyer` | `labguru-envoyer BOÎTE` | créer une boîte de l'inventaire dans Labguru avec ses tubes, ou ajouter ceux qui manquent ; ajout définitif |
+| `cryo_labguru_liens` | `labguru-liens` | lister les boîtes reliées et ce qui a changé ici depuis la dernière comparaison |
+| `cryo_labguru_comparer` | `labguru-synchroniser BOÎTE` (sans `--appliquer`) | voir ce qui diffère entre une boîte et sa jumelle dans Labguru ; `labguru` donne le numéro d'une boîte à relier |
+| `cryo_labguru_synchroniser` | `labguru-synchroniser BOÎTE --choix CLÉ=ici` | mettre les deux boîtes d'accord, ou créer celle de Labguru |
 
-Les deux derniers demandent aussi `--autoriser-ecriture` dans le MCP. Les deux donnent d'abord un aperçu.
+`cryo_labguru_importer`, `cryo_labguru_noter` et `cryo_labguru_synchroniser` demandent aussi `--autoriser-ecriture` dans le MCP. Tous donnent d'abord un aperçu. Dans une comparaison, chaque ligne a une clé et un `defaut` : `ici` (l'inventaire a raison, on écrit dans Labguru), `la` (Labguru a raison, on écrit ici) ou vide (à décider par la personne). Ne tranchez pas une ligne vide sans demander.
+
+## Tournée sans réseau
+
+Un téléphone emporte une copie de l'inventaire, travaille sans réseau et rapporte un fichier de mouvements.
+
+| Outil | Même chose en ligne de commande | À quoi il sert |
+|---|---|---|
+| `cryo_tournees` | — | lister les tournées préparées et ce qui en est revenu |
+| — | `tournee-preparer FICHIER.txt` | préparer la copie à emporter, non chiffrée |
+| `cryo_tournee_recevoir` | `tournee-recevoir FICHIER.txt --retenir UID` | refaire les mouvements rapportés, avec aperçu |
+
+Chaque mouvement est `fait`, `conflit` (l'objet a changé entre-temps), `impossible` ou `deja` (reçu auparavant). Sans choix, seuls ceux sans conflit sont refaits. Les fichiers de l'interface sont chiffrés par le navigateur : ils s'ouvrent dans **☰ › Téléphone**, pas en ligne de commande.
 
 `tests/test_actions_ia.py` vérifie que chaque action du programme est décrite dans `cryo_actions`.
 Les racks sont de quatre genres : `tiroirs`, `etagere` (boîtes sorties par le côté), `falcon` et `etagere_falcon` (niveaux deux fois plus hauts, seuls à recevoir les boîtes de Falcon debout).

@@ -4,6 +4,7 @@ Toute écriture est un essai à blanc tant que --appliquer n'est pas donné.
 """
 
 import argparse
+import base64
 import getpass
 import hashlib
 import json
@@ -14,7 +15,7 @@ from pathlib import Path
 from modeles.generateur.ecriture import mise_en_page
 
 from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mouvements, mcp, pdf,
-               placement, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tri)
+               placement, pont_labguru, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tournee, tri)
 from .erreurs import Erreur
 
 
@@ -35,6 +36,12 @@ def _ecriture():
                    help="trancher un conflit Excel, ex. BX17=plan")
     c.add_argument("--reprendre-verrou", action="store_true", help="reprendre un verrou abandonné")
     return c
+
+
+def _afficher_tournee(r):
+    for x in r["resultat"]["rapport"]:
+        print(f"  {x['etat']:<10} {x['uid']}  {x['quand'][:16]} {x['auteur']} · {x['action']}" + (f" · {x['raison']}" if x["raison"] else ""))
+    print("Mouvements refaits." if r["applique"] else f"Rien n'a été écrit. Pour appliquer : --appliquer --apercu {r['apercu']}")
 
 
 def analyseur():
@@ -201,6 +208,11 @@ def analyseur():
     c.add_argument("--port", type=int, default=8765)
     c.add_argument("--certificat", help="certificat TLS PEM (active HTTPS, requis pour la caméra mobile)")
     c.add_argument("--cle-privee", help="clé privée TLS PEM correspondante")
+    c = lecture("tournee-preparer", "copie de l'inventaire pour un téléphone qui part là où il n'y a pas de réseau (non chiffrée)")
+    c.add_argument("fichier", help="nouveau fichier .txt")
+    c = ecriture("tournee-recevoir", "refait les mouvements rapportés par le téléphone (retour non chiffré)")
+    c.add_argument("fichier", help="fichier de retour, .txt")
+    c.add_argument("--retenir", dest="retenus", action="append", metavar="UID", help="ne refaire que ces mouvements (sinon : tous ceux sans conflit)")
     c = lecture("labguru-chercher", "cherche des expériences ou des boîtes dans le Labguru relié à cet ordinateur")
     c.add_argument("genre", choices=("experiences", "boites"))
     c.add_argument("texte", nargs="*")
@@ -213,8 +225,13 @@ def analyseur():
     c.add_argument("experience")
     c.add_argument("tubes", nargs="+", help="ID des tubes")
     c.add_argument("--langue", choices=("fr", "en"), default="fr")
-    c = ecriture("labguru-envoyer", "crée une boîte de l'inventaire dans Labguru, ou complète celle déjà envoyée (ajout définitif)")
+    lecture("labguru-liens", "liste les boîtes reliées à Labguru et ce qui a changé ici depuis")
+    c = ecriture("labguru-synchroniser", "compare une boîte à sa jumelle dans Labguru, puis met les deux d'accord (la crée au besoin)")
     c.add_argument("boite", help="ID ou adresse")
+    c.add_argument("--labguru", type=int, metavar="NUMÉRO", help="boîte Labguru existante à relier")
+    c.add_argument("--lieu", type=int, metavar="NUMÉRO", help="lieu de rangement dans Labguru")
+    c.add_argument("--choix", action="append", default=[], metavar="CLÉ=ici|la|",
+                   help="ici : l'inventaire a raison ; la : Labguru a raison ; vide : ne rien faire")
     c = lecture("mcp", "serveur local MCP sur stdio pour les IA compatibles")
     c.add_argument("--auteur", default=os.environ.get("CRYOTHEQUE_AUTEUR") or getpass.getuser())
     c.add_argument("--autoriser-ecriture", action="store_true", help="exposer les outils d’écriture avec aperçu")
@@ -347,6 +364,10 @@ def _operation(a, dossier=None):
         return api._operation("restaurer_historique", dict(
             sauvegarde=a.sauvegarde, tout=a.tout, objet=a.objet, type_objet=a.type,
             empreinte=a.empreinte_source), dossier=dossier)
+    if a.commande == "tournee-recevoir":
+        from . import api
+        retour = tournee.deballer(Path(a.fichier).read_text(encoding="utf-8"))[0]
+        return api._operation("recevoir_tournee", dict(retour=retour, garder=a.retenus), dossier=dossier)
     if a.commande == "labguru-importer":
         parametres = labguru.Labguru(dossier).parametres_import(a.numero, a.appareil)
         return lambda ctx: importation.appliquer(ctx, parametres)
@@ -490,7 +511,18 @@ def lancer(a):
         serveur.partager(dossier, a.port, a.certificat, a.cle_privee)
         return 0
 
-    if a.commande in ("labguru-chercher", "labguru-boite", "labguru-noter", "labguru-envoyer"):
+    if a.commande == "tournee-preparer":
+        cible = Path(a.fichier)
+        if cible.exists():
+            raise Erreur("NON_VIDE", "Ce fichier existe déjà : choisissez un autre nom.")
+        t = tournee.preparer(dossier)
+        contenu = base64.b64decode(t.pop("contenu"))
+        cible.write_text(tournee.emballer(t, contenu), encoding="utf-8")
+        sortir(dict(t, fichier=str(cible), adresse=tournee.ADRESSE), lambda: print(
+            f"Écrit : {cible}. Ouvrez {tournee.ADRESSE} sur le téléphone, puis choisissez ce fichier."))
+        return 0
+
+    if a.commande in ("labguru-chercher", "labguru-boite", "labguru-noter", "labguru-liens", "labguru-synchroniser"):
         cahier = labguru.Labguru(dossier)
         if a.commande == "labguru-chercher":
             res = cahier.chercher("boxes" if a.genre == "boites" else "experiments", " ".join(a.texte))
@@ -500,14 +532,21 @@ def lancer(a):
             nom, lignes = cahier.lire_boite(a.numero)
             sortir(dict(boite=nom, tubes=lignes), lambda: print("\n".join(
                 [nom] + [f"  {x['position']:<5} {x['nom']}" for x in lignes])))
-        elif a.commande == "labguru-envoyer":
-            res = cahier.transmettre(dict(boite=a.boite, appliquer=a.appliquer, apercu=a.apercu))
+        elif a.commande == "labguru-liens":
+            res = pont_labguru.suivre(cahier)
             sortir(res, lambda: print("\n".join(
-                [f"{res['nom']} ({res['format']}) : {len(res['tubes'])} tube(s) à envoyer, {res['deja']} déjà là."]
-                + [f"  {t['position']:<5} {t['nom']}" for t in res["tubes"]]
-                + [f"  Place déjà prise dans Labguru, laissée telle quelle — {x}" for x in res["occupees"]]
-                + [f"Envoyé : {res['lien']}" if res["ecrit"] else "Rien à envoyer." if res["labguru"] and not res["tubes"]
-                   else f"Rien n'a été envoyé. Pour envoyer : même commande avec --appliquer --apercu {res['empreinte']}"])))
+                f"{b:<7} {x['lien']}  vu le {x['vu'][:10]}, {x['changes']} changement(s) ici, {x['reste']} différence(s) laissée(s)"
+                for b, x in res["boites"].items()) or "Aucune boîte reliée."))
+        elif a.commande == "labguru-synchroniser":
+            choix = dict(x.rpartition("=")[::2] for x in a.choix)
+            res = pont_labguru.mener(cahier, dict(boite=a.boite, labguru=a.labguru, lieu=a.lieu, choix=choix,
+                                                  appliquer=a.appliquer, apercu=a.apercu), a.auteur)
+            sens = {"ici": "→ Labguru", "la": "← Labguru", "": "à décider"}
+            lignes = res["reste"] if res["applique"] else res["lignes"]
+            sortir(res, lambda: print("\n".join(
+                [f"  {sens[x['defaut']]:<10} {x['cle']:<18} {x['genre']} {x['place']} {x['nom']} : {x['ici']} | {x['la']}" for x in lignes]
+                + [f"Fait : {res['envoyes']} vers Labguru, {res['recus']} vers l'inventaire. {res['lien']}" if res["applique"]
+                   else f"Rien n'a été écrit. Pour appliquer : même commande avec --appliquer --apercu {res['apercu']}"])))
         else:
             res = cahier.noter(dict(experience=a.experience, tubes=a.tubes, langue=a.langue,
                                     appliquer=a.appliquer, apercu=a.apercu))
@@ -552,7 +591,12 @@ def lancer(a):
         r = application.executer(dossier, _operation(a, dossier), appliquer=a.appliquer, auteur=a.auteur,
                                  resolutions=_resolutions(a.garder), apercu=a.apercu,
                                  reprendre_verrou=a.reprendre_verrou, origine="CLI")
-        afficher = (_afficher_import if a.commande in ("importer", "labguru-importer") else
+        if a.commande == "tournee-recevoir" and r["applique"]:
+            tournee.noter_recue(dossier, r["resultat"])
+        if a.commande == "labguru-importer" and r["applique"]:
+            pont_labguru.relier_importee(labguru.Labguru(dossier), dict(labguru=a.numero))
+        afficher = (_afficher_tournee if a.commande == "tournee-recevoir" else
+                    _afficher_import if a.commande in ("importer", "labguru-importer") else
                     _afficher_gabarits if a.commande == "gabarits" else _afficher_ecriture)
         sortir(r, lambda: afficher(r))
         return 0

@@ -365,7 +365,8 @@ async function retirerActionEnAttente(action) {
 async function appel(url, corps, connu = null) {
   let reponse;
   const controleur = new AbortController();
-  const minuteur = setTimeout(() => controleur.abort(), 15000);
+  // Labguru se lit et s'écrit par internet, tube par tube : une grande boîte demande plusieurs minutes.
+  const minuteur = setTimeout(() => controleur.abort(), url === "/api/labguru" ? 600000 : 15000);
   try {
     reponse = await fetch(url, {
       method: corps ? "POST" : "GET",
@@ -905,6 +906,7 @@ function contrasteCouleur(hex) {
 
 async function ouvrirCodeScanne(valeur) {
   let identifiant = String(valeur || "").trim();
+  if (await recevoirCleTournee(identifiant)) return;
   try {
     const url = new URL(identifiant);
     if (url.origin === location.origin) identifiant = url.searchParams.get("id") || url.searchParams.get("q") || identifiant;
@@ -4974,6 +4976,7 @@ function ficheBoite(b) {
     emprunt ? h("div", { class: "alerte-urgence" }, `Prêtée à ${emprunt.emprunteur}`,
       emprunt.retour_prevu ? ` · retour prévu ${window.formaterDateLocale(emprunt.retour_prevu)}` : "",
       h("button", { onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")) : null,
+    window.bandeLabguru?.(b),
     blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques })),
     h("div", { class: "boite-outils", role: "toolbar", "aria-label": traduire("Actions sur la boîte") },
       emprunt || ui.deplacement ? null : outil("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("boite", b.id); ui.deplacement = { type: "boite", id: b.id }; dessiner(); }),
@@ -4982,7 +4985,6 @@ function ficheBoite(b) {
       }, enDuplication ? "actif" : ""),
       outil("🏷", "Tags", () => modifierTags(b.contenu, b.tags, (tags) => agir("modifier", { boite: b.id, tags: tags.join(", ") }))),
       window.CryoTableauBoite ? outil("🖨", "Plan", () => window.CryoTableauBoite.ouvrirPlanA4(b.id)) : null,
-      labguruRelie() && gabarit?.genre === "grille" ? outil("📝", "Labguru", () => envoyerBoiteLabguru(b)) : null,
       emprunt ? null : outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre la boîte à la corbeille ?", [`${b.adresse} — ${b.contenu}`], "Mettre à la corbeille"))
           await agir("retirer", { boite: b.id });
@@ -5516,10 +5518,11 @@ function ficheTube(t) {
         : h("div", { class: "barre-fiche" },
           outilTube("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); }),
           outilTube("⌛", "Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })),
-          labguruRelie() ? outilTube("📝", "Labguru", () => noterDansLabguru([t])) : null,
+          labguruRelie() ? outilTube("📝", "Noter dans Labguru", () => noterDansLabguru([t])) : null,
           outilTube("🗑", "Retirer", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), "danger")),
       formeEtVolumeTube(t, emprunt),
       ...[...new Set([t.lien, t.lien_b414, t.lien_cle])].map((lien) => lienExterneTube("Lien", "Ouvrir le lien", lien)),
+      window.experiencesLabguru?.(t),
       rubrique("Modifier les informations", false, formulaire(enregistrer,
         champ("Nom", h("input", { name: "nom", value: t.nom, required: true })),
         h("div", { class: "colonnes" },

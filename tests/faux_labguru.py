@@ -33,7 +33,10 @@ class FauxLabguru:
                 dict(id=34, name="Hors grille", location_in_box=500)]),
             4: dict(id=4, name="Vide", rows=9, cols=9, created_at="2026-03-02", stocks=[]),
         }
-        self.consommables = {1: dict(id=1, name="Tris")}
+        self.consommables = {1: dict(id=1, name="Tris", class_name="Catalog::Material")}
+        self.anticorps = {5: dict(id=5, name="Anti-GFAP", class_name="Biocollections::Antibody")}
+        self.lieux = {40: dict(id=40, name="Freezer 1", name_with_hierarchy="Room ➞ Freezer 1", archived=False)}
+        self.sortis = {}            # tubes marqués consommés : hors de toute boîte, mais encore lisibles
         self.panne_apres = None     # nombre de tubes acceptés avant une panne
         self.suivant = 5000
 
@@ -42,10 +45,12 @@ class FauxLabguru:
         q = dict(parse_qsl(url.query))
         donnees = json.loads(corps) if corps else {}
         self.demandes.append((methode, url.path, q, donnees))
-        if (donnees if methode == "POST" else q).get("token") != JETON:
+        if (q if methode == "GET" else donnees).get("token") != JETON:
             return 401, dict(message="You are not authorized to perform this action")
         chemin = url.path.removeprefix("/api/v1/")
-        for genre, contenu in (("experiments", self.experiences), ("boxes", self.boites), ("materials", self.consommables)):
+        tubes = self.tubes()
+        for genre, contenu in (("experiments", self.experiences), ("boxes", self.boites), ("materials", self.consommables),
+                               ("antibodies", self.anticorps), ("storages", self.lieux), ("stocks", tubes)):
             if methode == "GET" and chemin == genre:
                 tous, page = list(contenu.values()), int(q.get("page", 1))
                 par_page = int(q.get("page_size", PAR_PAGE)) if self.moderne else PAR_PAGE
@@ -55,6 +60,8 @@ class FauxLabguru:
                     tous = []       # comme CLÉ
                 if filtres and filtres[0][0] == "barcode":
                     tous, filtres = [x for x in tous if x.get("barcode") == filtres[0][1]], []
+                if filtres and filtres[0][0] == "storage_id":
+                    tous, filtres = [x for x in tous if str(x.get("storage_id")) == filtres[0][1]], []
                 tous = [x for x in tous if all(_norme(v) in _norme(str(x.get(c) or x["name"])) for c, v in filtres)]
                 court = [{k: v for k, v in x.items() if k not in ("stocks", "experiment_procedures")} for x in tous]
                 return 200, dict(data=court[(page - 1) * par_page:page * par_page],
@@ -78,17 +85,24 @@ class FauxLabguru:
                             return 200, e
             return 404, dict(error="not found")
         item, self.suivant = donnees.get("item") or {}, self.suivant + 1
+        if methode in ("PUT", "POST") and (un := re.fullmatch(r"(boxes|stocks)/(\d+)(/mark_as_consumed)?", chemin)):
+            return self.modifier(un[1], int(un[2]), item, bool(un[3]), tubes)
+        if methode != "POST":
+            return 404, dict(error="not found")
         if chemin == "materials" and item.get("name") and item.get("produce_by"):
-            self.consommables[self.suivant] = dict(id=self.suivant, name=item["name"])
+            self.consommables[self.suivant] = dict(id=self.suivant, name=item["name"], class_name="Catalog::Material")
             return 201, self.consommables[self.suivant]
         if chemin == "boxes" and item.get("name"):
             self.boites[self.suivant] = dict(item, id=self.suivant, url=f"/storage/boxes/{self.suivant}", stocks=[])
             return 201, self.boites[self.suivant]
         if (chemin == "stocks" and item.get("name") and item.get("storage_type") == "System::Storage::Box"
-                and item.get("stockable_type") == "Catalog::Material" and item.get("stockable_id") in self.consommables):
+                and item.get("stockable_id") in {"Catalog::Material": self.consommables, "Biocollections::Antibody":
+                                                 self.anticorps}.get(item.get("stockable_type"), {})):
             boite = self.boites[item["storage_id"]]
             if self.panne_apres is not None and len(boite["stocks"]) >= self.panne_apres:
                 return 500, dict(error="panne")
+            if any(s.get("location_in_box") == item.get("location_in_box") for s in boite["stocks"]):
+                return 422, dict(error="location taken")
             boite["stocks"].append(dict(item, id=self.suivant))
             return 201, dict(id=self.suivant)
         if chemin == "sections" and item.get("container_type") == "Projects::Experiment":
@@ -102,6 +116,47 @@ class FauxLabguru:
                         p["experiment_procedure"]["elements"].append(dict(id=self.suivant, data=item["data"]))
                         return 201, dict(id=self.suivant)
         return 422, dict(error="invalid request")
+
+
+    UNITES = {6: "L", 7: "mL", 8: "µL", 1: "Kg", 2: "g", 3: "mg", 4: "µg", 5: "ng"}
+
+    def tubes(self):
+        """Tous les tubes, tels que « stocks » les rend."""
+        def rendu(s, **place):
+            x = dict({k: v for k, v in s.items() if not k.endswith("_unit_id")}, **place)
+            for genre in ("volume", "weight"):
+                if s.get(genre) and s.get(f"{genre}_unit_id"):
+                    x[f"{genre}_to_display"] = f"{s[genre]} {self.UNITES[s[f'{genre}_unit_id']]} "
+            return x
+        return {**{s["id"]: rendu(s, storage_id=b["id"], storage_type="System::Storage::Box")
+                   for b in self.boites.values() for s in b["stocks"]},
+                **{i: rendu(s, storage_id=None, storage_type=None, location_in_box=None, archived_at="2026-12-23")
+                   for i, s in self.sortis.items()}}
+
+    def modifier(self, genre, ident, item, consomme, tubes):
+        if genre == "boxes":
+            if ident not in self.boites:
+                return 404, dict(error="not found")
+            self.boites[ident].update(item)
+            return 200, self.boites[ident]
+        if ident not in tubes:
+            return 404, dict(error="not found")
+        ancienne = next((b for b in self.boites.values() if any(s["id"] == ident for s in b["stocks"])), None)
+        s = next(s for s in ancienne["stocks"] if s["id"] == ident) if ancienne else self.sortis[ident]
+        if consomme:
+            ancienne["stocks"].remove(s)
+            self.sortis[ident] = s
+            return 200, {}
+        cible = self.boites.get(item.get("storage_id")) or ancienne
+        prise = "location_in_box" in item and any(x.get("location_in_box") == item["location_in_box"] and x is not s
+                                               for x in cible["stocks"])
+        s.update({k: v for k, v in item.items() if k not in ("storage_id", "storage_type", "archived_at")})
+        if cible is not ancienne:
+            (ancienne["stocks"].remove(s) if ancienne else self.sortis.pop(ident))
+            cible["stocks"].append(s)
+        if prise:       # comme CLÉ : « erreur », alors que les deux tubes sont maintenant l'un sur l'autre
+            return 422, dict(error="location taken")
+        return 200, self.tubes()[ident]
 
 
 def servir(port):
@@ -130,6 +185,7 @@ def servir(port):
 
         do_GET = lambda self: self._rendre("GET")
         do_POST = lambda self: self._rendre("POST")
+        do_PUT = lambda self: self._rendre("PUT")
         log_message = lambda self, *a: None
 
     HTTPServer(("127.0.0.1", port), Requete).serve_forever()

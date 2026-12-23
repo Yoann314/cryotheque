@@ -1,5 +1,5 @@
 "use strict";
-// Labguru (CLÉ à l'Inserm) : relier cet ordinateur, noter des tubes dans une expérience, importer une boîte.
+// Labguru (CLÉ à l'Inserm) : boîtes reliées et comparées dans les deux sens, tubes notés dans une expérience.
 
 let suiviLabguru = null;
 let labguruOccupe = false;
@@ -43,18 +43,23 @@ async function agirLabguru(corps) {
 function remplirLabguru(zone) {
   const s = suiviLabguru;
   const contenu = [h("h2", {}, h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), texteBrut("Labguru")),
-    h("p", { class: "aide" }, "Reliez Cryothèque à votre cahier de laboratoire Labguru (CLÉ à l'Inserm) : notez les tubes choisis dans une expérience, gardez son lien dans leur fiche, importez une boîte.")];
+    h("p", { class: "aide" }, "Une boîte reliée existe dans Cryothèque et dans Labguru (CLÉ à l'Inserm). Un changement fait d'un côté se reporte de l'autre quand vous synchronisez.")];
   if (!s) contenu.push(h("p", {}, "Chargement…"));
   else if (!s.possible) contenu.push(h("p", {}, s.raison === "demo" ? "La démo en ligne ne se relie pas à Labguru. Téléchargez Cryothèque pour l'utiliser."
     : "Labguru se règle sur l'ordinateur qui fait tourner Cryothèque."));
   else if (!s.relie) contenu.push(formulaireLabguru(s));
   else contenu.push(
     h("p", {}, h("strong", {}, "Relié à", " "), texteBrut(hoteLabguru(s.serveur))),
-    h("p", {}, "Pour noter des tubes : ouvrez une boîte, cochez-les, puis cliquez sur « Labguru »."),
-    h("p", {}, "Pour envoyer une boîte entière : ouvrez-la, puis cliquez sur « Labguru » dans sa fiche."),
-    h("h3", {}, "Importer une boîte"),
-    listeLabguru("boites", boitesLabguru, (r) => { boitesLabguru = r; },
-      (x) => h("button", { type: "button", onclick: (ev) => importerBoiteLabguru(x, ev.currentTarget) }, "Importer…")),
+    h("h3", {}, "Boîtes reliées"), boitesReliees(),
+    h("h3", {}, "Envoyer une boîte de Cryothèque"), relierUneBoite(),
+    h("h3", {}, "Importer une boîte de Labguru"),
+    listeLabguru("boites", boitesLabguru, (r) => { boitesLabguru = r; }, (x) => {
+      const id = Object.entries(s.pont?.boites || {}).find(([b, l]) => l.id === x.id && etat.boites[b])?.[0];
+      return id ? h("button", { type: "button", onclick: () => boiteLabguru(etat.boites[id]) }, "Comparer")
+        : h("button", { type: "button", onclick: (ev) => importerBoiteLabguru(x, ev.currentTarget) }, "Importer…");
+    }),
+    h("h3", {}, "Noter des tubes dans une expérience"),
+    h("p", {}, "Ouvrez une boîte, cochez les tubes utilisés, puis cliquez sur « Noter dans Labguru »."),
     h("div", { class: "actions" }, h("button", { onclick: () => agirLabguru({ action: "oublier" }) }, "Oublier le jeton")));
   zone.replaceChildren(...contenu);
 }
@@ -121,6 +126,7 @@ async function importerBoiteLabguru(x, bouton) {
     const { nom, contenu } = await demanderLabguru({ action: "extraire_boite", boite: x.id });
     ouvrirImportation();
     await lireFichierImport(new File([Uint8Array.from(atob(contenu), (c) => c.charCodeAt(0))], nom));
+    ui.importation.labguru = x.id;      // une fois enregistrée, la boîte reste reliée
   } catch (e) { bouton.disabled = false; message(e.message, true); }
 }
 
@@ -141,19 +147,19 @@ function noterDansLabguru(tubes) {
     try { montrerPlan(await demanderLabguru({ action: "preparer", experience: x.id, tubes: tubes.map((t) => t.id) }), x); }
     catch (e) { message(e.message, true); choisir(); }
   };
-  const garderLien = (plan) => {
-    const modifications = tubes.filter((t) => etat.tubes[t.id]?.lien_cle !== plan.lien).map((t) => ({ tube: t.id, lien_cle: plan.lien }));
+  /** Sans remplacer le lien d'un tube relié à son jumeau de Labguru : l'expérience se lit aussi dans la fiche. */
+  const garderLien = (plan, partout) => {
+    const modifications = tubes.filter((t) => etat.tubes[t.id] && (partout ? etat.tubes[t.id].lien_cle !== plan.lien : !etat.tubes[t.id].lien_cle)).map((t) => ({ tube: t.id, lien_cle: plan.lien }));
     return modifications.length ? agir("modifier_tubes", { modifications }) : null;
   };
   const montrerPlan = (plan, x) => {
-    const lien = h("input", { type: "checkbox", checked: true });
     const ajouter = h("button", { class: "principal", disabled: plan.deja_note || null, onclick: async () => {
       ajouter.disabled = true;
       try {
         const r = await demanderLabguru({ action: "ecrire", experience: plan.experience, tubes: tubes.map((t) => t.id), empreinte: plan.empreinte });
-        const garder = lien.checked;
         fermer();
-        if (garder) await garderLien(plan);
+        await garderLien(plan, false);
+        relirePontLabguru(true);
         message(r.ecrit ? "Les tubes sont notés dans l'expérience." : "Ces tubes y étaient déjà notés aujourd'hui.");
       } catch (e) { message(e.message, true); ajouter.disabled = false; if (e.code === "SOURCE_MODIFIEE") apercu(x); }
     } }, "Ajouter à l'expérience");
@@ -166,9 +172,8 @@ function noterDansLabguru(tubes) {
         h("thead", {}, h("tr", {}, plan.colonnes.map((c) => h("th", {}, texteBrut(c))))),
         h("tbody", {}, vus.map((l) => h("tr", {}, l.map((v) => h("td", {}, texteBrut(v)))))))),
       plan.lignes.length > vus.length ? h("p", { class: "aide" }, texteBrut(`+ ${plan.lignes.length - vus.length}`)) : null,
-      h("label", { class: "coche-sans-demande" }, lien, h("span", {}, "Garder le lien de l'expérience dans la fiche de ces tubes")),
       h("div", { class: "actions" }, ajouter,
-        h("button", { type: "button", onclick: () => { fermer(); garderLien(plan); } }, "Garder seulement le lien"),
+        h("button", { type: "button", onclick: () => { fermer(); garderLien(plan, true); } }, "Garder seulement le lien"),
         h("button", { type: "button", onclick: choisir }, "Autre expérience")),
     ].filter(Boolean));
   };
@@ -179,55 +184,261 @@ function noterDansLabguru(tubes) {
   d.showModal();
 }
 
-/** Fiche d'une boîte › Labguru : ce qui sera créé, puis la création. Une seconde fois : seulement ce qui manque. */
-async function envoyerBoiteLabguru(b) {
-  const d = $("dialogue"), corps = h("div", {});
+/** Une boîte et sa jumelle dans Labguru : ce qui diffère, dans quel sens l'écrire, puis les deux d'accord. */
+function boiteLabguru(b, labguru = null) {
+  const d = $("dialogue"), corps = h("div", { class: "pont-labguru" });
   const fermer = () => d.close();
-  d.classList.add("dialogue-labguru");
-  d.addEventListener("close", () => d.classList.remove("dialogue-labguru"), { once: true });
-  const lire = async () => {
-    corps.replaceChildren(h("p", { role: "status" }, "Lecture de Labguru…"));
-    try { montrer(await demanderLabguru({ action: "preparer_boite", boite: b.id })); }
-    catch (e) { corps.replaceChildren(h("p", { role: "alert" }, texteBrut(traduire(e.message)))); }
+  const nomBoite = etat.boites[b.id]?.contenu || b.contenu;
+  let choix = {}, lieu = null, fiche = "", numero = 0, bilan = null;
+  d.classList.add("dialogue-labguru", "dialogue-pont");
+  d.addEventListener("close", () => { numero++; d.classList.remove("dialogue-labguru", "dialogue-pont"); }, { once: true });
+  const attendre = (texte) => corps.replaceChildren(h("p", { class: "attente-labguru", role: "status" }, texte));
+
+  const comparer = async () => {
+    const mien = ++numero;
+    attendre("Comparaison avec Labguru…");
+    try {
+      const plan = await demanderLabguru({ action: "comparer", boite: b.id, ...(labguru ? { labguru } : {}) });
+      if (mien !== numero) return;
+      choix = Object.fromEntries(plan.lignes.map((x) => [x.cle, x.defaut]));
+      lieu = plan.lieu;
+      montrer(plan);
+      relirePontLabguru(true);
+    } catch (e) {
+      if (mien === numero) corps.replaceChildren(h("p", { class: "alerte-urgence", role: "alert" }, e.message, e.details?.length ? texteBrut(` (${e.details.join(" · ")})`) : null),
+        h("div", { class: "actions" }, h("button", { onclick: comparer }, "Réessayer"), labguru ? h("button", { onclick: choisir }, "Choisir une autre boîte") : null));
+    }
   };
+
+  const choisir = () => corps.replaceChildren(
+    h("p", { class: "aide" }, "Quelle boîte de Labguru est la même que celle-ci ? Rien n'est écrit avant la comparaison."),
+    listeLabguru("boites", null, null, (x) => h("button", { type: "button", onclick: () => { labguru = x.id; comparer(); } }, "Comparer")),
+    h("div", { class: "actions" }, h("button", { onclick: () => { labguru = null; comparer(); } }, "Retour")));
+
+  const synchroniser = async (plan, bouton) => {
+    bouton.disabled = true;
+    bouton.textContent = traduire("Synchronisation…");
+    try {
+      const f = await demanderLabguru({ action: "synchroniser", boite: b.id, empreinte: plan.empreinte, choix, lieu, fiche: fichesLabguru.find((x) => x.nom === fiche),
+        ...(labguru ? { labguru } : {}) });
+      labguru = null;
+      const recu = !f.recevoir || await agir("recevoir_labguru", f.recevoir);
+      bilan = recu ? { envoyes: f.envoyes, recus: f.recus, refus: f.refus.length } : null;
+    } catch (e) { message(e.message, true); }
+    if (d.open) comparer();
+  };
+
   const montrer = (plan) => {
-    const vus = plan.tubes.slice(0, 100), lien = h("input", { type: "checkbox", checked: true });
-    const rien = plan.labguru && !plan.tubes.length;
-    const envoyer = h("button", { class: "principal", disabled: rien || null, onclick: async () => {
-      envoyer.disabled = true;
-      envoyer.textContent = traduire("Envoi à Labguru…");
-      try {
-        const r = await demanderLabguru({ action: "envoyer_boite", boite: b.id, empreinte: plan.empreinte });
-        const modifications = lien.checked ? Object.entries(r.liens || {}).filter(([t]) => etat.tubes[t] && !etat.tubes[t].lien_cle)
-          .map(([tube, lien_cle]) => ({ tube, lien_cle })) : [];
-        corps.replaceChildren(h("p", { role: "status" }, "La boîte est dans Labguru."),
-          h("div", { class: "actions" }, h("a", { href: r.lien, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru")));
-        if (modifications.length) await agir("modifier_tubes", { modifications });
-      } catch (e) { message(e.message, true); lire(); }
-    } }, plan.labguru ? "Compléter la boîte dans Labguru" : "Créer la boîte dans Labguru");
+    const ouvrir = plan.lien ? h("a", { class: "bouton-lien", href: plan.lien, target: "_blank", rel: "noopener noreferrer" }, "Ouvrir dans Labguru", texteBrut(" ↗")) : null;
+    const bouton = h("button", { class: "principal", onclick: () => synchroniser(plan, bouton) });
+    const resume = h("p", { class: "resume-pont", role: "status" });
+    const compter = () => {
+      const vers = (sens) => plan.lignes.filter((x) => choix[x.cle] === sens).length;
+      const [ici, la, reste] = [vers("ici"), vers("la"), vers("")];
+      const range = lieu !== plan.lieu;
+      bouton.disabled = !(ici || la || range || plan.a_creer || !plan.reliee);
+      bouton.textContent = traduire(plan.a_creer ? "Créer la boîte dans Labguru" : plan.reliee || ici || la ? "Synchroniser" : "Relier ces deux boîtes");
+      resume.replaceChildren(...[ici && `${ici} → Labguru`, la && `${la} → Cryothèque`, reste && `${reste} ${traduire(reste > 1 ? "laissés tels quels" : "laissé tel quel")}`]
+        .filter(Boolean).map((x) => h("span", {}, texteBrut(x))));
+    };
+    const rangees = plan.lignes.map((x) => ligneDuPont(x, choix, compter));
+    const tout = (sens) => h("button", { type: "button", onclick: () => {
+      plan.lignes.forEach((x) => { if (x.choix.includes(sens)) choix[x.cle] = sens; });
+      rangees.forEach((r) => r.actualiser());
+      compter();
+    } }, sens === "ici" ? "Cryothèque a raison partout" : "Labguru a raison partout");
+    const sansFiche = plan.lignes.some((x) => x.genre === "nouveau_ici" && !x.fiche);
+    compter();
     corps.replaceChildren(...[
-      h("p", {}, h("strong", {}, texteBrut(plan.nom)), texteBrut(` · ${plan.format}`)),
-      rien ? h("p", { role: "status" }, "Tous les tubes de cette boîte sont déjà dans Labguru.")
-        : h("p", { class: "aide" }, plan.labguru ? "Cette boîte existe déjà dans Labguru. Seuls les tubes ci-dessous y seront ajoutés."
-          : "Une nouvelle boîte sera créée dans Labguru, visible par votre équipe, avec ces tubes à la même place. Cryothèque ne pourra pas l'effacer."),
-      plan.homonyme ? h("p", { class: "alerte-urgence" }, "Une autre boîte porte déjà ce nom dans Labguru.", " ",
-        h("a", { href: plan.homonyme, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru")) : null,
-      plan.occupees.length ? h("p", { class: "alerte-urgence" }, "Ces places portent un autre tube dans Labguru, elles sont laissées telles quelles :", " ",
-        texteBrut(plan.occupees.join(" · "))) : null,
-      vus.length ? h("div", { class: "apercu-labguru" }, h("table", {},
-        h("thead", {}, h("tr", {}, ["Position", "Tube", "Type", "Quantité"].map((c) => h("th", {}, c)))),
-        h("tbody", {}, vus.map((t) => h("tr", {}, [t.position, t.nom, t.type, t.quantite].map((v) => h("td", {}, texteBrut(v || "")))))))) : null,
-      plan.tubes.length > vus.length ? h("p", { class: "aide" }, texteBrut(`+ ${plan.tubes.length - vus.length}`)) : null,
-      vus.length ? h("p", { class: "aide" }, "Labguru range chaque tube sous une fiche : Cryothèque utilise une fiche commune des consommables, « Échantillons (Cryothèque) », créée au premier envoi.") : null,
-      vus.length ? h("label", { class: "coche-sans-demande" }, lien, h("span", {}, "Garder le lien Labguru dans la fiche des tubes qui n'en ont pas")) : null,
-      h("div", { class: "actions" }, rien ? h("a", { href: plan.lien, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru") : envoyer),
-    ].filter(Boolean));
+      bilan ? h("p", { class: "bilan-pont", role: "status" }, h("strong", {}, "C'est fait."), " ", texteBrut(`${bilan.envoyes} → Labguru · ${bilan.recus} → Cryothèque`),
+        bilan.refus ? h("span", { class: "alerte-urgence" }, "Certaines places sont déjà prises dans Labguru : ces lignes restent à régler.") : null) : null,
+      plan.perdue ? h("p", { class: "alerte-urgence" }, "La boîte reliée n'existe plus dans Labguru.") : null,
+      plan.a_creer ? h("div", { class: "depart-pont" },
+        h("p", {}, "Cette boîte n'est pas encore dans Labguru. Elle y sera créée avec ses tubes à la même place, visible par votre équipe, et restera reliée à celle-ci."),
+        plan.homonymes.map((x) => h("p", { class: "alerte-urgence" }, "Une boîte porte déjà ce nom dans Labguru.", " ",
+          h("button", { type: "button", onclick: () => { labguru = x.id; comparer(); } }, "Comparer avec elle"))),
+        h("button", { type: "button", class: "lien-discret", onclick: choisir }, "Elle existe déjà dans Labguru sous un autre nom…"))
+        : !plan.lignes.length ? h("p", { class: "accord-pont", role: "status" }, h("span", { "aria-hidden": "true" }, texteBrut("✓ ")), "Les deux boîtes sont d'accord.", " ",
+          texteBrut(`${plan.pareils} `), plan.pareils > 1 ? "tubes identiques" : "tube identique")
+          : h("p", { class: "aide" }, texteBrut(`${plan.pareils} `), plan.pareils > 1 ? "tubes identiques" : "tube identique", ". ",
+            "La flèche dit où écrire. Ce qui n'a changé que d'un côté est déjà choisi ; le reste attend votre décision."),
+      plan.lignes.length > 3 && !plan.a_creer && plan.lignes.some((x) => !x.defaut) ? h("div", { class: "tout-pont" }, tout("ici"), tout("la")) : null,
+      plan.lignes.length ? h("div", { class: "apercu-labguru table-pont" }, h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "Place"), h("th", {}, texteBrut("Cryothèque")), h("th", { class: "sens-pont", "aria-label": "Sens" }), h("th", {}, texteBrut("Labguru")))),
+        h("tbody", {}, rangees))) : null,
+      h("div", { class: "reglages-pont" }, choixLieuLabguru(lieu, (v) => { lieu = v; compter(); }),
+        sansFiche ? choixFicheLabguru(fiche, (v) => { fiche = v; }) : null),
+      resume,
+      h("div", { class: "actions" }, bouton, ouvrir,
+        plan.reliee ? h("button", { type: "button", onclick: async () => {
+          if (!(await confirmerSansFermer("Séparer ces deux boîtes ?", "Elles restent toutes les deux, mais ne se compareront plus. Vous pourrez les relier de nouveau."))) return;
+          suiviLabguru.pont = await demanderLabguru({ action: "separer", boite: b.id });
+          d.close();
+          dessiner();
+        } }, "Séparer") : null),
+    ].flat().filter(Boolean));
   };
-  d.replaceChildren(h("div", { class: "entete-labguru" }, h("h3", {}, "Envoyer la boîte dans Labguru"),
+  /** Une question dans le dialogue déjà ouvert : « confirmer » le remplacerait. */
+  const confirmerSansFermer = (titre, texte) => new Promise((repondre) => {
+    const avant = [...corps.childNodes];
+    const finir = (oui) => { corps.replaceChildren(...avant); repondre(oui); };
+    corps.replaceChildren(h("h4", {}, titre), h("p", {}, texte), h("div", { class: "actions" },
+      h("button", { class: "principal", onclick: () => finir(true) }, "Séparer"), h("button", { onclick: () => finir(false) }, "Annuler")));
+  });
+  d.replaceChildren(h("div", { class: "entete-labguru" }, h("h3", {}, h("img", { class: "logo-labguru", src: "labguru.svg", alt: "Labguru" }), " ", texteBrut(nomBoite)),
     h("button", { type: "button", class: "fermer", "aria-label": "Fermer", title: "Fermer", onclick: fermer }, "✕")), corps);
   d.oncancel = null;
-  lire();
+  comparer();
   d.showModal();
+}
+
+const ETATS_LABGURU = { consomme: "Consommé", supprime: "Supprimé", epuise: "Épuisé", jete: "Jeté", perdu: "Perdu", corbeille: "Dans la corbeille" };
+
+/** Une différence : ce qu'il y a ici, ce qu'il y a dans Labguru, et la flèche entre les deux. */
+function ligneDuPont(x, choix, change) {
+  const tube = (...suite) => [h("strong", {}, texteBrut(x.nom)), ...suite.filter(Boolean).map((v) => h("small", {}, v))];
+  const rien = h("span", { class: "rien-pont" }, texteBrut("—"));
+  const etatTube = (vers) => h("em", {}, x.genre.startsWith("deplace") || x.etat === "ailleurs" ? ["Rangé ailleurs", texteBrut(vers ? ` : ${vers}` : "")] : ETATS_LABGURU[x.etat] || x.etat);
+  const champ = { nom: "Nom", rang: "Place", quantite: "Quantité" }[x.champ];
+  const [ici, la, versLa, versIci] = {
+    boite: () => [[texteBrut(x.ici)], [texteBrut(x.la)], "Renommer dans Labguru", "Renommer ici"],
+    champ: () => [[x.champ === "nom" ? null : h("strong", {}, texteBrut(x.nom)), h("span", {}, texteBrut(x.ici || "—"))], [h("span", {}, texteBrut(x.la || "—"))],
+      "Corriger Labguru", "Corriger ici"],
+    nouveau_ici: () => [tube(x.ici && texteBrut(x.ici)), [x.fiche ? h("small", {}, "Fiche", texteBrut(` : ${x.fiche}`)) : rien], "Ajouter à Labguru", ""],
+    nouveau_la: () => [[x.etat === "sans_place" ? h("small", {}, "Sans place dans Labguru : première place libre ici") : rien], tube(x.la && texteBrut(x.la), x.fiche && texteBrut(x.fiche)), "", "Ajouter ici"],
+    parti_la: () => [tube(), [etatTube(x.la)], "Remettre dans Labguru", "Marquer épuisé ici"],
+    parti_ici: () => [[etatTube("")], tube(), "Marquer consommé", "Recréer ici"],
+    deplace_ici: () => [x.vers ? [etatTube(x.etat)] : tube(), x.vers ? tube() : [etatTube("")], "Déplacer dans Labguru", ""],
+    deplace_la: () => [x.place && x.vers && etat.tubes[x.tube]?.boite !== x.vers ? tube() : [etatTube(etat.boites[etat.tubes[x.tube]?.boite]?.contenu || "")], [etatTube(etat.boites[x.vers]?.contenu || "")], "Remettre dans Labguru", "Déplacer ici"],
+  }[x.genre]();
+  const fleche = (sens, signe, titre) => x.choix.includes(sens) ? h("button", { type: "button", "data-sens": sens, title: titre, "aria-label": titre,
+    onclick: () => { choix[x.cle] = choix[x.cle] === sens ? "" : sens; ligne.actualiser(); change(); } }, texteBrut(signe)) : h("span", {});
+  const boutons = h("div", { class: "fleches-pont", role: "group" }, fleche("la", "←", versIci), fleche("ici", "→", versLa));
+  const phrase = h("small", { class: "phrase-pont" });
+  const ligne = h("tr", {}, h("td", {}, texteBrut(x.genre === "boite" ? "" : x.place || "—"), champ && x.champ !== "rang" || x.genre === "boite" ? h("small", {}, x.genre === "boite" ? "Boîte" : champ) : null),
+    h("td", { class: "cote-ici" }, ici), h("td", { class: "sens-pont" }, h("div", {}, boutons, phrase)), h("td", { class: "cote-la" }, la));
+  ligne.actualiser = () => {
+    const sens = choix[x.cle];
+    ligne.dataset.sens = sens;
+    boutons.querySelectorAll("button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.sens === sens)));
+    phrase.textContent = traduire(sens === "ici" ? versLa : sens === "la" ? versIci : x.etat === "meme_place" ? "Est-ce le même tube ?" : x.defaut ? "Ne rien faire" : "À décider");
+  };
+  ligne.actualiser();
+  return ligne;
+}
+
+let lieuxLabguru = null, fichesLabguru = [];
+
+/** Où la boîte se trouve dans Labguru : la liste arrive après l'écran. */
+function choixLieuLabguru(valeur, change) {
+  const liste = h("select", { onchange: (e) => change(Number(e.target.value) || null) });
+  const remplir = () => liste.replaceChildren(h("option", { value: "" }, "Sans lieu"),
+    ...(lieuxLabguru || []).map((x) => h("option", { value: x.id, selected: x.id === valeur || null }, texteBrut(x.nom))));
+  remplir();
+  if (!lieuxLabguru) demanderLabguru({ action: "lieux" }).then((r) => { lieuxLabguru = r; remplir(); }).catch(() => {});
+  return h("label", {}, h("span", {}, "Lieu dans Labguru"), liste);
+}
+
+/** Labguru range chaque tube sous une fiche. Du même nom si elle existe ; sinon celle-ci. */
+function choixFicheLabguru(valeur, change) {
+  const noms = h("datalist", { id: "fiches-labguru" });
+  const remplir = () => noms.replaceChildren(...fichesLabguru.map((x) => h("option", { value: x.nom })));
+  remplir();
+  if (!fichesLabguru.length) demanderLabguru({ action: "fiches" }).then((r) => { fichesLabguru = r; remplir(); }).catch(() => {});
+  return h("label", { title: "Labguru range chaque tube sous une fiche (anticorps, plasmide, consommable…). Un tube du même nom qu'une fiche s'y range seul ; les autres vont sous celle-ci." },
+    h("span", {}, "Fiche des nouveaux tubes"), h("input", { list: "fiches-labguru", value: valeur, autocomplete: "off", placeholder: "Échantillons (Cryothèque)",
+      oninput: (e) => change(e.target.value.trim()) }), noms);
+}
+
+// --- L'état du pont, dans les fiches
+
+let revisionPont = null;
+
+/** Relu sur l'ordinateur, sans interroger Labguru, quand l'inventaire a changé. */
+async function relirePontLabguru(force = false) {
+  if (!labguruRelie() || (!force && revisionPont === etat?.revision)) return;
+  revisionPont = etat?.revision;
+  try {
+    suiviLabguru.pont = await demanderLabguru({ action: "suivre" });
+    const bande = document.getElementById("bande-labguru");
+    if (bande && ui.boite && etat.boites[ui.boite]) bande.replaceWith(bandeLabguru(etat.boites[ui.boite]));
+    const zone = document.getElementById("boites-reliees");
+    if (zone) zone.replaceWith(boitesReliees());
+  } catch { /* le prochain passage relira */ }
+}
+
+const lienBoiteLabguru = (id) => suiviLabguru?.pont?.boites?.[id];
+
+function etatDuPont(x) {
+  if (x.changes) return h("span", { class: "etat-pont a-envoyer" }, texteBrut(`${x.changes} `), x.changes > 1 ? "changements à synchroniser" : "changement à synchroniser",
+    x.reste ? [texteBrut(` · ${x.reste} `), "à décider"] : null);
+  if (x.reste) return h("span", { class: "etat-pont a-decider" }, texteBrut(`${x.reste} `), "à décider");
+  return h("span", { class: "etat-pont d-accord" }, "D'accord", texteBrut(` · ${window.formaterDateLocale(x.vu.slice(0, 10))}`));
+}
+
+/** Fiche d'une boîte : reliée ou non, et ce qui attend. */
+function bandeLabguru(b) {
+  if (!labguruRelie() || etat.configuration?.gabarits_boites?.find((g) => g.id === b.gabarit)?.genre !== "grille") return null;
+  relirePontLabguru();
+  const x = lienBoiteLabguru(b.id);
+  return h("div", { id: "bande-labguru", class: "bande-labguru" },
+    h("img", { class: "logo-labguru", src: "labguru.svg", alt: "Labguru" }),
+    x ? etatDuPont(x) : h("span", { class: "etat-pont" }, "Pas encore dans Labguru"),
+    h("button", { type: "button", onclick: () => boiteLabguru(b) }, x ? "Comparer" : "Relier…"),
+    x ? h("a", { href: x.lien, target: "_blank", rel: "noopener noreferrer", title: "Ouvrir dans Labguru", "aria-label": "Ouvrir dans Labguru" }, texteBrut("↗")) : null);
+}
+
+/** Fiche d'un tube : les expériences où il est noté. */
+function experiencesLabguru(t) {
+  const notees = suiviLabguru?.pont?.experiences?.[t.id] || [];
+  return notees.length ? h("div", { class: "experiences-labguru" }, h("strong", {}, "Noté dans Labguru"),
+    notees.map((x) => h("a", { href: x.lien, target: "_blank", rel: "noopener noreferrer" }, texteBrut(`${x.titre} · ${window.formaterDateLocale(x.date)} ↗`)))) : null;
+}
+
+/** Page Labguru : toutes les boîtes reliées, et leur mise d'accord d'un seul geste. */
+function boitesReliees() {
+  const reliees = Object.entries(suiviLabguru?.pont?.boites || {}).filter(([id]) => etat.boites[id]);
+  const suites = {};
+  const tout = h("button", { class: "principal", onclick: async () => {
+    tout.disabled = true;
+    let changees = 0, pannes = 0;
+    for (const [id] of reliees) {
+      suites[id].replaceChildren(h("span", { class: "etat-pont" }, "Synchronisation…"));
+      try {
+        const f = await demanderLabguru({ action: "synchroniser", boite: id, auto: true });
+        if (f.recevoir && !(await agir("recevoir_labguru", f.recevoir))) throw new Error("Cette boîte n'a pas pu être mise à jour ici.");
+        const plan = await demanderLabguru({ action: "comparer", boite: id });
+        changees += f.envoyes + f.recus;
+        suites[id].replaceChildren(plan.lignes.length ? h("span", { class: "etat-pont a-decider" }, texteBrut(`${plan.lignes.length} `), "à décider") : h("span", { class: "etat-pont d-accord" }, "D'accord"));
+      } catch (e) {
+        pannes++;
+        suites[id].replaceChildren(h("span", { class: "etat-pont a-decider", title: traduire(e.message) }, "Échec"));
+        if (e.code === "LABGURU_REFUSE") { message(e.message, true); break; }
+      }
+    }
+    message(pannes ? "Certaines boîtes n'ont pas pu être synchronisées." : changees ? "Les boîtes reliées sont synchronisées." : "Rien n'avait changé.", Boolean(pannes));
+    tout.disabled = false;
+    relirePontLabguru(true);
+  } }, "Tout synchroniser");
+  return h("div", { id: "boites-reliees" }, reliees.length ? [
+    h("ul", { class: "liste-copies liste-pont" }, reliees.map(([id, x]) => h("li", {},
+      h("span", {}, h("b", {}, texteBrut(etat.boites[id].contenu)), h("small", {}, texteBrut(etat.boites[id].adresse))),
+      suites[id] = h("span", { class: "suite-pont" }, etatDuPont(x)),
+      h("button", { type: "button", onclick: () => boiteLabguru(etat.boites[id]) }, "Comparer"),
+      h("a", { href: x.lien, target: "_blank", rel: "noopener noreferrer", title: "Ouvrir dans Labguru", "aria-label": "Ouvrir dans Labguru" }, texteBrut("↗"))))),
+    h("div", { class: "actions" }, tout),
+    h("p", { class: "aide" }, "Écrit seulement ce qui n'a changé que d'un côté. Un tube disparu ou changé des deux côtés attend toujours votre décision."),
+  ] : h("p", {}, "Aucune boîte reliée pour l'instant."));
+}
+
+/** Relier une boîte d'ici sans quitter la page. */
+function relierUneBoite() {
+  const grilles = new Set((etat.configuration?.gabarits_boites || []).filter((g) => g.genre === "grille").map((g) => g.id));
+  const libres = Object.values(etat.boites).filter((b) => grilles.has(b.gabarit) && !lienBoiteLabguru(b.id));
+  const parNom = new Map(libres.map((b) => [`${b.contenu} · ${b.adresse}`, b]));
+  const champBoite = h("input", { list: "boites-a-relier", autocomplete: "off", placeholder: "Nom ou adresse de la boîte", "aria-label": "Boîte de Cryothèque à relier",
+    oninput: (e) => { const b = parNom.get(e.target.value); if (b) { e.target.value = ""; boiteLabguru(b); } } });
+  return h("div", { class: "recherche-labguru" }, champBoite, h("datalist", { id: "boites-a-relier" }, [...parNom.keys()].map((nom) => h("option", { value: nom }))));
 }
 
 $("labguru").addEventListener("click", () => ouvrirConfiguration("labguru"));
