@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: python -m pip install --only-binary :all: -r outils/dependances.txt
+      - run: python -m pip install -r outils/dependances.txt
       - run: python -m outils.essais
 
   packages:
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: python -m pip install --only-binary :all: -r outils/dependances.txt
+      - run: python -m pip install -r outils/dependances.txt
       - run: python -m outils.paquets dist
       - uses: actions/upload-artifact@v7
         with:
@@ -123,7 +123,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: python -m pip install --only-binary :all: -r outils/dependances.txt
+      - run: python -m pip install -r outils/dependances.txt
       - run: python -m outils.site_demo.construire site
       - uses: actions/upload-pages-artifact@v5
         with:

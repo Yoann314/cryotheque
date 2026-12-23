@@ -212,9 +212,14 @@ class Reglages(unittest.TestCase):
     def test_les_bibliotheques_livrees_sont_fixees(self):
         lignes = [l for l in (RACINE / "outils/dependances.txt").read_text(encoding="utf-8").splitlines()
                   if l and not l.startswith("#")]
+        self.assertEqual(lignes.pop(0), "--only-binary :all:", "aucun code d'installation exécuté")
         self.assertTrue(all(re.search(r"==[\d.]+ --hash=sha256:[0-9a-f]{64}$", l) for l in lignes))
         flux = (RACINE / ".github/workflows/publier.yml").read_text(encoding="utf-8")
         self.assertNotIn("pip install openpyxl", flux)
+        for ligne in flux.splitlines():    # « : » dans une commande sans guillemets : GitHub refuse tout le fichier
+            commande = re.match(r"\s*-? ?run: (?![|>\"'])(.*)", ligne)
+            if commande:
+                self.assertNotRegex(commande[1], r": |:$", ligne)
 
 
 class ServeurLocal(Base):
