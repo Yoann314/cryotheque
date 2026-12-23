@@ -35,7 +35,7 @@ La compilation macOS peut demander une copie temporaire du dépôt : un bac à s
 
 ## Inventaire de travail et publication
 
-Pour livrer une copie de l'inventaire d'un laboratoire, fournir son dossier complet à `--inventaire`. La sortie doit être neuve ou vide. Ne pas publier une distribution ni l'inventaire fictif sur un serveur avant que l'équipe ait choisi la licence et l'hébergement (décisions D8 et D11).
+Pour livrer une copie de l'inventaire d'un laboratoire, fournir son dossier complet à `--inventaire`. La sortie doit être neuve ou vide.
 
 La construction locale ne signe pas les exécutables. Documenter l'autorisation du premier lancement pour chaque système ou fournir des binaires signés selon les règles de l'établissement.
 
@@ -43,7 +43,14 @@ La construction locale ne signe pas les exécutables. Documenter l'autorisation 
 
 `python -m outils.paquets DOSSIER` fabrique `Cryotheque-Mac.zip`, `Cryotheque-Windows.zip`, `Cryotheque-Linux.zip` et `Cryotheque-All-systems.zip` (les trois lanceurs dans un seul dossier, à partager dans une équipe) : le programme, son Python portable (empreinte vérifiée) et le laboratoire fictif. À chaque envoi sur `main`, `.github/workflows/publier.yml` lance les tests sur les trois systèmes, ouvre chaque paquet sur le sien, puis publie les paquets et la démonstration en ligne. Dans les réglages du dépôt, **Pages › Source** doit valoir **GitHub Actions**.
 
-La publication `downloads` contient aussi `cryotheque.pyz` et `mise-a-jour.json`.
+Deux publications contiennent `cryotheque.pyz` et `mise-a-jour.json` : `trial` reçoit chaque envoi qui passe les
+tests ; `downloads` (stable, ce que tout le monde télécharge) ne change que si le numéro de version change.
+
+Pour publier une version stable :
+
+1. dans `programme/nouveautes.json`, donner le numéro à l'entrée en préparation (`"version": ""` jusque-là), dans les six langues ;
+2. mettre le même numéro dans `programme/__init__.py` ;
+3. envoyer sur `main`. Un test refuse un numéro sans nouveautés.
 La fiche indique la date du commit, la taille et l'empreinte SHA-256 du programme. Elle est publiée en dernier.
 L'onglet de mise à jour vérifie le téléchargement et ouvre l'inventaire à l'essai avant de remplacer
 le programme ; il garde la version précédente dans `logiciel/`. Les classeurs restent en place.

@@ -94,6 +94,8 @@ Dans **☰ › Mise à jour**, recherchez une version, installez-la puis relance
 La recherche se fait à l'ouverture puis une fois par jour. Un point rouge sur le menu signale une version disponible.
 Vous pouvez désactiver les recherches et installations automatiques dans cet onglet. Une version installée attend votre relance.
 Vous pouvez revenir à la version précédente.
+L'onglet montre ce qui change dans chaque version.
+Le choix **Versions reçues** décide entre les versions stables (par défaut) et les versions d'essai, plus fréquentes. Il vaut pour toute l'équipe qui partage le dossier.
 GitHub reçoit une demande de téléchargement, sans données du laboratoire.
 
 Les anciennes copies doivent être téléchargées une fois à la main pour obtenir cet onglet.
@@ -102,6 +104,7 @@ téléchargez un nouveau paquet. En mode partagé, effectuez la mise à jour sur
 
 ## Enregistrer sans perdre de données
 
+- Dans **☰ › Sauvegarde**, choisissez un dossier sur un autre disque ou un serveur. Cryothèque y copie l'inventaire et son historique à l'ouverture, toutes les quatre heures et à la fermeture, si quelque chose a changé. **Restaurer…** montre un aperçu avant de remplacer l'inventaire. Ce réglage est propre à chaque ordinateur.
 - Avant une première utilisation, faites une copie complète du dossier d'inventaire.
 - Une seule personne modifie un inventaire à la fois. Attendez la fin d'un enregistrement avant de modifier les mêmes classeurs dans Excel.
 - Les fichiers `Cryothèque.xlsx`, `Détails.xlsx`, `Configuration.xlsx` et le dossier `historique` vont ensemble. Déplacez ou sauvegardez le dossier complet. (Un ancien inventaire dont le classeur s'appelle encore `Plans.xlsx` reste lu tel quel.)

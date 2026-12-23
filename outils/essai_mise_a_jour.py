@@ -31,9 +31,9 @@ def main(logiciel):
 
     with tempfile.TemporaryDirectory() as temporaire:
         racine = Path(temporaire)
-        labo, installation, publication = (racine / n for n in ("labo", "installation", "publication"))
+        labo, installation, publication = (racine / n for n in ("labo", "installation", "publication/downloads"))
         for dossier in (labo, installation, publication):
-            dossier.mkdir()
+            dossier.mkdir(parents=True)
         for dossier in (logiciel.parent, logiciel):
             for fichier in dossier.glob("*.xlsx"):
                 shutil.copy2(fichier, labo / fichier.name)
@@ -49,7 +49,7 @@ def main(logiciel):
         donnees = nouveau.read_bytes()
         fiche = dict(format=1, **maj.edition(nouveau), taille=len(donnees), sha256=hashlib.sha256(donnees).hexdigest())
         (publication / maj.FICHE).write_text(json.dumps(fiche), encoding="utf-8")
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(SansJournal, directory=str(publication)))
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(SansJournal, directory=str(publication.parent)))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         os.environ["CRYOTHEQUE_SOURCE_MAJ"] = f"http://127.0.0.1:{httpd.server_port}/"
         enfants = []

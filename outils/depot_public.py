@@ -11,8 +11,7 @@ import sys
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
-INTERNES = ("ARCHITECTURE.md", "CAHIER_DES_CHARGES.md", "LIRE_MOI.md", "Ouvrir la démo.command", "docs/PERIMETRE_PILOTE.md", "docs/PLAN_PUBLICATION_ET_EXCEL.md", "docs/RAPPORT_AVANCEMENT.md",
-            "docs/RECETTE_EXCEL_SPATIALE.md", "docs/decisions.md")
+INTERNES = ("LIRE_MOI.md", "docs/PISTES.md", "docs/decisions.md")
 
 
 def lister(dossier):

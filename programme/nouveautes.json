@@ -1,0 +1,52 @@
+[
+ {
+  "version": "0.4.0",
+  "notes": [
+   {
+    "fr": "Sauvegarde automatique dans un autre dossier (disque externe, serveur) : menu ☰ › Sauvegarde.",
+    "en": "Automatic backup to another folder (external disk, server): ☰ menu › Backup.",
+    "de": "Automatische Sicherung in einen anderen Ordner (externe Festplatte, Server): Menü ☰ › Sicherung.",
+    "es": "Copia de seguridad automática en otra carpeta (disco externo, servidor): menú ☰ › Copia de seguridad.",
+    "zh": "自动备份到另一个文件夹（外接硬盘、服务器）：菜单 ☰ › 备份。",
+    "ko": "다른 폴더(외장 디스크, 서버)로 자동 백업: 메뉴 ☰ › 백업."
+   },
+   {
+    "fr": "Cette page montre ce qui change dans chaque version.",
+    "en": "This page shows what changes in each version.",
+    "de": "Diese Seite zeigt, was sich in jeder Version ändert.",
+    "es": "Esta página muestra lo que cambia en cada versión.",
+    "zh": "此页面显示每个版本的变化。",
+    "ko": "이 페이지에서 각 버전의 변경 사항을 볼 수 있습니다."
+   },
+   {
+    "fr": "Choix entre les versions stables et les versions d'essai. Tout le monde reste sur les stables par défaut.",
+    "en": "Choice between stable and trial versions. Everyone stays on stable versions by default.",
+    "de": "Wahl zwischen stabilen Versionen und Testversionen. Standard sind die stabilen Versionen.",
+    "es": "Elección entre versiones estables y de prueba. Por defecto, todos reciben las estables.",
+    "zh": "可选择稳定版或试用版，默认使用稳定版。",
+    "ko": "안정 버전과 시험 버전 중에서 선택할 수 있으며, 기본값은 안정 버전입니다."
+   },
+   {
+    "fr": "La légende des couleurs suit la langue choisie.",
+    "en": "The colour legend follows the chosen language.",
+    "de": "Die Farblegende folgt der gewählten Sprache.",
+    "es": "La leyenda de colores sigue el idioma elegido.",
+    "zh": "颜色图例会使用所选语言。",
+    "ko": "색상 범례가 선택한 언어로 표시됩니다."
+   }
+  ]
+ },
+ {
+  "version": "0.3.0",
+  "notes": [
+   {
+    "fr": "Première version publiée sur GitHub, avec les mises à jour depuis le logiciel.",
+    "en": "First version published on GitHub, with updates from inside the program.",
+    "de": "Erste auf GitHub veröffentlichte Version, mit Updates direkt im Programm.",
+    "es": "Primera versión publicada en GitHub, con actualizaciones desde el programa.",
+    "zh": "首个在 GitHub 发布的版本，可在程序内更新。",
+    "ko": "GitHub에 공개된 첫 버전으로, 프로그램 안에서 업데이트할 수 있습니다."
+   }
+  ]
+ }
+]

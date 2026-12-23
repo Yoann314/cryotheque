@@ -22,7 +22,11 @@ from urllib.parse import urlparse
 from . import __version__, ressources, stockage
 from .erreurs import Erreur
 
-PUBLICATION = "https://github.com/Yoann314/cryotheque/releases/download/downloads/"
+DEPOT = "https://github.com/Yoann314/cryotheque/releases/download/"
+# stable : versions décidées une par une. essai : chaque enregistrement qui a passé les tests.
+CANAUX = {"stable": "downloads/", "essai": "trial/"}
+NOUVEAUTES = "programme/nouveautes.json"
+LANGUES = ("fr", "en", "de", "es", "zh", "ko")
 FICHE = "mise-a-jour.json"
 PROGRAMME = "cryotheque.pyz"
 PRECEDENT = "cryotheque.precedent.pyz"
@@ -37,10 +41,41 @@ CERTIFICATS = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def source():
-    """Adresse des publications ; une autre n'est acceptée que sur ce poste, pour les essais."""
-    essai = os.environ.get("CRYOTHEQUE_SOURCE_MAJ", "")
-    return essai if urlparse(essai).scheme == "http" and urlparse(essai).hostname == "127.0.0.1" else PUBLICATION
+def source(canal="stable"):
+    """Adresse des publications ; une autre n'est acceptée que sur ce poste, pour les tests."""
+    test = os.environ.get("CRYOTHEQUE_SOURCE_MAJ", "")
+    prive = urlparse(test).scheme == "http" and urlparse(test).hostname == "127.0.0.1"
+    return (test if prive else DEPOT) + CANAUX[canal]
+
+
+def nettoyer_nouveautes(liste):
+    """Ne garde que du texte court : la fiche vient du réseau et s'affiche telle quelle."""
+    propres = []
+    for entree in (liste if isinstance(liste, list) else [])[:12]:
+        if not isinstance(entree, dict) or not isinstance(entree.get("notes"), list):
+            continue
+        notes = [{l: n[l][:400] for l in LANGUES if isinstance(n.get(l), str)}
+                 for n in entree["notes"][:20] if isinstance(n, dict)]
+        propres.append(dict(version=str(entree.get("version") or "")[:20], notes=[n for n in notes if n]))
+    return propres
+
+
+def nouveautes(archive=None):
+    """Nouveautés inscrites dans un cryotheque.pyz, ou dans le programme en marche."""
+    try:
+        if archive:
+            with zipfile.ZipFile(archive) as z:
+                return nettoyer_nouveautes(json.loads(z.read(NOUVEAUTES)))
+        return nettoyer_nouveautes(json.loads(ressources.lire(NOUVEAUTES)))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return []
+
+
+def inedites(liste, connues):
+    """Ce que cette liste annonce et que l'autre ne disait pas encore."""
+    deja = {n.get("fr") for e in connues for n in e["notes"]}
+    restes = [dict(e, notes=[n for n in e["notes"] if n.get("fr") not in deja]) for e in liste]
+    return [e for e in restes if e["notes"]]
 
 
 def edition(archive):
@@ -62,8 +97,8 @@ def _contexte():
     return contexte
 
 
-def _ouvrir(nom):
-    adresse = source() + nom
+def _ouvrir(nom, canal="stable"):
+    adresse = source(canal) + nom
     prive = adresse.startswith("http://127.0.0.1")
     demande = urllib.request.Request(adresse, headers={"User-Agent": "Cryotheque", "Cache-Control": "no-cache"})
     try:
@@ -79,8 +114,8 @@ def _ouvrir(nom):
     return reponse
 
 
-def lire_fiche():
-    with _ouvrir(FICHE) as reponse:
+def lire_fiche(canal="stable"):
+    with _ouvrir(FICHE, canal) as reponse:
         try:
             fiche = json.loads(reponse.read(100_000))
             correcte = (fiche["format"] == 1 and isinstance(fiche["version"], str)
@@ -95,13 +130,14 @@ def lire_fiche():
                          [str(e)]) from e
     if not correcte:
         raise Erreur("MAJ_REFUSEE", "La fiche de mise à jour publiée est illisible. Réessayez plus tard.")
-    return {k: fiche[k] for k in ("version", "date", "commit", "taille", "sha256")}
+    return dict({k: fiche[k] for k in ("version", "date", "commit", "taille", "sha256")}, canal=canal,
+                nouveautes=nettoyer_nouveautes(fiche.get("nouveautes")))
 
 
 def telecharger(fiche, cible, avancer=lambda part: None):
     empreinte, recu = hashlib.sha256(), 0
     try:
-        with _ouvrir(PROGRAMME) as reponse, open(cible, "wb") as f:
+        with _ouvrir(PROGRAMME, fiche.get("canal", "stable")) as reponse, open(cible, "wb") as f:
             while True:
                 bloc = reponse.read(1 << 16)
                 if not bloc:
@@ -155,6 +191,8 @@ class Suivi:
         self.verifiee = None        # heure de la dernière recherche réussie
         self.erreur = None
         self.fige = False
+        self.lus = {}               # fichier → (repère, version, nouveautés) : relu seulement s'il a changé
+        self.connues = nouveautes()
 
     # --- Réglages, communs à toute l'équipe qui partage ce dossier
 
@@ -169,7 +207,7 @@ class Suivi:
             lus = {}
         lus = lus if isinstance(lus, dict) else {}
         return dict(automatique=lus.get("automatique") is not False, ignorer=str(lus.get("ignorer") or ""),
-                    echec=str(lus.get("echec") or ""))
+                    echec=str(lus.get("echec") or ""), canal=lus["canal"] if lus.get("canal") in CANAUX else "stable")
 
     def regler(self, **changements):
         temporaire = self.base / f".{REGLAGES}.{os.getpid()}.tmp"
@@ -181,25 +219,40 @@ class Suivi:
 
     def installee(self):
         """Version du fichier posé : un collègue a pu le mettre à jour pendant que ce programme tournait."""
-        return edition(self.pyz)
+        return self._lire(self.pyz)[0]
+
+    def _lire(self, archive):
+        try:
+            s = archive.stat()
+        except OSError:
+            return None, []
+        repere = (s.st_mtime_ns, s.st_size, s.st_ino)
+        if self.lus.get(archive, (None,))[0] != repere:
+            self.lus[archive] = (repere, edition(archive), nouveautes(archive))
+        return self.lus[archive][1:]
 
     def etat(self):
         if not self.pyz:
-            return dict(possible=False, raison=self.raison, version=self.en_marche)
-        installee, reglages, precedent = self.installee(), self.reglages(), self.base / PRECEDENT
+            return dict(possible=False, raison=self.raison, version=self.en_marche, connues=self.connues)
+        (installee, posees), reglages = self._lire(self.pyz), self.reglages()
+        installee = installee or self.en_marche
         publiee = self.publiee
         ecartee = bool(publiee and publiee["commit"] and publiee["commit"] in (reglages["ignorer"], reglages["echec"]))
-        return dict(possible=True, version=self.en_marche, installee=installee,
-                    a_relancer=installee != self.en_marche, automatique=reglages["automatique"],
+        nouvelle = bool(publiee and publiee["date"] > installee["date"])
+        a_relancer = installee != self.en_marche
+        return dict(possible=True, version=self.en_marche, installee=installee, canal=reglages["canal"],
+                    connues=self.connues, nouveautes=inedites(publiee["nouveautes"] if nouvelle else
+                                                              posees if a_relancer else [], self.connues),
+                    a_relancer=a_relancer, automatique=reglages["automatique"],
                     echec=bool(reglages["echec"]), publiee=publiee and {k: publiee[k] for k in ("version", "date", "commit")},
-                    nouvelle=bool(publiee and publiee["date"] > installee["date"]), ecartee=ecartee, verifiee=self.verifiee,
-                    precedente=edition(precedent) if precedent.exists() else None,
+                    nouvelle=nouvelle, ecartee=ecartee, verifiee=self.verifiee,
+                    precedente=self._lire(self.base / PRECEDENT)[0],
                     travail=self.travail, part=round(self.part, 3), erreur=self.erreur)
 
     # --- Recherche et installation
 
     def rechercher(self):
-        self.publiee = lire_fiche()
+        self.publiee = lire_fiche(self.reglages()["canal"])
         self.verifiee = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         return self.publiee["date"] > self.installee()["date"]
 
@@ -310,6 +363,13 @@ class Suivi:
                 self.regler(automatique=bool(demande.get("actif")))
             except OSError as e:
                 raise Erreur("USAGE", "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour.") from e
+        elif action == "canal" and demande.get("canal") in CANAUX:
+            try:
+                self.regler(canal=demande["canal"])
+            except OSError as e:
+                raise Erreur("USAGE", "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour.") from e
+            self.publiee = None
+            self._lancer(self.rechercher)
         else:
             raise Erreur("USAGE", "Action de mise à jour inconnue.")
         return self.etat()

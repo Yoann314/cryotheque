@@ -31,11 +31,24 @@ def creer(source, destination):
     source, destination = Path(source).resolve(), Path(destination).resolve()
     if destination.exists() or source == destination or source in destination.parents:
         raise Erreur("NON_VIDE", "Choisissez une nouvelle archive hors du dossier de travail.")
+    contenu = rassembler(source)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    return ecrire(destination, *contenu)
+
+
+def rassembler(source, telle_quelle=False):
+    """Contenu de l'archive et son manifeste, lus sous le verrou de l'inventaire.
+
+    telle_quelle : les classeurs partent comme ils sont enregistrés, même ouverts dans Excel ou avec des
+    saisies encore à confirmer. Une sauvegarde automatique ne doit pas attendre que quelqu'un ferme Excel.
+    """
+    source = Path(source)
     with stockage.Verrou(source, "sauvegarde"):
         stockage.exiger_aucune_transaction(source)
         lot, rapprochement = application.consulter(source)
-        stockage.exiger_excel_ferme(lot.chemins)
-        if rapprochement.conflits or rapprochement.changements:
+        if not telle_quelle:
+            stockage.exiger_excel_ferme(lot.chemins)
+        if not telle_quelle and (rapprochement.conflits or rapprochement.changements):
             raise Erreur("CONFLIT", "Synchronisez les saisies Excel avant la sauvegarde.")
         fichiers = {p.name: lot.octets[role] for role, p in lot.chemins.items()}
         historique = source / "historique"
@@ -59,17 +72,20 @@ def creer(source, destination):
                          fichiers={n: hashlib.sha256(b).hexdigest() for n, b in fichiers.items()})
         if any(stockage.empreinte_fichier(p) != lot.empreintes[r] for r, p in lot.chemins.items()):
             raise Erreur("SOURCE_MODIFIEE", "Un classeur a changé pendant la sauvegarde.")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with destination.open("xb") as fichier:
-            try:
-                with zipfile.ZipFile(fichier, "w", zipfile.ZIP_DEFLATED) as z:
-                    for nom, contenu in fichiers.items():
-                        z.writestr(nom, contenu)
-                    z.writestr("manifeste.json", json.dumps(manifeste, ensure_ascii=False))
-            except Exception:
-                fichier.close()
-                destination.unlink()
-                raise
+    return fichiers, manifeste
+
+
+def ecrire(destination, fichiers, manifeste):
+    with destination.open("xb") as fichier:
+        try:
+            with zipfile.ZipFile(fichier, "w", zipfile.ZIP_DEFLATED) as z:
+                for nom, contenu in fichiers.items():
+                    z.writestr(nom, contenu)
+                z.writestr("manifeste.json", json.dumps(manifeste, ensure_ascii=False))
+        except Exception:
+            fichier.close()
+            destination.unlink()
+            raise
     return destination
 
 

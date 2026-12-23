@@ -19,7 +19,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, lecture, mise_a_jour, ressources
+from . import api, application, copies, lecture, mise_a_jour, ressources
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -38,6 +38,7 @@ FICHIERS = {
     "/couleurs.js": ("couleurs.js", "text/javascript"),
     "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
     "/mise-a-jour.js": ("mise-a-jour.js", "text/javascript"),
+    "/sauvegarde.js": ("sauvegarde.js", "text/javascript"),
     "/visite.js": ("visite.js", "text/javascript"),
     "/langues.js": ("langues.js", "text/javascript"),
     "/langues-v2.js": ("langues-v2.js", "text/javascript"),
@@ -104,6 +105,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     code = code or (secrets.token_urlsafe(12) if partager else "")
     # Le mode partagé répond à d'autres postes : la mise à jour se fait sur celui qui le fait tourner.
     maj = None if partager else mise_a_jour.Suivi(dossier, auteur)
+    copie = copies.Copies(dossier, un_a_la_fois, partage=partager)
     session_locale = dict(jeton=jeton, auteur=auteur, annulation=annulation,
                           contexte_stockage=contexte_utilisateur("local", auteur))
 
@@ -293,6 +295,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._exporter(parametres, lambda: api.consultation(dossier, unite=unite))
             if url.path == "/api/mise-a-jour":
                 return self._api(lambda: maj.etat() if maj else dict(possible=False, raison="partage"), attendre=False)
+            if url.path == "/api/sauvegarde":
+                return self._api(copie.etat, attendre=False)
             if url.path == "/api/battement":
                 return self._api(lambda: {})
             objet_3d = re.fullmatch(r"/(3d/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(js|json|html))", url.path)
@@ -374,7 +378,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 ok = self._jeton_valide(session) and secrets.compare_digest(
                     parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
                 return self._repondre(204 if ok else 403, b"", "text/plain")
-            if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour"):
+            if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour",
+                              "/api/sauvegarde"):
                 return self._repondre(403, b"", "text/plain")
             if partager and not self._origine_valide():
                 return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
@@ -398,6 +403,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête JSON invalide."), 400)
             if chemin == "/api/mise-a-jour":
                 return self._api(lambda: mettre_a_jour(demande), attendre=False)
+            if chemin == "/api/sauvegarde":
+                return self._api(lambda: copie.agir(demande), attendre=False)
             if chemin == "/api/calcul":
                 return self._api(lambda: api.calcul(dossier, demande))
             if chemin == "/api/apercu":
@@ -434,7 +441,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     serveur.jeton = jeton
     serveur.vie = vie
     serveur.partage = partager
-    serveur.maj, serveur.relance = maj, False
+    serveur.maj, serveur.relance, serveur.copie = maj, False, copie
     serveur.code_partage = code
     return serveur
 
@@ -501,12 +508,15 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
     if arret_auto:
         threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
     serveur.maj.au_demarrage()
+    serveur.copie.au_demarrage()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
         print("\nFermé.")
     finally:
         serveur.server_close()
+    if not serveur.relance:
+        serveur.copie.a_la_fermeture()
     if serveur.relance and not serveur.maj.relancer(serveur.server_address[1], arret_auto):
         raise Erreur("ERREUR", "Cryothèque n'a pas pu se relancer. Rouvrez-la par son icône.")
 
@@ -552,9 +562,11 @@ def partager(dossier, port=8765, certificat=None, cle_privee=None):
     print(f"Code d'accès temporaire : {serveur.code_partage}", flush=True)
     print("HTTPS actif ; les navigateurs doivent faire confiance au certificat présenté.", flush=True)
     print("Le code et les sessions ne sont gardés qu'en mémoire.", flush=True)
+    serveur.copie.au_demarrage()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
         print("\nMode partagé arrêté.", flush=True)
     finally:
         serveur.server_close()
+    serveur.copie.a_la_fermeture()

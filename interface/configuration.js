@@ -83,8 +83,8 @@ function editerAppareil(a) {
 
 function dessinerConfiguration() {
   $("vue").className = "";
-  if (ui.config === "miseajour") {
-    $("vue").replaceChildren(configMiseAJour());
+  if (ui.config === "miseajour" || ui.config === "sauvegarde") {
+    $("vue").replaceChildren(ui.config === "sauvegarde" ? configSauvegarde() : configMiseAJour());
     return;
   }
   const corps = {

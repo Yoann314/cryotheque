@@ -64,6 +64,8 @@ jobs:
           name: downloads
       - run: python outils/essai_paquet.py ${{ matrix.file }} essai
 
+  # Every tested push goes to the trial channel. The stable channel, which everybody receives, only moves
+  # when __version__ (programme/__init__.py) changes: that is how a stable version is decided.
   release:
     if: github.event_name != 'pull_request'
     needs: [tests, open-packages]
@@ -78,10 +80,28 @@ jobs:
         with:
           name: downloads
       - run: |
-          gh release view downloads || gh release create downloads --target "$GITHUB_SHA" --title "Cryotheque for Mac, Windows and Linux" --notes "Unzip, open the folder and double-click Cryothèque. Nothing to install. The program is not signed yet: see First launch in READ-ME.pdf."
-          gh release upload downloads Cryotheque-*.zip --clobber
+          new=$(jq -r .version mise-a-jour.json)
           # The program first, its description last: an installed copy never sees a new description with the old file.
+          gh release view trial || gh release create trial --prerelease --target "$GITHUB_SHA" --title "Trial versions" --notes "Used by the Updates page when Trial is chosen. To install Cryotheque, take the stable download instead."
+          gh release upload trial cryotheque.pyz --clobber
+          gh release upload trial mise-a-jour.json --clobber
+
+          published=""
+          if gh release view downloads; then
+            published=$(gh release download downloads --pattern mise-a-jour.json --output - | jq -r .version)
+          else
+            gh release create downloads --target "$GITHUB_SHA" --title "Cryotheque" --notes ""
+          fi
+          if [ "$new" = "$published" ]; then
+            echo "Stable stays at $published."
+            exit 0
+          fi
+          gh release upload downloads Cryotheque-*.zip --clobber
           gh release upload downloads cryotheque.pyz --clobber
+          { echo "Unzip, open the folder and double-click Cryothèque. Nothing to install. The program is not signed yet: see First launch in READ-ME.pdf."
+            echo; echo "**New in $new**"; echo
+            jq -r --arg v "$new" '.nouveautes[] | select(.version == $v) | .notes[] | "- " + .en' mise-a-jour.json; } > notes.md
+          gh release edit downloads --latest --title "Cryotheque $new for Mac, Windows and Linux" --notes-file notes.md
           gh release upload downloads mise-a-jour.json --clobber
 
   demo:

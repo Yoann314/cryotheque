@@ -77,8 +77,9 @@ def mise_a_jour(vers):
     """Le programme seul et sa fiche : ce que lit l'onglet « Mise à jour » des installations existantes."""
     pyz = distribution.construire_pyz(Path(vers) / maj.PROGRAMME)
     octets = pyz.read_bytes()
-    fiche = dict(format=1, **maj.edition(pyz), taille=len(octets), sha256=hashlib.sha256(octets).hexdigest())
-    (Path(vers) / maj.FICHE).write_text(json.dumps(fiche, indent=1) + "\n", encoding="utf-8")
+    fiche = dict(format=1, **maj.edition(pyz), taille=len(octets), sha256=hashlib.sha256(octets).hexdigest(),
+                 nouveautes=maj.nouveautes(pyz)[:5])
+    (Path(vers) / maj.FICHE).write_text(json.dumps(fiche, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return pyz
 
 

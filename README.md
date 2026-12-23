@@ -59,7 +59,7 @@ There is nothing to install. The download holds the program and the same fiction
 Existing copies must be downloaded again once to get the update tab. After that, open
 **☰ › Updates** to check, install, restart or return to the previous version.
 Automatic checks run on opening and daily; the installed update takes effect after restarting.
-The tab updates the program only. Download a new package to update launchers, portable Python or PDF guides.
+The tab also shows what is new and lets you choose stable (default) or trial versions. It updates the program only. Download a new package to update launchers, portable Python or PDF guides.
 
 | System | Download | Then double-click |
 | --- | --- | --- |
@@ -155,7 +155,9 @@ Command names and messages are in French. The full reference is in [the guide fo
   You can turn automatic checks and installation off in the Updates menu.
 - Put the folder on a shared drive and several people can use it. Each action is saved at once. If two people save at
   the same moment, one waits for the other; if both change the same tube, the program shows the conflict.
-- Keep your own backup of the folder, as for any important file: see [Independent backup](docs/SAUVEGARDE.md) (in French).
+- **☰ › Backup** copies the inventory automatically to another disk or server that you choose. More in
+  [Independent backup](docs/SAUVEGARDE.md).
+- Cryothèque has not been validated for clinical or regulated collections. Your lab decides what data it may hold.
 
 ## For developers
 

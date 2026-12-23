@@ -43,11 +43,19 @@ In **☰ › Updates**, check for a version, install it and restart Cryothèque.
 Checks run on opening and daily. A red dot on the menu signals an available update.
 Turn off automatic checks and installation in this tab if desired.
 An installed version waits for you to restart. You can return to the previous version.
+The tab shows what changes in each version. **Versions received** chooses between stable versions (default) and
+more frequent trial versions, for the whole team sharing the folder.
 GitHub receives a download request without lab data.
 
 Older copies must be downloaded once by hand to get this tab. The tab updates the program
 and its interface. Download a new package for launchers, portable Python and PDF guides.
 In shared mode, update on the computer running Cryothèque.
+
+## Back up automatically
+
+In **☰ › Backup**, choose a folder on another disk or a server. Cryothèque copies the inventory and its history there
+on opening, every four hours and on closing, if something has changed. **Restore…** shows a preview before replacing
+the inventory. Each computer has its own setting.
 
 ## Find your way around
 

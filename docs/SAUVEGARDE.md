@@ -1,5 +1,13 @@
 # Sauvegarde indépendante
 
+## Automatique, depuis le logiciel
+
+Ouvrez **☰ › Sauvegarde** et choisissez un dossier sur un autre disque ou un serveur. La copie part à l'ouverture, toutes les quatre heures et à la fermeture, seulement si un classeur a changé. Elle prend les classeurs tels qu'ils sont enregistrés, même ouverts dans Excel. Les archives vont dans un sous-dossier « Cryotheque … » : une par jour pendant 30 jours, puis une par mois pendant un an. Les autres fichiers du dossier ne sont jamais touchés.
+
+Si le disque est absent, la copie est retentée tous les quarts d'heure ; un point rouge apparaît dans le menu quand l'échec dure plus de trois jours. **Restaurer…** ouvre la copie dans la page d'import, avec un aperçu. Le réglage est propre à chaque ordinateur : une personne de l'équipe suffit.
+
+## Complète, à la main
+
 L’export d’archive contient les trois classeurs. Pour conserver aussi le journal, les références et les sauvegardes précédentes, utilisez la sauvegarde complète. Les photos intégrées aux classeurs sont incluses. Les reçus de session sont exclus.
 
 La commande `restaurer-copie` accepte aussi l’archive des trois classeurs, y compris au-delà de la limite d’import web de 25 Mo. Cet export ne contient pas l’historique.
@@ -16,6 +24,12 @@ Le dossier restauré garde l’identité de l’inventaire. Gardez une seule cop
 Le laboratoire désigne un responsable et fixe la fréquence et le délai de reprise. Une sauvegarde quotidienne et une copie après une modification importante constituent un point de départ. Conservez plusieurs générations sur un support protégé avec accès limité. Contrôlez régulièrement l’espace disponible et la taille des archives, notamment après ajout de photos. Testez périodiquement une restauration sur un dossier neuf et notez le délai mesuré. Adaptez la rotation aux règles locales de conservation.
 
 # Independent backup
+
+## Automatic, from the program
+
+Open **☰ › Backup** and choose a folder on another disk or a server. Copies are made on opening, every four hours and on closing, only if a workbook has changed, even while it is open in Excel. One archive per day is kept for 30 days, then one per month for a year. Other files in the folder are never touched. If the disk is missing, the copy is retried every 15 minutes; a red dot appears in the menu after three days of failure. **Restore…** opens the copy in the import page with a preview. The setting belongs to each computer: one person in the team is enough.
+
+## Complete, by hand
 
 The archive export contains the three workbooks. A complete backup also includes the journal, references and earlier backups. Embedded photos are included. Session receipts are excluded.
 

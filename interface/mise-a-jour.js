@@ -4,12 +4,20 @@ let suiviMaj = null;
 let demandeMajEnCours = false;
 let relanceMaj = false;
 let minuteurMaj = null;
+let lecturesMaj = 0;
 
 function configMiseAJour() {
   const zone = h("section", { class: "bloc", id: "suivi-maj" });
   remplirMiseAJour(zone);
-  if (!suiviMaj) lireMiseAJour();
+  setTimeout(surveillerMiseAJour, 0);
   return zone;
+}
+
+/** Une liste par version ; une entrée sans numéro est encore à l'essai. */
+function listeNouveautes(entrees) {
+  return entrees.map((e) => h("div", { class: "nouveautes" },
+    h("h4", {}, e.version ? texteBrut(e.version) : "En préparation"),
+    h("ul", {}, e.notes.map((n) => h("li", {}, texteBrut(n[langueCryo] || n.en || n.fr))))));
 }
 
 function remplirMiseAJour(zone) {
@@ -28,12 +36,22 @@ function remplirMiseAJour(zone) {
       partage: "La mise à jour se fait sur l'ordinateur qui fait tourner Cryothèque.",
     };
     contenu.push(h("p", {}, raisons[s.raison]));
+    if (s.connues?.length) contenu.push(h("h3", {}, "Nouveautés"), ...listeNouveautes(s.connues));
   } else {
     const date = (v) => v?.date ? new Date(v.date).toLocaleString(langueCryo) : traduire("Date inconnue");
     const version = (v) => v ? `${v.version} · ${date(v)}` : traduire("Aucune");
     contenu.push(ligne("Version en marche", version(s.version)),
       ligne("Version installée", version(s.installee)),
       ligne("Version publiée", version(s.publiee)),
+      s.nouveautes.length ? h("section", { class: "nouveautes-a-venir" },
+        h("h3", {}, s.a_relancer ? "Nouveautés après la relance" : "Ce que la mise à jour apporte"), ...listeNouveautes(s.nouveautes)) : null,
+      h("label", { class: "champ" }, h("span", {}, "Versions reçues"),
+        h("select", { disabled: demandeMajEnCours || !!s.travail || null, onchange: (e) => agirMiseAJour("canal", undefined, e.target.value) },
+          h("option", { value: "stable", selected: s.canal === "stable" || null }, "Stables (conseillé)"),
+          h("option", { value: "essai", selected: s.canal === "essai" || null }, "D'essai, plus fréquentes"))),
+      h("p", { class: "aide" }, s.canal === "essai"
+        ? "Les versions d'essai arrivent dès qu'elles passent les tests automatiques. En revenant aux stables, vous gardez la version actuelle jusqu'à la prochaine stable. Ce choix vaut pour toute l'équipe qui partage ce dossier."
+        : "Une version stable est publiée quand elle a été essayée. Ce choix vaut pour toute l'équipe qui partage ce dossier."),
       h("label", { class: "coche" }, h("input", { type: "checkbox", checked: s.automatique || null,
         onchange: (e) => agirMiseAJour("automatique", e.target.checked) }), " Mise à jour automatique"),
       h("p", { class: "aide" }, "La recherche et l'installation automatiques ont lieu à l'ouverture puis une fois par jour. Relancez pour utiliser la version installée."),
@@ -52,17 +70,25 @@ function remplirMiseAJour(zone) {
     else if (s.publiee && !s.nouvelle) contenu.push(h("p", {}, "La version installée est à jour."));
     if (s.echec) contenu.push(h("p", {}, "La dernière relance a échoué. Recherchez une nouvelle version avant de réessayer."));
     if (s.erreur) contenu.push(h("p", { class: "alerte-urgence", role: "alert" }, s.erreur));
+    if (s.connues.length) contenu.push(h("h3", {}, "Dans cette version"), ...listeNouveautes(s.connues.slice(0, 1)),
+      s.connues.length > 1 ? h("details", {}, h("summary", {}, "Versions précédentes"), ...listeNouveautes(s.connues.slice(1))) : null);
   }
   zone.replaceChildren(...contenu.filter(Boolean));
 }
 
 function actualiserBadgeMaj() {
   const disponible = !!((suiviMaj?.nouvelle && !suiviMaj?.ecartee) || suiviMaj?.a_relancer);
-  $("menu-maj").hidden = $("entree-maj").hidden = !disponible;
-  document.querySelector("#menu-principal > summary").setAttribute("aria-label",
-    disponible ? `${traduire("Plus d'actions")} · ${traduire("Mise à jour disponible")}` : traduire("Plus d'actions"));
+  $("entree-maj").hidden = !disponible;
+  actualiserPointMenu();
   $("mise-a-jour").title = disponible ? traduire("Mise à jour disponible") : "";
   $("mise-a-jour").querySelector("span[data-i18n]").textContent = traduire("Mise à jour");
+}
+
+/** Le point rouge du menu : une mise à jour attend, ou la sauvegarde échoue depuis plusieurs jours. */
+function actualiserPointMenu() {
+  const raisons = [!$("entree-maj").hidden && "Mise à jour disponible", !$("entree-sauvegarde").hidden && "La sauvegarde échoue"].filter(Boolean);
+  $("menu-maj").hidden = !raisons.length;
+  document.querySelector("#menu-principal > summary").setAttribute("aria-label", ["Plus d'actions", ...raisons].map((r) => traduire(r)).join(" · "));
 }
 
 async function lireMiseAJour() {
@@ -78,11 +104,11 @@ async function lireMiseAJour() {
   } catch (_) { /* La connexion habituelle est surveillée par l'interface. */ }
 }
 
-async function agirMiseAJour(action, actif) {
+async function agirMiseAJour(action, actif, canal) {
   if (demandeMajEnCours || relanceMaj) return;
   demandeMajEnCours = true;
   try {
-    const resultat = await appel("/api/mise-a-jour", { action, actif });
+    const resultat = await appel("/api/mise-a-jour", { action, actif, canal });
     if (action === "relancer") {
       relanceMaj = true;
       // Le nouveau serveur a un nouveau jeton. Attendre qu'il réponde avant de recharger.
@@ -105,10 +131,14 @@ async function agirMiseAJour(action, actif) {
   }
 }
 
+/** Chaque seconde pendant un travail. Sinon rarement : la recherche automatique n'a lieu qu'à l'ouverture, puis une fois par jour. */
 async function surveillerMiseAJour() {
   clearTimeout(minuteurMaj);
   await lireMiseAJour();
-  minuteurMaj = setTimeout(surveillerMiseAJour, suiviMaj?.travail ? 1000 : 5000);
+  clearTimeout(minuteurMaj);
+  lecturesMaj++;
+  minuteurMaj = setTimeout(surveillerMiseAJour, suiviMaj?.travail ? 1000 : lecturesMaj < 3 ? 8000
+    : document.getElementById("suivi-maj") ? 30_000 : 600_000);
 }
 $("mise-a-jour").addEventListener("click", () => ouvrirConfiguration("miseajour"));
 minuteurMaj = setTimeout(surveillerMiseAJour, 1000);

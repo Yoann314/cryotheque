@@ -109,6 +109,7 @@ const MARQUE_TEXTE_BRUT = Symbol("texte issu des données");
 const texteBrut = (valeur) => ({ [MARQUE_TEXTE_BRUT]: true, valeur: String(valeur ?? "") });
 /** Mot du vocabulaire fourni, traduit ; un mot ajouté par l'équipe s'affiche tel quel. */
 const terme = (valeur) => texteBrut(termeFourni(valeur));
+const PAGES_A_PART = ["miseajour", "sauvegarde"];   // ouvertes depuis le menu, hors des onglets de Configuration
 
 let etat = null;
 const photosBoitesCache = new Map();
@@ -1227,7 +1228,7 @@ function dessiner() {
     ? `${traduire("Rétablir la dernière action annulée")} : ${libelleAction(etat.annulation.retablir_description)}`
     : traduire("Rétablir la dernière action annulée");
   const enPause = Boolean(ui.historique || ui.importation);
-  for (const id of ["recherche", "salle-attente", "configuration", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
+  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
     $(id).hidden = enPause;
   $("importer").hidden = Boolean(ui.historique);
   document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
@@ -1258,8 +1259,9 @@ function dessiner() {
   const appareil = etat.appareils.find((a) => a.id === ui.appareil);
   // La fiche d'abord : sa largeur détermine la place laissée à la vue.
   dessinerFiche();
-  $("configuration").setAttribute("aria-pressed", String(Boolean(ui.config && ui.config !== "miseajour")));
+  $("configuration").setAttribute("aria-pressed", String(Boolean(ui.config && !PAGES_A_PART.includes(ui.config))));
   $("mise-a-jour").setAttribute("aria-pressed", String(ui.config === "miseajour"));
+  $("sauvegarde").setAttribute("aria-pressed", String(ui.config === "sauvegarde"));
   if (ui.config) dessinerConfiguration();
   else if (ui.rapportPersonne) dessinerRapportPersonne();
   else if (ui.salleAttente) dessinerSalleAttente();
@@ -1584,6 +1586,10 @@ function dessinerBoiteCentrale(b) {
     contenuPlan, legendeCouleurs(tubes)));
 }
 
+/** Une couleur ou un type fourni se traduit ; un tag, un groupe ou un champ de l'équipe garde son nom. */
+const nomLegende = (valeur) => ["Non renseigné", "Bouchon non défini"].includes(valeur) ? traduire(valeur)
+  : ["bouchon", "type"].includes(ui.coloration) ? termeFourni(valeur) : valeur;
+
 function legendeCouleurs(tubes) {
   const comptes = new Map();
   for (const tube of tubes) {
@@ -1596,7 +1602,7 @@ function legendeCouleurs(tubes) {
     h("strong", {}, traduire("Légende des couleurs")),
     [...comptes.values()].sort((a, b) => a.valeur.localeCompare(b.valeur)).map((item) =>
       h("span", {}, h("i", { class: "pastille-legende", style: item.couleur ? `background:${item.couleur}` : null }),
-        texteBrut(`${item.valeur} · ${item.nombre}`)))) : null;
+        texteBrut(`${nomLegende(item.valeur)} · ${item.nombre}`)))) : null;
 }
 
 // --- Salles et barre des appareils ------------------------------------------------------------------
@@ -5700,7 +5706,7 @@ $("importer").addEventListener("click", () => window.CryoImport?.ouvrir());
 $("scanner").addEventListener("click", ouvrirScanner);
 $("annuler").addEventListener("click", () => agir("annuler"));
 $("retablir").addEventListener("click", () => agir("retablir"));
-$("configuration").addEventListener("click", () => (ui.config && ui.config !== "miseajour" ? aller(ui.appareil) : ouvrirConfiguration()));
+$("configuration").addEventListener("click", () => (ui.config && !PAGES_A_PART.includes(ui.config) ? aller(ui.appareil) : ouvrirConfiguration()));
 $("salle-attente").addEventListener("click", ouvrirSalleAttente);
 $("filtres-bouton").addEventListener("click", () => basculerFiltres());
 // Le menu ☰ se referme dès qu'on a choisi une action (les listes de préférences restent ouvertes).
