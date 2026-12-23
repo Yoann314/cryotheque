@@ -8,6 +8,7 @@ Les Python portables viennent de python.org (Windows) et de python-build-standal
 chacun est comparé à son empreinte avant usage. GitHub lance cette commande à chaque mise à jour.
 """
 import hashlib
+import json
 import shutil
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from outils import construire as distribution
 from outils.site_demo import inventaire
+from programme import mise_a_jour as maj
 
 VERSION, EDITION = "3.14.11", "20261215"
 WINDOWS = f"https://www.python.org/ftp/python/{VERSION}/python-{VERSION}-embeddable-"
@@ -71,9 +73,19 @@ def paquet(systeme, labo, pythons, vers):
         return archiver(Path(provisoire) / "Cryotheque", Path(vers) / f"Cryotheque-{systeme}.zip")
 
 
+def mise_a_jour(vers):
+    """Le programme seul et sa fiche : ce que lit l'onglet « Mise à jour » des installations existantes."""
+    pyz = distribution.construire_pyz(Path(vers) / maj.PROGRAMME)
+    octets = pyz.read_bytes()
+    fiche = dict(format=1, **maj.edition(pyz), taille=len(octets), sha256=hashlib.sha256(octets).hexdigest())
+    (Path(vers) / maj.FICHE).write_text(json.dumps(fiche, indent=1) + "\n", encoding="utf-8")
+    return pyz
+
+
 def main(vers):
     vers = Path(vers).resolve()
     vers.mkdir(parents=True, exist_ok=True)
+    print(mise_a_jour(vers), flush=True)
     with tempfile.TemporaryDirectory() as provisoire:
         labo = inventaire.creer(Path(provisoire) / "labo")
         tous = Path(provisoire) / TOUS

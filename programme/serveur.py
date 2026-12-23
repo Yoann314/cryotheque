@@ -1,5 +1,6 @@
 """Serveur d'interface : local par défaut, réseau privé seulement en mode partagé explicite."""
 
+import contextlib
 import json
 import errno
 import gc
@@ -14,17 +15,14 @@ import ssl
 import threading
 import time
 import webbrowser
-import zipfile
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, lecture
+from . import api, application, lecture, mise_a_jour, ressources
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
-INTERFACE = Path(__file__).resolve().parents[1] / "interface"
 FICHIERS = {
     "/": ("index.html", "text/html"),
     "/preferences.js": ("preferences.js", "text/javascript"),
@@ -39,6 +37,7 @@ FICHIERS = {
     "/modeles-tubes.js": ("modeles-tubes.js", "text/javascript"),
     "/couleurs.js": ("couleurs.js", "text/javascript"),
     "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
+    "/mise-a-jour.js": ("mise-a-jour.js", "text/javascript"),
     "/visite.js": ("visite.js", "text/javascript"),
     "/langues.js": ("langues.js", "text/javascript"),
     "/langues-v2.js": ("langues-v2.js", "text/javascript"),
@@ -80,14 +79,7 @@ def scoper_index(contenu, inventaire_id, contexte):
 
 def lire_interface(nom):
     """Fichier de l'interface, sur le disque ou dans l'archive cryotheque.pyz."""
-    try:
-        return (INTERFACE / nom).read_bytes()
-    except (FileNotFoundError, NotADirectoryError):
-        archive = getattr(__loader__, "archive", None)
-        if not archive:
-            raise
-        with zipfile.ZipFile(archive) as z:
-            return z.read(f"interface/{nom}")
+    return ressources.lire(f"interface/{nom}")
 
 
 class Serveur(ThreadingHTTPServer):
@@ -110,6 +102,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     verrou_tentatives = threading.Lock()
     delai_session = 8 * 60 * 60
     code = code or (secrets.token_urlsafe(12) if partager else "")
+    # Le mode partagé répond à d'autres postes : la mise à jour se fait sur celui qui le fait tourner.
+    maj = None if partager else mise_a_jour.Suivi(dossier, auteur)
     session_locale = dict(jeton=jeton, auteur=auteur, annulation=annulation,
                           contexte_stockage=contexte_utilisateur("local", auteur))
 
@@ -200,13 +194,14 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             return session is not None and secrets.compare_digest(
                 self.headers.get("X-Cryotheque", ""), session["jeton"])
 
-        def _api(self, fonction, reprise=False):
+        def _api(self, fonction, reprise=False, attendre=True):
+            """attendre : passe après les autres demandes ; inutile à ce qui ne touche pas aux classeurs."""
             session = self._session()
             if not self._jeton_valide(session):
                 return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
             statut = 200
             try:
-                with un_a_la_fois:
+                with un_a_la_fois if attendre else contextlib.nullcontext():
                     corps = json.dumps(fonction(), ensure_ascii=False, default=str).encode()
             except Erreur as e:
                 statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
@@ -296,6 +291,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 parametres = parse_qs(url.query)
                 unite = parametres.get("unite", ["C"])[0]
                 return self._exporter(parametres, lambda: api.consultation(dossier, unite=unite))
+            if url.path == "/api/mise-a-jour":
+                return self._api(lambda: maj.etat() if maj else dict(possible=False, raison="partage"), attendre=False)
             if url.path == "/api/battement":
                 return self._api(lambda: {})
             objet_3d = re.fullmatch(r"/(3d/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(js|json|html))", url.path)
@@ -377,7 +374,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 ok = self._jeton_valide(session) and secrets.compare_digest(
                     parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
                 return self._repondre(204 if ok else 403, b"", "text/plain")
-            if chemin not in ("/api/action", "/api/apercu", "/api/calcul"):
+            if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour"):
                 return self._repondre(403, b"", "text/plain")
             if partager and not self._origine_valide():
                 return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
@@ -399,6 +396,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 demande = json.loads(corps)
             except (ValueError, UnicodeDecodeError):
                 return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête JSON invalide."), 400)
+            if chemin == "/api/mise-a-jour":
+                return self._api(lambda: mettre_a_jour(demande), attendre=False)
             if chemin == "/api/calcul":
                 return self._api(lambda: api.calcul(dossier, demande))
             if chemin == "/api/apercu":
@@ -415,10 +414,27 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     gc.enable()
             self._api(agir)
 
+    def mettre_a_jour(demande):
+        if not maj:
+            raise Erreur("USAGE", "La mise à jour se fait sur l'ordinateur qui fait tourner Cryothèque.")
+        if demande.get("action") != "relancer":
+            return maj.agir(demande)
+        if not maj.etat().get("a_relancer"):
+            raise Erreur("USAGE", "Cette version est déjà en marche.")
+
+        def arreter():
+            time.sleep(0.3)  # laisse partir la réponse
+            with un_a_la_fois:  # jamais au milieu d'un enregistrement
+                serveur.relance = True
+                serveur.shutdown()
+        threading.Thread(target=arreter).start()
+        return dict(relance=True)
+
     serveur = Serveur((hote or ("0.0.0.0" if partager else "127.0.0.1"), port), Requete)
     serveur.jeton = jeton
     serveur.vie = vie
     serveur.partage = partager
+    serveur.maj, serveur.relance = maj, False
     serveur.code_partage = code
     return serveur
 
@@ -441,9 +457,14 @@ def _surveiller(serveur):
             return
 
 
-def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False):
+def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False, essai=False):
     print("Lecture de l'inventaire…", flush=True)
     api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
+    if essai:  # demandé par la mise à jour avant de poser cette version : rien n'est ouvert ni modifié
+        for nom in ("index.html", "app.js", "3d/catalogue.json"):
+            lire_interface(nom)
+        print("Cette version sait ouvrir l'inventaire.")
+        return
     try:  # Cryothèque.xlsx d'une version précédente : onglets libérés, titres renommables
         from .excel import mettre_a_niveau_numerotation, mettre_a_niveau_plans
         from .lecture import dossier_inventaire
@@ -479,12 +500,15 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
             webbrowser.open(adresse)
     if arret_auto:
         threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
+    serveur.maj.au_demarrage()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
         print("\nFermé.")
     finally:
         serveur.server_close()
+    if serveur.relance and not serveur.maj.relancer(serveur.server_address[1], arret_auto):
+        raise Erreur("ERREUR", "Cryothèque n'a pas pu se relancer. Rouvrez-la par son icône.")
 
 
 def partager(dossier, port=8765, certificat=None, cle_privee=None):

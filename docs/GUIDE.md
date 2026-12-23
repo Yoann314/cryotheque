@@ -88,6 +88,18 @@ Quand un exécutable autonome est présent dans `logiciel`, le lanceur l'utilise
 
 Les intitulés et les options visibles peuvent varier selon la version installée et le type d'appareil ou de boîte.
 
+## Mettre le logiciel à jour
+
+Dans **☰ › Mise à jour**, recherchez une version, installez-la puis relancez Cryothèque.
+La recherche se fait à l'ouverture puis une fois par jour. Un point rouge sur le menu signale une version disponible.
+Vous pouvez désactiver les recherches et installations automatiques dans cet onglet. Une version installée attend votre relance.
+Vous pouvez revenir à la version précédente.
+GitHub reçoit une demande de téléchargement, sans données du laboratoire.
+
+Les anciennes copies doivent être téléchargées une fois à la main pour obtenir cet onglet.
+Il met à jour le programme et son interface ; pour les lanceurs, Python portable et les guides PDF,
+téléchargez un nouveau paquet. En mode partagé, effectuez la mise à jour sur l'ordinateur qui lance Cryothèque.
+
 ## Enregistrer sans perdre de données
 
 - Avant une première utilisation, faites une copie complète du dossier d'inventaire.

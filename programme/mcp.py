@@ -3,7 +3,7 @@
 import json
 import sys
 
-from . import actions, api, application, metier, mouvements, recherche, structure, vue_excel
+from . import actions, api, application, metier, mouvements, recherche, ressources, structure, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -433,6 +433,7 @@ def lancer(dossier, auteur, ecriture=False, photos=(), masques=()):
     session = {"mode": None, "initialise": False, "version": None,
                "ecriture": ecriture, "photos": photos, "masques": masques,
                "annulation": application.SessionAnnulation()}
+    ressources.figer()  # une mise à jour peut remplacer le programme pendant une longue session
     for ligne in sys.stdin.buffer:
         if len(ligne) > 8_000_000:
             sys.stdout.write(json.dumps(_reponse(None, erreur={"code": -32700, "message": "Message trop volumineux."})) + "\n")

@@ -1,0 +1,379 @@
+"""Mises à jour depuis GitHub : seul logiciel/cryotheque.pyz change, jamais les classeurs.
+
+Le programme et son interface tiennent dans ce fichier. GitHub publie à côté une fiche (mise-a-jour.json)
+avec sa date et son empreinte. Une version n'est posée qu'après avoir ouvert l'inventaire à l'essai ;
+la précédente reste à côté, pour y revenir.
+"""
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import __version__, ressources, stockage
+from .erreurs import Erreur
+
+PUBLICATION = "https://github.com/Yoann314/cryotheque/releases/download/downloads/"
+FICHE = "mise-a-jour.json"
+PROGRAMME = "cryotheque.pyz"
+PRECEDENT = "cryotheque.precedent.pyz"
+REGLAGES = "mise-a-jour.json"
+VERROU = "mise-a-jour.verrou"
+TAILLE_MAX = 100_000_000
+VERROU_PERIME = 15 * 60      # s : une installation interrompue ne bloque pas les suivantes
+ESSAI_MAX = 180              # s : ouverture à l'essai, lente depuis un dossier du serveur
+AU_DEMARRAGE = 4             # s : laisse d'abord la page s'afficher
+ENTRE_RECHERCHES = 24 * 3600
+CERTIFICATS = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt")
+SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def source():
+    """Adresse des publications ; une autre n'est acceptée que sur ce poste, pour les essais."""
+    essai = os.environ.get("CRYOTHEQUE_SOURCE_MAJ", "")
+    return essai if urlparse(essai).scheme == "http" and urlparse(essai).hostname == "127.0.0.1" else PUBLICATION
+
+
+def edition(archive):
+    """Version, date et enregistrement git inscrits dans un cryotheque.pyz à sa fabrication."""
+    try:
+        with zipfile.ZipFile(archive) as z:
+            return json.loads(z.read("programme/edition.json"))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return dict(version=__version__, date="", commit="")
+
+
+def _contexte():
+    contexte = ssl.create_default_context()
+    if sys.platform != "win32" and not contexte.cert_store_stats()["x509_ca"]:
+        for chemin in CERTIFICATS:  # Python portable : les certificats du système ne sont pas toujours trouvés
+            if os.path.exists(chemin):
+                contexte.load_verify_locations(cafile=chemin)
+                break
+    return contexte
+
+
+def _ouvrir(nom):
+    adresse = source() + nom
+    prive = adresse.startswith("http://127.0.0.1")
+    demande = urllib.request.Request(adresse, headers={"User-Agent": "Cryotheque", "Cache-Control": "no-cache"})
+    try:
+        if prive:
+            return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(demande, timeout=20)
+        reponse = urllib.request.urlopen(demande, timeout=20, context=_contexte())
+    except (OSError, ValueError) as e:  # URLError et HTTPError sont des OSError
+        raise Erreur("MAJ_INJOIGNABLE", "GitHub ne répond pas. Vérifiez la connexion à Internet, puis réessayez.",
+                     [str(e)]) from e
+    if urlparse(reponse.url).scheme != "https":
+        reponse.close()
+        raise Erreur("MAJ_REFUSEE", "La mise à jour ne vient pas d'une adresse sûre : elle est refusée.")
+    return reponse
+
+
+def lire_fiche():
+    with _ouvrir(FICHE) as reponse:
+        try:
+            fiche = json.loads(reponse.read(100_000))
+            correcte = (fiche["format"] == 1 and isinstance(fiche["version"], str)
+                        and isinstance(fiche["commit"], str) and isinstance(fiche["date"], str)
+                        and len(fiche["date"]) == 20 and isinstance(fiche["sha256"], str)
+                        and len(fiche["sha256"]) == 64 and type(fiche["taille"]) is int
+                        and 0 < fiche["taille"] <= TAILLE_MAX)
+        except (ValueError, KeyError, TypeError):
+            correcte = False
+        except (OSError, http.client.HTTPException) as e:
+            raise Erreur("MAJ_INJOIGNABLE", "GitHub ne répond pas. Vérifiez la connexion à Internet, puis réessayez.",
+                         [str(e)]) from e
+    if not correcte:
+        raise Erreur("MAJ_REFUSEE", "La fiche de mise à jour publiée est illisible. Réessayez plus tard.")
+    return {k: fiche[k] for k in ("version", "date", "commit", "taille", "sha256")}
+
+
+def telecharger(fiche, cible, avancer=lambda part: None):
+    empreinte, recu = hashlib.sha256(), 0
+    try:
+        with _ouvrir(PROGRAMME) as reponse, open(cible, "wb") as f:
+            while True:
+                bloc = reponse.read(1 << 16)
+                if not bloc:
+                    break
+                recu += len(bloc)
+                if recu > fiche["taille"]:
+                    break
+                empreinte.update(bloc)
+                f.write(bloc)
+                avancer(recu / fiche["taille"])
+            f.flush()
+            os.fsync(f.fileno())
+    except PermissionError:
+        raise
+    except (OSError, http.client.HTTPException) as e:
+        raise Erreur("MAJ_INJOIGNABLE", "Le téléchargement s'est interrompu. Rien n'a été changé.", [str(e)]) from e
+    if recu != fiche["taille"] or empreinte.hexdigest() != fiche["sha256"]:
+        raise Erreur("MAJ_REFUSEE", "Le fichier reçu n'est pas celui qui est annoncé : il est refusé. Rien n'a été changé.")
+
+
+def commande(pyz, dossier, *suite):
+    return [sys.executable, "-I", str(pyz), "-d", str(dossier), "ouvrir", *suite]
+
+
+def essayer(pyz, dossier):
+    """Le nouveau programme doit savoir ouvrir cet inventaire, avec le Python de ce poste, avant d'être posé."""
+    try:
+        essai = subprocess.run(commande(pyz, dossier, "--essai"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, timeout=ESSAI_MAX, creationflags=SANS_FENETRE)
+        code, sortie = essai.returncode, essai.stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError) as e:
+        code, sortie = 1, str(e)
+    if code:
+        raise Erreur("MAJ_REFUSEE", "La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée.",
+                     [sortie[-800:]])
+
+
+class Suivi:
+    """Mises à jour d'une installation, vues par le programme en marche."""
+
+    def __init__(self, dossier, auteur=""):
+        archive = ressources.archive()
+        self.dossier, self.auteur = Path(dossier), auteur
+        self.pyz = Path(archive).resolve() if archive and Path(archive).name == PROGRAMME else None
+        self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
+        self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")
+        self.verrou = threading.Lock()
+        self.travail = None         # « recherche », « telechargement », « essai »
+        self.part = 0
+        self.publiee = None
+        self.verifiee = None        # heure de la dernière recherche réussie
+        self.erreur = None
+        self.fige = False
+
+    # --- Réglages, communs à toute l'équipe qui partage ce dossier
+
+    @property
+    def base(self):
+        return self.pyz.parent
+
+    def reglages(self):
+        try:
+            lus = json.loads((self.base / REGLAGES).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lus = {}
+        lus = lus if isinstance(lus, dict) else {}
+        return dict(automatique=lus.get("automatique") is not False, ignorer=str(lus.get("ignorer") or ""),
+                    echec=str(lus.get("echec") or ""))
+
+    def regler(self, **changements):
+        temporaire = self.base / f".{REGLAGES}.{os.getpid()}.tmp"
+        temporaire.write_text(json.dumps({**self.reglages(), **changements}, ensure_ascii=False, indent=1),
+                              encoding="utf-8")
+        stockage.remplacer(temporaire, self.base / REGLAGES)
+
+    # --- État montré par l'onglet
+
+    def installee(self):
+        """Version du fichier posé : un collègue a pu le mettre à jour pendant que ce programme tournait."""
+        return edition(self.pyz)
+
+    def etat(self):
+        if not self.pyz:
+            return dict(possible=False, raison=self.raison, version=self.en_marche)
+        installee, reglages, precedent = self.installee(), self.reglages(), self.base / PRECEDENT
+        publiee = self.publiee
+        ecartee = bool(publiee and publiee["commit"] and publiee["commit"] in (reglages["ignorer"], reglages["echec"]))
+        return dict(possible=True, version=self.en_marche, installee=installee,
+                    a_relancer=installee != self.en_marche, automatique=reglages["automatique"],
+                    echec=bool(reglages["echec"]), publiee=publiee and {k: publiee[k] for k in ("version", "date", "commit")},
+                    nouvelle=bool(publiee and publiee["date"] > installee["date"]), ecartee=ecartee, verifiee=self.verifiee,
+                    precedente=edition(precedent) if precedent.exists() else None,
+                    travail=self.travail, part=round(self.part, 3), erreur=self.erreur)
+
+    # --- Recherche et installation
+
+    def rechercher(self):
+        self.publiee = lire_fiche()
+        self.verifiee = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        return self.publiee["date"] > self.installee()["date"]
+
+    def _reserver(self):
+        """Un seul poste installe à la fois dans un dossier partagé."""
+        chemin = self.base / VERROU
+        for _ in range(2):
+            try:
+                os.close(os.open(chemin, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return chemin
+            except FileExistsError:
+                try:
+                    if time.time() - chemin.stat().st_mtime < VERROU_PERIME:
+                        break
+                    chemin.unlink()
+                except FileNotFoundError:
+                    pass
+        raise Erreur("MAJ_EN_COURS", "Une autre personne installe déjà la mise à jour. Réessayez dans quelques minutes.")
+
+    def figer(self):
+        """Charge tout le programme en mémoire : remplacer le fichier ne gêne plus celui qui tourne."""
+        if not self.fige:
+            ressources.figer()
+            self.fige = True
+
+    def installer(self):
+        fiche = self.publiee
+        verrou = self._reserver()
+        nouveau = self.base / f".{PROGRAMME}.{os.getpid()}.nouveau"
+        try:
+            if fiche["date"] <= self.installee()["date"]:
+                return
+            self.figer()
+            self.travail, self.part = "telechargement", 0
+            telecharger(fiche, nouveau, lambda part: setattr(self, "part", part))
+            self.travail = "essai"
+            essayer(nouveau, self.dossier)
+            self._poser(nouveau)
+            self.regler(ignorer="", echec="")
+        finally:
+            for reste in (nouveau, verrou):
+                try:
+                    stockage.insister(lambda chemin=reste: chemin.unlink())
+                except OSError:
+                    pass
+
+    def _poser(self, nouveau):
+        """L'ancien programme est d'abord copié à côté : à aucun moment le dossier n'est sans programme."""
+        copie = self.base / f".{PROGRAMME}.{os.getpid()}.ancien"
+        shutil.copy2(self.pyz, copie)
+        shutil.copymode(self.pyz, nouveau)
+        stockage.remplacer(copie, self.base / PRECEDENT)
+        stockage.remplacer(nouveau, self.pyz)
+
+    def revenir(self):
+        """Échange le programme avec le précédent, et n'installe plus seul celui qu'on vient de quitter."""
+        precedent = self.base / PRECEDENT
+        if not precedent.exists():
+            raise Erreur("INTROUVABLE", "Aucune version précédente n'est gardée.")
+        self.figer()
+        verrou = self._reserver()
+        try:
+            quittee = self.installee()["commit"]
+            copie = self.base / f".{PROGRAMME}.{os.getpid()}.retour"
+            shutil.copy2(precedent, copie)
+            self._poser(copie)
+            self.regler(ignorer=quittee)
+        finally:
+            verrou.unlink()
+
+    # --- Travail en arrière-plan
+
+    def _lancer(self, fonction):
+        with self.verrou:
+            if self.travail:
+                return
+            self.travail, self.erreur = "recherche", None
+
+        def faire():
+            try:
+                fonction()
+            except PermissionError:
+                self.erreur = "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour."
+            except Erreur as e:
+                self.erreur = e.message
+                print(f"Mise à jour : {e.message} {' '.join(map(str, e.details))}", flush=True)
+            except Exception as e:  # l'onglet doit toujours recevoir une explication
+                self.erreur = "Une erreur inattendue a interrompu la mise à jour. Réessayez."
+                print(f"Mise à jour : {e}", flush=True)
+            finally:
+                self.travail = None
+        fil = threading.Thread(target=faire, daemon=True)
+        fil.start()
+        return fil
+
+    def agir(self, demande):
+        if not self.pyz:
+            raise Erreur("USAGE", "Cette copie de Cryothèque ne se met pas à jour depuis cet onglet.")
+        action = demande.get("action")
+        if action == "rechercher":
+            self._lancer(self.rechercher)
+        elif action == "installer":
+            self._lancer(lambda: self.rechercher() and self.installer())
+        elif action == "revenir":
+            self._lancer(self.revenir)
+        elif action == "automatique":
+            try:
+                self.regler(automatique=bool(demande.get("actif")))
+            except OSError as e:
+                raise Erreur("USAGE", "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour.") from e
+        else:
+            raise Erreur("USAGE", "Action de mise à jour inconnue.")
+        return self.etat()
+
+    def au_demarrage(self):
+        """Recherche à l'ouverture, puis une fois par jour ; installe si le réglage le permet."""
+        if not self.pyz:
+            return
+
+        def chercher():
+            reglages = self.reglages()
+            if self.rechercher() and self.publiee["commit"] not in (reglages["ignorer"], reglages["echec"]):
+                self.installer()
+
+        def veiller():
+            time.sleep(AU_DEMARRAGE)
+            self.figer()
+            while True:
+                if self.reglages()["automatique"]:
+                    self._lancer(chercher)
+                    # Sans réseau, un poste de labo n'a pas à voir une erreur qu'il n'a pas demandée.
+                    while self.travail:
+                        time.sleep(0.5)
+                    self.erreur = None
+                time.sleep(ENTRE_RECHERCHES)
+        threading.Thread(target=veiller, daemon=True).start()
+
+    # --- Relance
+
+    def relancer(self, port, arret_auto):
+        """Démarre le programme posé sur le même port ; s'il ne répond pas, remet le précédent."""
+        if self._demarrer(port, arret_auto):
+            return True
+        precedent = self.base / PRECEDENT
+        if not precedent.exists():
+            return False
+        print("La nouvelle version ne démarre pas : retour à la précédente.", flush=True)
+        try:
+            echec = self.installee()["commit"]
+            copie = self.base / f".{PROGRAMME}.{os.getpid()}.retour"
+            shutil.copy2(precedent, copie)
+            stockage.remplacer(copie, self.pyz)
+            self.regler(echec=echec)
+        except OSError as e:
+            print(f"Retour impossible : {e}", flush=True)
+            return False
+        return self._demarrer(port, arret_auto)
+
+    def _demarrer(self, port, arret_auto):
+        suite = ["--port", str(port), "--sans-navigateur", "--fenetre", "--auteur", self.auteur]
+        try:
+            fils = subprocess.Popen(commande(self.pyz, self.dossier, *suite, *(["--arret-auto"] if arret_auto else [])),
+                                    stdin=subprocess.DEVNULL, creationflags=SANS_FENETRE)
+        except OSError:
+            return False
+        fin = time.monotonic() + ESSAI_MAX
+        ouvreur = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        while time.monotonic() < fin and fils.poll() is None:
+            try:
+                with ouvreur.open(f"http://127.0.0.1:{port}/logo.png", timeout=5):
+                    return True
+            except OSError:
+                time.sleep(0.3)
+        if fils.poll() is None:
+            fils.kill()
+            fils.wait()
+        return False

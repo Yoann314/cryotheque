@@ -38,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: downloads
-          path: dist/*.zip
+          path: dist/*
 
   # Each download is opened on a real machine of its system before it is offered.
   open-packages:
@@ -80,6 +80,9 @@ jobs:
       - run: |
           gh release view downloads || gh release create downloads --target "$GITHUB_SHA" --title "Cryotheque for Mac, Windows and Linux" --notes "Unzip, open the folder and double-click Cryothèque. Nothing to install. The program is not signed yet: see First launch in READ-ME.pdf."
           gh release upload downloads Cryotheque-*.zip --clobber
+          # The program first, its description last: an installed copy never sees a new description with the old file.
+          gh release upload downloads cryotheque.pyz --clobber
+          gh release upload downloads mise-a-jour.json --clobber
 
   demo:
     if: github.event_name != 'pull_request'
@@ -101,5 +104,8 @@ jobs:
         with:
           path: site
           include-hidden-files: true
+          name: github-pages-${{ github.run_attempt }}   # a re-run must not find two files with one name
       - id: pages
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

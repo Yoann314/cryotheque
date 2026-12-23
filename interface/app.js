@@ -1227,7 +1227,7 @@ function dessiner() {
     ? `${traduire("Rétablir la dernière action annulée")} : ${libelleAction(etat.annulation.retablir_description)}`
     : traduire("Rétablir la dernière action annulée");
   const enPause = Boolean(ui.historique || ui.importation);
-  for (const id of ["recherche", "salle-attente", "configuration", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
+  for (const id of ["recherche", "salle-attente", "configuration", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
     $(id).hidden = enPause;
   $("importer").hidden = Boolean(ui.historique);
   document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
@@ -1238,6 +1238,7 @@ function dessiner() {
   $("menu-compte").hidden = !enAttente;
   $("menu-compte").textContent = enAttente;
   $("menu-compte").classList.add("alerte");
+  actualiserBadgeMaj();
   dessinerBandeaux();
   dessinerFiltres();
   dessinerBarreAppareils();
@@ -1257,7 +1258,8 @@ function dessiner() {
   const appareil = etat.appareils.find((a) => a.id === ui.appareil);
   // La fiche d'abord : sa largeur détermine la place laissée à la vue.
   dessinerFiche();
-  $("configuration").setAttribute("aria-pressed", String(Boolean(ui.config)));
+  $("configuration").setAttribute("aria-pressed", String(Boolean(ui.config && ui.config !== "miseajour")));
+  $("mise-a-jour").setAttribute("aria-pressed", String(ui.config === "miseajour"));
   if (ui.config) dessinerConfiguration();
   else if (ui.rapportPersonne) dessinerRapportPersonne();
   else if (ui.salleAttente) dessinerSalleAttente();
@@ -5698,7 +5700,7 @@ $("importer").addEventListener("click", () => window.CryoImport?.ouvrir());
 $("scanner").addEventListener("click", ouvrirScanner);
 $("annuler").addEventListener("click", () => agir("annuler"));
 $("retablir").addEventListener("click", () => agir("retablir"));
-$("configuration").addEventListener("click", () => (ui.config ? aller(ui.appareil) : ouvrirConfiguration()));
+$("configuration").addEventListener("click", () => (ui.config && ui.config !== "miseajour" ? aller(ui.appareil) : ouvrirConfiguration()));
 $("salle-attente").addEventListener("click", ouvrirSalleAttente);
 $("filtres-bouton").addEventListener("click", () => basculerFiltres());
 // Le menu ☰ se referme dès qu'on a choisi une action (les listes de préférences restent ouvertes).

@@ -5,22 +5,15 @@ import re
 from copy import copy, deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
-from pathlib import Path
-from zipfile import ZipFile
 
 from modeles.generateur.modele import ObjetPose
 
+from . import ressources
 from .erreurs import Erreur
 
 @lru_cache(maxsize=1)
 def _catalogue_fourni():
-    archive = getattr(__loader__, "archive", None)
-    if archive:
-        with ZipFile(archive) as z:
-            contenu = z.read("interface/3d/catalogue.json")
-    else:
-        contenu = (Path(__file__).resolve().parents[1] / "interface" / "3d" / "catalogue.json").read_bytes()
-    objets = json.loads(contenu)["objets"]
+    objets = json.loads(ressources.lire("interface/3d/catalogue.json"))["objets"]
     return {o["id"]: o for o in objets if o["statut"] == "fait"}
 
 

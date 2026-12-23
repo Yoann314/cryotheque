@@ -56,6 +56,11 @@ lab. Change anything you like: your changes stay in your browser, and reloading 
 
 There is nothing to install. The download holds the program and the same fictional lab.
 
+Existing copies must be downloaded again once to get the update tab. After that, open
+**☰ › Updates** to check, install, restart or return to the previous version.
+Automatic checks run on opening and daily; the installed update takes effect after restarting.
+The tab updates the program only. Download a new package to update launchers, portable Python or PDF guides.
+
 | System | Download | Then double-click |
 | --- | --- | --- |
 | **Mac** (Apple chip or Intel) | [Cryotheque-Mac.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Mac.zip) | `Cryothèque.app` |
@@ -146,7 +151,8 @@ Command names and messages are in French. The full reference is in [the guide fo
 ## Your data stays yours
 
 - Everything is saved in three Excel files that you can read without the program.
-- There is no account and no cloud. The program runs on your computer and sends nothing out.
+- There is no account and no cloud inventory. The program checks GitHub for updates without sending lab data.
+  You can turn automatic checks and installation off in the Updates menu.
 - Put the folder on a shared drive and several people can use it. Each action is saved at once. If two people save at
   the same moment, one waits for the other; if both change the same tube, the program shows the conflict.
 - Keep your own backup of the folder, as for any important file: see [Independent backup](docs/SAUVEGARDE.md) (in French).

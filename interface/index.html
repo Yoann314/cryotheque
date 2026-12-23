@@ -26,12 +26,13 @@
       <button id="retablir" class="icone" aria-label="Rétablir" data-i18n-aria-label="Rétablir" title="Rétablir la dernière action annulée" data-i18n-title="Rétablir la dernière action annulée">↷</button>
     </span>
     <details id="menu-principal" class="menu-principal">
-      <summary title="Plus d'actions" data-i18n-title="Plus d'actions" aria-label="Plus d'actions" data-i18n-aria-label="Plus d'actions"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><b id="menu-compte" class="pastille-compte" hidden></b></summary>
+      <summary title="Plus d'actions" data-i18n-title="Plus d'actions" aria-label="Plus d'actions" data-i18n-aria-label="Plus d'actions"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><b id="menu-compte" class="pastille-compte" hidden></b><span id="menu-maj" class="point-maj" hidden></span></summary>
       <div class="menu-contenu">
         <button id="salle-attente" data-i18n="📥 Salle d'attente">📥 Salle d'attente (0)</button>
         <button id="scanner" title="Lire un code QR avec la webcam" data-i18n-title="Lire un code QR avec la webcam" data-i18n="⌖ Scanner">⌖ Scanner</button>
         <button id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><span data-i18n="⇧ Importer">⇧ Importer</span></button>
         <button id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits">⚙ <span data-i18n="Configuration">Configuration</span></button>
+        <button id="mise-a-jour"><span data-i18n="Mise à jour">Mise à jour</span><span id="entree-maj" class="point-maj" hidden></span></button>
         <button id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 9a8 8 0 1 1 .5 7M12 7v5l3 2"/></svg> <span data-i18n="Historique">Historique</span></button>
         <button id="corbeille" data-i18n="Corbeille">Corbeille</button>
         <button id="visite-guidee" title="Revoir la présentation des gestes de base" data-i18n-title="Revoir la présentation des gestes de base">🎓 <span data-i18n="Visite guidée">Visite guidée</span></button>
@@ -93,6 +94,7 @@
   <script src="vue-excel.js"></script>
   <script src="modeles-tubes.js"></script>
   <script src="tableau-boite.js"></script>
+  <script src="mise-a-jour.js"></script>
   <script src="visite.js"></script>
   <script type="module" src="vue3d.js"></script>
 </body>

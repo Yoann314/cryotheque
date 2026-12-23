@@ -1,0 +1,49 @@
+"""Fichiers livrés avec le programme : sur le disque, ou dans l'archive cryotheque.pyz."""
+import importlib
+import io
+import threading
+import zipfile
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+_memoire = None
+_verrou = threading.Lock()
+
+
+def archive():
+    """Chemin de l'archive d'où tourne le programme, ou None."""
+    return getattr(__loader__, "archive", None)
+
+
+def lire(nom):
+    """Octets d'un fichier livré, par exemple « interface/index.html »."""
+    if _memoire is not None:
+        with _verrou:
+            return _memoire.read(nom)
+    try:
+        return (RACINE / nom).read_bytes()
+    except (FileNotFoundError, NotADirectoryError):
+        if not archive():
+            raise
+        with zipfile.ZipFile(archive()) as z:
+            return z.read(nom)
+
+
+def figer():
+    """Garde l'archive et tous ses modules en mémoire : le fichier peut alors être remplacé pendant la marche.
+
+    Sans cela, Python irait chercher plus tard un module à la place qu'il occupait dans l'ancien fichier.
+    """
+    global _memoire
+    if not archive() or _memoire is not None:
+        return
+    memoire = zipfile.ZipFile(io.BytesIO(Path(archive()).read_bytes()))
+    for nom in memoire.namelist():
+        if not nom.endswith(".py") or nom.endswith("__main__.py"):
+            continue
+        module = nom[:-3].replace("/", ".")
+        try:
+            importlib.import_module(module[:-9] if module.endswith(".__init__") else module)
+        except Exception:  # modules facultatifs d'openpyxl (numpy, pandas…)
+            pass
+    _memoire = memoire

@@ -37,6 +37,18 @@ On first launch, a short guided tour shows the basics (pick a device, open a box
 
 When a standalone executable is included in `logiciel`, the launcher uses it without requiring a Python installation. The fallback package `logiciel/cryotheque.pyz` requires Python 3.9 or later. If your browser or operating system blocks the launch, first confirm that the folder came from the source approved by your team, then follow your institution's IT procedure.
 
+## Update the software
+
+In **☰ › Updates**, check for a version, install it and restart Cryothèque.
+Checks run on opening and daily. A red dot on the menu signals an available update.
+Turn off automatic checks and installation in this tab if desired.
+An installed version waits for you to restart. You can return to the previous version.
+GitHub receives a download request without lab data.
+
+Older copies must be downloaded once by hand to get this tab. The tab updates the program
+and its interface. Download a new package for launchers, portable Python and PDF guides.
+In shared mode, update on the computer running Cryothèque.
+
 ## Find your way around
 
 - The **2D** view shows the equipment from the front, as if its door were open: shelves from top to bottom, racks, drawers, boxes, and objects placed on shelves. Drag a box or an object to another place, click a free place to add something, and use **Add a drawer** in a refrigerator. Open a box to see its contents.

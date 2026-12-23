@@ -195,6 +195,8 @@ def analyseur():
     c.add_argument("--arret-auto", action="store_true", help="s'arrêter quand l'onglet est fermé")
     c.add_argument("--fenetre", action="store_true",
                    help="s'ouvrir comme une application : fenêtre sans barre d'adresse, erreurs dans une boîte de dialogue")
+    c.add_argument("--essai", action="store_true",
+                   help="vérifier seulement que cette version sait ouvrir l'inventaire (utilisé par la mise à jour)")
     c = lecture("partager", "servir l'interface aux appareils d'un réseau privé")
     c.add_argument("--port", type=int, default=8765)
     c.add_argument("--certificat", help="certificat TLS PEM (active HTTPS, requis pour la caméra mobile)")
@@ -463,7 +465,7 @@ def lancer(a):
         return 0
 
     if a.commande == "ouvrir":
-        serveur.ouvrir(dossier, a.auteur, a.port, not a.sans_navigateur, a.arret_auto, a.fenetre)
+        serveur.ouvrir(dossier, a.auteur, a.port, not a.sans_navigateur, a.arret_auto, a.fenetre, a.essai)
         return 0
 
     if a.commande == "partager":

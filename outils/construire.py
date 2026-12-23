@@ -27,6 +27,7 @@ et Linux). Les lanceurs préfèrent cet exécutable quand il est présent.
 
 import argparse
 import importlib.metadata
+import json
 import platform
 import re
 import shutil
@@ -175,6 +176,20 @@ def _fichiers(paquet, base):
             yield f, f.relative_to(base).as_posix()
 
 
+def edition():
+    """Ce qui permet à une installation de savoir si GitHub publie plus récent qu'elle."""
+    import subprocess
+    from datetime import datetime, timezone
+    from programme import __version__
+    try:
+        date, commit = subprocess.run(["git", "-C", str(RACINE), "show", "-s", "--format=%ct %h", "HEAD"],
+                                      capture_output=True, check=True, text=True).stdout.split()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        date, commit = 0, ""
+    return dict(version=__version__, commit=commit,
+                date=datetime.fromtimestamp(int(date), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
 def construire_pyz(cible):
     """Archive exécutable : programme, générateur, interface, openpyxl et et_xmlfile."""
     import et_xmlfile
@@ -185,6 +200,7 @@ def construire_pyz(cible):
         for dossier in ("programme", "modeles/generateur", "interface"):
             for f, nom in _fichiers(RACINE / dossier, RACINE):
                 z.write(f, nom)
+        z.writestr("programme/edition.json", json.dumps(edition()))
         z.write(RACINE / "modeles" / "__init__.py", "modeles/__init__.py")
         for mod in (openpyxl, et_xmlfile):
             base = Path(mod.__file__).parent

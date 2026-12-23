@@ -83,6 +83,10 @@ function editerAppareil(a) {
 
 function dessinerConfiguration() {
   $("vue").className = "";
+  if (ui.config === "miseajour") {
+    $("vue").replaceChildren(configMiseAJour());
+    return;
+  }
   const corps = {
     appareils: configAppareils, tags: configTags, types: configTypes, gabarits: configGabarits,
     modeles: () => h("div", { class: "bloc" },

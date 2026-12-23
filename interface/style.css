@@ -70,6 +70,11 @@ button.icone { min-width: 36px; padding: 6px 9px; font-size: calc(16px * var(--e
 .menu-principal > summary { list-style: none; display: flex; align-items: center; min-height: 34px; padding: 4px 11px; border: 1px solid var(--trait);
   border-radius: var(--arrondi); background: var(--carte); font-size: calc(17px * var(--echelle-texte)); }
 .menu-principal > summary::-webkit-details-marker { display: none; }
+.menu-principal > summary { position: relative; }
+.point-maj { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e02739; }
+.point-maj[hidden] { display: none; }
+summary > .point-maj { position: absolute; top: -3px; right: -3px; border: 1px solid var(--carte); }
+.menu-contenu button .point-maj { margin-left: 6px; }
 .menu-principal[open] > summary { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--carte)); }
 .menu-contenu { position: absolute; right: 0; top: calc(100% + 6px); width: 270px; max-height: calc(100dvh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 2px;
   padding: 6px; background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; box-shadow: 0 14px 40px rgb(0 0 0 / .2); animation: apparaitre .14s ease-out; }

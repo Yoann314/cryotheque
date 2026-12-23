@@ -7,6 +7,7 @@ N'utilise que la bibliothèque standard : le programme doit marcher avec le Pyth
 import subprocess
 import sys
 import time
+import platform
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -29,8 +30,21 @@ def commande(logiciel):
     return ["sh", str(logiciel / "logiciel" / "depannage" / "Ouvrir Cryothèque (Linux).sh"), "--fenetre"]
 
 
+def python_portable(logiciel):
+    base = logiciel / "logiciel" / "python"
+    if sys.platform == "win32":
+        arch = "arm64" if platform.machine().lower() == "arm64" else "amd64"
+        return base / f"windows-{arch}" / "python.exe"
+    arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+    systeme = "mac" if sys.platform == "darwin" else "linux"
+    return base / f"{systeme}-{arch}" / "bin" / "python3.14"
+
+
 def main(archive, vers):
-    subprocess.Popen(commande(extraire(archive, vers)))
+    logiciel = extraire(archive, vers)
+    subprocess.run([str(python_portable(logiciel)), "-I", str(Path(__file__).with_name("essai_mise_a_jour.py")),
+                    str(logiciel)], check=True)
+    subprocess.Popen(commande(logiciel))
     fin = time.monotonic() + 90
     while time.monotonic() < fin:
         try:
