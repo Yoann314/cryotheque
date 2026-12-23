@@ -167,6 +167,7 @@ Avec `--labguru` en plus, le Labguru relié à cet ordinateur (**☰ › Labguru
 | `cryo_labguru_boite` | `labguru-boite NUMÉRO` | lire les tubes d'une boîte |
 | `cryo_labguru_importer` | `labguru-importer NUMÉRO` | créer cette boîte dans l'inventaire, à sa taille |
 | `cryo_labguru_noter` | `labguru-noter EXPÉRIENCE TUBE…` | ajouter un tableau de tubes à une expérience ; Cryothèque ne peut pas l'effacer ensuite |
+| `cryo_labguru_envoyer` | `labguru-envoyer BOÎTE` | créer une boîte de l'inventaire dans Labguru avec ses tubes, ou ajouter ceux qui manquent ; ajout définitif |
 
 Les deux derniers demandent aussi `--autoriser-ecriture` dans le MCP. Les deux donnent d'abord un aperçu.
 

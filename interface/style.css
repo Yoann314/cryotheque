@@ -2367,6 +2367,8 @@ h2 > .logo-labguru { margin-right: .3em; }
 .telephone-ouvert > div { flex: 1 1 300px; max-width: 560px; }
 .telephone-ouvert code { overflow-wrap: anywhere; }
 .code-telephone { font-size: 1.25em; font-weight: 700; letter-spacing: .08em; }
+.reseaux-telephone { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.reseaux-telephone button.actif { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .etapes-telephone { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; }
 .aide-telephone { margin: 12px 0; }
 .aide-telephone summary { cursor: pointer; font-weight: 600; }

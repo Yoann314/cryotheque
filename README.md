@@ -43,7 +43,7 @@ freezer, so anyone in the team can find a sample.
 - **On your phone:** open the inventory from **☰ › Phone**, scan a code, and take tubes out or put them back in front
   of the freezer. It opens in the phone's browser, with nothing to install, and the 3D view is there too.
 - **On paper too:** A4 box maps, and QR code labels that the phone reads.
-- **Linked to Labguru:** record tubes in an experiment of your electronic notebook, or import a box.
+- **Linked to Labguru:** record tubes in an experiment of your electronic notebook, import a box or send one.
 - **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or
   drive everything from the command line with JSON output.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.

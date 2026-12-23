@@ -86,6 +86,8 @@ _TOUS = [
     _outil("cryo_labguru_noter", "Ajoute à une expérience Labguru un tableau de tubes de l'inventaire. Ajout définitif, visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
            {"experience": {"type": "integer"}, "tubes": {"type": "array", "items": {"type": "string"}, "description": "ID des tubes"},
             "langue": {"type": "string", "enum": ["fr", "en"]}, **_ECRITURE}, ("experience", "tubes")),
+    _outil("cryo_labguru_envoyer", "Crée dans Labguru une boîte de l'inventaire avec ses tubes, ou complète celle déjà envoyée. Ajout définitif, visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
+           {"boite": {"type": "string", "description": "ID ou adresse de la boîte dans l'inventaire"}, **_ECRITURE}, ("boite",)),
 ]
 for _o in _TOUS:
     if _o["name"].startswith("cryo_labguru_"):
@@ -334,6 +336,8 @@ def _appeler(dossier, auteur, nom, args, session=None):
         if nom == "cryo_labguru_importer":
             return _ecrire(dossier, auteur, "importer_donnees",
                            cahier.parametres_import(args["boite"], args.get("appareil")), args, session)
+        if nom == "cryo_labguru_envoyer":
+            return cahier.transmettre(args)
         if nom == "cryo_labguru_noter":
             if not isinstance(args["tubes"], list):
                 raise Erreur("USAGE", "tubes doit être une liste d'identifiants.")

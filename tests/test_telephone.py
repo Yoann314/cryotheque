@@ -109,6 +109,16 @@ class Acces(unittest.TestCase):
         with self.assertRaisesRegex(Erreur, "réseau privé"):
             self.telephones().agir({"action": "ouvrir"})
 
+    def test_poste_cable_relie_au_partage_du_telephone(self):
+        mac = ("lo0: flags=8049<UP>\n\tinet 127.0.0.1 netmask 0xff000000\nen0: flags=8863<UP>\n\tinet 10.4.2.9 netmask 0xffffff00\n"
+               "utun4: flags=8051<UP>\n\tinet 10.31.70.81 --> 10.31.70.81 netmask 0xffffffff\nen1: flags=8863<UP>\n\tinet 172.20.10.3 netmask 0xfffffff0\n")
+        linux = ("1: lo    inet 127.0.0.1/8 scope host lo\n2: eno1    inet 10.4.2.9/24 brd 10.4.2.255 scope global eno1\n"
+                 "3: docker0    inet 172.17.0.1/16 scope global docker0\n4: wlp2s0    inet 172.20.10.3/28 scope global wlp2s0\n")
+        for systeme, sortie in (("darwin", mac), ("linux", linux)):
+            with self.subTest(systeme), mock.patch.object(telephone.sys, "platform", systeme), \
+                    mock.patch.object(telephone.subprocess, "run", return_value=SimpleNamespace(stdout=sortie)):
+                self.assertEqual(telephone._adresses_des_cartes(), ["10.4.2.9", "172.20.10.3"])
+
     def test_port_occupe_passe_au_suivant(self):
         essayes = []
 

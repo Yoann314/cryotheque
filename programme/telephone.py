@@ -8,8 +8,10 @@ import ipaddress
 import json
 import os
 import secrets
+import re
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -25,8 +27,32 @@ LETTRES = "abcdefghjkmnpqrstuvwxyz23456789"    # sans les caractères que l'on c
 VU_RECEMMENT = 90                              # s : la page du téléphone donne un signe de vie toutes les 20 s
 
 
+PARTAGE_IPHONE = ipaddress.ip_network("172.20.10.0/28")
+CARTES_VIRTUELLES = re.compile(r"(lo|utun|tun|tap|wg|docker|veth|virbr|br-|vmnet|vboxnet|zt|tailscale)", re.I)
+
+
+def _adresses_des_cartes():
+    """Toutes les cartes réseau : un poste câblé qui rejoint le partage de connexion d'un téléphone en a deux."""
+    commandes = {"darwin": ["/sbin/ifconfig"], "linux": ["ip", "-4", "-o", "addr"]}
+    if sys.platform not in commandes:
+        return []       # Windows les donne déjà toutes avec le nom du poste
+    try:
+        sortie = subprocess.run(commandes[sys.platform], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    carte, trouvees = "", []
+    for ligne in sortie.splitlines():
+        tete = re.match(r"(?:\d+:\s+)?([\w.@-]+)(?::\s|\s+inet\s)", ligne)
+        if tete:
+            carte = tete[1]
+        adresse = re.search(r"\binet (\d+\.\d+\.\d+\.\d+)", ligne)
+        if adresse and not CARTES_VIRTUELLES.match(carte):
+            trouvees.append(adresse[1])
+    return trouvees
+
+
 def adresses_privees():
-    """Adresses de ce poste sur les réseaux privés, celle de la route habituelle d'abord."""
+    """Adresses de ce poste sur les réseaux privés : partage d'un iPhone, puis route habituelle, puis les autres."""
     trouvees = []
     try:    # aucun paquet n'est envoyé : le système dit seulement par quelle carte il passerait
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -38,12 +64,13 @@ def adresses_privees():
         trouvees += [r[4][0] for r in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_STREAM)]
     except OSError:
         pass
+    trouvees += _adresses_des_cartes()
     privees = []
     for adresse in trouvees:
         ip = ipaddress.ip_address(adresse)
         if ip.is_private and not ip.is_loopback and not ip.is_unspecified and adresse not in privees:
             privees.append(adresse)
-    return privees
+    return sorted(privees, key=lambda a: ipaddress.ip_address(a) not in PARTAGE_IPHONE)
 
 
 class Telephones:
@@ -110,7 +137,7 @@ class Telephones:
                 return
             adresses = adresses_privees()
             if not adresses:
-                raise Erreur("TELEPHONE", "Cet ordinateur n'est relié à aucun réseau privé. Connectez-le au même Wi-Fi que le téléphone.")
+                raise Erreur("TELEPHONE", "Cet ordinateur n'est relié à aucun réseau privé. Connectez-le au partage de connexion du téléphone, ou au même Wi-Fi que lui.")
             try:
                 contexte = self._contexte(adresses)
             except (OSError, ssl.SSLError) as e:

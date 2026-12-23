@@ -130,6 +130,7 @@ Dans **☰ › Labguru**, indiquez l'adresse de votre Labguru et collez le jeton
 
 - **Noter dans une expérience** : choisissez des tubes, puis l'expérience. Cryothèque montre le texte avant de l'ajouter, et peut garder le lien de l'expérience dans la fiche des tubes.
 - **Importer une boîte** de Labguru : l'aperçu habituel de l'import s'affiche avant tout enregistrement.
+- **Envoyer une boîte** : dans la fiche d'une boîte, **Labguru** la crée dans votre Labguru avec ses tubes à la même place, après un aperçu. Un second envoi n'ajoute que les tubes qui manquent. La boîte arrive sans lieu de stockage : rangez-la ensuite dans Labguru. Les tubes sont rattachés à une fiche commune des consommables, « Échantillons (Cryothèque) ».
 
 Rien n'est modifié ni supprimé dans Labguru : Cryothèque lit, et ajoute seulement ce que vous validez.
 
@@ -144,7 +145,8 @@ Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox�
 
 Le téléphone montre l'essentiel : les appareils en 3D, le contenu des boîtes, la recherche, les tubes sortis. On peut sortir, remettre, déplacer, ajouter et aliquoter un tube, écrire une note et scanner une étiquette. Le menu ☰ du téléphone propose aussi la version complète.
 
-- Le téléphone et l'ordinateur doivent être sur le même Wi-Fi. Certains Wi-Fi d'établissement empêchent les appareils de se voir : essayez alors le partage de connexion du téléphone.
+- Le téléphone et l'ordinateur doivent être sur le même réseau.
+- **Ordinateur câblé, eduroam ou Wi-Fi d'invités** : activez le partage de connexion du téléphone, puis connectez l'ordinateur à ce Wi-Fi ; il garde son câble. Un ordinateur sans Wi-Fi a besoin d'une clé USB Wi-Fi. Si plusieurs réseaux sont proposés au-dessus du code, prenez celui du partage. Demandez d'abord au service informatique si c'est permis sur son réseau.
 - L'accès dure tant que Cryothèque reste ouverte sur l'ordinateur, ou jusqu'à **Fermer l'accès**. Le code change à chaque ouverture.
 - L'échange est chiffré et seules les adresses du réseau privé sont acceptées.
 

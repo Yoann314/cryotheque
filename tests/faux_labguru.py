@@ -33,6 +33,8 @@ class FauxLabguru:
                 dict(id=34, name="Hors grille", location_in_box=500)]),
             4: dict(id=4, name="Vide", rows=9, cols=9, created_at="2026-03-02", stocks=[]),
         }
+        self.consommables = {1: dict(id=1, name="Tris")}
+        self.panne_apres = None     # nombre de tubes acceptés avant une panne
         self.suivant = 5000
 
     def repondre(self, methode, adresse, corps=None):
@@ -43,20 +45,52 @@ class FauxLabguru:
         if (donnees if methode == "POST" else q).get("token") != JETON:
             return 401, dict(message="You are not authorized to perform this action")
         chemin = url.path.removeprefix("/api/v1/")
-        for genre, contenu in (("experiments", self.experiences), ("boxes", self.boites)):
+        for genre, contenu in (("experiments", self.experiences), ("boxes", self.boites), ("materials", self.consommables)):
             if methode == "GET" and chemin == genre:
                 tous, page = list(contenu.values()), int(q.get("page", 1))
                 par_page = int(q.get("page_size", PAR_PAGE)) if self.moderne else PAR_PAGE
                 filtres = [(q[f"filter[filters][{i}][field]"], q[f"filter[filters][{i}][value]"]) for i in range(9)
                            if q.get("kendo") and f"filter[filters][{i}][field]" in q] if self.moderne else []
+                if genre == "materials" and filtres:
+                    tous = []       # comme CLÉ
+                if filtres and filtres[0][0] == "barcode":
+                    tous, filtres = [x for x in tous if x.get("barcode") == filtres[0][1]], []
                 tous = [x for x in tous if all(_norme(v) in _norme(str(x.get(c) or x["name"])) for c, v in filtres)]
                 court = [{k: v for k, v in x.items() if k not in ("stocks", "experiment_procedures")} for x in tous]
                 return 200, dict(data=court[(page - 1) * par_page:page * par_page],
                                  meta=dict(page_size=par_page, page_count=-(-len(tous) // par_page), item_count=len(tous)))
             un = re.fullmatch(genre + r"/(\d+)", chemin)
             if methode == "GET" and un:
+                x = contenu.get(int(un[1]))
+                if genre == "experiments" and x:    # CLÉ ne donne que le numéro et le genre des éléments
+                    x = json.loads(json.dumps(x))
+                    for p in x["experiment_procedures"]:
+                        p["experiment_procedure"]["elements"] = [dict(id=e["id"], element_type="text")
+                                                                 for e in p["experiment_procedure"]["elements"]]
+                    return 200, x
                 return (200, contenu[int(un[1])]) if int(un[1]) in contenu else (404, dict(error="not found"))
+        element = re.fullmatch(r"elements/(\d+)", chemin)
+        if methode == "GET" and element:
+            for x in self.experiences.values():
+                for p in x["experiment_procedures"]:
+                    for e in p["experiment_procedure"]["elements"]:
+                        if e["id"] == int(element[1]):
+                            return 200, e
+            return 404, dict(error="not found")
         item, self.suivant = donnees.get("item") or {}, self.suivant + 1
+        if chemin == "materials" and item.get("name") and item.get("produce_by"):
+            self.consommables[self.suivant] = dict(id=self.suivant, name=item["name"])
+            return 201, self.consommables[self.suivant]
+        if chemin == "boxes" and item.get("name"):
+            self.boites[self.suivant] = dict(item, id=self.suivant, url=f"/storage/boxes/{self.suivant}", stocks=[])
+            return 201, self.boites[self.suivant]
+        if (chemin == "stocks" and item.get("name") and item.get("storage_type") == "System::Storage::Box"
+                and item.get("stockable_type") == "Catalog::Material" and item.get("stockable_id") in self.consommables):
+            boite = self.boites[item["storage_id"]]
+            if self.panne_apres is not None and len(boite["stocks"]) >= self.panne_apres:
+                return 500, dict(error="panne")
+            boite["stocks"].append(dict(item, id=self.suivant))
+            return 201, dict(id=self.suivant)
         if chemin == "sections" and item.get("container_type") == "Projects::Experiment":
             section = dict(id=self.suivant, name=item["name"], elements=[])
             self.experiences[item["container_id"]]["experiment_procedures"].append(dict(experiment_procedure=section))

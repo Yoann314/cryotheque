@@ -213,6 +213,8 @@ def analyseur():
     c.add_argument("experience")
     c.add_argument("tubes", nargs="+", help="ID des tubes")
     c.add_argument("--langue", choices=("fr", "en"), default="fr")
+    c = ecriture("labguru-envoyer", "crée une boîte de l'inventaire dans Labguru, ou complète celle déjà envoyée (ajout définitif)")
+    c.add_argument("boite", help="ID ou adresse")
     c = lecture("mcp", "serveur local MCP sur stdio pour les IA compatibles")
     c.add_argument("--auteur", default=os.environ.get("CRYOTHEQUE_AUTEUR") or getpass.getuser())
     c.add_argument("--autoriser-ecriture", action="store_true", help="exposer les outils d’écriture avec aperçu")
@@ -488,7 +490,7 @@ def lancer(a):
         serveur.partager(dossier, a.port, a.certificat, a.cle_privee)
         return 0
 
-    if a.commande in ("labguru-chercher", "labguru-boite", "labguru-noter"):
+    if a.commande in ("labguru-chercher", "labguru-boite", "labguru-noter", "labguru-envoyer"):
         cahier = labguru.Labguru(dossier)
         if a.commande == "labguru-chercher":
             res = cahier.chercher("boxes" if a.genre == "boites" else "experiments", " ".join(a.texte))
@@ -498,6 +500,14 @@ def lancer(a):
             nom, lignes = cahier.lire_boite(a.numero)
             sortir(dict(boite=nom, tubes=lignes), lambda: print("\n".join(
                 [nom] + [f"  {x['position']:<5} {x['nom']}" for x in lignes])))
+        elif a.commande == "labguru-envoyer":
+            res = cahier.transmettre(dict(boite=a.boite, appliquer=a.appliquer, apercu=a.apercu))
+            sortir(res, lambda: print("\n".join(
+                [f"{res['nom']} ({res['format']}) : {len(res['tubes'])} tube(s) à envoyer, {res['deja']} déjà là."]
+                + [f"  {t['position']:<5} {t['nom']}" for t in res["tubes"]]
+                + [f"  Place déjà prise dans Labguru, laissée telle quelle — {x}" for x in res["occupees"]]
+                + [f"Envoyé : {res['lien']}" if res["ecrit"] else "Rien à envoyer." if res["labguru"] and not res["tubes"]
+                   else f"Rien n'a été envoyé. Pour envoyer : même commande avec --appliquer --apercu {res['empreinte']}"])))
         else:
             res = cahier.noter(dict(experience=a.experience, tubes=a.tubes, langue=a.langue,
                                     appliquer=a.appliquer, apercu=a.apercu))

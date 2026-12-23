@@ -51,6 +51,7 @@ function remplirLabguru(zone) {
   else contenu.push(
     h("p", {}, h("strong", {}, "Relié à", " "), texteBrut(hoteLabguru(s.serveur))),
     h("p", {}, "Pour noter des tubes : ouvrez une boîte, cochez-les, puis cliquez sur « Labguru »."),
+    h("p", {}, "Pour envoyer une boîte entière : ouvrez-la, puis cliquez sur « Labguru » dans sa fiche."),
     h("h3", {}, "Importer une boîte"),
     listeLabguru("boites", boitesLabguru, (r) => { boitesLabguru = r; },
       (x) => h("button", { type: "button", onclick: (ev) => importerBoiteLabguru(x, ev.currentTarget) }, "Importer…")),
@@ -175,6 +176,57 @@ function noterDansLabguru(tubes) {
     h("button", { type: "button", class: "fermer", "aria-label": "Fermer", title: "Fermer", onclick: fermer }, "✕")), corps);
   d.oncancel = null;
   choisir();
+  d.showModal();
+}
+
+/** Fiche d'une boîte › Labguru : ce qui sera créé, puis la création. Une seconde fois : seulement ce qui manque. */
+async function envoyerBoiteLabguru(b) {
+  const d = $("dialogue"), corps = h("div", {});
+  const fermer = () => d.close();
+  d.classList.add("dialogue-labguru");
+  d.addEventListener("close", () => d.classList.remove("dialogue-labguru"), { once: true });
+  const lire = async () => {
+    corps.replaceChildren(h("p", { role: "status" }, "Lecture de Labguru…"));
+    try { montrer(await demanderLabguru({ action: "preparer_boite", boite: b.id })); }
+    catch (e) { corps.replaceChildren(h("p", { role: "alert" }, texteBrut(traduire(e.message)))); }
+  };
+  const montrer = (plan) => {
+    const vus = plan.tubes.slice(0, 100), lien = h("input", { type: "checkbox", checked: true });
+    const rien = plan.labguru && !plan.tubes.length;
+    const envoyer = h("button", { class: "principal", disabled: rien || null, onclick: async () => {
+      envoyer.disabled = true;
+      envoyer.textContent = traduire("Envoi à Labguru…");
+      try {
+        const r = await demanderLabguru({ action: "envoyer_boite", boite: b.id, empreinte: plan.empreinte });
+        const modifications = lien.checked ? Object.entries(r.liens || {}).filter(([t]) => etat.tubes[t] && !etat.tubes[t].lien_cle)
+          .map(([tube, lien_cle]) => ({ tube, lien_cle })) : [];
+        corps.replaceChildren(h("p", { role: "status" }, "La boîte est dans Labguru."),
+          h("div", { class: "actions" }, h("a", { href: r.lien, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru")));
+        if (modifications.length) await agir("modifier_tubes", { modifications });
+      } catch (e) { message(e.message, true); lire(); }
+    } }, plan.labguru ? "Compléter la boîte dans Labguru" : "Créer la boîte dans Labguru");
+    corps.replaceChildren(...[
+      h("p", {}, h("strong", {}, texteBrut(plan.nom)), texteBrut(` · ${plan.format}`)),
+      rien ? h("p", { role: "status" }, "Tous les tubes de cette boîte sont déjà dans Labguru.")
+        : h("p", { class: "aide" }, plan.labguru ? "Cette boîte existe déjà dans Labguru. Seuls les tubes ci-dessous y seront ajoutés."
+          : "Une nouvelle boîte sera créée dans Labguru, visible par votre équipe, avec ces tubes à la même place. Cryothèque ne pourra pas l'effacer."),
+      plan.homonyme ? h("p", { class: "alerte-urgence" }, "Une autre boîte porte déjà ce nom dans Labguru.", " ",
+        h("a", { href: plan.homonyme, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru")) : null,
+      plan.occupees.length ? h("p", { class: "alerte-urgence" }, "Ces places portent un autre tube dans Labguru, elles sont laissées telles quelles :", " ",
+        texteBrut(plan.occupees.join(" · "))) : null,
+      vus.length ? h("div", { class: "apercu-labguru" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Position", "Tube", "Type", "Quantité"].map((c) => h("th", {}, c)))),
+        h("tbody", {}, vus.map((t) => h("tr", {}, [t.position, t.nom, t.type, t.quantite].map((v) => h("td", {}, texteBrut(v || "")))))))) : null,
+      plan.tubes.length > vus.length ? h("p", { class: "aide" }, texteBrut(`+ ${plan.tubes.length - vus.length}`)) : null,
+      vus.length ? h("p", { class: "aide" }, "Labguru range chaque tube sous une fiche : Cryothèque utilise une fiche commune des consommables, « Échantillons (Cryothèque) », créée au premier envoi.") : null,
+      vus.length ? h("label", { class: "coche-sans-demande" }, lien, h("span", {}, "Garder le lien Labguru dans la fiche des tubes qui n'en ont pas")) : null,
+      h("div", { class: "actions" }, rien ? h("a", { href: plan.lien, target: "_blank", rel: "noopener" }, "Ouvrir dans Labguru") : envoyer),
+    ].filter(Boolean));
+  };
+  d.replaceChildren(h("div", { class: "entete-labguru" }, h("h3", {}, "Envoyer la boîte dans Labguru"),
+    h("button", { type: "button", class: "fermer", "aria-label": "Fermer", title: "Fermer", onclick: fermer }, "✕")), corps);
+  d.oncancel = null;
+  lire();
   d.showModal();
 }
 

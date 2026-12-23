@@ -29,6 +29,10 @@ from .erreurs import Erreur
 SERVEURS = ("https://my.labguru.com", "https://eu.labguru.com", "https://cle.inserm.fr")
 REGLAGES = "labguru.json"
 AFFICHES = 40
+FICHE_COMMUNE = "Échantillons (Cryothèque)"
+_QUANTITE = re.compile(r"\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Zµμ]+)\s*")
+_UNITES = {"l": ("volume", 6), "ml": ("volume", 7), "µl": ("volume", 8),     # numéros donnés par la documentation de Labguru
+           "kg": ("weight", 1), "g": ("weight", 2), "mg": ("weight", 3), "µg": ("weight", 4), "ng": ("weight", 5)}
 PAGES_MAX = 60          # au-delà, seules les plus récentes sont parcourues
 GARDE = 300             # s : une liste déjà lue sert à plusieurs recherches de suite
 REPONSE_MAX = 30_000_000
@@ -306,8 +310,11 @@ class Labguru:
         noms = {_norme(v["section"]) for v in TEXTES.values()}
         section = next((s for s in self._sections(experience) if _norme(_nom(s)) in noms and s.get("id")), None)
         deja = json.dumps(section, ensure_ascii=False, default=str) if section else ""
-        if section and "elements" not in section:
-            deja = json.dumps(self._demander(f"sections/{section['id']}"), ensure_ascii=False, default=str)
+        if section:     # CLÉ ne donne que le numéro des éléments : leur texte se lit un par un
+            elements = [_objet(e) for e in section.get("elements") or []]
+            numeros = [e["id"] for e in elements if e.get("id") and "data" not in e][-20:]
+            with ThreadPoolExecutor(4) as fils:
+                deja += "".join(str(_objet(e).get("data") or "") for e in fils.map(lambda n: self._demander(f"elements/{n}"), numeros))
         cellule = lambda v: html.escape(str(v or "").strip()) or "&nbsp;"
         rangees = "".join("<tr>" + "".join(f"<td>{cellule(v)}</td>" for v in l) + "</tr>" for l in lignes)
         aujourdhui = date.today()
@@ -342,6 +349,122 @@ class Labguru:
                                               container_type="ExperimentProcedure", element_type="text",
                                               data=plan["texte"]))
         return dict(plan, ecrit=True)
+
+    # --- Envoyer une boîte
+
+    def _boite_envoyee(self, code):
+        """La boîte que Cryothèque a déjà créée pour celle-ci : son code-barres la désigne, jamais son nom."""
+        page = self._demander_page("boxes", 1, 5, [("barcode", "eq", code)])
+        connues = page[0] if page and page[0] else self.lister("boxes")[0]
+        return next((_objet(self._demander(f"boxes/{x['id']}")) for x in connues if x.get("barcode") == code), None)
+
+    def preparer_envoi(self, p):
+        """Ce qu'une boîte de l'inventaire deviendrait dans Labguru, sans rien envoyer."""
+        inv = lecture_rapide.consulter(self.dossier)[1].apres
+        boite = metier.trouver_boite(inv, str(p.get("boite") or "").strip())
+        g = inv.g_boite(boite.gabarit)
+        if g["genre"] != "grille" or not (g.get("lignes") and g.get("colonnes")):
+            raise Erreur("USAGE", "Seules les boîtes à grille peuvent être envoyées dans Labguru.")
+        code = f"CRYO-{hashlib.sha256(str(inv.id).encode()).hexdigest()[:8]}-{boite.id}"
+        existante = self._boite_envoyee(code)
+        if existante and (_entier(existante.get("rows")), _entier(existante.get("cols"))) != (g["lignes"], g["colonnes"]):
+            raise Erreur("USAGE", "Cette boîte a une autre taille dans Labguru. Corrigez-la d'abord dans Labguru.")
+        photos = metier.photo(inv)["tubes"]
+        la = {_entier(s.get("location_in_box")): _nom(s) for s in map(_objet, (existante or {}).get("stocks") or [])}
+        tubes, occupees, deja = [], [], 0
+        for t in sorted((t for t in inv.tubes if t.boite == boite.id and t.statut == "present" and t.ligne and t.colonne),
+                        key=lambda t: (t.ligne, t.colonne)):
+            rang, x = (t.ligne - 1) * g["colonnes"] + t.colonne, photos[t.id]
+            if rang in la:
+                if _norme(la[rang]) == _norme(t.nom or t.id):
+                    deja += 1
+                else:
+                    occupees.append(f"{x['position']} : {la[rang]}")
+                continue
+            tubes.append(dict(id=t.id, nom=t.nom or t.id, position=x["position"], rang=rang, type=x["type"],
+                              quantite=x["quantite"], notes=x["notes"]))
+        homonymes = [] if existante else [x for x in self.chercher("boxes", boite.contenu)["elements"]
+                                          if _norme(x["titre"]) == _norme(boite.contenu)]
+        plan = dict(boite=boite.id, nom=boite.contenu, format=f"{g['lignes']} × {g['colonnes']}", lignes=g["lignes"],
+                    colonnes=g["colonnes"], code=code, tubes=tubes, deja=deja, occupees=occupees,
+                    labguru=existante["id"] if existante else None,
+                    lien=self.lien("boxes", existante) if existante else "", homonyme=homonymes[0]["lien"] if homonymes else "")
+        plan["empreinte"] = hashlib.sha256(json.dumps(plan, sort_keys=True, default=str).encode()).hexdigest()
+        return plan
+
+    def _echantillon_commun(self):
+        """Labguru rattache chaque tube à une fiche de ses collections : une seule sert à tous ceux de Cryothèque."""
+        r = self.reglages()
+        connu = r.get("fiche")
+        if isinstance(connu, list) and len(connu) == 2 and connu[0] == r.get("serveur"):
+            try:
+                if _nom(_objet(self._demander(f"materials/{int(connu[1])}"))) == FICHE_COMMUNE:
+                    return int(connu[1])
+            except (Erreur, ValueError, TypeError) as e:
+                if isinstance(e, Erreur) and e.code != "INTROUVABLE":
+                    raise
+        # Le filtre des consommables de CLÉ ne trouve jamais rien (vérifié le 23/12/2026) : on parcourt la liste.
+        for x in self.lister("materials")[0]:
+            if _nom(x) == FICHE_COMMUNE:
+                self._garder(dict(r, fiche=[r.get("serveur"), x["id"]]))
+                return x["id"]
+        cree = _objet(self._demander("materials", corps=dict(
+            name=FICHE_COMMUNE, produce_by="Cryothèque",
+            description="Fiche commune des tubes envoyés par Cryothèque. Le nom de chaque tube est sur le tube.")))
+        self._garder(dict(r, fiche=[r.get("serveur"), self._confirme(cree)]))
+        return cree["id"]
+
+    @staticmethod
+    def _confirme(cree):
+        if not cree.get("id"):
+            raise Erreur("LABGURU_INJOIGNABLE", "Labguru n'a pas confirmé l'envoi. Relancez : ce qui est déjà envoyé ne sera pas doublé.")
+        return cree["id"]
+
+    def envoyer(self, p):
+        """Crée la boîte puis ses tubes. Une relance complète la même boîte ; rien n'est déplacé ni remplacé."""
+        plan = self.preparer_envoi(p)
+        if plan["empreinte"] != p.get("empreinte"):
+            raise Erreur("SOURCE_MODIFIEE", "La boîte a changé depuis l'aperçu. Vérifiez-le de nouveau.")
+        if plan["labguru"] and not plan["tubes"]:
+            return dict(plan, ecrit=False, envoyes=0)
+        fiche = self._echantillon_commun() if plan["tubes"] else None
+        ident, lien = plan["labguru"], plan["lien"]
+        if not ident:
+            cree = _objet(self._demander("boxes", corps=dict(name=plan["nom"], rows=plan["lignes"], cols=plan["colonnes"],
+                                                             barcode=plan["code"], shared=True)))
+            ident = self._confirme(cree)
+            lien = self.lien("boxes", cree)
+
+        def un(t):
+            quantite = _QUANTITE.fullmatch(t["quantite"] or "")
+            genre, unite = _UNITES.get(quantite[2].replace("μ", "µ").replace("u", "µ").lower(), (None, None)) if quantite else (None, None)
+            mesure = {genre: quantite[1].replace(",", "."), f"{genre}_unit_id": unite} if genre else {}
+            details = [f"Cryothèque {t['id']}", t["type"], "" if genre else t["quantite"], t["notes"]]
+            return t["id"], self._confirme(_objet(self._demander("stocks", corps=dict(
+                name=t["nom"], storage_id=ident, storage_type="System::Storage::Box", location_in_box=t["rang"],
+                stockable_type="Catalog::Material", stockable_id=fiche,
+                description=" · ".join(x for x in details if x), **mesure))))
+        envoyes, panne = {}, None
+        with ThreadPoolExecutor(4) as fils:
+            for tache in [fils.submit(un, t) for t in plan["tubes"]]:
+                try:
+                    tube, numero = tache.result()
+                    envoyes[tube] = f"{self.reglages().get('serveur', '')}/storage/stocks/{numero}"
+                except Erreur as e:
+                    panne = panne or e
+        if panne:
+            raise Erreur(panne.code, "L'envoi s'est arrêté en route. Relancez : ce qui est déjà envoyé ne sera pas doublé.",
+                         [f"{len(envoyes)} / {len(plan['tubes'])}", panne.message, *(panne.details or [])])
+        return dict(plan, ecrit=True, labguru=ident, lien=lien, envoyes=len(envoyes), liens=envoyes)
+
+    def transmettre(self, p):
+        """Aperçu puis envoi avec son empreinte, pour un assistant ou un script."""
+        if p.get("appliquer") is not True:
+            plan = self.preparer_envoi(p)
+            return dict(plan, ecrit=False, apercu=plan["empreinte"], instruction=(
+                "Rien n'a été envoyé. Montrez cet aperçu à la personne ; pour créer la boîte dans Labguru, rappeler avec "
+                "appliquer=true et cet apercu. Cryothèque ne peut pas l'effacer ensuite."))
+        return self.envoyer(dict(p, empreinte=p.get("apercu")))
 
     # --- Importer une boîte
 
@@ -422,6 +545,10 @@ class Labguru:
             return self.preparer(demande)
         if action == "ecrire":
             return self.ecrire(demande)
+        if action == "preparer_boite":
+            return self.preparer_envoi(demande)
+        if action == "envoyer_boite":
+            return self.envoyer(demande)
         if action == "extraire_boite":
             return self.extraire_boite(demande)
         raise Erreur("USAGE", "Action Labguru inconnue.")
@@ -436,6 +563,13 @@ def _numero(valeur):
     if not re.fullmatch(r"\d{1,12}", str(valeur or "")):
         raise Erreur("USAGE", "Choisissez un élément de la liste Labguru.")
     return int(valeur)
+
+
+def _entier(valeur):
+    try:
+        return int(float(valeur))
+    except (TypeError, ValueError):
+        return None
 
 
 def _texte(valeur):

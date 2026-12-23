@@ -4982,6 +4982,7 @@ function ficheBoite(b) {
       }, enDuplication ? "actif" : ""),
       outil("🏷", "Tags", () => modifierTags(b.contenu, b.tags, (tags) => agir("modifier", { boite: b.id, tags: tags.join(", ") }))),
       window.CryoTableauBoite ? outil("🖨", "Plan", () => window.CryoTableauBoite.ouvrirPlanA4(b.id)) : null,
+      labguruRelie() && gabarit?.genre === "grille" ? outil("📝", "Labguru", () => envoyerBoiteLabguru(b)) : null,
       emprunt ? null : outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre la boîte à la corbeille ?", [`${b.adresse} — ${b.contenu}`], "Mettre à la corbeille"))
           await agir("retirer", { boite: b.id });
