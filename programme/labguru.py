@@ -108,8 +108,8 @@ class Labguru:
         return lus if isinstance(lus, dict) else {}
 
     def _garder(self, reglages):
+        copies.dossier_personnel()
         fichier = self._fichier()
-        fichier.parent.mkdir(exist_ok=True)
         provisoire = fichier.with_name(f".{REGLAGES}.{os.getpid()}.tmp")
         # Créé lisible par la seule personne, avant d'y écrire quoi que ce soit.
         with open(os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:

@@ -16,7 +16,7 @@
 import * as THREE from "./lib/three.module.min.js";
 import { RoundedBoxGeometry } from "./lib/RoundedBoxGeometry.js";
 import { BOITE, PAS_PLACE, PAS_TIROIR, LARGEUR_RACK, ECART_RACK, PLATEAU, ECART_ETAGE, MARGE, ECART_APPAREIL } from "./3d/dimensions.js";
-import { matiere, pave, etiquettes, etiquette, toile, panneau, cliquable, vider, alleger, css, contact, profiles, piece,
+import { matiere, pave, oublierEtiquettes, etiquette, toile, panneau, cliquable, vider, alleger, scenesVues, css, contact, profiles, piece,
   definirCibles, definirAnisotropie, pilule, sansCibles } from "./3d/outils.js";
 import { GRILLES_PORTOIRS, trouPortoir, teintePortoir, tubePortoir, tubesDuPortoir } from "./3d/objets/portoirs.js";
 import { definitionObjet, fabriquerObjet } from "./3d/vitrine.js";
@@ -207,7 +207,6 @@ function construireSalle() {
   for (const copie of copiesEnAttente) copie.removeFromParent();
   copiesEnAttente.clear();
   vider(sceneSalle);
-  alleger();
   cibles = ciblesSalle = [];
   appareils3d = new Map();
 
@@ -269,6 +268,7 @@ function construireSalle() {
   dalle.position.y = -0.36;
   dalle.receiveShadow = true;
   sceneSalle.add(dalle);
+  alleger();
   etatConstruit = etat;
   preparerMatieres();
 }
@@ -284,6 +284,13 @@ function preparerMatieres() {
 }
 
 let boite3d = null;   // {b, plan, groupe, couvercle, positions: [{texte, groupe, tube, x, z}]}
+
+/** La boîte ou l'objet refermé rend sa mémoire tout de suite, sans attendre l'ouverture suivante. */
+function viderBoite() {
+  vider(sceneBoite);
+  ciblesBoite = [];
+  alleger();
+}
 
 function construireBoiteOuverte(b) {
   if (boite3d?.texturePlan) boite3d.texturePlan.dispose();
@@ -325,6 +332,7 @@ function construireBoiteOuverte(b) {
   socle.receiveShadow = true;
   sceneBoite.add(socle);
   contact(sceneBoite,0,-0.117,0,o.L+0.3,o.P+0.3);
+  alleger();
   boite3d = { b, parent: ui.falcon, ...o };
   boiteConstruite = signatureBoite(b);
 }
@@ -2385,7 +2393,10 @@ const elementTransit = (c) => (c.type === "tube" ? etat.tubes : c.type === "boit
  * sans cela, le premier dépôt attendait une à deux secondes qu'il démarre et compile ses matières. */
 let vignettes = null;
 const imagesTransit = new Map();
+let transitPret = false;
 function preparerTransit() {
+  if (transitPret || window.memoireComptee?.()) return;   // le téléphone n'a pas d'étagère
+  transitPret = true;
   (window.requestIdleCallback || ((f) => setTimeout(f, 400)))(() => import("./3d/vignettes.js").then((module) => {
     const tube = sansCibles(() => construireTube({ nom: "", type_tube: "Cryotube 2 mL", couleur_vue: "#2563eb" }, 1, false));
     module.rendreTransit(tube, modeEconomie);
@@ -2731,7 +2742,6 @@ function creer() {
     return;
   }
   installerCollecteur(corbeille3d);
-  preparerTransit();
   new ResizeObserver(() => { if (etagere.isConnected && etat) afficherTransit(); }).observe(cadre);
   renderer.shadowMap.enabled = !modeEconomie;
   renderer.shadowMap.autoUpdate = false;   // voir ombresAFaire
@@ -2740,6 +2750,7 @@ function creer() {
   sceneSalle = new THREE.Scene();
   sceneBoite = new THREE.Scene();
   sceneCourante = sceneSalle;
+  scenesVues.add(sceneSalle).add(sceneBoite);
   suivreBatterie();
   // Si le navigateur retire la 3D (mémoire graphique, mise en veille, pilote), on le dit au lieu
   // de laisser un écran vide, et on reconstruit tout dès qu'il la rend.
@@ -2752,8 +2763,7 @@ function creer() {
   });
   canvas.addEventListener("webglcontextrestored", () => {
     coupure.hidden = true;
-    for (const t of etiquettes.values()) t.dispose();
-    etiquettes.clear();
+    oublierEtiquettes();
     environnement = creerEnvironnement(renderer);
     etatConstruit = null;
     boite3d = null;
@@ -2769,6 +2779,7 @@ function creer() {
 function afficher() {
   if (!conteneur) creer();
   if (!renderer) return conteneur;
+  preparerTransit();
   if (enTelephone() && ui.appareil && !appareils3d.has(ui.appareil)) etatConstruit = null;
   const neuf = etatConstruit !== etat;
   // La salle est invisible dans la boîte. La reconstruire au retour, une seule fois.
@@ -2820,6 +2831,7 @@ function afficher() {
     boite3d.texturePlan?.dispose();
     boite3d = null;
     boiteConstruite = null;
+    viderBoite();
   }
   if (n === "objet") {
     const o = etat.objets_poses[ui.objetPose];
@@ -2831,6 +2843,7 @@ function afficher() {
     }
   } else if (objet3d) {
     objet3d = null;
+    if (n !== "boite") viderBoite();
   }
 
   appliquerNiveau();

@@ -9,23 +9,21 @@ import csv
 import hashlib
 import io
 import json
+import re
 import tempfile
 import zipfile
 from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
-from openpyxl import load_workbook
-
 from modeles.generateur.texte_securise import lire_csv
 
-from . import lecture, metier
+from . import classeur_recu, lecture, metier
+from .classeur_recu import COLONNES_MAX, LIGNES_MAX
 from .erreurs import Erreur
 from .lecture import normaliser, texte
 
 TAILLE_MAX = 25_000_000
-LIGNES_MAX = 20_000
-COLONNES_MAX = 100
 
 CHAMPS = {
     "id": ("id", "tube id", "sample id", "identifiant", "identifiant du tube"),
@@ -58,6 +56,9 @@ CHAMPS = {
 }
 
 
+_JOUR_MOIS = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)")
+
+
 def _empreinte(contenu):
     return hashlib.sha256(contenu).hexdigest()
 
@@ -86,26 +87,22 @@ def _tableau(nom, contenu, nom_feuille=None):
                 separateur = ";" if brut.count(";") > brut.count(",") else ","
             lignes = [[lire_csv(v) for v in ligne] for ligne in csv.reader(io.StringIO(brut), delimiter=separateur)]
         elif extension in ("xlsx", "xlsm"):
-            with zipfile.ZipFile(io.BytesIO(contenu)) as archive:
-                if sum(i.file_size for i in archive.infolist()) > 100_000_000:
-                    raise Erreur("FICHIERS_INVALIDES", "Le classeur décompressé dépasse 100 Mo.")
-            classeur = load_workbook(io.BytesIO(contenu), read_only=True, data_only=False)
+            classeur = classeur_recu.ouvrir(contenu, data_only=False)
             feuilles = list(classeur.sheetnames)
             if nom_feuille and nom_feuille not in feuilles:
                 classeur.close()
                 raise Erreur("FICHIERS_INVALIDES", f"Feuille « {nom_feuille} » introuvable dans le classeur.")
             feuille = classeur[nom_feuille] if nom_feuille else classeur.active
-            if feuille.max_row > LIGNES_MAX + 1 or feuille.max_column > COLONNES_MAX:
-                classeur.close()
-                raise Erreur("FICHIERS_INVALIDES", "Le tableau dépasse 20 000 lignes ou 100 colonnes.")
             lignes = []
-            for ligne in feuille.iter_rows():
+            for ligne in classeur_recu.lignes(feuille):
                 for cellule in ligne:
                     if cellule.data_type == "f":
                         classeur.close()
                         raise Erreur("FICHIERS_INVALIDES", f"Formule à vérifier dans « {feuille.title} » "
                                      f"en {cellule.coordinate}. Remplacez-la par une valeur avant l’import.")
                 lignes.append([c.value for c in ligne])
+            largeur = max(map(len, lignes), default=0)
+            lignes = [ligne + [None] * (largeur - len(ligne)) for ligne in lignes]
             feuille_lue = feuille.title
             classeur.close()
         else:
@@ -197,6 +194,10 @@ def _archive_fichiers(fichiers):
     with tempfile.TemporaryDirectory(prefix="cryo-import-") as temp:
         dossier = Path(temp)
         for canonique, octets in trouves.values():
+            try:
+                classeur_recu.verifier_taille(octets)
+            except zipfile.BadZipFile as e:
+                raise Erreur("FICHIERS_INVALIDES", f"Le tableur est illisible : {e}") from e
             (dossier / canonique).write_bytes(octets)
         from .numerotation import convertir_source
         from .rapprochement import rapprocher
@@ -263,15 +264,25 @@ def _bool(v):
     return normaliser(v) in {"oui", "yes", "true", "vrai", "1", "x"}
 
 
-def _date(v):
+def _mois_en_premier(valeurs):
+    """Dates à l'américaine (12/25/2026) : décidé pour toute la colonne. Ligne par ligne, 03/04/2026 et
+    12/25/2026 seraient lus dans deux sens différents."""
+    paires = [(int(m[1]), int(m[2])) for m in (_JOUR_MOIS.match(texte(v).strip()) for v in valeurs) if m]
+    return any(b > 12 for _, b in paires) and not any(a > 12 for a, _ in paires)
+
+
+def _date(v, mois_en_premier=False):
     valeur = texte(v).strip()
     if not valeur:
         return ""
-    for format_ in ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"):
-        try:
-            return datetime.strptime(valeur[:10], format_).date().isoformat()
-        except ValueError:
-            pass
+    jour_mois = _JOUR_MOIS.match(valeur)
+    try:
+        if jour_mois:
+            a, b, annee = map(int, jour_mois.groups())
+            return (date(annee, a, b) if mois_en_premier else date(annee, b, a)).isoformat()
+        return datetime.strptime(valeur[:10], "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        pass
     raise Erreur("USAGE", f"Date de congélation invalide : « {valeur} » (utilisez JJ/MM/AAAA ou AAAA-MM-JJ).")
 
 
@@ -317,7 +328,7 @@ def _premiere_place_rack(inv, rack_ref, appareil):
     return metier.adresse_de(inv, rack.appareil, place)
 
 
-def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees):
+def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees, mois_en_premier=False):
     nom = texte(ligne.get("nom")).strip()
     ref = texte(ligne.get("boite")).strip() or texte(p.get("boite")).strip()
     adresse, position = _destination(inv, ligne)
@@ -407,7 +418,7 @@ def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees):
         metier.modifier_tube(inv, tube.id,
                              statut=(lecture.cle_valeur("statut_tube", ligne.get("statut"), "present")
                                      if ligne.get("statut") else None),
-                             congele=_date(ligne.get("date_congelation")) if ligne.get("date_congelation") else None,
+                             congele=_date(ligne.get("date_congelation"), mois_en_premier) if ligne.get("date_congelation") else None,
                              bouchon=texte(ligne.get("bouchon")) if ligne.get("bouchon") else None,
                              quantite=texte(ligne.get("quantite")) if ligne.get("quantite") else None,
                              risque=texte(ligne.get("risque")) if ligne.get("risque") else None,
@@ -465,6 +476,7 @@ def appliquer(ctx, parametres):
          bool(parametres.get("creer_boites", True))], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
     ctx.signature_details.append(dict(mode=mode, empreinte=empreinte_donnees))
 
+    mois_en_premier = _mois_en_premier(ligne.get("date_congelation") for ligne in donnees)
     travail = deepcopy(ctx.inv)
     boites_initiales = len(travail.boites)
     lignes_verifiees = []
@@ -478,7 +490,7 @@ def appliquer(ctx, parametres):
         temporaire.ajouts_a_verifier = []
         temporaire.ids_pris = ctx.ids_pris
         try:
-            resultat = _ajouter_ligne(temporaire, travail, ligne, parametres, num, boites_creees)
+            resultat = _ajouter_ligne(temporaire, travail, ligne, parametres, num, boites_creees, mois_en_premier)
             ctx.ajouts_a_verifier.extend(temporaire.ajouts_a_verifier)
             rapport.append(resultat)
         except Erreur as e:

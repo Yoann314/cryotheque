@@ -13,7 +13,7 @@ from datetime import date
 from modeles.generateur import schema
 from modeles.generateur.modele import Tube
 
-from . import lecture, metier
+from . import classeur_recu, lecture, metier
 from .erreurs import Erreur
 from .lecture import normaliser, texte
 
@@ -67,14 +67,16 @@ def tableau(texte_colle):
 def lire_fichier(nom, contenu):
     """Fichier .xlsx ou .csv (octets) → lignes de cellules (textes)."""
     if nom.lower().endswith((".xlsx", ".xlsm")):
-        import openpyxl
         try:
-            wb = openpyxl.load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
+            wb = classeur_recu.ouvrir(contenu)
+            brutes = [[c.value for c in ligne] for ligne in classeur_recu.lignes(wb.worksheets[0])]
+            wb.close()
+        except Erreur:
+            raise
         except Exception as e:
             raise Erreur("FICHIERS_INVALIDES", f"Classeur illisible : {e}")
-        ws = wb.worksheets[0]
         lignes = []
-        for row in ws.iter_rows(values_only=True):
+        for row in brutes:
             cellules = ["" if v is None else (v.date().isoformat() if hasattr(v, "date") and hasattr(v, "hour")
                                               else v.isoformat() if isinstance(v, date) else texte(v))
                         for v in row]

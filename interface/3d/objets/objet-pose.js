@@ -1,11 +1,12 @@
 /* Objets posés sur un plateau. Les formes sont réutilisées du catalogue 3D. */
 import * as THREE from "../../lib/three.module.min.js";
 import { PAS_PLACE, UNITE_CM } from "../dimensions.js";
-import { cliquable, sansCibles } from "../outils.js";
+import { autresCaches, cliquable, sansCibles } from "../outils.js";
 import { definitionObjet, fabriquerObjet } from "../vitrine.js";
 import { GRILLES_PORTOIRS, tubesDuPortoir } from "./portoirs.js";
 
 const formes = new Map();
+autresCaches.add(formes);
 // Petits objets dessinés à 1 unité = 20 mm : leur vraie taille dans la salle (1 unité = 13 cm).
 const ECHELLE_REELLE = 2 / UNITE_CM;
 // Modèles des meubles (classeur…) : déjà dessinés à l'échelle de la salle.

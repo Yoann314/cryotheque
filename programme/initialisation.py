@@ -10,6 +10,7 @@ from pathlib import Path
 
 from modeles.generateur import demos, schema
 from modeles.generateur.ecriture import ecrire_inventaire
+from modeles.generateur.texte_securise import ecrire_cellule
 
 from . import application, excel, historique, lecture, metier, stockage
 from .erreurs import Erreur
@@ -105,7 +106,7 @@ def _changer_identite_classeur(chemin, identite, nom, revision=None, date=None):
     for ligne in range(2, ws.max_row + 1):
         cle = str(ws.cell(ligne, 1).value or "")
         if cle in valeurs:
-            ws.cell(ligne, 2).value = valeurs[cle]
+            ecrire_cellule(ws.cell(ligne, 2), valeurs[cle])
             trouvees.add(cle)
     if trouvees != set(valeurs):
         raise Erreur("FICHIERS_INVALIDES", f"Métadonnées incomplètes dans « {chemin.name} ».")
@@ -115,7 +116,7 @@ def _changer_identite_classeur(chemin, identite, nom, revision=None, date=None):
         colonnes = lecture.entetes(parametres, schema.COLS_INVENTAIRE)
         for n, ligne in lecture.lire_tableau(parametres, schema.COLS_INVENTAIRE):
             if lecture.texte(ligne.get("cle")) == "nom":
-                parametres.cell(n, colonnes["valeur"]).value = nom
+                ecrire_cellule(parametres.cell(n, colonnes["valeur"]), nom)
     wb.save(chemin)
 
 
@@ -153,7 +154,7 @@ def dupliquer(source, destination, nom=None):
 
     stockage.exiger_aucune_transaction(source)
     lot = lecture.lire(source)
-    with stockage.Verrou(source, "Cryothèque · copie indépendante", lot.delai_verrou) as verrou:
+    with stockage.Verrou(source, "Cryothèque · copie indépendante", lot.delai_verrou, True) as verrou:
         stockage.exiger_aucune_transaction(source)
         lot, rapprochement = application.consulter(source)
         stockage.exiger_excel_ferme(lot.chemins)

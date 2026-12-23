@@ -4,10 +4,24 @@
  * sortir, remettre, déplacer, ajouter, noter). Chargé en tête de page pour que l'écran étroit n'affiche
  * jamais la version complète, même un instant ; les fonctions de app.js ne servent qu'à l'appel. */
 (() => {
-  const CLE = "cryotheque-telephone";      // « non » : la personne a demandé la version complète
+  // Réglages de l'appareil, pas de l'inventaire : sans « cryotheque- », preferences.js ne les renomme pas.
+  const CLE = "telephone-cryotheque";      // « non » : la personne a demandé la version complète
   const petit = window.matchMedia("(max-width: 640px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)");
   const enTelephone = () => petit.matches && localStorage.getItem(CLE) !== "non";
   window.enTelephone = enTelephone;
+  window.memoireComptee = () => petit.matches;      // la version complète, sur un téléphone, n'a pas plus de mémoire
+
+  /* Un téléphone à court de mémoire ferme la page d'un coup, puis la rouvre : elle retomberait sans fin.
+   * Une page visible qui n'a pas été quittée normalement revient donc en version téléphone et en liste, sans 3D,
+   * jusqu'à ce qu'on la redemande. */
+  const CLE_OUVERTE = "telephone-cryotheque-ouverte", CLE_PAUSE = "telephone-cryotheque-3d";
+  if (petit.matches) {
+    if (sessionStorage.getItem(CLE_OUVERTE)) { localStorage.setItem(CLE_PAUSE, "pause"); localStorage.removeItem(CLE); }
+    const noter = () => { if (document.visibilityState === "visible") sessionStorage.setItem(CLE_OUVERTE, "oui"); else sessionStorage.removeItem(CLE_OUVERTE); };
+    noter();
+    document.addEventListener("visibilitychange", noter);
+    window.addEventListener("pagehide", () => sessionStorage.removeItem(CLE_OUVERTE));
+  }
 
   const marquer = () => {
     document.documentElement.classList.toggle("telephone", enTelephone());
@@ -26,9 +40,13 @@
     location.reload();
   }
 
+  const sans3d = () => localStorage.getItem(CLE_PAUSE) === "pause";
+  const reprendre3d = () => { localStorage.removeItem(CLE_PAUSE); if (ui.appareil) choisirVue("3d"); else dessiner(); };
+
   /** Avant chaque dessin : l'écran étroit n'a que la 3D et la liste. */
   function preparer() {
     if (!enTelephone()) return;
+    if (sans3d()) ui.liste = true;
     ui.excel = ui.tableur = ui.rangement = null;
     ui.en3d = !ui.liste;
     ui.duplicationBoites = null;
@@ -65,7 +83,8 @@
 
   function vignetteAppareil(a) {
     const zone = h("span", { class: "tel-vignette", "aria-hidden": "true" });
-    import("./3d/vignettes.js").then(({ placerVignette3d }) => zone.replaceChildren(placerVignette3d("un-appareil",
+    if (sans3d()) zone.append(icone("🧊") || "");
+    else import("./3d/vignettes.js").then(({ placerVignette3d }) => zone.replaceChildren(placerVignette3d("un-appareil",
       icone("🧊") || "", { appareil: a.id, forme: [a.genre, a.allure, a.type, a.dimensions, a.etages?.length].flat().join("/") })))
       .catch(() => {});
     return zone;
@@ -85,6 +104,8 @@
       .sort((a, b) => a.nom.localeCompare(b.nom));
     $("vue").className = "tel-accueil";
     $("vue").replaceChildren(...[
+      sans3d() ? h("div", { class: "tel-pause" }, h("p", {}, "La page s'était fermée toute seule. La 3D est en pause sur ce téléphone."),
+        h("button", { type: "button", onclick: reprendre3d }, "Réactiver la 3D")) : null,
       salles.length > 1 ? h("label", { class: "tel-salle" }, "Salle",
         h("select", { onchange: (e) => choisirSalle(e.target.value === "*" ? null : e.target.value) },
           h("option", { value: "*" }, texteBrut(nomSalle(null))),
@@ -155,7 +176,7 @@
       h("div", { class: "tel-barre" },
         h("button", { type: "button", onclick: () => { ui.liste = false; aller(null); } }, "◀ ", traduire("Retour")),
         h("strong", {}, texteBrut(a.nom)),
-        h("button", { type: "button", onclick: () => choisirVue("3d") }, texteBrut("3D"))),
+        h("button", { type: "button", onclick: reprendre3d }, texteBrut("3D"))),
       boites.length ? h("ul", { class: "tel-liste" }, boites.map((b) => ligne(() => { ui.liste = false; ouvrirBoite(b.id); },
         carre(b), b.contenu, adresseCourte(b),
         h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0))))))

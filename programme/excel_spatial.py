@@ -11,6 +11,7 @@ from openpyxl.worksheet.protection import SheetProtection
 from modeles.generateur import schema
 from modeles.generateur.ecriture import ecrire_tableau, feuille_plan
 from modeles.generateur.modele import etiquette
+from modeles.generateur.texte_securise import sans_formule
 from . import lecture
 
 
@@ -120,6 +121,6 @@ def facades_racks(chemin, inv):
             nouveau = wb.create_sheet(nom, position)
             ecrire_tableau(nouveau, colonnes, lignes, inv.langue)
             nouveau.sheet_state = "hidden"
-        wb.save(chemin)
+        sans_formule(wb).save(chemin)
     wb.close()
     return facades

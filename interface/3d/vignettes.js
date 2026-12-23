@@ -3,11 +3,11 @@ import * as THREE from "../lib/three.module.min.js";
 import { RoomEnvironment } from "../lib/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "../lib/RoundedBoxGeometry.js";
 import { construireDasri } from "./objets/dasri.js";
-import { cadrerVignette, sansCibles, teintesTheme, vider } from "./outils.js";
+import { alleger, cadrerVignette, memoireComptee, sansCibles, teintesTheme, vider } from "./outils.js";
 
 let donnees, moteur, environnement;
 const modules = new Map(), images = new Map();
-let file = Promise.resolve();
+let file = Promise.resolve(), repos;
 
 function attendre() {
   return new Promise((resoudre) => {
@@ -41,6 +41,17 @@ function initialiser() {
     nouveau.dispose();
     throw erreur;
   }
+}
+
+/** Sur téléphone, ce moteur ne sert qu'aux images de l'accueil : sa mémoire graphique est rendue dès qu'elles sont prêtes. */
+function rendreMemoire() {
+  clearTimeout(repos);
+  if (memoireComptee()) repos = setTimeout(() => {
+    if (!moteur) return;
+    moteur.dispose();
+    moteur.forceContextLoss();
+    moteur = environnement = null;
+  }, 1500);
 }
 
 async function profil(options, palette) {
@@ -90,6 +101,8 @@ async function produire(id, options, palette) {
     // Un appareil de l'inventaire ouvert, tel que la salle 3D le montre, porte fermée.
     const [{ construireAppareil }, { decrireAppareil }] = await Promise.all([import("./objets/appareil.js"), import("./objets/plan-appareil.js")]);
     const d = Object.assign(decrireAppareil(etat.appareils.find((a) => a.id === options.appareil)), { sobre: true });
+    // Derrière une porte fermée, rien ne se voit : ses centaines d'étiquettes ne sont pas dessinées.
+    if (!d.paillasse) for (const e of d.etages) e.racks = e.vides = [];
     const objet = sansCibles(() => construireAppareil(d)), enseignes = [];
     objet.traverse((o) => { if (o.userData.enseigne) enseignes.push(o); });
     enseignes.forEach((o) => o.removeFromParent());    // son nom est écrit à côté
@@ -306,6 +319,7 @@ export function rendreObjet(apercu, options = {}, palette = []) {
     return options.brut ? "" : moteur.domElement.toDataURL("image/png");
   } finally {
     vider(scene);
+    alleger();
   }
 }
 
@@ -315,7 +329,7 @@ export async function vignette3d(id, options = {}) {
   const cle = JSON.stringify([id, options, palette, document.documentElement.dataset.theme, window.devicePixelRatio]);
   if (!images.has(cle)) {
     const resultat = file.then(attendre).then(() => produire(id, options, palette));
-    file = resultat.catch(() => {});
+    file = resultat.catch(() => {}).then(rendreMemoire);
     images.set(cle, resultat);
     resultat.catch(() => images.delete(cle));
   }

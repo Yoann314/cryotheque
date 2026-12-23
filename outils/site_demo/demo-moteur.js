@@ -2,17 +2,25 @@
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/";
 let repondre;
 
+/** Un réseau de téléphone lâche souvent une demande : on la refait avant de renoncer. */
+async function insister(demande, essais = 3) {
+  for (let n = 1; ; n++) {
+    try { return await demande(); }
+    catch (e) { if (n === essais) throw e; await new Promise((suite) => setTimeout(suite, 700 * n)); }
+  }
+}
+
 async function demarrer() {
   postMessage({ etape: "moteur" });
   const [{ loadPyodide }, programme, inventaire, amorce] = await Promise.all([
-    import(`${PYODIDE}pyodide.mjs`),
-    ...["programme.zip", "inventaire.zip", "demo.py"].map(async (nom) => {
+    insister(() => import(`${PYODIDE}pyodide.mjs`)),
+    ...["programme.zip", "inventaire.zip", "demo.py"].map((nom) => insister(async () => {
       const r = await fetch(nom);
       if (!r.ok) throw new Error(`${nom} : ${r.status}`);
       return new Uint8Array(await r.arrayBuffer());
-    }),
+    })),
   ]);
-  const py = await loadPyodide({ indexURL: PYODIDE });
+  const py = await insister(() => loadPyodide({ indexURL: PYODIDE }));
   postMessage({ etape: "inventaire" });
   py.FS.writeFile("/programme.zip", programme);
   py.unpackArchive(inventaire, "zip", { extractDir: "/labo" });
@@ -27,7 +35,10 @@ onmessage = async ({ data }) => {
   try { await pret; } catch { return; }
   let r;
   try { r = repondre(data.methode, data.chemin, JSON.stringify(data.entetes), data.corps); }
-  catch (e) { return postMessage({ etape: "echec", detail: String(e) }); }
+  catch (e) {   // une demande qui échoue ne doit pas laisser l'interface attendre sans fin
+    return postMessage({ id: data.id, statut: 500, entetes: { "Content-Type": "application/json" }, panne: String(e),
+      corps: JSON.stringify({ erreur: "INTERNE", message: "The demo could not do this." }) });
+  }
   const [statut, entetes, corps] = r.toJs();
   r.destroy();
   postMessage({ id: data.id, statut, entetes: JSON.parse(entetes), corps }, [corps.buffer]);

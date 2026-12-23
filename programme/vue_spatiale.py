@@ -6,6 +6,8 @@ import json
 import re
 import unicodedata
 
+from modeles.generateur.texte_securise import sans_formule
+
 from .erreurs import Erreur
 
 
@@ -185,7 +187,7 @@ def navigation(chemin, inv, facades=None):
     nav.column_dimensions["E"].width = 22
     nav.freeze_panes = "C2"
     wb.active = 0
-    wb.save(chemin)
+    sans_formule(wb).save(chemin)
 
 
 def exporter(dossier_source, destination):

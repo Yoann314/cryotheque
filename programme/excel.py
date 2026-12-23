@@ -22,7 +22,7 @@ from modeles.generateur.ecriture import (FORMAT_DATE, ecrire_tableau, feuille_le
 
 from modeles.generateur.modele import Contenant, Etage, compter_tubes
 from modeles.generateur.sommaire import poser
-from modeles.generateur.texte_securise import ecrire_cellule
+from modeles.generateur.texte_securise import ecrire_cellule, sans_formule
 
 from . import classeur_rapide, lecture, metier
 from .erreurs import Erreur
@@ -153,7 +153,7 @@ def _technique(wb, revision, auteur, nom, inventaire_id):
     for n in range(2, ws.max_row + 1):
         cle = texte(ws.cell(row=n, column=1).value)
         if cle in nouveau:
-            ws.cell(row=n, column=2).value = nouveau[cle]
+            ecrire_cellule(ws.cell(row=n, column=2), nouveau[cle])
 
 
 # --- Cryothèque.xlsx (plans) ----------------------------------------------------------------
@@ -425,7 +425,7 @@ def mettre_a_niveau_plans(dossier):
     if not any(etat_mise_a_niveau(lot.classeur("plans"))):
         return False
 
-    with stockage.Verrou(dossier, "Cryothèque · mise à niveau", lot.delai_verrou) as verrou:
+    with stockage.Verrou(dossier, "Cryothèque · mise à niveau", lot.delai_verrou, True) as verrou:
         stockage.exiger_aucune_transaction(dossier)
         lot = lecture.lire(dossier)
         stockage.exiger_excel_ferme(lot.chemins)
@@ -618,6 +618,9 @@ def construire_plans(lot, inv, modifiees, revision, auteur, retires=(), conserve
         _placer(wb, wb[titre], index)
 
     poser(wb, inv, cases, grilles, comptes_tubes)
+    # Seuls les onglets fabriqués ici : ceux de l'équipe gardent leurs formules.
+    sans_formule(wb, cases_titres | {g["onglet"] for g in grilles}
+                 | {schema.ONGLETS[cle][0 if inv.langue == "fr" else 1] for cle in ("sommaire", "trouver", "legende")})
     _noter_retours(wb, inv, zones)
     presenter_plans(wb, [nom_onglet_plan(a.nom, inv.langue) for a in inv.appareils], cases, inv.langue, titres)
     _marquer_plans(wb, inv, revision, cases)

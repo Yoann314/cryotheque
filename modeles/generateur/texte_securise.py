@@ -20,3 +20,12 @@ def ecrire_cellule(cellule, valeur):
     cellule.value = valeur
     if isinstance(valeur, str) and cellule.data_type == "f":
         cellule.data_type = "s"
+
+
+def sans_formule(wb, onglets=None):
+    """Onglets fabriqués par Cryothèque (tous par défaut) : un nom qui commence par « = » y reste un texte."""
+    for ws in wb.worksheets if onglets is None else [wb[x] for x in onglets if x in wb.sheetnames]:
+        for cellule in ws._cells.values():
+            if cellule.data_type == "f":
+                cellule.data_type = "s"
+    return wb

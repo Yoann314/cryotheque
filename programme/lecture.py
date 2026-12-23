@@ -546,7 +546,7 @@ def lire(dossier):
 
     _lire_tubes(wb["details"], inv)
     _lire_objets_poses(wb["details"], inv)
-    _lire_emprunts(wb["details"], inv)
+    _lire_emprunts(wb["details"], inv, {normaliser(l.get("id")): texte(l.get("id")) for _, l in lignes_boites if l.get("id")})
     corbeille = [l for _, l in lire_tableau(feuille(wb["details"], "corbeille"), schema.COLS_CORBEILLE)]
     ids_reserves = {texte(l.get("objet")) for l in corbeille if texte(l.get("objet"))}
     for ligne in corbeille:
@@ -1129,7 +1129,9 @@ def _lire_tubes(details, inv):
             variables_modele=_variables_modele(l.get("variables_modele"))))
 
 
-def _lire_emprunts(details, inv):
+def _lire_emprunts(details, inv, ids_boites):
+    """Les boîtes ne sont placées qu'au rapprochement : ici, seuls leurs identifiants sont connus. Une adresse
+    tapée dans Excel et un objet disparu se règlent là-bas (rapprochement._rattacher_emprunts)."""
     try:
         ws = feuille(details, "emprunts")
     except Erreur:
@@ -1137,20 +1139,12 @@ def _lire_emprunts(details, inv):
     deja = set()
     actifs = set()
     prochain = 1
-    boites_presentes = {b.id for b in inv.boites}
+    ids = {**ids_boites, **{normaliser(t.id): t.id for t in inv.tubes}}
     for _, l in lire_tableau(ws, schema.COLS_EMPRUNTS):
         objet = texte(l.get("objet"))
         if not objet:
             continue
-        tube = next((t for t in inv.tubes if normaliser(t.id) == normaliser(objet)
-                     or (t.boite in boites_presentes
-                         and normaliser(inv.adresse_tube(t)) == normaliser(objet))), None)
-        boite = next((b for b in inv.boites if normaliser(b.id) == normaliser(objet)
-                      or normaliser(inv.adresse_boite(b)) == normaliser(objet)), None)
-        if tube:
-            objet = tube.id
-        elif boite:
-            objet = boite.id
+        objet = ids.get(normaliser(objet), objet)
         ident = texte(l.get("id"))
         if not ident:
             while f"EM{prochain:04d}" in deja:
@@ -1168,24 +1162,12 @@ def _lire_emprunts(details, inv):
         if not rendu_le:
             if objet in actifs:
                 raise Erreur("FICHIERS_INVALIDES", f"L'objet « {objet} » a plusieurs emprunts actifs.")
-            if not tube and not boite:
-                raise Erreur("FICHIERS_INVALIDES", f"L'objet de l'emprunt actif « {objet} » est introuvable.")
             actifs.add(objet)
-        adresse_origine = texte(l.get("adresse_origine"))
-        boite_origine = texte(l.get("boite_origine"))
-        position_origine = texte(l.get("position_origine"))
-        if not adresse_origine:
-            if tube and tube.boite in boites_presentes:
-                adresse_origine = inv.adresse_tube(tube)
-                boite_origine = boite_origine or tube.boite
-                position_origine = position_origine or inv.position_texte(tube)
-            elif boite:
-                adresse_origine = inv.adresse_boite(boite)
         inv.emprunts.append(dict(
             id=ident, objet=objet, nom=texte(l.get("nom")), emprunteur=texte(l.get("emprunteur")),
             sorti_le=sorti_le, retour_prevu=retour_prevu,
-            rendu_le=rendu_le, remarques=texte(l.get("remarques")), adresse_origine=adresse_origine,
-            boite_origine=boite_origine, position_origine=position_origine))
+            rendu_le=rendu_le, remarques=texte(l.get("remarques")), adresse_origine=texte(l.get("adresse_origine")),
+            boite_origine=texte(l.get("boite_origine")), position_origine=texte(l.get("position_origine"))))
 
 
 def boite_depuis_ligne(inv, l, ident):

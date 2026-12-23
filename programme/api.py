@@ -252,7 +252,7 @@ def calcul(dossier, demande):
                     exemples_changements=changements[:30], total_elements=len(elements),
                     debut=debut, limite=limite, elements=elements[debut:debut + limite])
     if nom == "lire_fichier":
-        contenu = base64.b64decode(str(p.get("contenu") or ""))
+        contenu = _contenu_base64(p.get("contenu"))
         return dict(lignes=placement.lire_fichier(str(p.get("nom") or ""), contenu))
     if nom == "lire_import_attente":
         contenu = _contenu_base64(p.get("contenu"))
@@ -1111,8 +1111,8 @@ def _operation(nom, p, dossier=None):
                 if origine and metier.normaliser(metier.adresse(c.inv, boite)) != metier.normaliser(origine):
                     metier.deplacer(c.inv, boite.id, origine, retour_emprunt=emprunt["id"])
                 emprunt["rendu_le"] = date.today()
-            else:
-                raise Erreur("INTROUVABLE", "L'objet emprunté n'est plus dans l'inventaire.")
+            else:    # objet effacé depuis : le prêt se clôt quand même
+                emprunt["rendu_le"] = date.today()
             return ident
         return rendre_emprunt
     if nom == "traiter_mouvements":
@@ -1264,7 +1264,7 @@ def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
         dossier, _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier),
         appliquer=bool(demande.get("appliquer")), auteur=auteur, apercu=demande.get("apercu"),
         resolutions=demande.get("resolutions") or None,
-        reprendre_verrou=bool(demande.get("reprendre_verrou")), origine=origine,
+        reprendre_verrou=True, origine=origine,
         operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
         photographier=_photographie if demande.get("etat") else None)
     except Erreur as e:
@@ -1330,7 +1330,7 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
         resultat = application.executer(
             dossier, restaurer, appliquer=bool(demande.get("appliquer")), auteur=auteur,
             apercu=demande.get("apercu"), resolutions=demande.get("resolutions") or None,
-            reprendre_verrou=bool(demande.get("reprendre_verrou")), origine=origine,
+            reprendre_verrou=True, origine=origine,
             operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
             photographier=_photographie if demande.get("etat") else None)
         if resultat["applique"]:

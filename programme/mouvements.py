@@ -7,11 +7,9 @@ import io
 import hashlib
 from datetime import date
 
-from openpyxl import load_workbook
-
 from modeles.generateur import schema
 
-from . import metier
+from . import classeur_recu, metier
 from .erreurs import Erreur
 from .lecture import cle_valeur, jour, normaliser, texte
 
@@ -132,10 +130,11 @@ def lire_import(nom, contenu):
                 delimiter = ";" if texte_fichier.count(";") > texte_fichier.count(",") else ","
             tableau = list(csv.reader(io.StringIO(texte_fichier), delimiter=delimiter))
         else:
-            wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
-            ws = wb.active
-            tableau = list(ws.iter_rows(values_only=True))
+            wb = classeur_recu.ouvrir(contenu)
+            tableau = [[c.value for c in ligne] for ligne in classeur_recu.lignes(wb.active)]
             wb.close()
+    except Erreur:
+        raise
     except Exception as e:
         raise Erreur("FICHIERS_INVALIDES", f"Fichier d'attente illisible : {e}")
     lignes = [[texte(v).strip() for v in ligne] for ligne in tableau if any(texte(v).strip() for v in ligne)]

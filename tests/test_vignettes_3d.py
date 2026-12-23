@@ -38,6 +38,9 @@ class RoundedBoxGeometry {}
 const construireDasri = () => ({});
 const sansCibles = (f) => f();
 const vider = () => { liberes++; };
+const alleger = () => {};
+let telephone = false;
+const memoireComptee = () => telephone;
 class Vector3 { set() {} }
 class Scene { add() {} }
 class Box3 { setFromObject() { return this; } getCenter() { return {x: 0, y: 0, z: 0}; }
@@ -47,7 +50,7 @@ class Camera { constructor() { this.position = new Vector3(); } lookAt() {} }
 class WebGLRenderer {
   constructor() { if (erreurWebGL) throw Error("WebGL indisponible"); constructions++;
     this.domElement = {toDataURL: () => "data:image/png;base64,QQ=="}; }
-  dispose() {} setPixelRatio() {} setClearColor() {} setSize() {} render() { if (erreurRendu) throw Error("rendu impossible"); rendus++; }
+  dispose() {} forceContextLoss() {} setPixelRatio() {} setClearColor() {} setSize() {} render() { if (erreurRendu) throw Error("rendu impossible"); rendus++; }
 }
 class PMREMGenerator { fromScene() { return {texture: {}}; } dispose() {} }
 class RoomEnvironment {}
@@ -88,6 +91,14 @@ palette = ["#123456"];
 fonctions["cryo-palette"]();
 await new Promise((f) => setTimeout(f, 20));
 assert.equal(rendus, 3);
+// Sur téléphone, la mémoire graphique est rendue une fois les images prêtes ; le moteur renaît au besoin.
+telephone = true;
+await vignette3d("exemple", { taille: 77 });
+await new Promise((f) => setTimeout(f, 1600));
+assert.equal(moteur, null);
+await vignette3d("exemple", { taille: 78 });
+assert.equal(constructions, 2);
+clearTimeout(repos);
 '''
         resultat = subprocess.run([shutil.which("node"), "--input-type=module"],
                                   input=simulation + source + verification, text=True, encoding="utf-8", capture_output=True)

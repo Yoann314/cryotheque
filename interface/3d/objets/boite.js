@@ -2,14 +2,14 @@
 import * as THREE from "../../lib/three.module.min.js";
 import { BOITE } from "../dimensions.js";
 import { RoundedBoxGeometry } from "../../lib/RoundedBoxGeometry.js";
-import { anisotropieMax, cliquable, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
+import { anisotropieMax, cliquable, creerToile, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
 import { construireFalcon, construireFalconDebout, construireLame, construireTube, FALCON_DEBOUT } from "./tubes.js";
 import { construireSachetFerme, fabriquerSachet } from "./sachet.js";
 import { fabriquerPlaqueOuverte, formatPlaque } from "./plaque-ouverte.js";
 import { fabriquerFalconContenant } from "./falcon-contenant.js";
 
 /** Étiquette avant aux coins arrondis, écriture très grasse, barre de la couleur de la boîte. */
-export function textureEtiquetteAvant(titre, sous, teinte, lp, hp) {
+export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points) {
   return toile(`etiquette-avant|${titre}|${sous}|${teinte}|${hp}`, lp, hp, (g) => {
     const r = Math.min(34, hp * 0.3);
     rectangleArrondi(g, 3, 3, lp - 6, hp - 6, r);
@@ -29,7 +29,7 @@ export function textureEtiquetteAvant(titre, sous, teinte, lp, hp) {
       g.font = `700 ${Math.round(hp * 0.2)}px ${POLICE}`;
       g.fillText(sous, 68, hp * 0.74, lp - 100);
     }
-  });
+  }, points);
 }
 
 // L × P × H fermée, en mm. Les anciennes grilles Falcon 5×5 conservent leurs positions.
@@ -501,16 +501,13 @@ export function couleurBoite(b, plan = {}) {
 }
 
 export function texturePlanBoite(b, tubes, plan) {
-  const c = document.createElement("canvas");
   const aspect = plan
     ? (plan.colonnes * (plan.pasX || plan.cellule)) / (plan.lignes * (plan.pasZ || plan.cellule))
     : 1.4;
   // Dessin en 1200 points de large, rendu deux fois plus fin pour rester net de près.
   // Hauteur au rapport réel du couvercle : un couvercle long (boîte à lames) n'écrase plus le texte.
   const W = 1200, H = Math.max(plan?.lames ? 420 : 850, Math.min(1600, Math.round(W / aspect)));
-  c.width = W * 2; c.height = H * 2;
-  const g = c.getContext("2d");
-  g.scale(2, 2);
+  const { c, g } = creerToile(W, H, 800_000);
   // Même style que l'étiquette avant : cartes blanches arrondies, écriture très grasse.
   const accent = "#" + new THREE.Color(couleurBoite(b, plan)).multiplyScalar(0.58).getHexString();
   g.fillStyle = "#e9eef2"; g.fillRect(0, 0, W, H);
@@ -721,7 +718,7 @@ export function fabriquerBoiteOuverte(b, tubes, eco = false) {
     const h = collerette ? l * 150 / 480 : Math.min(hauteur * (basse ? 0.62 : 0.5), l / 3);
     const lp = 720, hp = Math.round(lp * h / l);
     const titre = b.contenu || traduire("Nouvelle boîte"), sous = b.adresse || "";
-    const tex = textureEtiquetteAvant(titre, sous, teinte, lp, hp);
+    const tex = textureEtiquetteAvant(titre, sous, teinte, lp, hp, 300_000);   // vue de près
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(l, h),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
     plaque.position.set(L / 2, hauteur * (collerette ? 0.74 : 0.5), 0.176);   // Falcon debout : sur la collerette

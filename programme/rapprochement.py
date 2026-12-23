@@ -282,6 +282,8 @@ def rapprocher(lot, resolutions=None):
         if t.statut != "corbeille" and t.boite not in ids and t.boite not in lignes:
             avert.append(f"Tube {t.id} « {t.nom} » : sa boîte {t.boite} est introuvable.")
 
+    _rattacher_emprunts(avant, [])
+    _rattacher_emprunts(apres, avert)
     _reprendre_grilles(lot, apres, avert, conflit, resolutions)
     objets_poses.rapprocher(apres, lot.reference, avert, conflits)
 
@@ -305,6 +307,30 @@ def rapprocher(lot, resolutions=None):
 def _premiere_ligne(txt):
     lignes = [l.strip() for l in texte(txt).replace("\r\n", "\n").split("\n") if l.strip()]
     return lignes[0] if lignes else ""
+
+
+def _rattacher_emprunts(inv, avert):
+    """Une adresse tapée dans Excel désigne l'objet qui s'y trouve ; un objet disparu est signalé, sans rien bloquer."""
+    tubes, boites = {t.id: t for t in inv.tubes}, {b.id: b for b in inv.boites}
+    for e in inv.emprunts:
+        if e.get("rendu_le"):
+            continue
+        cle = normaliser(e["objet"])
+        if e["objet"] not in tubes and e["objet"] not in boites:
+            trouve = (next((b for b in inv.boites if normaliser(metier.adresse(inv, b)) == cle), None)
+                      or next((t for t in inv.tubes if t.boite in boites and normaliser(inv.adresse_tube(t)) == cle), None))
+            if not trouve:
+                avert.append(f"Emprunt {e['id']} : « {e['objet']} » n'est plus dans l'inventaire.")
+                continue
+            e["objet"] = trouve.id
+        if e["adresse_origine"]:
+            continue
+        if e["objet"] in boites:
+            e["adresse_origine"] = metier.adresse(inv, boites[e["objet"]])
+        elif tubes[e["objet"]].boite in boites:
+            t = tubes[e["objet"]]
+            e.update(adresse_origine=inv.adresse_tube(t), boite_origine=e["boite_origine"] or t.boite,
+                     position_origine=e["position_origine"] or inv.position_texte(t))
 
 
 def _reprendre_grilles(lot, inv, avert, conflit, resolutions):

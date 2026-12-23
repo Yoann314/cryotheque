@@ -135,6 +135,8 @@ Rien n'est modifié ni supprimé dans Labguru : Cryothèque lit, et ajoute seule
 
 ## Utiliser un téléphone
 
+Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox…). Il n'y a aucune application à installer.
+
 1. Sur l'ordinateur, ouvrez **☰ › Téléphone**, puis **Autoriser les téléphones**.
 2. Scannez le code affiché avec l'appareil photo du téléphone, puis ouvrez le lien.
 3. Le premier jour, le téléphone affiche un avertissement : le certificat vient de votre ordinateur, pas d'un organisme. Choisissez de continuer.

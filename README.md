@@ -41,7 +41,7 @@ freezer, so anyone in the team can find a sample.
 - **Find anything:** search by name, address, tag, sample type or date.
 - **Safe to use:** undo, full history, a backup before each change, and restore.
 - **On your phone:** open the inventory from **☰ › Phone**, scan a code, and take tubes out or put them back in front
-  of the freezer. The 3D view is there too.
+  of the freezer. It opens in the phone's browser, with nothing to install, and the 3D view is there too.
 - **On paper too:** A4 box maps, and QR code labels that the phone reads.
 - **Linked to Labguru:** record tubes in an experiment of your electronic notebook, or import a box.
 - **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or

@@ -78,8 +78,7 @@ class Telephones:
 
     def _contexte(self, adresses):
         """Garde le même certificat tant qu'il vaut pour ces adresses : le téléphone ne prévient qu'une fois."""
-        dossier = Path.home() / copies.DOSSIER_PERSONNEL
-        dossier.mkdir(exist_ok=True)
+        dossier = copies.dossier_personnel()
         fichier, suivi = dossier / FICHIER, dossier / SUIVI
         try:
             connu = json.loads(suivi.read_text(encoding="utf-8"))

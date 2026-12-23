@@ -2,11 +2,13 @@
 
 import io
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import metier
+from modeles.generateur.texte_securise import sans_formule
+
+from . import classeur_recu, metier
 from .erreurs import Erreur
 from .lecture import normaliser, texte
 
@@ -93,7 +95,7 @@ def en_excel(inv, proprietaire):
     meta.append(["inventaire_id", inv.id])
     meta.append(["proprietaire", source.nom])
     f = io.BytesIO()
-    wb.save(f)
+    sans_formule(wb).save(f)
     return f.getvalue()
 
 
@@ -103,7 +105,9 @@ def _charger(inv, contenu, proprietaire_attendu=None):
     if len(contenu) > 5_000_000:
         raise Erreur("FICHIERS_INVALIDES", "Le classeur de revue dépasse 5 Mo.")
     try:
-        wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
+        wb = classeur_recu.ouvrir(contenu)
+    except Erreur:
+        raise
     except Exception as e:
         raise Erreur("FICHIERS_INVALIDES", f"Classeur de revue illisible : {e}")
     try:

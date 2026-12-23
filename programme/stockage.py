@@ -18,7 +18,7 @@ from modeles.generateur.ecriture import ENTETE_JOURNAL
 from modeles.generateur.texte_securise import lire_csv, proteger_csv
 
 from .erreurs import Erreur
-from .lecture import empreinte, empreinte_fichier
+from .lecture import chemins, empreinte, empreinte_fichier
 
 NOM_VERROU = "Cryotheque.verrou"
 NOM_JOURNAL_OPERATION = re.compile(r"[0-9]{20}-[0-9a-f]{64}\.csv")
@@ -82,8 +82,42 @@ def lire_verrou(dossier):
     return v
 
 
+def _machine():
+    """Empreinte de cet ordinateur : deux postes peuvent porter le même nom."""
+    return hashlib.sha256(f"{socket.gethostname()}\0{uuid.getnode()}".encode("utf-8")).hexdigest()[:16]
+
+
+def _en_marche(pid):
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:    # il existe, mais appartient à quelqu'un d'autre
+            pass
+        return True
+    import ctypes    # sous Windows, os.kill(pid, 0) enverrait Ctrl + C au programme
+    noyau = ctypes.WinDLL("kernel32", use_last_error=True)
+    noyau.OpenProcess.restype = ctypes.c_void_p
+    poignee = noyau.OpenProcess(0x1000, False, pid)
+    if not poignee:
+        return ctypes.get_last_error() != 87    # 87 : ce numéro n'existe pas
+    etat = ctypes.c_ulong()
+    lu = noyau.GetExitCodeProcess(ctypes.c_void_p(poignee), ctypes.byref(etat))
+    noyau.CloseHandle(ctypes.c_void_p(poignee))
+    return not lu or etat.value == 259
+
+
+def verrou_abandonne(v, delai_minutes):
+    """Verrou trop vieux, ou posé sur cet ordinateur par un programme qui ne tourne plus."""
+    if v["age_minutes"] >= delai_minutes:
+        return True
+    pid = v.get("pid")
+    return isinstance(pid, int) and pid > 0 and v.get("machine") == _machine() and not _en_marche(pid)
+
+
 class Verrou:
-    """Un seul écrivain à la fois dans un dossier d'inventaire."""
+    """Un seul écrivain à la fois dans un dossier d'inventaire. reprendre : passe outre un verrou abandonné."""
 
     def __init__(self, dossier, auteur, delai_minutes=15, reprendre=False):
         self.chemin = Path(dossier) / NOM_VERROU
@@ -93,6 +127,7 @@ class Verrou:
 
     def __enter__(self):
         contenu = json.dumps(dict(auteur=self.auteur, poste=socket.gethostname(), session=self.session,
+                                  machine=_machine(), pid=os.getpid(),
                                   heure=datetime.now().isoformat(timespec="seconds")), ensure_ascii=False)
         for _essai in range(2):
             try:
@@ -101,9 +136,13 @@ class Verrou:
                 v = lire_verrou(self.dossier)
                 if v is None:
                     continue
-                ancien = v["age_minutes"] >= self.delai
+                ancien = verrou_abandonne(v, self.delai)
                 if ancien and self.reprendre:
-                    remplacer(self.chemin, self.chemin.with_name(f"{NOM_VERROU}.repris"))
+                    if (lire_verrou(self.dossier) or v).get("session") != v.get("session"):
+                        continue    # un autre programme vient de le reprendre
+                    repris = self.chemin.with_name(f"{NOM_VERROU}.{self.session}.tmp")
+                    remplacer(self.chemin, repris)
+                    insister(lambda: repris.unlink(missing_ok=True))
                     continue
                 conseil = " Il semble abandonné : ajoutez --reprendre-verrou." if ancien else ""
                 raise Erreur("VERROUILLE", f"Inventaire en cours de modification par {v['auteur']} "
@@ -360,12 +399,12 @@ def exiger_aucune_transaction(dossier, patience=5):
     while _manifeste(dossier).exists() and time.monotonic() < limite:
         # Un verrou récent : quelqu'un enregistre en ce moment même. Sans lui, c'est une panne.
         verrou = lire_verrou(dossier)
-        if not verrou or verrou["age_minutes"] >= 1:
+        if not verrou or verrou_abandonne(verrou, 1):
             break
         time.sleep(0.05)
     if _manifeste(dossier).exists():
         raise Erreur("REPRISE_REQUISE", "Un enregistrement précédent a été interrompu. "
-                     "Lancez « cryotheque reparer ».")
+                     "Rouvrez Cryothèque pour l'achever.")
 
 
 def publier(lot, nouveaux, reference, journal, operation, verrou):
@@ -437,6 +476,29 @@ def _terminer(dossier, manifeste):
     _noter_operation_client(dossier, manifeste)
     insister(_manifeste(dossier).unlink)
     shutil.rmtree(temporaires, ignore_errors=True)
+
+
+def reprendre(dossier, auteur):
+    """Achève un enregistrement interrompu (panne, coupure de courant) sans intervention."""
+    dossier = Path(dossier)
+    if not _manifeste(dossier).exists():
+        return None
+    with Verrou(dossier, auteur, reprendre=True):
+        if not _manifeste(dossier).exists():    # un autre programme l'a achevé entre-temps
+            return None
+        exiger_excel_ferme(chemins(dossier))
+        return reparer(dossier)
+
+
+def avec_reprise(dossier, auteur, fonction):
+    """Exécute la demande ; si un enregistrement interrompu la bloque, l'achève puis recommence une fois."""
+    try:
+        return fonction()
+    except Erreur as e:
+        if e.code != "REPRISE_REQUISE" or not _manifeste(dossier).exists():
+            raise
+    reprendre(dossier, auteur)
+    return fonction()
 
 
 def reparer(dossier):

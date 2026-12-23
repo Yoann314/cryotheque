@@ -9,7 +9,7 @@
  * un « tube » que l'on choisit, déplace et édite comme dans une boîte.
  */
 import * as THREE from "../../lib/three.module.min.js";
-import { cliquable, pilule } from "../outils.js";
+import { cliquable, memoireComptee, pilule } from "../outils.js";
 import { PLAQUES, deepWell, plaque384, plaqueCulture } from "./culture.js";
 
 const MM = 0.05; // même échelle que culture.js
@@ -106,7 +106,7 @@ export function fabriquerPlaqueOuverte(b, tubes) {
   // la plaque comme dans un miroir, la rangée de devant en haut.
   const remplis = positions.filter((p) => p.tube);
   if (couvercle && remplis.length) {
-    const echelle = (f.nx >= 24 ? 2048 : 1024) / L;
+    const echelle = (f.nx >= 24 && !memoireComptee() ? 2048 : 1024) / L;
     const c = document.createElement("canvas");
     c.width = Math.round(L * echelle); c.height = Math.round(P * echelle);
     const g = c.getContext("2d");

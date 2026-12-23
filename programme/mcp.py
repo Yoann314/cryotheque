@@ -3,7 +3,7 @@
 import json
 import sys
 
-from . import actions, api, application, metier, mouvements, recherche, ressources, structure, vue_excel
+from . import actions, api, application, metier, mouvements, recherche, ressources, stockage, structure, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -127,6 +127,13 @@ def _excel(dossier, args):
     return {"classeur": f["classeur"], "feuille": f["feuille"], "debut": f["debut"], "fin": f["fin"], "total": f["total"],
             "cellules": {f"{lettres[c[0]]}{ligne['n']}": c[1] for ligne in f["lignes"] for c in ligne["cellules"]
                          if c[1] != "" and c[0] in lettres}}
+
+
+def _executer(dossier, auteur, nom, args, etat_session):
+    """Un assistant autorisé à écrire achève lui-même un enregistrement interrompu ; en lecture seule, il le signale."""
+    def faire():
+        return _appeler(dossier, auteur, nom, args, etat_session.get("annulation"))
+    return stockage.avec_reprise(dossier, auteur, faire) if etat_session.get("ecriture") else faire()
 
 
 def _appeler(dossier, auteur, nom, args, session=None):
@@ -410,7 +417,7 @@ def traiter(message, dossier, auteur, etat_session):
                     resultat["structuredContent"] = photo
                     resultat["resultType"] = "complete"
                 return _reponse(ident, resultat, moderne=moderne)
-            donnees = _filtrer_champs(_appeler(dossier, auteur, str(nom), args, etat_session.get("annulation")), set(etat_session.get("masques", [])))
+            donnees = _filtrer_champs(_executer(dossier, auteur, str(nom), args, etat_session), set(etat_session.get("masques", [])))
             return _reponse(ident, _resultat(donnees, moderne=moderne),
                             moderne=moderne)
         except Erreur as e:

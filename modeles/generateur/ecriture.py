@@ -17,7 +17,7 @@ from openpyxl.worksheet.protection import SheetProtection
 from . import catalogue, schema, textes
 from .modele import compter_tubes, etiquette, gabarit_boite, lettre_ligne, rangees_tiroirs
 from .schema import Col, onglet, valeur, valeurs
-from .texte_securise import ecrire_cellule, proteger_csv
+from .texte_securise import ecrire_cellule, proteger_csv, sans_formule
 
 # --- Styles ------------------------------------------------------------------
 
@@ -176,7 +176,7 @@ def feuille_lisez_moi(wb, titre, lignes):
 
 def enregistrer(wb, chemin):
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(chemin)
+    sans_formule(wb).save(chemin)
 
 
 # --- Plan d'un appareil -------------------------------------------------------------

@@ -20,7 +20,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, telephone
+from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, stockage, telephone
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -75,6 +75,11 @@ def contexte_utilisateur(mode, auteur, session=""):
     else:
         source = f"local\0{auteur}"
     return hashlib.sha256(source.encode("utf-8")).hexdigest()[:32]
+
+
+def meme_secret(recu, attendu):
+    """Comparaison à temps constant ; un accent dans le texte reçu ne la fait pas échouer."""
+    return secrets.compare_digest(recu.encode("utf-8", "surrogatepass"), attendu.encode("utf-8"))
 
 
 def scoper_index(contenu, inventaire_id, contexte):
@@ -135,10 +140,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
 
         def handle_one_request(self):
             super().handle_one_request()
-            if getattr(self, "path", "").startswith("/api/fermer"):
-                if not double:    # fermer la page du téléphone ne ferme pas celle de l'ordinateur
-                    vie["fermeture"] = time.monotonic()
-            elif getattr(self, "path", None):
+            if getattr(self, "path", None) and not self.path.startswith("/api/fermer"):
                 vie["derniere"], vie["fermeture"] = time.monotonic(), None
 
         def _repondre(self, statut, corps, type_, entetes=(), reprise=False):
@@ -161,12 +163,16 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; "
                              "style-src 'self' 'unsafe-inline'; "
                              "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
+            self._proteger()
             for cle, valeur in entetes:
                 self.send_header(cle, valeur)
             self.end_headers()
             self.wfile.write(corps)
+
+        def _proteger(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
         def _json(self, donnees, statut=200, entetes=()):
             self._repondre(statut, json.dumps(donnees, ensure_ascii=False, default=str).encode(),
@@ -214,8 +220,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return session
 
         def _jeton_valide(self, session):
-            return session is not None and secrets.compare_digest(
-                self.headers.get("X-Cryotheque", ""), session["jeton"])
+            return session is not None and meme_secret(self.headers.get("X-Cryotheque", ""), session["jeton"])
 
         def _api(self, fonction, reprise=False, attendre=True):
             """attendre : passe après les autres demandes ; inutile à ce qui ne touche pas aux classeurs."""
@@ -225,7 +230,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             statut = 200
             try:
                 with un_a_la_fois if attendre else contextlib.nullcontext():
-                    corps = json.dumps(fonction(), ensure_ascii=False, default=str).encode()
+                    resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
+                    corps = json.dumps(resultat, ensure_ascii=False, default=str).encode()
             except Erreur as e:
                 statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
             except Exception as e:  # l'interface doit toujours recevoir une explication
@@ -253,6 +259,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             self.send_header("Content-Length", str(len(corps)))
             self.send_header("Content-Disposition", f'attachment; filename="{nom}"')
             self.send_header("Cache-Control", "no-store")
+            self._proteger()
             self.end_headers()
             self.wfile.write(corps)
 
@@ -378,13 +385,15 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     tentatives[ip] = recentes
                     if len(recentes) >= 10:
                         return self._json(dict(erreur="TROP_ESSAIS", message="Trop d'essais. Attendez cinq minutes."), 429)
+                    recentes.append(maintenant)    # compté avant la vérification : cent essais simultanés n'en font pas cent
                 nom_valide = (bool(nom) and len(nom) <= 60
                               and all(ord(c) >= 32 and ord(c) != 127 for c in nom)
                               and not nom.lstrip().startswith(("=", "+", "-", "@")))
-                if not nom_valide or not secrets.compare_digest(saisie, code):
-                    with verrou_tentatives:
-                        tentatives.setdefault(ip, []).append(maintenant)
+                if not nom_valide or not meme_secret(saisie, code):
                     return self._json(dict(erreur="CONNEXION_REFUSEE", message="Code ou nom invalide."), 403)
+                with verrou_tentatives:
+                    if maintenant in tentatives.get(ip, []):
+                        tentatives[ip].remove(maintenant)
                 with verrou_sessions:
                     for ident, session in list(sessions.items()):
                         if maintenant - session["derniere"] > delai_session:
@@ -400,8 +409,9 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     + ("; Secure" if securise else "")),))
             if chemin == "/api/fermer":  # navigator.sendBeacon : pas d'en-tête possible, jeton dans l'adresse
                 session = self._session()
-                ok = self._jeton_valide(session) and secrets.compare_digest(
-                    parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
+                ok = session is not None and meme_secret(parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
+                if ok and not double:    # fermer la page du téléphone ne ferme pas celle de l'ordinateur
+                    vie["fermeture"] = time.monotonic()
                 return self._repondre(204 if ok else 403, b"", "text/plain")
             if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour",
                               "/api/sauvegarde", "/api/labguru", "/api/telephone"):
@@ -502,7 +512,8 @@ def _surveiller(serveur):
 
 def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False, essai=False):
     print("Lecture de l'inventaire…", flush=True)
-    api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
+    lire = lambda: api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
+    lire() if essai else stockage.avec_reprise(dossier, auteur, lire)
     if essai:  # demandé par la mise à jour avant de poser cette version : rien n'est ouvert ni modifié
         for nom in ("index.html", "app.js", "3d/catalogue.json"):
             lire_interface(nom)
@@ -567,8 +578,8 @@ def partager(dossier, port=8765, certificat=None, cle_privee=None):
     except (OSError, ssl.SSLError) as e:
         raise Erreur("USAGE", f"Certificat HTTPS invalide : {e}") from e
     from .excel import mettre_a_niveau_numerotation
+    stockage.avec_reprise(dossier, "Cryothèque", lambda: api.etat(dossier))
     mettre_a_niveau_numerotation(lecture.dossier_inventaire(dossier))
-    api.etat(dossier)
     serveur = creer(dossier, "", port, partager=True, securise=True)
     try:
         securiser(serveur, contexte)

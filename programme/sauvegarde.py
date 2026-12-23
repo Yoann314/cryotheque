@@ -43,7 +43,7 @@ def rassembler(source, telle_quelle=False):
     saisies encore à confirmer. Une sauvegarde automatique ne doit pas attendre que quelqu'un ferme Excel.
     """
     source = Path(source)
-    with stockage.Verrou(source, "sauvegarde"):
+    with stockage.Verrou(source, "sauvegarde", reprendre=True):
         stockage.exiger_aucune_transaction(source)
         lot, rapprochement = application.consulter(source)
         if not telle_quelle:

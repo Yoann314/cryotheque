@@ -7,6 +7,8 @@ from datetime import date, datetime, timedelta
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from modeles.generateur.texte_securise import sans_formule
+
 from . import metier
 from .lecture import normaliser
 
@@ -289,7 +291,7 @@ def en_excel(inv, journal=()):
                   ("Net change", "Solde")],
              [[x["mois"], x["creations"], x["retraits"], x["net"]] for x in stats["evolution"]], anglais)
     sortie = io.BytesIO()
-    wb.save(sortie)
+    sans_formule(wb).save(sortie)
     return sortie.getvalue()
 
 

@@ -79,6 +79,15 @@ def demander_dossier():
     raise Erreur("USAGE", "La fenêtre de choix n'existe pas sur ce poste. Collez le chemin du dossier.")
 
 
+def dossier_personnel():
+    """~/.cryotheque, fermé aux autres comptes : il contient le jeton Labguru et la clé du certificat."""
+    base = Path.home() / DOSSIER_PERSONNEL
+    base.mkdir(mode=0o700, exist_ok=True)
+    with contextlib.suppress(OSError):
+        base.chmod(0o700)
+    return base
+
+
 class Copies:
     def __init__(self, dossier, seul=None, partage=False):
         self.racine = Path(dossier).resolve()
@@ -105,8 +114,7 @@ class Copies:
         return lus if isinstance(lus, dict) else {}
 
     def regler(self, **changements):
-        base = Path.home() / DOSSIER_PERSONNEL
-        base.mkdir(exist_ok=True)
+        base = dossier_personnel()
         temporaire = base / f".{REGLAGES}.{os.getpid()}.tmp"
         temporaire.write_text(json.dumps({**self._tous(), str(self.source): {**self.reglages(), **changements}},
                                          ensure_ascii=False, indent=1), encoding="utf-8")

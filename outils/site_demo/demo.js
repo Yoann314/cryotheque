@@ -8,26 +8,33 @@
   const ACCUEIL = 2000;   // le logo d'accueil reste au moins deux secondes, même si tout est prêt avant
   const moteur = new Worker("demo-moteur.js", { type: "module" });
   const attentes = new Map();
-  let numero = 0, pret = false, voile, message;
+  let numero = 0, pret = false, voile, message, derniere = { etape: "moteur" };
 
   moteur.onmessage = ({ data }) => {
     if (data.etape) return avancer(data);
     const suite = attentes.get(data.id);
     attentes.delete(data.id);
     if (!pret) { pret = true; setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now())); }
+    if (data.panne) console.error("Démonstration :", data.panne);
     suite?.(new Response([204, 304].includes(data.statut) ? null : data.corps, { status: data.statut, headers: data.entetes }));
   };
   moteur.onerror = () => avancer({ etape: "echec" });
 
   function avancer({ etape, detail }) {
+    derniere = { etape, detail };   // la page n'est peut-être pas encore dessinée
     const textes = {
       moteur: dire("Chargement du programme (une dizaine de Mo la première fois)…", "Loading the program (about 10 MB the first time)…"),
       inventaire: dire("Ouverture du laboratoire de démonstration…", "Opening the demo lab…"),
-      echec: dire("La démonstration n'a pas pu démarrer. Essayez avec un navigateur récent, ou sur un ordinateur.",
-        "The demo could not start. Please try a recent browser, or a computer."),
+      echec: dire("La démonstration n'a pas pu démarrer. Vérifiez la connexion, ou essayez avec un navigateur récent ou un ordinateur.",
+        "The demo could not start. Check your connection, or try a recent browser or a computer."),
     };
     if (message) message.textContent = textes[etape];
-    if (etape === "echec") { voile?.classList.add("echec"); console.error("Démonstration :", detail || ""); }
+    if (etape !== "echec") return;
+    console.error("Démonstration :", detail || "");
+    if (!voile || voile.classList.contains("echec")) return;
+    voile.classList.add("echec");
+    voile.append(Object.assign(document.createElement("button"), { type: "button", textContent: dire("Réessayer", "Try again"),
+      onclick: () => location.reload() }));
   }
 
   const reseau = window.fetch.bind(window);
@@ -64,6 +71,7 @@
       #demo-voile i { width: 180px; height: 4px; border-radius: 2px; overflow: hidden; background: #cddaE7; }
       #demo-voile i::after { content: ""; display: block; width: 40%; height: 100%; background: #2f74b5; animation: demo-attente 1.4s ease-in-out infinite alternate; }
       #demo-voile.echec i { display: none; }
+      #demo-voile button { font: inherit; font-weight: 600; padding: 10px 20px; border: 0; border-radius: 12px; background: #1d5c96; color: #fff; }
       @keyframes demo-attente { to { transform: translateX(150%); } }
       @media (prefers-reduced-motion: reduce) { #demo-voile i::after { animation: none; width: 100%; } }
       @media print { #demo-voile { display: none; } }`;
@@ -77,7 +85,7 @@
       message = document.createElement("p");
       voile.append(logo, titre, document.createElement("i"), message);
       document.body.append(voile);
-      avancer({ etape: "moteur" });
+      avancer(derniere);
     }
   });
 })();

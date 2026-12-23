@@ -133,6 +133,8 @@ Nothing is changed or deleted in Labguru: Cryothèque reads, and only adds what 
 
 ## Use a phone
 
+Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is no app to install.
+
 1. On the computer, open **☰ › Phone**, then **Allow phones**.
 2. Scan the code on the screen with the phone's camera, then open the link.
 3. The first time, the phone shows a warning: the certificate comes from your computer, not from an authority. Choose to continue.

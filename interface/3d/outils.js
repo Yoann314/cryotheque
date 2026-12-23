@@ -39,16 +39,36 @@ export function pave(l, h, p, mat, { rayon = 0, contour = 0, ombre = true } = {}
   return m;
 }
 
+/* Mémoire des textures dessinées. Un ordinateur les garde deux fois plus fines que leur dessin. Un téléphone
+ * ferme la page dès qu'elle dépasse quelques centaines de Mo : chaque image y est bornée, et celles que la
+ * scène ne montre plus sont libérées aussitôt (voir alleger). */
+export const memoireComptee = () => globalThis.memoireComptee?.() === true;
+const POINTS_TELEPHONE = 100_000;   // par image
+const budget = () => (memoireComptee() ? 16e6 : 160e6);   // octets gardés en cache
+let octets = 0;
+
+/** Toile 2D de largeur × hauteur (en points de dessin). `points` : taille maximale sur téléphone.
+ * Un très grand inventaire dessine ses dernières étiquettes moins finement plutôt que de saturer la mémoire. */
+export function creerToile(largeur, hauteur, points = POINTS_TELEPHONE) {
+  const plein = octets > budget() * 2;
+  const finesse = memoireComptee() ? Math.min(1.25, Math.sqrt(points / (plein ? 3 : 1) / (largeur * hauteur))) : plein ? 1.2 : 2;
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(largeur * finesse)); c.height = Math.max(1, Math.round(hauteur * finesse));
+  const g = c.getContext("2d");
+  g.scale(finesse, finesse);
+  return { c, g };
+}
+
+const poids = ({ image }) => image.width * image.height * 4;
+function garder(cle, tex) { etiquettes.set(cle, tex); octets += poids(tex); }
+
 /** Texture d'étiquette : quelques lignes de texte centrées sur un fond. */
 export const etiquettes = new Map();
 
 export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur = 256, hauteur = 128, taille = 34 } = {}) {
   const cle = [lignes.join("\n"), fond, encre, largeur, hauteur, taille].join("|");
   if (etiquettes.has(cle)) return etiquettes.get(cle);
-  const c = document.createElement("canvas");
-  c.width = largeur * 2; c.height = hauteur * 2;
-  const g = c.getContext("2d");
-  g.scale(2, 2);
+  const { c, g } = creerToile(largeur, hauteur);
   if (fond) { g.fillStyle = fond; g.fillRect(0, 0, largeur, hauteur); }
   g.fillStyle = encre; g.textAlign = "center"; g.textBaseline = "middle";
   const n = lignes.length;
@@ -65,23 +85,20 @@ export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  etiquettes.set(cle, tex);
+  garder(cle, tex);
   return tex;
 }
 
-/** Texture dessinée à la main (en points, rendue deux fois plus fine), gardée dans le même cache. */
-export function toile(cle, largeur, hauteur, dessin) {
+/** Texture dessinée à la main (en points), gardée dans le même cache. */
+export function toile(cle, largeur, hauteur, dessin, points) {
   const c0 = `toile|${langue()}|${cle}|${largeur}x${hauteur}`;
   if (etiquettes.has(c0)) return etiquettes.get(c0);
-  const c = document.createElement("canvas");
-  c.width = largeur * 2; c.height = hauteur * 2;
-  const g = c.getContext("2d");
-  g.scale(2, 2);
+  const { c, g } = creerToile(largeur, hauteur, points);
   dessin(g);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  etiquettes.set(c0, tex);
+  garder(c0, tex);
   return tex;
 }
 
@@ -205,11 +222,32 @@ export function vider(scene) {
   scene.clear();
 }
 
-/** Les étiquettes en cache sont libérées quand le cache grossit trop (textes changés). */
+/** Scènes affichées par l'application, et autres caches à vider avec les étiquettes. */
+export const scenesVues = new Set(), autresCaches = new Set();
+
+/** Quand le cache dépasse son budget, libère les textures qu'aucune scène affichée ne montre plus. */
 export function alleger() {
-  if (etiquettes.size < 400) return;
+  if (octets < budget()) return;
+  const vues = new Set();
+  for (const scene of scenesVues) scene.traverse((o) => {
+    for (const m of Array.isArray(o.material) ? o.material : [o.material])
+      for (const v of m ? Object.values(m) : []) if (v?.isTexture) vues.add(v);
+  });
+  for (const [cle, t] of etiquettes) if (!vues.has(t)) {
+    t.dispose();
+    etiquettes.delete(cle);
+    if (memoireComptee()) t.image.width = t.image.height = 0;   // Safari garde sinon la toile longtemps après
+  }
+  for (const cache of autresCaches) cache.clear();
+  octets = 0;
+  for (const t of etiquettes.values()) octets += poids(t);
+}
+
+/** La carte graphique a tout perdu : les textures seront redessinées. */
+export function oublierEtiquettes() {
   for (const t of etiquettes.values()) t.dispose();
   etiquettes.clear();
+  octets = 0;
 }
 
 /** Température telle que l'utilisateur veut la lire (°C ou °F, préférence de preferences.js).

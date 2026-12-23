@@ -41,6 +41,30 @@
     "es": "El laboratorio de prueba tiene un tanque de nitrógeno con seis canastillas.",
     "zh": "试用实验室包含一个装有六个提筒的液氮罐。",
     "ko": "시험용 실험실에 캐니스터 6개가 든 질소 탱크가 있습니다."
+   },
+   {
+    "fr": "Téléphone : la 3D prend dix fois moins de mémoire, la page ne se ferme plus toute seule.",
+    "en": "Phone: 3D uses ten times less memory, so the page no longer closes by itself.",
+    "de": "Telefon: 3D braucht zehnmal weniger Speicher, die Seite schließt sich nicht mehr von selbst.",
+    "es": "Teléfono: el 3D usa diez veces menos memoria y la página ya no se cierra sola.",
+    "zh": "手机：3D 占用的内存减少到十分之一，页面不再自行关闭。",
+    "ko": "휴대전화: 3D 메모리 사용량이 10분의 1로 줄어 페이지가 저절로 닫히지 않습니다."
+   },
+   {
+    "fr": "Après une coupure de courant pendant un enregistrement, Cryothèque le termine seule à la réouverture.",
+    "en": "After a power cut during a save, Cryothèque completes it by itself when reopened.",
+    "de": "Nach einem Stromausfall beim Speichern schließt Cryothèque den Vorgang beim nächsten Öffnen selbst ab.",
+    "es": "Tras un corte de luz durante un guardado, Cryothèque lo completa sola al volver a abrirla.",
+    "zh": "保存过程中断电后，重新打开 Cryothèque 时会自动完成保存。",
+    "ko": "저장 중 정전이 되어도 Cryothèque를 다시 열면 저장이 자동으로 완료됩니다."
+   },
+   {
+    "fr": "Prêter une boîte entière ne bloque plus l'inventaire. Les imports lisent mieux les dates et refusent les fichiers démesurés.",
+    "en": "Lending a whole box no longer blocks the inventory. Imports read dates better and refuse oversized files.",
+    "de": "Das Ausleihen einer ganzen Box blockiert das Inventar nicht mehr. Importe lesen Daten besser und lehnen übergroße Dateien ab.",
+    "es": "Prestar una caja entera ya no bloquea el inventario. Las importaciones leen mejor las fechas y rechazan los archivos desmesurados.",
+    "zh": "借出整盒不再导致库存无法读取。导入时日期识别更准确，并会拒绝过大的文件。",
+    "ko": "박스 전체를 대여해도 더 이상 인벤토리가 막히지 않습니다. 가져오기는 날짜를 더 정확히 읽고 지나치게 큰 파일은 거부합니다."
    }
   ]
  },

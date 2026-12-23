@@ -4,7 +4,7 @@ import hashlib
 import io
 
 from modeles.generateur.ecriture import construire_classeur_plans
-from modeles.generateur.texte_securise import ecrire_cellule
+from modeles.generateur.texte_securise import ecrire_cellule, sans_formule
 
 from . import lecture, vue_spatiale
 from .erreurs import Erreur
@@ -41,7 +41,7 @@ def preparer(inv, revisions):
             ws.sheet_view.tabSelected = ws == plan
         wb.active = 0
         tampon = io.BytesIO()
-        wb.save(tampon)
+        sans_formule(wb).save(tampon)
         octets = tampon.getvalue()
         contenu[nom] = octets
         fichiers.append(dict(appareil=appareil.id, nom=appareil.nom, chemin=nom,

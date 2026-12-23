@@ -2374,7 +2374,7 @@ html #impression :is(h1, h2, h3, th), html .apercu-plan-porte :is(h3, th) { colo
 html.telephone-possible #version-telephone { display: inline-flex; }
 html.telephone #scanner-direct { display: inline-flex; align-items: center; justify-content: center; }
 html.telephone :is(#filtres-bouton, #renommer-labo, #retablir, #appareils, #importer, #configuration, #sauvegarde, #labguru, #telephones,
-  #mise-a-jour, #historique, #corbeille, #salle-attente, #scanner, #visite-guidee, .lien-palettes, #effacer-donnees-locales, .menu-contenu > hr,
+  #mise-a-jour, #historique, #corbeille, #salle-attente, #scanner, .lien-palettes, #effacer-donnees-locales, .menu-contenu > hr,
   #poignee-fiche, #menu-compte, #menu-maj, .transit3d, .corbeille3d, .infobulle, .bulle3d) { display: none !important; }
 html.telephone { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 html.telephone body.appli { height: 100dvh; }
@@ -2432,6 +2432,8 @@ html[data-verre].telephone #fiche.haute { background: rgb(var(--nuit)); }
 .tel-ajout form input { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-height: 44px; }
 .tel-ajout form input:only-of-type:not(:has(~ select)) + button { grid-column: 1 / -1; }
 .tel-accueil, .tel-boites { display: block; }
+.tel-pause { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 14px; }
+.tel-pause p { flex: 1; margin: 0; }
 .tel-salle { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
 .tel-salle select { flex: 1; min-height: 44px; }
 .tel-appareils { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }

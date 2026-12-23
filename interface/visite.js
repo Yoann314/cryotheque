@@ -36,14 +36,15 @@ function ouvrirVisite() {
   ouvrirBoite(id);
 }
 
+/** telephone : étape montrée aussi (true) ou seulement (« seul ») sur téléphone, où l'écran n'a ni onglets ni tableur. */
 const ETAPES_VISITE = [
-  { cible: "#vue", preparer: () => vueVisite("3d"),
+  { cible: "#vue", preparer: () => vueVisite("3d"), telephone: true,
     titre: "Bienvenue dans Cryothèque 👋",
     texte: "Une minute pour voir les gestes de base, sur votre propre inventaire. Rien ne sera modifié. Tout est enregistré dans les fichiers Excel de l'équipe." },
   { cible: "#appareils",
     titre: "Les appareils",
     texte: "Chaque onglet est un appareil : congélateur, frigo, cuve d'azote. Le ＋ en ajoute un ; le bouton de gauche change de salle." },
-  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("3d", exempleVisite.boite.appareil),
+  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("3d", exempleVisite.boite.appareil), telephone: true,
     titre: "Ouvrir un appareil",
     texte: "Un clic sur un appareil ouvre sa porte. Glissez pour tourner autour, molette ou pincement pour zoomer." },
   { cible: "#vue", si: () => exempleVisite.boite, preparer: () => { vueVisite("3d"); revelerEn3D(exempleVisite.boite.id); },
@@ -52,6 +53,12 @@ const ETAPES_VISITE = [
   { cible: "#vue", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
     titre: "Dans la boîte",
     texte: "La boîte s'ouvre sur ses tubes. Cliquez un tube pour le prendre, un trou libre pour y ranger ; glissez un tube pour le déplacer." },
+  { cible: "#fiche", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(), telephone: "seul",
+    titre: "Dans la boîte",
+    texte: "Touchez un tube pour voir sa fiche, le sortir, le remettre ou le déplacer." },
+  { cible: "#scanner-direct", preparer: () => vueVisite("3d"), telephone: "seul",
+    titre: "Chercher",
+    texte: "Tapez un nom en haut, ou scannez l'étiquette d'une boîte ou d'un tube avec l'appareil photo." },
   { cible: "#fiche .tableau-boite-defilement", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
     titre: "Le tableau des tubes",
     texte: "Chaque ligne est un tube. Cliquez une cellule pour l'écrire, comme dans un tableur. Colonnes choisit les variables affichées et leur ordre." },
@@ -97,7 +104,7 @@ function demarrerVisite() {
   const projecteur = h("div", { class: "visite-projecteur", "aria-hidden": "true" });
   const bulle = h("div", { class: "visite-bulle", role: "dialog", "aria-modal": "true", "aria-live": "polite" });
   document.body.append(voile, projecteur, bulle);
-  visite = { etape: 0, etapes: ETAPES_VISITE.filter((e) => !e.si || e.si()), depart, voile, projecteur, bulle,
+  visite = { etape: 0, etapes: ETAPES_VISITE.filter((e) => (enTelephone() ? e.telephone : e.telephone !== "seul") && (!e.si || e.si())), depart, voile, projecteur, bulle,
     // Ce qui est montré bouge encore après le changement d'étape (fiche qui s'ouvre, résultats qui arrivent).
     suivi: setInterval(placerVisite, 200) };
   document.addEventListener("keydown", toucheVisite, true);
