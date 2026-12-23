@@ -291,7 +291,8 @@ def rejouer(ctx, dossier, p):
 
 def signature(p, auteur):
     """Qui a fait les mouvements, puis qui les a reçus : l'historique garde les deux."""
-    nom = " ".join(str((p.get("retour") or {}).get("auteur") or "").split())
+    retour = p.get("retour")
+    nom = " ".join(str((retour if isinstance(retour, dict) else {}).get("auteur") or "").split())
     if not nom or nom == auteur or len(nom) > 60 or not nom.isprintable() or nom.startswith(("=", "+", "-", "@")):
         return auteur
     return f"{nom} / {auteur}"

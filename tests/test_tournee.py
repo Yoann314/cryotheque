@@ -148,6 +148,11 @@ class Tournee(Base):
             self.assertEqual(self.tube(self.a, t)["statut"], "sorti")
             api.agir(t, dict(action="modifier_tube", parametres=dict(tube=self.a, statut="present"), appliquer=True), "Alice")
 
+    def test_retour_qui_n_est_qu_un_texte(self):
+        for retour in ("CRYOTOURNEE1", ["x"], None):
+            with self.subTest(retour), self.assertRaisesRegex(Erreur, "pas un retour"):
+                api.agir(self.d, dict(action="recevoir_tournee", parametres=dict(retour=retour)), "Bob")
+
     def test_retour_etranger_ou_abime(self):
         for retour in (None, {}, dict(id="x", mouvements=[]), dict(id=self.fiche["id"], mouvements=[{}]), dict(id=self.fiche["id"])):
             with self.subTest(retour), self.assertRaises(Erreur):
