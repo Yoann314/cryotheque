@@ -409,7 +409,7 @@ class _Page:
             self._ligne(ws, r, [b.contenu, piece, a.nom, place_en_clair(a, b, L), adresse,
                                 inv.remplissage(b, self.comptes[b.id]) or None, ", ".join(dict.fromkeys(tags)) or None,
                                 " · ".join(alertes) or None, b.date_entree, b.remarques or None, self.t("nature_boite")],
-                        (chemin, *lieu), (b.contenu, piece, a.nom, adresse, *tags, *alertes, b.remarques,
+                        (chemin, *lieu), (b.contenu, piece, a.nom, adresse, *tags, *alertes, b.remarques, inv.format_cherchable(b),
                                            *sorted(filter(None, dedans.get(b.id, ())))))
             couleur = tag.couleur if tag else FOND_BOITE_SANS_TAG
             ws.cell(r, 1).fill = teintes.get(couleur) or teintes.setdefault(couleur, remplir(couleur))

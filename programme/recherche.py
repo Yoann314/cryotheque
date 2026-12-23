@@ -130,7 +130,8 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
         herites = inv.tags_herites_boite(b)
         if motif and not fnmatch.fnmatchcase(normaliser(adr), motif):
             continue
-        if tags_ok(b.tags + herites) and _correspond(clauses, [b.id, adr, b.contenu, b.remarques, b.risque] + b.tags + herites):
+        if tags_ok(b.tags + herites) and _correspond(clauses, [b.id, adr, b.contenu, b.remarques, b.risque,
+                                                                   inv.format_cherchable(b)] + b.tags + herites):
             boites.append(dict(id=b.id, adresse=adr, contenu=b.contenu, risque=b.risque,
                                tags=b.tags, tags_herites=herites))
     ids = {b.id for b in inv.boites}

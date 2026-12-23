@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from modeles.generateur import demos
 from modeles.generateur.ecriture import construire_classeur_appareil, ecrire_inventaire, encre_sur
-from programme import api, application, fichiers, lecture, metier, vue_spatiale
+from programme import api, application, fichiers, lecture, metier, recherche, vue_spatiale
 from programme.erreurs import Erreur
 from tests import aides
 
@@ -190,6 +190,8 @@ class Protection(Base):
         boite = next(b for b in inv.boites if b.appareil == app.id)
         libre = replace(boite, id="BX999", place=2, gabarit="GB10", contenu="Falcon en vrac")
         inv.boites.append(libre)
+        self.assertEqual([b["id"] for b in recherche.chercher(inv, "falcon")[0]], ["BX999"])
+        self.assertEqual((inv.format_cherchable(boite), inv.format_cherchable(libre)), ("", "4 Falcon horizontaux"))
         inv.tubes.append(replace(inv.tubes[0], id="TU999", boite=libre.id, ligne=None, colonne=None, nom="PBS stérile"))
         wb, _cases, grilles = construire_classeur_appareil(inv, app.id)
         plan, tubes = wb.worksheets[0], wb.worksheets[1]

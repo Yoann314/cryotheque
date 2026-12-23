@@ -301,6 +301,11 @@ class Inventaire:
     def g_rack(self, ident):
         return self.gabarits_racks.get(ident) or gabarit_rack(ident)
 
+    def format_cherchable(self, b):
+        """Ce qu'on tape pour retrouver une boîte à sa forme : « falcon », « lames », « sachet ». Vide pour une grille banale."""
+        nom = self.g_boite(b.gabarit)["noms"][0 if self.langue == "fr" else 1] or ""
+        return "" if nom.startswith(("Grille ", "Grid ")) else nom
+
     def g_boite(self, ident):
         return self.gabarits_boites.get(ident) or gabarit_boite(ident)
 
