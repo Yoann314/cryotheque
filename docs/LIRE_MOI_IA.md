@@ -125,8 +125,8 @@ Configuration (appareils, racks, tiroirs, gabarits, tags, types d'échantillons)
 ./cryotheque action dupliquer_appareil --parametres '{"appareil": "FIFI", "nom": "FIFI 2"}'
 ./cryotheque action ajouter_rack --parametres '{"appareil": "FIFI", "etage": 2}'
 ./cryotheque action retirer_rack --parametres '{"rack": "FIFI-2-5"}'   # refusé s'il contient des boîtes
-./cryotheque action modifier_tag --parametres '{"tag": "Mathilde P", "nom": "Mathilde Periou"}'
-./cryotheque action fusionner_tags --parametres '{"garder": "Mathilde Periou", "absorber": "MP"}'
+./cryotheque action modifier_tag --parametres '{"tag": "Alice M", "nom": "Alice Martin"}'
+./cryotheque action fusionner_tags --parametres '{"garder": "Alice Martin", "absorber": "AM"}'
 ./cryotheque action ajouter_champ --parametres '{"type": "Tissu animal", "libelle": "Poids", "genre": "nombre", "unite": "g"}'
 ./cryotheque action modifier_tube --parametres '{"tube": "TU42", "champs": {"lignee": "ELS 381"}}'
 ./cryotheque action changer_format_boite --parametres '{"boite": "BX17", "gabarit": "GB02"}'

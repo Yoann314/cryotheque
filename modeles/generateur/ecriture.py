@@ -428,17 +428,15 @@ def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None)
             j += 1
         col_groupe.append(j)
         for k in range(n):
-            ws.column_dimensions[get_column_letter(j + k)].width = 13
+            ws.column_dimensions[get_column_letter(j + k)].width = 13 if sum(n for _, n in groupes) > 3 else 24
         j += n
     derniere_col = j - 1
 
     type_txt = valeur("type_appareil", app.type, L)
     ws.cell(row=1, column=1, value=f"{app.nom} — {type_txt}, {textes.temperature(app, L)}").font = police(bold=True, size=16)
-    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(derniere_col - 4, 2))
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(derniere_col, 8))
     info = textes.t("maj", L).format(date=inv.date.strftime("%d/%m/%Y"), auteur=inv.auteur)
-    c = ws.cell(row=1, column=derniere_col, value=info)
-    c.font = police(italic=True, color=GRIS)
-    c.alignment = Alignment(horizontal="right")
+    ws.cell(row=3, column=3, value=info).font = police(italic=True, size=9, color=GRIS)
     ligne_regle = textes.t("regle_plan", L)
     if app.tags:
         ligne_regle = f"Tags : {' · '.join(app.tags)}.   " + ligne_regle

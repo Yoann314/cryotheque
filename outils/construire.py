@@ -202,20 +202,20 @@ def construire_pyz(cible, compiles=True):
     import et_xmlfile
     import openpyxl
     cible.parent.mkdir(parents=True, exist_ok=True)
+    sources = [(RACINE / "modeles" / "__init__.py", "modeles/__init__.py")]
     with zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("__main__.py", PRINCIPAL)
         for dossier in ("programme", "modeles/generateur", "interface"):
-            for f, nom in _fichiers(RACINE / dossier, RACINE):
-                z.write(f, nom)
+            sources += _fichiers(RACINE / dossier, RACINE)
         z.writestr("programme/edition.json", json.dumps(edition()))
-        z.write(RACINE / "modeles" / "__init__.py", "modeles/__init__.py")
         for mod in (openpyxl, et_xmlfile):
             base = Path(mod.__file__).parent
-            for f, nom in _fichiers(base, base.parent):
-                if f.suffix == ".py" or f.suffix in (".typed", ".txt"):
-                    z.write(f, nom)
-        for nom in [n for n in z.namelist() if n.endswith(".py") and n != "__main__.py"] if compiles else ():
-            source = z.read(nom)
+            sources += [(f, nom) for f, nom in _fichiers(base, base.parent) if f.suffix in (".py", ".typed", ".txt")]
+        for f, nom in sources:
+            z.write(f, nom)
+            if not compiles or f.suffix != ".py":
+                continue
+            source = f.read_bytes()
             code = compile(source, nom, "exec", dont_inherit=True)
             # En-tête d'un .pyc que Python ne compare pas à sa source : ils sont écrits ensemble, ici.
             z.writestr(nom + "c", importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little")

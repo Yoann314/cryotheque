@@ -1183,7 +1183,7 @@ def modifier_tag(inv, nom, nouveau_nom=None, categorie=None, couleur=None, synon
 
 
 def fusionner_tags(inv, garder, absorber):
-    """« Mathilde P » + « Mathilde Periou » : le second disparaît, son nom devient un synonyme."""
+    """« Alice M » + « Alice Martin » : le second disparaît, son nom devient un synonyme."""
     a, b = trouver_tag(inv, garder), trouver_tag(inv, absorber)
     if a is b:
         raise Erreur("USAGE", "Choisissez deux tags différents.")

@@ -514,7 +514,7 @@ def analyser_geometrie(source):
 # --- Construction de l'inventaire ------------------------------------------------------------
 
 class Personnes:
-    """Regroupe les mentions d'une même personne (« Mathilde », « Mathilde P », « Mathilde Periou »)."""
+    """Regroupe les mentions d'une même personne (« Alice », « Alice M », « Alice Martin »)."""
 
     def __init__(self):
         self.mentions = defaultdict(set)  # prénom plat → {nom}

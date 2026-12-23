@@ -563,7 +563,7 @@ function configTags() {
             h("td", {}, h("input", { value: t.nom, id: `${id}-nom`, "aria-label": `Nom du tag ${t.nom}` })),
             h("td", {}, selection("categorie", categories.some(([n]) => n === t.categorie) ? categories : [[t.categorie, termeFourni(t.categorie)], ...categories],
               t.categorie, { id: `${id}-categorie`, "aria-label": `Catégorie de ${t.nom}` })),
-            h("td", {}, h("input", { value: t.synonymes, id: `${id}-synonymes`, placeholder: "ex. Mathilde P", "aria-label": `Synonymes de ${t.nom}` })),
+            h("td", {}, h("input", { value: t.synonymes, id: `${id}-synonymes`, placeholder: "ex. Alice M", "aria-label": `Synonymes de ${t.nom}` })),
             h("td", { class: "nombre" }, String(t.objets)),
             h("td", {}, t.etat === "archive" ? "archivé" : "actif"),
             h("td", {}, ["personne", "person"].includes((t.categorie || "").toLowerCase())

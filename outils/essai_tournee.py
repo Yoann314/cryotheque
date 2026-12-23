@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from functools import partial
 from pathlib import Path
 
@@ -85,8 +86,12 @@ def ouvrir(navigateur, adresse, provisoire):
         appareils = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "available", "--json"], check=True, capture_output=True).stdout)
         iphone = [a for systeme in sorted(appareils["devices"]) if "iOS" in systeme for a in appareils["devices"][systeme] if "iPhone" in a["name"]][-1]
         print("iPhone simulé :", iphone["name"], flush=True)
-        subprocess.run(["xcrun", "simctl", "bootstatus", iphone["udid"], "-b"], check=True, stdout=subprocess.DEVNULL)
-        return subprocess.run(["xcrun", "simctl", "openurl", iphone["udid"], adresse], check=True)
+        for essai in range(4):      # un simulateur à peine démarré refuse parfois sa première adresse
+            subprocess.run(["xcrun", "simctl", "bootstatus", iphone["udid"], "-b"], check=True, stdout=subprocess.DEVNULL)
+            if subprocess.run(["xcrun", "simctl", "openurl", iphone["udid"], adresse]).returncode == 0:
+                return None
+            time.sleep(15)
+        raise OSError("le simulateur d'iPhone n'ouvre pas l'adresse")
     return print("À ouvrir :", adresse, flush=True)
 
 
@@ -114,7 +119,11 @@ def main(navigateur="", port=0):
         gestion = type("Gestion", (Reponses,), dict(essai=essai))
         serveur = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), partial(gestion, directory=str(site_d_essai(Path(provisoire) / "site"))))
         threading.Thread(target=serveur.serve_forever, daemon=True).start()
-        lance = ouvrir(navigateur, f"http://localhost:{serveur.server_port}/tournee/#c={tournee.etat(labo)['cle']}", provisoire)
+        try:
+            lance = ouvrir(navigateur, f"http://localhost:{serveur.server_port}/tournee/#c={tournee.etat(labo)['cle']}", provisoire)
+        except (OSError, subprocess.SubprocessError) as e:
+            signaler("error", f"navigateur non lancé : {type(e).__name__} {e}")
+            return 1
         try:
             if not essai["fin"].wait(PATIENCE):
                 essai["echec"] = f"rien de plus après {PATIENCE} s"

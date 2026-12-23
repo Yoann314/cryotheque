@@ -31,8 +31,8 @@ TEXTES = {
         "Cliquez une réponse : le fichier de l'appareil s'ouvre au bon endroit.",
         "Type in the yellow cell: a tube or box name, a person, a project, an address… then Enter. "
         "Click an answer: the device's file opens at the right place."),
-    "chercher_exemple": ("← Écrivez ici ce que vous cherchez. Plusieurs mots possibles : plasma mathilde",
-                         "← Type here what you are looking for. Several words are fine: plasma mathilde"),
+    "chercher_exemple": ("← Écrivez ici ce que vous cherchez. Plusieurs mots possibles : plasma alice",
+                         "← Type here what you are looking for. Several words are fine: plasma alice"),
     "chercher_rien": ("Rien trouvé. Essayez avec moins de lettres.", "Nothing found. Try fewer letters."),
     "chercher_nombre": ("réponse(s).", "answer(s)."),
     "chercher_trop": ("Les premières sont affichées ; ajoutez un mot pour préciser.",

@@ -1894,7 +1894,7 @@ if (typeof TEXTES !== "undefined") {
     "Enregistrer les modifications": ["Save changes", "Änderungen speichern", "Guardar los cambios", "保存更改", "변경 사항 저장"],
     "Couleur de {}": ["Colour of {}", "Farbe von {}", "Color de {}", "{} 的颜色", "{} 색상"],
     "Nom du tag {}": ["Name of tag {}", "Name des Schlagworts {}", "Nombre de la etiqueta {}", "标签 {} 的名称", "{} 태그 이름"],
-    "ex. Mathilde P": ["e.g. Mathilde P", "z. B. Mathilde P", "ej. Mathilde P", "例如 Mathilde P", "예: Mathilde P"],
+    "ex. Alice M": ["e.g. Alice M", "z. B. Alice M", "ej. Alice M", "例如 Alice M", "예: Alice M"],
     "Synonymes de {}": ["Synonyms of {}", "Synonyme von {}", "Sinónimos de {}", "{} 的同义词", "{} 동의어"],
     "« {} » devient un synonyme de « {} ».": ["“{}” becomes a synonym of “{}”.", "„{}“ wird zum Synonym von „{}“.", "«{}» pasa a ser sinónimo de «{}».", "“{}”将成为“{}”的同义词。", "“{}”이(가) “{}”의 동의어가 됩니다."],
     "Absorber": ["Absorb", "Übernehmen", "Absorber", "合并", "흡수"],

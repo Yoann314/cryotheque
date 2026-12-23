@@ -17,7 +17,7 @@ class PannesPublication(Base):
         with tempfile.TemporaryDirectory() as temporaire:
             for etape in (*chemins, "journal"):
                 with self.subTest(etape=etape):
-                    dossier = Path(temporaire) / etape
+                    dossier = Path(temporaire) / etape.replace(":", "-")
                     shutil.copytree(self.d, dossier)
                     cibles = lecture.chemins(dossier)
 
