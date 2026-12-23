@@ -28,6 +28,7 @@ from .erreurs import Erreur
 
 SERVEURS = ("https://my.labguru.com", "https://eu.labguru.com", "https://cle.inserm.fr")
 REGLAGES = "labguru.json"
+AFFICHES = 40
 PAGES_MAX = 60          # au-delà, seules les plus récentes sont parcourues
 GARDE = 300             # s : une liste déjà lue sert à plusieurs recherches de suite
 REPONSE_MAX = 30_000_000
@@ -178,6 +179,52 @@ class Labguru:
             pages = None
         return [_objet(x) for x in elements], pages
 
+    def _demander_page(self, genre, page, taille, filtres):
+        """Une page triée du plus ancien au plus récent, et le nombre d'éléments ; None si le serveur ne sait pas filtrer."""
+        parametres = {"page": page, "page_size": taille, "meta": "true"}
+        if filtres:
+            parametres.update({"kendo": "true", "filter[logic]": "and"})
+        for i, (champ, operateur, valeur) in enumerate(filtres):
+            parametres.update({f"filter[filters][{i}][field]": champ, f"filter[filters][{i}][operator]": operateur,
+                               f"filter[filters][{i}][value]": valeur})
+        lu = self._demander(genre, parametres)
+        meta = lu.get("meta") if isinstance(lu, dict) and isinstance(lu.get("meta"), dict) else {}
+        elements = next((lu[c] for c in ("data", genre, "items") if isinstance(lu.get(c), list)), None) if meta else None
+        if elements is None or meta.get("page_size") != taille or not isinstance(meta.get("item_count"), int):
+            return None
+        return [_objet(x) for x in elements], meta["item_count"]
+
+    def _chercher_vite(self, genre, mots):
+        """La recherche faite par Labguru lui-même : une seconde, contre une demi-minute pour tout parcourir."""
+        taille = AFFICHES if mots else 15       # sans recherche, les derniers seulement : une expérience pèse lourd
+        filtres = [("title", "contains", m) for m in mots]
+        try:
+            compte = self._demander_page(genre, 1, 1, filtres)
+            if compte is None:
+                return None
+            nombre = compte[1]
+            derniere = -(-nombre // taille)
+            pages = [n for n in (derniere - 1, derniere) if n > 0]
+            if derniere and nombre % taille == 0:
+                pages = pages[-1:]
+            trouves = []
+            with ThreadPoolExecutor(2) as fils:
+                for lu in fils.map(lambda n: self._demander_page(genre, n, taille, filtres), pages):
+                    trouves += lu[0] if lu else []
+            if len(mots) == 1 and mots[0].isdigit():        # le numéro de l'élément
+                par_numero = self._demander_page(genre, 1, 1, [("id", "eq", mots[0])])
+                nouveaux = [x for x in par_numero[0] if str(x.get("id")) == mots[0]] if par_numero else []
+                nombre += len([x for x in nouveaux if x.get("id") not in {y.get("id") for y in trouves}])
+                trouves += nouveaux
+        except Erreur as e:
+            if e.code == "LABGURU_INJOIGNABLE" and any(str(d).startswith("HTTP") for d in e.details or []):
+                return None         # demande inconnue de ce serveur : on parcourt la liste
+            raise
+        normes = [_norme(m) for m in mots]
+        if mots and trouves and not any(all(n in f"{_norme(_nom(x))} {x.get('id')}" for n in normes) for x in trouves):
+            return None             # filtre ignoré par ce serveur
+        return _recents({x.get("id"): x for x in trouves}.values()), nombre
+
     def lister(self, genre):
         """Tous les éléments, les plus récents d'abord ; gardés cinq minutes."""
         r = self.reglages()
@@ -202,19 +249,23 @@ class Labguru:
                     trouves.update((x.get("id"), x) for x in lus)
                 else:
                     complete = False
-            elements = sorted((x for i, x in trouves.items() if i is not None),
-                              key=lambda x: (str(x.get("created_at") or ""), str(x.get("id")).zfill(12)), reverse=True)
+            elements = _recents(trouves.values())
             self.listes = {k: v for k, v in self.listes.items() if k[:2] == cle[:2]}
             self.listes[cle] = (time.monotonic(), elements, complete)
             return elements, complete
 
     def chercher(self, genre, texte):
-        elements, complete = self.lister(genre)
-        mots = _norme(texte).split()
-        gardes = [x for x in elements if all(m in f"{_norme(_nom(x))} {x.get('id')}" for m in mots)]
+        vite = self._chercher_vite(genre, str(texte or "").split()[:8])
+        if vite:
+            (gardes, nombre), complete = vite, True
+        else:
+            elements, complete = self.lister(genre)
+            mots = _norme(texte).split()
+            gardes = [x for x in elements if all(m in f"{_norme(_nom(x))} {x.get('id')}" for m in mots)]
+            nombre = len(gardes)
         return dict(elements=[dict(id=x["id"], titre=_nom(x) or f"n° {x['id']}", auteur=_personne(x),
                                    date=str(x.get("created_at") or "")[:10], lien=self.lien(genre, x))
-                              for x in gardes[:40]], total=len(gardes), complete=complete)
+                              for x in gardes[:AFFICHES]], total=nombre, complete=complete)
 
     def lien(self, genre, x):
         """Adresse de la page dans Labguru, à garder dans la fiche des tubes."""
@@ -294,30 +345,52 @@ class Labguru:
 
     # --- Importer une boîte
 
-    def extraire_boite(self, p):
-        """Contenu d'une boîte Labguru, sous forme de tableau pour la page d'import (aperçu puis confirmation)."""
-        ident = _numero(p.get("boite"))
+    def lire_boite(self, ident):
+        """Nom d'une boîte Labguru et ses tubes, prêts pour l'import (« importer_donnees »)."""
+        ident = _numero(ident)
         boite = _objet(self._demander(f"boxes/{ident}"))
         stocks = next((boite[c] for c in ("stocks", "items", "tubes") if isinstance(boite.get(c), list)), None)
         if stocks is None:
             raise Erreur("FICHIERS_INVALIDES", "Labguru ne donne pas le contenu de cette boîte.")
         nom = _nom(boite) or f"Labguru {ident}"
+        cotes = [str(boite.get(c) or "") for c in ("rows", "cols")]
+        format_ = "x".join(cotes) if all(re.fullmatch(r"\d+", c) and 1 <= int(c) <= 26 for c in cotes) else ""
         lignes = []
         for s in map(_objet, stocks):
             objet = _objet(s.get("stockable")) if isinstance(s.get("stockable"), dict) else {}
             notes = [_texte(s.get(c)) for c in ("description", "lot", "barcode")]
-            lignes.append([
-                _nom(s) or _nom(objet) or f"Stock {s.get('id')}", nom, position(s, boite),
-                _quantite(s),
-                " · ".join(x for x in (_nom(objet) if _nom(objet) != _nom(s) else "", *notes) if x),
-                self.lien("boxes", dict(id=ident))])
+            lignes.append(dict(
+                nom=_nom(s) or _nom(objet) or f"Stock {s.get('id')}", boite=nom, format_boite=format_,
+                position=position(s, boite), quantite=_quantite(s),
+                notes=" · ".join(x for x in (_nom(objet) if _nom(objet) != _nom(s) else "", *notes) if x),
+                lien_cle=self.lien("stocks", s) if s.get("url") else self.lien("boxes", dict(id=ident))))
         if not lignes:
             raise Erreur("FICHIERS_INVALIDES", "Cette boîte Labguru est vide.")
+        return nom, lignes
+
+    def parametres_import(self, ident, appareil=""):
+        """Paramètres de l'action « importer_donnees », pour un assistant ou un script."""
+        nom, lignes = self.lire_boite(ident)
+        return dict(mode="ajouter", nom=f"Labguru - {nom}", lignes=lignes, boite="", appareil=appareil or "",
+                    creer_boites=True)
+
+    def noter(self, p):
+        """Aperçu, puis ajout avec son empreinte : la même règle que pour toute écriture de Cryothèque."""
+        if p.get("appliquer") is not True:
+            plan = self.preparer(p)
+            return dict(plan, ecrit=False, apercu=plan["empreinte"], instruction=(
+                "Rien n'a été envoyé. Montrez ce tableau à la personne ; pour l'ajouter à l'expérience, rappeler avec "
+                "appliquer=true et cet apercu. Labguru ne permet pas à Cryothèque de l'effacer ensuite."))
+        return self.ecrire(dict(p, empreinte=p.get("apercu")))
+
+    def extraire_boite(self, p):
+        """Contenu d'une boîte Labguru, sous forme de tableau pour la page d'import (aperçu puis confirmation)."""
+        nom, lignes = self.lire_boite(p.get("boite"))
         sortie = io.StringIO()
         ecrire = csv.writer(sortie, delimiter=";", lineterminator="\r\n")
-        ecrire.writerow(["Nom", "Boîte", "Position", "Quantité", "Notes", "Lien Labguru"])   # reconnus par l'import
-        ecrire.writerows(lignes)
-        propre = re.sub(r"[^\w .-]+", "_", nom).strip(" .")[:60] or str(ident)
+        ecrire.writerow(["Nom", "Boîte", "Format de boîte", "Position", "Quantité", "Notes", "Lien Labguru"])   # reconnus par l'import
+        ecrire.writerows(l.values() for l in lignes)
+        propre = re.sub(r"[^\w .-]+", "_", nom).strip(" .")[:60] or str(p.get("boite"))
         return dict(nom=f"Labguru - {propre}.csv", tubes=len(lignes),
                     contenu=base64.b64encode(("\ufeff" + sortie.getvalue()).encode("utf-8")).decode())
 
@@ -352,6 +425,11 @@ class Labguru:
         if action == "extraire_boite":
             return self.extraire_boite(demande)
         raise Erreur("USAGE", "Action Labguru inconnue.")
+
+
+def _recents(elements):
+    return sorted((x for x in elements if x.get("id") is not None),
+                  key=lambda x: (str(x.get("created_at") or ""), str(x["id"]).zfill(12)), reverse=True)
 
 
 def _numero(valeur):

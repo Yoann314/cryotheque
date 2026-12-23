@@ -1,9 +1,9 @@
-"""Serveur MCP local sur stdio, sans accès réseau ni écriture implicite."""
+"""Serveur MCP local sur stdio, sans écriture implicite ni accès réseau, sauf vers Labguru si --labguru le permet."""
 
 import json
 import sys
 
-from . import actions, api, application, metier, mouvements, recherche, ressources, stockage, structure, vue_excel
+from . import actions, api, application, labguru, metier, mouvements, recherche, ressources, stockage, structure, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -76,12 +76,26 @@ _TOUS = [
     _outil("cryo_action", "Fait n'importe quelle action de l'interface (liste et paramètres : cryo_actions), y compris annuler et retablir. Écriture protégée par aperçu.",
            {"action": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True},
             **_ECRITURE}, ("action",)),
+    _outil("cryo_labguru_chercher", "Cherche des expériences ou des boîtes dans le Labguru relié à cet ordinateur. Donne leur numéro. Sans texte : les plus récentes.",
+           {"genre": {"type": "string", "enum": ["experiences", "boites"]}, "q": {"type": "string"}}, ("genre",), True),
+    _outil("cryo_labguru_boite", "Lit une boîte Labguru : nom, format, tubes et positions. N'écrit rien.",
+           {"boite": {"type": "integer", "description": "Numéro donné par cryo_labguru_chercher"}}, ("boite",), True),
+    _outil("cryo_labguru_importer", "Importe une boîte Labguru dans l'inventaire, à sa taille et avec ses positions. Labguru n'est pas modifié. Écriture protégée par aperçu.",
+           {"boite": {"type": "integer"}, "appareil": {"type": "string", "description": "Appareil où la ranger ; sinon la première place libre."},
+            **_ECRITURE}, ("boite",)),
+    _outil("cryo_labguru_noter", "Ajoute à une expérience Labguru un tableau de tubes de l'inventaire. Ajout définitif, visible par l'équipe : montrer l'aperçu et obtenir l'accord de la personne.",
+           {"experience": {"type": "integer"}, "tubes": {"type": "array", "items": {"type": "string"}, "description": "ID des tubes"},
+            "langue": {"type": "string", "enum": ["fr", "en"]}, **_ECRITURE}, ("experience", "tubes")),
 ]
+for _o in _TOUS:
+    if _o["name"].startswith("cryo_labguru_"):
+        _o["annotations"].update(openWorldHint=True, destructiveHint=False)
 
 
 def _outils_autorises(profil):
     return [outil for outil in _TOUS
             if (profil.get("ecriture") or outil["annotations"]["readOnlyHint"])
+            and (not outil["name"].startswith("cryo_labguru_") or profil.get("labguru"))
             and (outil["name"] != "cryo_photo" or profil.get("photos"))
             # Une feuille Excel n'a pas de champs nommés : --masquer-champ ne pourrait rien y cacher.
             and (outil["name"] != "cryo_excel" or not profil.get("masques"))]
@@ -308,6 +322,22 @@ def _appeler(dossier, auteur, nom, args, session=None):
     if nom == "cryo_attendre":
         params = {"elements": args["elements"], "origine": args.get("origine") or "MCP"}
         return _ecrire(dossier, auteur, "ajouter_attente", params, args, session)
+    if nom.startswith("cryo_labguru_"):
+        cahier = labguru.Labguru(dossier)
+        if nom == "cryo_labguru_chercher":
+            if args["genre"] not in ("experiences", "boites"):
+                raise Erreur("USAGE", "genre doit valoir « experiences » ou « boites ».")
+            return cahier.chercher("boxes" if args["genre"] == "boites" else "experiments", args.get("q"))
+        if nom == "cryo_labguru_boite":
+            contenu, lignes = cahier.lire_boite(args["boite"])
+            return {"boite": contenu, "tubes": lignes}
+        if nom == "cryo_labguru_importer":
+            return _ecrire(dossier, auteur, "importer_donnees",
+                           cahier.parametres_import(args["boite"], args.get("appareil")), args, session)
+        if nom == "cryo_labguru_noter":
+            if not isinstance(args["tubes"], list):
+                raise Erreur("USAGE", "tubes doit être une liste d'identifiants.")
+            return cahier.noter({"langue": "fr", **args})
     if nom == "cryo_action":
         return _ecrire(dossier, auteur, str(args["action"]), args.get("parametres") or {}, args, session)
     raise Erreur("USAGE", f"Outil inconnu : {nom}.")
@@ -435,10 +465,10 @@ def traiter(message, dossier, auteur, etat_session):
     return _reponse(ident, erreur={"code": -32601, "message": f"Méthode MCP inconnue : {methode}."})
 
 
-def lancer(dossier, auteur, ecriture=False, photos=(), masques=()):
+def lancer(dossier, auteur, ecriture=False, photos=(), masques=(), avec_labguru=False):
     """Boucle stdio : une ligne JSON-RPC par message et aucune sortie parasite."""
     session = {"mode": None, "initialise": False, "version": None,
-               "ecriture": ecriture, "photos": photos, "masques": masques,
+               "ecriture": ecriture, "photos": photos, "masques": masques, "labguru": avec_labguru,
                "annulation": application.SessionAnnulation()}
     ressources.figer()  # une mise à jour peut remplacer le programme pendant une longue session
     for ligne in sys.stdin.buffer:

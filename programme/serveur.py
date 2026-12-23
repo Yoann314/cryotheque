@@ -59,6 +59,7 @@ FICHIERS = {
     "/style.css": ("style.css", "text/css"),
     "/logo.png": ("logo.png", "image/png"),
     "/logo-sombre.png": ("logo-sombre.png", "image/png"),
+    "/labguru.svg": ("labguru.svg", "image/svg+xml"),
     "/icone-ecran.png": ("icone-ecran.png", "image/png"),
 }
 

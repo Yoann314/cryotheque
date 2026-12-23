@@ -42,7 +42,7 @@ async function agirLabguru(corps) {
 
 function remplirLabguru(zone) {
   const s = suiviLabguru;
-  const contenu = [h("h2", {}, texteBrut("Labguru")),
+  const contenu = [h("h2", {}, h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), texteBrut("Labguru")),
     h("p", { class: "aide" }, "Reliez Cryothèque à votre cahier de laboratoire Labguru (CLÉ à l'Inserm) : notez les tubes choisis dans une expérience, gardez son lien dans leur fiche, importez une boîte.")];
   if (!s) contenu.push(h("p", {}, "Chargement…"));
   else if (!s.possible) contenu.push(h("p", {}, s.raison === "demo" ? "La démo en ligne ne se relie pas à Labguru. Téléchargez Cryothèque pour l'utiliser."

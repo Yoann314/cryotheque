@@ -3,7 +3,7 @@
 
 const CHAMPS_IMPORT = [
   ["nom", "Tube / échantillon"], ["boite", "Boîte (nom ou ID)"], ["contenu_boite", "Étiquette de boîte"],
-  ["adresse", "Adresse de boîte"], ["position", "Position du tube"], ["appareil", "Appareil"],
+  ["format_boite", "Format de boîte"], ["adresse", "Adresse de boîte"], ["position", "Position du tube"], ["appareil", "Appareil"],
   ["rack", "Rack"],
   ["type_echantillon", "Type d'échantillon"], ["type_tube", "Type de tube"], ["tags", "Tags"],
   ["notes", "Notes"], ["date_congelation", "Date de congélation"], ["bouchon", "Bouchon"],
@@ -239,8 +239,9 @@ async function confirmerImport() {
     return;
   }
   if (applique?.applique) {
-    i.resultat = applique.resultat;
-    i.apercu = null;
+    Object.assign(i, { resultat: applique.resultat, apercu: null });
+    // La grille déjà enregistrée s'efface : un second clic n'importerait pas deux fois.
+    if (i.mode !== "remplacer") Object.assign(i, { source: null, lignes: [], fichier: null, base64: "" });
     dessiner();
   }
 }
@@ -292,7 +293,15 @@ function dessinerImportation() {
     i.apercu ? h("div", { class: "apercu-import" }, rapportImport(i.apercu.resultat), h("div", { class: "actions import-confirm" },
       h("button", { class: "principal", disabled: i.enCours, onclick: confirmerImport }, i.enCours ? "Enregistrement…" : "Confirmer et enregistrer"),
       h("button", { onclick: () => { invaliderApercuImport(i); dessinerImportation(); } }, "Revenir à la grille"))) : null,
-    i.resultat ? rapportImport(i.resultat) : null));
+    i.resultat ? rapportImport(i.resultat) : null,
+    i.resultat ? boutonsBoitesImportees(i.resultat) : null));
+}
+
+/** Après l'enregistrement : aller voir ce qui vient d'être rangé. */
+function boutonsBoitesImportees(r) {
+  const boites = [...new Set((Array.isArray(r.cree) ? r.cree : []).map((x) => etat.tubes[x.objet]?.boite || x.objet))].filter((id) => etat.boites[id]);
+  return boites.length ? h("div", { class: "actions" }, boites.slice(0, 6).map((id) => h("button", { class: boites.length === 1 ? "principal" : "",
+    onclick: () => { ui.importation = null; ouvrirBoite(id); } }, "Ouvrir la boîte", boites.length > 1 ? texteBrut(` ${etat.boites[id].contenu}`) : null))) : null;
 }
 
 window.CryoImport = { ouvrir: ouvrirImportation, dessiner: dessinerImportation };

@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 
 from modeles.generateur.texte_securise import lire_csv
 
-from . import classeur_recu, lecture, metier
+from . import classeur_recu, gabarits, lecture, metier
 from .classeur_recu import COLONNES_MAX, LIGNES_MAX
 from .erreurs import Erreur
 from .lecture import normaliser, texte
@@ -34,6 +34,7 @@ CHAMPS = {
     "boite": ("boite", "box", "box name", "box id", "id boite", "id de boite", "boite id",
               "nom de boite", "nom boite", "container"),
     "contenu_boite": ("contenu boite", "box contents", "box label", "contenu de la boite", "box content"),
+    "format_boite": ("format boite", "format de boite", "box format", "box size", "box dimensions"),
     "adresse": ("adresse", "address", "location", "emplacement", "box address", "adresse boite"),
     "position": ("position", "pos", "well", "puits", "tube position"),
     "appareil": ("appareil", "equipment", "freezer", "congelateur", "instrument"),
@@ -369,8 +370,13 @@ def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees, mois_en_premier=False
         if not boite and p.get("creer_boites", True):
             ou = (adresse or _premiere_place_rack(inv, rack, appareil) if rack else
                   adresse or (f"premiere-libre:{appareil}" if appareil else "premiere-libre"))
+            taille = re.fullmatch(r"\s*(\d{1,2})\s*[x×*]\s*(\d{1,2})\s*", texte(ligne.get("format_boite")).lower())
+            if texte(ligne.get("format_boite")).strip() and not taille:
+                raise Erreur("USAGE", "Écrivez le format de la boîte en lignes × colonnes, par exemple 9x9.")
+            gabarit = gabarits.gabarit_sur_mesure(inv, dict(lignes=int(taille[1]), colonnes=int(taille[2]))) if taille else None
             boite = metier.ranger(inv, contenu, ou, [x.strip() for x in texte(ligne.get("tags")).split(",") if x.strip()],
-                                 ctx.ids_pris(), risque=texte(ligne.get("risque")) or "aucun")
+                                 ctx.ids_pris(), risque=texte(ligne.get("risque")) or "aucun",
+                                 gabarit=gabarit)
             nouvelle = True
         if boite and nouvelle:
             boite_creee = True

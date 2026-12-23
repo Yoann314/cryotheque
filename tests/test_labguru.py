@@ -1,5 +1,6 @@
 """Lien avec Labguru, contre un serveur de papier : jeton gardé sur le poste, tableau ajouté, boîte importée."""
 import base64
+import contextlib
 import io
 import json
 import os
@@ -11,7 +12,7 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-from programme import api, importation, labguru, lecture_rapide
+from programme import api, cli, importation, labguru, lecture_rapide, mcp
 from programme.erreurs import Erreur
 from tests.faux_labguru import JETON, FauxLabguru
 from tests.test_socle import Base
@@ -82,6 +83,7 @@ class AvecLabguru(Base):
         self.assertNotIn(JETON, str(refus.exception.details) + refus.exception.message)
 
     def test_recherche_sur_toutes_les_pages_sans_accents(self):
+        self.faux.moderne = False
         self.relier()
         r = self.cahier.agir(dict(action="experiences", cherche="HIPPO cohorte congelation"))
         self.assertEqual([x["id"] for x in r["elements"]], [7])
@@ -91,7 +93,18 @@ class AvecLabguru(Base):
         toutes = self.cahier.agir(dict(action="experiences", cherche=""))
         self.assertEqual((toutes["total"], toutes["complete"]), (35, True))
         self.assertEqual(toutes["elements"][0]["date"], max(x["created_at"] for x in self.faux.experiences.values())[:10])
-        self.assertEqual(len(self.faux.demandes), avant)   # la liste déjà lue ressert
+        self.assertLessEqual(len(self.faux.demandes), avant + 1)   # un essai de filtre ; la liste déjà lue ressert
+
+    def test_labguru_cherche_lui_meme(self):
+        self.relier()
+        self.cahier.lister = lambda genre: self.fail("la liste entière n'est pas utile")
+        avant = len(self.faux.demandes)
+        r = self.cahier.agir(dict(action="experiences", cherche="hippocampes COHORTE"))
+        self.assertEqual(([x["id"] for x in r["elements"]], r["total"]), ([7], 1))
+        self.assertLessEqual(len(self.faux.demandes) - avant, 3)
+        self.assertEqual(self.cahier.agir(dict(action="experiences", cherche=""))["total"], 35)
+        self.assertIn(12, [x["id"] for x in self.cahier.agir(dict(action="experiences", cherche="12"))["elements"]])
+        self.assertEqual(self.cahier.agir(dict(action="experiences", cherche="introuvable"))["elements"], [])
 
     def test_apercu_puis_ajout_sans_doublon(self):
         self.relier()
@@ -149,13 +162,63 @@ class AvecLabguru(Base):
         boite = next(b for b in inv.boites if b.contenu == "Plasmides Cas9 =2+2")
         tubes = {t.nom: t for t in inv.tubes if t.boite == boite.id}
         self.assertEqual(len(tubes), 4)
+        g = inv.gabarits_boites[boite.gabarit]
+        self.assertEqual((g["lignes"], g["colonnes"]), (4, 4), "la taille de la boîte Labguru")
         self.assertEqual((tubes["pX330"].ligne, tubes["pX330"].colonne), (1, 1))
         self.assertTrue(tubes["pX330"].lien_cle.startswith(SERVEUR))
+        self.assertEqual(tubes["=SOMME(A1)"].lien_cle, SERVEUR + "/storage/stocks/32", "le tube lui-même")
         with self.assertRaises(Erreur):
             self.cahier.agir(dict(action="extraire_boite", boite=4))
         with self.assertRaises(Erreur) as refus:
             self.cahier.agir(dict(action="extraire_boite", boite=99))
         self.assertEqual(refus.exception.code, "INTROUVABLE")
+
+    def _outil(self, nom, **arguments):
+        profil = {"mode": "legacy", "initialise": True, "ecriture": True, "labguru": True}
+        r = mcp.traiter({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": nom, "arguments": arguments}},
+                        self.d, "test", profil)["result"]
+        self.assertFalse(r["isError"], r)
+        return json.loads(r["content"][0]["text"])
+
+    def test_assistant_relie_a_labguru(self):
+        self.relier()
+        noms = lambda **profil: {o["name"] for o in mcp._outils_autorises(profil) if "labguru" in o["name"]}
+        self.assertEqual(noms(ecriture=True), set(), "rien sans --labguru")
+        self.assertEqual(noms(labguru=True), {"cryo_labguru_chercher", "cryo_labguru_boite"})
+        self.assertEqual(len(noms(labguru=True, ecriture=True)), 4)
+        self.assertEqual(self._outil("cryo_labguru_chercher", genre="boites", q="plasmides")["elements"][0]["id"], 3)
+        self.assertEqual(self._outil("cryo_labguru_boite", boite=3)["tubes"][0]["position"], "A1")
+        # Importer : aperçu, puis la même demande avec son empreinte.
+        apercu = self._outil("cryo_labguru_importer", boite=3)
+        self.assertFalse(apercu["applique"])
+        self.assertTrue(self._outil("cryo_labguru_importer", boite=3, appliquer=True, apercu=apercu["apercu"])["applique"])
+        tubes = [t.id for t in self.etat().apres.tubes if t.nom == "pX330"]
+        self.assertEqual(len(tubes), 1)
+        # Noter : rien ne part avant l'accord.
+        posts = lambda: len([d for d in self.faux.demandes if d[0] == "POST"])
+        plan = self._outil("cryo_labguru_noter", experience=7, tubes=tubes)
+        self.assertEqual((plan["ecrit"], posts()), (False, 0))
+        with self.assertRaises(Erreur):
+            self.cahier.noter(dict(experience=7, tubes=tubes, appliquer=True))
+        self.assertTrue(self._outil("cryo_labguru_noter", experience=7, tubes=tubes, appliquer=True, apercu=plan["apercu"])["ecrit"])
+        self.assertEqual(posts(), 2)
+
+    def test_labguru_en_ligne_de_commande(self):
+        self.relier()
+
+        def lancer(*arguments):
+            sortie = io.StringIO()
+            with contextlib.redirect_stdout(sortie):
+                self.assertEqual(cli.main(["--json", "-d", str(self.d), *arguments]), 0)
+            return json.loads(sortie.getvalue())
+        self.assertEqual(lancer("labguru-chercher", "experiences", "hippocampes")["elements"][0]["id"], 7)
+        self.assertEqual(len(lancer("labguru-boite", "3")["tubes"]), 4)
+        apercu = lancer("labguru-importer", "3")
+        self.assertTrue(lancer("labguru-importer", "3", "--appliquer", "--apercu", apercu["apercu"])["applique"])
+        tube = self.etat().apres.tubes[0].id
+        plan = lancer("labguru-noter", "7", tube)
+        self.assertFalse(plan["ecrit"])
+        self.assertTrue(lancer("labguru-noter", "7", tube, "--appliquer", "--apercu", plan["apercu"])["ecrit"])
 
     def test_position_dans_la_grille(self):
         boite = dict(rows=8, cols=12)

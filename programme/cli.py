@@ -13,7 +13,7 @@ from pathlib import Path
 
 from modeles.generateur.ecriture import mise_en_page
 
-from . import (application, export, fenetre, gabarits, historique, importation, initialisation, lecture, metier, migration, mouvements, mcp, pdf,
+from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mouvements, mcp, pdf,
                placement, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tri)
 from .erreurs import Erreur
 
@@ -201,11 +201,24 @@ def analyseur():
     c.add_argument("--port", type=int, default=8765)
     c.add_argument("--certificat", help="certificat TLS PEM (active HTTPS, requis pour la caméra mobile)")
     c.add_argument("--cle-privee", help="clé privée TLS PEM correspondante")
+    c = lecture("labguru-chercher", "cherche des expériences ou des boîtes dans le Labguru relié à cet ordinateur")
+    c.add_argument("genre", choices=("experiences", "boites"))
+    c.add_argument("texte", nargs="*")
+    c = lecture("labguru-boite", "lit les tubes d'une boîte Labguru")
+    c.add_argument("numero")
+    c = ecriture("labguru-importer", "importe une boîte Labguru dans l'inventaire")
+    c.add_argument("numero")
+    c.add_argument("--appareil", default="", help="appareil où la ranger (sinon la première place libre)")
+    c = ecriture("labguru-noter", "ajoute un tableau de tubes à une expérience Labguru (ajout définitif)")
+    c.add_argument("experience")
+    c.add_argument("tubes", nargs="+", help="ID des tubes")
+    c.add_argument("--langue", choices=("fr", "en"), default="fr")
     c = lecture("mcp", "serveur local MCP sur stdio pour les IA compatibles")
     c.add_argument("--auteur", default=os.environ.get("CRYOTHEQUE_AUTEUR") or getpass.getuser())
     c.add_argument("--autoriser-ecriture", action="store_true", help="exposer les outils d’écriture avec aperçu")
     c.add_argument("--photo", action="append", default=[], metavar="ID", help="autoriser la photo de cette boîte")
     c.add_argument("--masquer-champ", action="append", default=[], metavar="NOM", help="retirer ce champ des réponses")
+    c.add_argument("--labguru", action="store_true", help="exposer aussi le Labguru relié à cet ordinateur")
     return p
 
 
@@ -332,6 +345,9 @@ def _operation(a, dossier=None):
         return api._operation("restaurer_historique", dict(
             sauvegarde=a.sauvegarde, tout=a.tout, objet=a.objet, type_objet=a.type,
             empreinte=a.empreinte_source), dossier=dossier)
+    if a.commande == "labguru-importer":
+        parametres = labguru.Labguru(dossier).parametres_import(a.numero, a.appareil)
+        return lambda ctx: importation.appliquer(ctx, parametres)
     if a.commande == "importer":
         chemin = Path(a.fichier)
         parametres = dict(mode=a.mode, nom=chemin.name, boite=a.boite or "", appareil=a.appareil or "",
@@ -472,8 +488,27 @@ def lancer(a):
         serveur.partager(dossier, a.port, a.certificat, a.cle_privee)
         return 0
 
+    if a.commande in ("labguru-chercher", "labguru-boite", "labguru-noter"):
+        cahier = labguru.Labguru(dossier)
+        if a.commande == "labguru-chercher":
+            res = cahier.chercher("boxes" if a.genre == "boites" else "experiments", " ".join(a.texte))
+            sortir(res, lambda: print("\n".join(f"{x['id']:<8} {x['date']}  {x['titre']} — {x['auteur']}" for x in res["elements"])
+                                      + f"\n{len(res['elements'])} sur {res['total']}."))
+        elif a.commande == "labguru-boite":
+            nom, lignes = cahier.lire_boite(a.numero)
+            sortir(dict(boite=nom, tubes=lignes), lambda: print("\n".join(
+                [nom] + [f"  {x['position']:<5} {x['nom']}" for x in lignes])))
+        else:
+            res = cahier.noter(dict(experience=a.experience, tubes=a.tubes, langue=a.langue,
+                                    appliquer=a.appliquer, apercu=a.apercu))
+            sortir(res, lambda: print("\n".join(
+                [f"{res['titre']} › {res['section']}"] + ["  " + " | ".join(map(str, l)) for l in res["lignes"]]
+                + ["Ajouté à l'expérience." if res["ecrit"] else "Ces tubes y étaient déjà notés aujourd'hui." if res["deja_note"]
+                   else f"Rien n'a été envoyé. Pour ajouter : même commande avec --appliquer --apercu {res['empreinte']}"])))
+        return 0
+
     if a.commande == "mcp":
-        mcp.lancer(dossier, a.auteur, a.autoriser_ecriture, a.photo, a.masquer_champ)
+        mcp.lancer(dossier, a.auteur, a.autoriser_ecriture, a.photo, a.masquer_champ, a.labguru)
         return 0
 
     if a.commande == "analyser-ancien":
@@ -507,7 +542,7 @@ def lancer(a):
         r = application.executer(dossier, _operation(a, dossier), appliquer=a.appliquer, auteur=a.auteur,
                                  resolutions=_resolutions(a.garder), apercu=a.apercu,
                                  reprendre_verrou=a.reprendre_verrou, origine="CLI")
-        afficher = (_afficher_import if a.commande == "importer" else
+        afficher = (_afficher_import if a.commande in ("importer", "labguru-importer") else
                     _afficher_gabarits if a.commande == "gabarits" else _afficher_ecriture)
         sortir(r, lambda: afficher(r))
         return 0

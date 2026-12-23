@@ -8,12 +8,15 @@ import re
 import sys
 from urllib.parse import parse_qsl, urlparse
 
+from programme.labguru import _norme
+
 JETON = "jeton-de-test-123"
 PAR_PAGE = 10
 
 
 class FauxLabguru:
-    def __init__(self):
+    def __init__(self, moderne=True):
+        self.moderne = moderne      # sait filtrer et choisir la taille des pages, comme CLÉ (vérifié le 23/12/2026)
         self.demandes = []
         self.experiences = {i: dict(id=i, uuid=f"u{i}", title=f"Expérience {i}", name=f"Expérience {i}",
                                     created_at=f"2026-{1 + i % 12:02d}-0{1 + i % 9} 10:00", owner=dict(name="Alice"),
@@ -22,10 +25,10 @@ class FauxLabguru:
                             for i in range(1, 36)}
         self.experiences[7]["title"] = "Congélation des hippocampes – cohorte 12"
         self.boites = {
-            3: dict(id=3, name="Plasmides Cas9 =2+2", rows=9, cols=9, created_at="2026-03-01", stocks=[
+            3: dict(id=3, name="Plasmides Cas9 =2+2", rows=4, cols=4, created_at="2026-03-01", stocks=[
                 dict(id=31, name="pX330", location_in_box=1, volume="20", volume_to_display="20 µL",
                      description="<p>Lot&nbsp;<b>A</b></p>", stockable=dict(name="pX330-U6")),
-                dict(id=32, name="=SOMME(A1)", location_in_box=11, barcode="LG-32"),
+                dict(id=32, name="=SOMME(A1)", location_in_box=6, barcode="LG-32", url="/storage/stocks/32"),
                 dict(id=33, name="", location_in_box="C3", stockable=dict(name="lentiCRISPR v2")),
                 dict(id=34, name="Hors grille", location_in_box=500)]),
             4: dict(id=4, name="Vide", rows=9, cols=9, created_at="2026-03-02", stocks=[]),
@@ -43,9 +46,13 @@ class FauxLabguru:
         for genre, contenu in (("experiments", self.experiences), ("boxes", self.boites)):
             if methode == "GET" and chemin == genre:
                 tous, page = list(contenu.values()), int(q.get("page", 1))
+                par_page = int(q.get("page_size", PAR_PAGE)) if self.moderne else PAR_PAGE
+                filtres = [(q[f"filter[filters][{i}][field]"], q[f"filter[filters][{i}][value]"]) for i in range(9)
+                           if q.get("kendo") and f"filter[filters][{i}][field]" in q] if self.moderne else []
+                tous = [x for x in tous if all(_norme(v) in _norme(str(x.get(c) or x["name"])) for c, v in filtres)]
                 court = [{k: v for k, v in x.items() if k not in ("stocks", "experiment_procedures")} for x in tous]
-                return 200, dict(data=court[(page - 1) * PAR_PAGE:page * PAR_PAGE],
-                                 meta=dict(page_count=-(-len(tous) // PAR_PAGE), item_count=len(tous)))
+                return 200, dict(data=court[(page - 1) * par_page:page * par_page],
+                                 meta=dict(page_size=par_page, page_count=-(-len(tous) // par_page), item_count=len(tous)))
             un = re.fullmatch(genre + r"/(\d+)", chemin)
             if methode == "GET" and un:
                 return (200, contenu[int(un[1])]) if int(un[1]) in contenu else (404, dict(error="not found"))

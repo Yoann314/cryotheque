@@ -133,6 +133,9 @@ This needs Python 3.9 or later on the computer. On Windows, write `py` instead o
 - **Read-only by default.** Add `"--autoriser-ecriture"` after `"mcp"` to let the assistant make changes.
 - **Preview first.** Each change is first shown as a preview. It is saved only when the assistant sends that preview back,
   and refused if the inventory has changed since. Ask your assistant to show you the preview before it saves.
+- **Labguru too, if you want.** Add `"--labguru"` to let the assistant search the Labguru account linked to this computer
+  and read a box. With `"--autoriser-ecriture"` it can also import that box or record tubes in an experiment. Your token is
+  never shown to it.
 - **Hide what you want.** `"--masquer-champ", "remarques"` removes a field from the answers. Box photos are not shared
   unless you allow them one by one.
 - **Mind your data.** The server opens no network port, but your assistant may send what it reads to its AI provider.
@@ -146,6 +149,7 @@ CRYO='python3 -I "/path/to/Cryothèque (software)/logiciel/cryotheque.pyz" -d "/
 
 eval "$CRYO --json chercher HeLa"          # search
 eval "$CRYO --json libres"                 # free places
+eval "$CRYO --json labguru-chercher experiences HeLa"   # search your linked Labguru
 eval "$CRYO --json actions"                # every possible action, with its parameters
 eval "$CRYO ranger --contenu 'New box' --ou premiere-libre --tags Ada"   # preview a change
 ```
@@ -208,6 +212,8 @@ The code and its comments are in French. Issues and pull requests are welcome in
 ## Licence
 
 No licence has been chosen yet. You may download the program and try it; all other rights are reserved for now.
+
+The Labguru name and logo belong to their owner and only point to that service; Cryothèque is an independent project.
 
 Three.js is included under the MIT licence ([text](interface/lib/LICENSE-three.txt)). The downloads also contain Python
 and openpyxl, with their own licences.

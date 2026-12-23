@@ -159,6 +159,17 @@ Pour découvrir l'inventaire sans rien connaître du logiciel, dans cet ordre :
 | `cryo_noter` | écrire la note d'une boîte ou d'un tube |
 | `cryo_action` | faire n'importe quelle action, y compris `annuler` et `retablir` pour la session MCP en cours |
 
+Avec `--labguru` en plus, le Labguru relié à cet ordinateur (**☰ › Labguru**) devient accessible. Le jeton n'est jamais montré à l'assistant.
+
+| Outil | Même chose en ligne de commande | À quoi il sert |
+|---|---|---|
+| `cryo_labguru_chercher` | `labguru-chercher experiences TEXTE` ou `boites` | trouver le numéro d'une expérience ou d'une boîte |
+| `cryo_labguru_boite` | `labguru-boite NUMÉRO` | lire les tubes d'une boîte |
+| `cryo_labguru_importer` | `labguru-importer NUMÉRO` | créer cette boîte dans l'inventaire, à sa taille |
+| `cryo_labguru_noter` | `labguru-noter EXPÉRIENCE TUBE…` | ajouter un tableau de tubes à une expérience ; Cryothèque ne peut pas l'effacer ensuite |
+
+Les deux derniers demandent aussi `--autoriser-ecriture` dans le MCP. Les deux donnent d'abord un aperçu.
+
 `tests/test_actions_ia.py` vérifie que chaque action du programme est décrite dans `cryo_actions`.
 Les racks sont de quatre genres : `tiroirs`, `etagere` (boîtes sorties par le côté), `falcon` et `etagere_falcon` (niveaux deux fois plus hauts, seuls à recevoir les boîtes de Falcon debout).
 

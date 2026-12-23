@@ -1833,6 +1833,8 @@ if (typeof TEXTES !== "undefined") {
     "📍 Voir en 3D": ["📍 See in 3D", "📍 In 3D zeigen", "📍 Ver en 3D", "📍 在 3D 中查看", "📍 3D로 보기"],
     "Montrer sa position dans la 3D": ["Show its position in 3D", "Position in 3D zeigen", "Mostrar su posición en 3D", "在 3D 中显示其位置", "3D에서 위치 표시"],
     "← Résultats": ["← Results", "← Ergebnisse", "← Resultados", "← 结果", "← 결과"],
+    "Format de boîte": ["Box format", "Boxformat", "Formato de caja", "盒子规格", "박스 규격"],
+    "Écrivez le format de la boîte en lignes × colonnes, par exemple 9x9.": ["Write the box format as rows × columns, for example 9x9.", "Geben Sie das Boxformat als Zeilen × Spalten an, zum Beispiel 9x9.", "Escriba el formato de la caja como filas × columnas, por ejemplo 9x9.", "请按“行 × 列”填写盒子规格，例如 9x9。", "박스 규격을 행 × 열로 입력하세요. 예: 9x9."],
     "Ouvrir la boîte": ["Open the box", "Box öffnen", "Abrir la caja", "打开盒子", "상자 열기"],
     "rentrer le rack": ["push the rack back in", "Rack einschieben", "guardar el bastidor", "推回架子", "랙 넣기"],
     "Tiroirs pour Falcon": ["Falcon drawers", "Falcon-Schubladen", "Cajones para Falcon", "Falcon 管抽屉架", "Falcon용 서랍"],
