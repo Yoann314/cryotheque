@@ -32,10 +32,12 @@ button.danger { color: var(--danger); }
 input, select, textarea { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--arrondi); padding: 7px 10px; width: 100%; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.connexion-partagee main { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-.carte-connexion { width: min(100%, 440px); background: var(--carte); border: 1px solid var(--trait);
+.connexion-partagee { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+.carte-connexion { display: block; flex: none; width: min(100%, 440px); overflow: visible; background: var(--carte); border: 1px solid var(--trait);
   border-radius: 14px; padding: 24px; box-shadow: 0 12px 36px #0002; }
-.carte-connexion h1 { margin-top: 0; }
+.carte-connexion h1 { display: flex; align-items: center; gap: 12px; margin-top: 0; }
+.carte-connexion label { display: block; margin: 12px 0 4px; }
+.carte-connexion input { min-height: 44px; font-size: max(16px, 1em); }
 .carte-connexion button { width: 100%; margin-top: 12px; min-height: 44px; }
 .carte-connexion #erreur-connexion { color: var(--danger); min-height: 1.4em; }
 
@@ -2341,5 +2343,117 @@ html #impression :is(h1, h2, h3, th), html .apercu-plan-porte :is(h3, th) { colo
 #suivi-maj .champ select { max-width: 320px; }
 #suivi-copies .chemin { overflow-wrap: anywhere; }
 #suivi-copies details input { flex: 1 1 260px; min-width: 0; }
+/* Labguru : réglage, recherche d'expérience et aperçu avant écriture. */
+.relier-labguru, .recherche-labguru { display: grid; gap: 10px; max-width: 560px; }
+.relier-labguru label { display: grid; gap: 4px; }
+.relier-labguru input[hidden] { display: none; }
+.resultats-labguru { max-height: 46vh; overflow: auto; }
+.resultats-labguru li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.resultats-labguru small { color: var(--gris); }
+#dialogue.dialogue-labguru { width: min(680px, calc(100vw - 24px)); max-width: none; }
+.dialogue-labguru :is(.recherche-labguru, .liste-copies) { max-width: none; }
+.entete-labguru { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.apercu-labguru { max-height: 40vh; overflow: auto; border: 1px solid var(--trait); border-radius: 8px; }
+.apercu-labguru table { border-collapse: collapse; width: 100%; font-size: calc(12.5px * var(--echelle-texte)); }
+.apercu-labguru :is(th, td) { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--trait); }
 .liste-copies { list-style: none; margin: 0; padding: 0; max-width: 560px; }
 .liste-copies li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--trait); }
+
+/* --- Téléphones : la page de l'ordinateur ------------------------------------------------------- */
+.telephone-ouvert { display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: flex-start; margin: 14px 0; }
+.telephone-ouvert .code-qr { width: 230px; height: 230px; border-radius: 12px; flex: none; }
+.telephone-ouvert > div { flex: 1 1 300px; max-width: 560px; }
+.telephone-ouvert code { overflow-wrap: anywhere; }
+.code-telephone { font-size: 1.25em; font-weight: 700; letter-spacing: .08em; }
+.etapes-telephone { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; }
+.aide-telephone { margin: 12px 0; }
+.aide-telephone summary { cursor: pointer; font-weight: 600; }
+
+/* --- Mode téléphone (html.telephone, posé par mode-telephone.js) --------------------------------- */
+#scanner-direct, #version-telephone { display: none; }
+html.telephone-possible #version-telephone { display: inline-flex; }
+html.telephone #scanner-direct { display: inline-flex; align-items: center; justify-content: center; }
+html.telephone :is(#filtres-bouton, #renommer-labo, #retablir, #appareils, #importer, #configuration, #sauvegarde, #labguru, #telephones,
+  #mise-a-jour, #historique, #corbeille, #salle-attente, #scanner, #visite-guidee, .lien-palettes, #effacer-donnees-locales, .menu-contenu > hr,
+  #poignee-fiche, #menu-compte, #menu-maj, .transit3d, .corbeille3d, .infobulle, .bulle3d) { display: none !important; }
+html.telephone { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+html.telephone body.appli { height: 100dvh; }
+html.telephone #barre-haut { flex-wrap: nowrap; gap: 6px; padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
+html.telephone #barre-haut > * { flex: none; }
+html.telephone #barre-haut .zone-recherche { flex: 1 1 0; min-width: 0; }
+html.telephone #barre-haut .titre { padding: 4px; }
+html.telephone #barre-haut :is(#scanner-direct, #annuler) { min-width: 44px; }
+/* Sous 16 px, Safari agrandit la page dès qu'on touche un champ. */
+html.telephone :is(input, select, textarea) { font-size: 16px; }
+html.telephone main { flex-direction: column; gap: 0; padding: 0; }
+html.telephone #vue { flex: 1 1 0; min-height: 0; }
+html.telephone #vue > .vue3d { border-radius: 0; }
+html.telephone #vue:not(.vue-3d) { padding: 10px 12px max(14px, env(safe-area-inset-bottom)); }
+html.telephone #fiche { position: static; flex: 0 0 57%; width: auto; height: auto; max-height: none; box-sizing: border-box; padding: 0 14px max(14px, env(safe-area-inset-bottom));
+  border: 0; border-top: 1px solid var(--trait); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 26px rgb(0 0 0 / .16); overscroll-behavior: contain; animation-name: monter-fiche; }
+html.telephone #fiche.haute { position: absolute; inset: 0; z-index: 20; background: var(--carte); }
+html[data-verre].telephone #fiche.haute { background: rgb(var(--nuit)); }
+.tel-poignee { position: sticky; top: 0; z-index: 3; display: grid; place-items: center; width: calc(100% + 28px); min-height: 26px !important; margin: 0 -14px; padding: 0;
+  border: 0; border-radius: 18px 18px 0 0; background: var(--carte); touch-action: none; }
+.tel-poignee i { width: 44px; height: 5px; border-radius: 9px; background: var(--trait); }
+.tel-fiche { display: grid; gap: 12px; align-content: start; }
+.tel-fiche > * { margin: 0; min-width: 0; }
+.tel-entete { display: flex; align-items: center; gap: 8px; }
+.tel-entete .tel-retour { flex: none; width: 44px; min-height: 44px; padding: 0 0 4px; border: 0; border-radius: 12px; background: var(--fond); font-size: 28px; line-height: 1; }
+.tel-textes { display: grid; min-width: 0; flex: 1; text-align: left; }
+.tel-textes > * { overflow-wrap: anywhere; }
+.tel-textes h2 { display: flex; align-items: center; gap: 8px; margin: 0 !important; font-size: calc(19px * var(--echelle-texte)) !important; line-height: 1.2; }
+.tel-textes small { color: var(--gris); font-size: calc(13px * var(--echelle-texte)); font-weight: 400; }
+.tel-pastille { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--couleur-tube, var(--trait)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
+.tel-pastille.boite { border-radius: 4px; width: 16px; height: 16px; }
+.tel-liste { list-style: none; margin: 0; padding: 0; display: grid; }
+.tel-ligne { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid color-mix(in srgb, var(--trait) 65%, transparent); }
+.tel-ligne:last-child { border-bottom: 0; }
+.tel-ouvrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px !important; padding: 6px 2px; border: 0 !important; border-radius: 8px; background: none !important; box-shadow: none !important; text-align: left; justify-content: flex-start; }
+.tel-ouvrir strong { font-weight: 600; }
+.tel-position { flex: none; display: inline-flex; align-items: center; gap: 7px; min-width: 52px; color: var(--gris); font: 600 calc(13px * var(--echelle-texte)) ui-monospace, monospace; }
+.tel-compte { flex: none; color: var(--gris); font-variant-numeric: tabular-nums; }
+.tel-statut { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.tel-statut.est-sorti:not(.principal) { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.tel-gestes { display: flex; flex-wrap: wrap; gap: 10px; }
+.tel-gestes > button { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.tel-grand { min-height: 52px !important; font-size: calc(16px * var(--echelle-texte)); font-weight: 650; border-radius: 12px; }
+.tel-place { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--fond); }
+.tel-place b { flex: none; min-width: 52px; padding: 6px 8px; border-radius: 10px; background: var(--accent); color: var(--accent-encre); text-align: center; font-size: calc(20px * var(--echelle-texte)); }
+.tel-place span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.tel-place small { color: var(--gris); }
+.tel-details { display: grid; grid-template-columns: minmax(90px, auto) 1fr; gap: 6px 14px; font-size: calc(14px * var(--echelle-texte)); }
+.tel-details dt { color: var(--gris); }
+.tel-details dd { margin: 0; overflow-wrap: anywhere; }
+.tel-ajout { border: 1px solid var(--trait); border-radius: 12px; }
+.tel-ajout > summary { list-style: none; min-height: 46px; display: flex; align-items: center; padding: 0 14px; color: var(--accent); font-weight: 650; cursor: pointer; }
+.tel-ajout > summary::-webkit-details-marker { display: none; }
+.tel-ajout form { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 0 12px 12px; }
+.tel-ajout form input { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-height: 44px; }
+.tel-ajout form input:only-of-type:not(:has(~ select)) + button { grid-column: 1 / -1; }
+.tel-accueil, .tel-boites { display: block; }
+.tel-salle { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.tel-salle select { flex: 1; min-height: 44px; }
+.tel-appareils { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.tel-appareil { display: flex; align-items: center; gap: 14px; min-height: 96px !important; padding: 8px 14px 8px 8px; border: 1px solid var(--trait); border-radius: 16px; background: var(--carte); }
+.tel-appareil strong { font-size: calc(17px * var(--echelle-texte)); }
+.tel-vignette { flex: none; display: grid; place-items: center; width: 84px; height: 84px; }
+.tel-vignette :is(img, .vignette-3d) { width: 84px; height: 84px; object-fit: contain; }
+.tel-sortis h2 { margin: 20px 0 4px; font-size: calc(16px * var(--echelle-texte)); }
+.tel-barre { position: sticky; top: -10px; z-index: 2; display: flex; align-items: center; gap: 10px; margin: -10px -12px 4px; padding: 8px 12px; background: var(--fond); }
+.tel-barre strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.telephone .vue3d > .barre3d { flex-direction: row; }
+html.telephone .vue3d > .barre3d > .chemin { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; overflow: hidden; }
+html.telephone .vue3d > .barre3d > .chemin strong { padding-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.telephone .vue3d > .barre3d > .outils { overflow: visible; }
+html.telephone .tel-onglets { display: flex; width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+html.telephone .tel-onglets button { flex: 1; font-size: calc(14px * var(--echelle-texte)); }
+html.telephone #dialogue { width: calc(100vw - 20px); max-width: 560px; max-height: calc(100dvh - 20px); box-sizing: border-box; }
+html.telephone #dialogue select { width: 100%; min-height: 44px; }
+/* Couché : la 3D à gauche, le panneau à droite. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html.telephone main { flex-direction: row; }
+  html.telephone #fiche { flex: 0 0 50%; border-top: 0; border-left: 1px solid var(--trait); border-radius: 0; padding-top: 10px; }
+  html.telephone #fiche.haute { position: static; }
+  html.telephone .tel-poignee { display: none; }
+}

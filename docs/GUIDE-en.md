@@ -86,8 +86,8 @@ the inventory. Each computer has its own setting.
 - A `.zip` archive or folder containing the three Cryothèque workbooks can **replace the inventory**. The current workbooks are backed up, and the replacement can be undone during the session. From the overview, **Cryothèque archive** downloads a complete copy of the three workbooks, without a token or session data.
 - In Configuration › Templates, **Export** creates a small JSON file for an empty equipment model, rack or box; **Import** previews new and reused templates before confirmation. An exported equipment model omits tags, room, inventory and maintenance data; its required templates are included.
 - In Configuration › Box formats, create a bilingual template or copy and edit a template that has no boxes in service. Edits to a template already used by a box are blocked; copy it to create a variant.
-- To consult and edit from lab phones, run `cryotheque partager --port 8765 --certificat serveur.pem --cle-privee serveur-cle.pem` on a computer that stays on. Share the addresses and temporary access code printed in the terminal; each person enters a journal display name. This mode is off by default and accepts only private-network clients. Phones must trust the certificate. Sessions expire after eight hours and writes remain serialized.
-- **Print label** in a box or tube record creates an offline QR code containing only the Cryothèque ID. **Scan code** opens the matching record if the browser supports `BarcodeDetector` and the page is in a secure context; otherwise, the ID can be typed. The print layout is 50 × 30 mm.
+- **☰ › Phone** opens the inventory to the lab's phones: see [Use a phone](#use-a-phone). On a computer that stays on, with a certificate from your IT team, `cryotheque partager` does the same without a window: see [Shared mode](partage-reseau.md).
+- **Print label** in a box or tube record creates a QR code containing only the Cryothèque ID. **Scan code** opens the matching record with the live camera or a photo of the label; the ID can also be typed. The print layout is 50 × 30 mm.
 - The **spreadsheet view** lets you edit several rows and review changes before saving.
 - **Consultation PDF** creates a printable plan that can also be opened on a phone.
 - The **Biological hazards** filter shows flagged boxes and tubes. **Biosafety register** exports their locations, quantities, and responsible people as CSV.
@@ -122,7 +122,29 @@ Labels and available options can vary with the installed version and the type of
 - **Delete permanently** cannot be undone but remains in the journal. **Empty the trash** asks for two confirmations. Empty equipment goes to the trash with its structure and can be restored.
 - Do not manually delete history or technical files.
 
-## Browse from a phone
+## Link Labguru
+
+In **☰ › Labguru**, enter your Labguru address and paste the access token from your profile. The token stays on your computer, never in the shared folder.
+
+- **Record in an experiment:** choose tubes, then the experiment. Cryothèque shows the text before adding it, and can keep the experiment's link in the tube records.
+- **Import a box** from Labguru: the usual import preview appears before anything is saved.
+
+Nothing is changed or deleted in Labguru: Cryothèque reads, and only adds what you confirm.
+
+## Use a phone
+
+1. On the computer, open **☰ › Phone**, then **Allow phones**.
+2. Scan the code on the screen with the phone's camera, then open the link.
+3. The first time, the phone shows a warning: the certificate comes from your computer, not from an authority. Choose to continue.
+4. Type your name. It signs your actions in the history.
+
+The phone shows the essentials: equipment in 3D, box contents, search and the tubes that are out. You can take out, return, move, add and aliquot a tube, write a note and scan a label. The phone's ☰ menu also offers the full version.
+
+- The phone and the computer must be on the same Wi-Fi. Some institutional networks stop devices from seeing each other: try the phone's hotspot instead.
+- Access lasts as long as Cryothèque stays open on the computer, or until **Close access**. The code changes each time.
+- The exchange is encrypted, and only private-network addresses are accepted.
+
+### Without an open computer
 
 Use your Files app or team file share to open `Plans (consultation).pdf` and look up a box, shelf, or tag. The phone browses the shared folder; it does not run the desktop program.
 

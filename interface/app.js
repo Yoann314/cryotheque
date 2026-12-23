@@ -109,7 +109,7 @@ const MARQUE_TEXTE_BRUT = Symbol("texte issu des données");
 const texteBrut = (valeur) => ({ [MARQUE_TEXTE_BRUT]: true, valeur: String(valeur ?? "") });
 /** Mot du vocabulaire fourni, traduit ; un mot ajouté par l'équipe s'affiche tel quel. */
 const terme = (valeur) => texteBrut(termeFourni(valeur));
-const PAGES_A_PART = ["miseajour", "sauvegarde"];   // ouvertes depuis le menu, hors des onglets de Configuration
+const PAGES_A_PART = ["miseajour", "sauvegarde", "labguru", "telephones"];   // ouvertes depuis le menu, hors des onglets de Configuration
 
 let etat = null;
 const photosBoitesCache = new Map();
@@ -440,15 +440,58 @@ const ESSAIS_ECRITURE = 8;
 const ecritureCroisee = (e, enregistrement) => ["VERROUILLE", "REPRISE_REQUISE"].includes(e.code)
   || (enregistrement && e.code === "SOURCE_MODIFIEE" && !e.details?.length);
 
-/** Simule, fait confirmer les saisies Excel en attente, puis enregistre. */
-async function agir(action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1) {
-  let enregistrement = false;
+/* Écrire les trois classeurs prend une seconde ou deux. Le serveur sait déjà, dès la simulation, à quoi
+ * ressemblera l'inventaire : l'interface le montre aussitôt, et l'enregistrement se termine derrière.
+ * En cas d'échec, l'état d'avant est rendu. */
+const CHAMPS_DU_POSTE = ["revision", "annulation", "verrou", "excel_ouvert", "pdf_etat"];
+
+function montrerEtatPrevu(prevu) {
+  if (!prevu || !etat || ui.recherche || ui.historique || ui.importation) return null;
+  const avant = etat;
+  etat = { ...prevu };
+  for (const cle of CHAMPS_DU_POSTE) etat[cle] = avant[cle];
+  photosBoitesCache.clear();
+  photosAppareilsCache.clear();
+  if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
+  if (ui.tube && !etat.tubes[ui.tube]) ui.tube = null;
+  dessiner();
+  return avant;
+}
+
+function rendreEtat(avant) {
+  if (!avant) return;
+  etat = avant;
+  dessiner();
+}
+
+const memeInventaire = (a, b) => {
+  const sans = (e) => JSON.stringify(Object.keys(e).filter((k) => !CHAMPS_DU_POSTE.includes(k)).sort().map((k) => [k, e[k]]));
+  return sans(a) === sans(b);
+};
+
+// Deux gestes rapprochés : le second part pendant que le premier s'enregistre. Relire l'inventaire entre les
+// deux ferait revenir l'écran en arrière ; la relecture du dernier vaut pour tous.
+let numeroAction = 0, relectureDue = false, volEnCours = null;
+
+/** Simule, fait confirmer les saisies Excel en attente, montre le résultat, puis enregistre. */
+async function agir(...demande) {
+  const numero = ++numeroAction;
+  try { return await executerAction(numero, ...demande); }
+  finally {
+    if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true }); }
+  }
+}
+
+async function executerAction(numero, action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1) {
+  let enregistrement = false, avant = null;
   if (actionsEnAttente.length && actionsEnAttente[0].id !== fileId) {
     message("Une modification attend le serveur. Résolvez-la avant de commencer une autre écriture.", true);
     return null;
   }
   try {
-    const essai = await appel("/api/action", { action, parametres, resolutions });
+    const essai = await appel("/api/action", { action, parametres, resolutions, etat: true });
+    const prevu = essai.etat;
+    delete essai.etat;
     if (apercuValide && essai.apercu !== apercuValide)
       return { apercu_modifiee: true, apercu: essai };
     if (action === "restaurer_historique") {
@@ -472,10 +515,15 @@ async function agir(action, parametres = {}, resolutions, apercuValide, fileId =
     const requete = { action, parametres, resolutions, appliquer: true, apercu: essai.apercu,
       client_operation_id: fileId || nouveauIdOperationClient() };
     let r;
+    // L'objet apparaît à sa place quand l'animation l'y dépose, pas avant.
+    if (volEnCours) { await volEnCours; volEnCours = null; }
     enregistrement = true;
+    avant = montrerEtatPrevu(prevu);
+    if (avant) message("Enregistrement…");
     try { r = await appel("/api/action", requete); }
     catch (e) {
       if (e.code !== "SERVEUR_INJOIGNABLE") throw e;
+      rendreEtat(avant);
       mettreEnAttente(requete, fileId);
       return { en_attente: true };
     }
@@ -483,7 +531,8 @@ async function agir(action, parametres = {}, resolutions, apercuValide, fileId =
       actionsEnAttente = actionsEnAttente.filter((x) => x.id !== fileId);
       enregistrerFileEnAttente();
     }
-    await charger();
+    if (avant && numero !== numeroAction) relectureDue = true;
+    else { relectureDue = false; await charger({ prevu: Boolean(avant) }); }
     if (action === "restaurer_historique" && ui.historique) await chargerHistorique();
     message(r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}` :
       r.applique ? action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : "Enregistré."
@@ -493,8 +542,9 @@ async function agir(action, parametres = {}, resolutions, apercuValide, fileId =
     if (ecritureCroisee(e, enregistrement) && essaiNumero < ESSAIS_ECRITURE && !apercuValide
         && !["annuler", "retablir", "restaurer_historique"].includes(action)) {
       // Attente inégale d'un poste à l'autre, pour ne pas se croiser de nouveau.
+      rendreEtat(avant);
       await new Promise((suite) => setTimeout(suite, 300 + Math.random() * 300 * essaiNumero));
-      return agir(action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1);
+      return executerAction(numero, action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1);
     }
     if (e.code === "SOURCE_MODIFIEE" && e.details?.[0]?.modele) {
       message(traduire("Ce modèle a été modifié entre-temps. Rouvrez-le pour vérifier sa version actuelle."), true);
@@ -524,12 +574,18 @@ async function agir(action, parametres = {}, resolutions, apercuValide, fileId =
 let etiquetteEtat = null;
 
 /** Relit l'inventaire. siChange : simple vérification (retour sur la fenêtre, PDF terminé) ; quand rien n'a
- *  bougé, la page et la salle 3D restent telles quelles au lieu d'être reconstruites. */
-async function charger({ siChange = false } = {}) {
+ *  bougé, la page et la salle 3D restent telles quelles au lieu d'être reconstruites.
+ *  prevu : l'écran montre déjà l'état attendu ; seul un écart le fait redessiner. */
+async function charger({ siChange = false, prevu = false } = {}) {
   try {
     const revisionAvant = etat?.revision;
     const nouvelEtat = await appel("/api/etat", undefined, siChange && etat ? etiquetteEtat : null);
     if (!nouvelEtat) { dessinerBandeaux(); return; }
+    if (prevu && etat && memeInventaire(nouvelEtat, etat)) {
+      for (const cle of CHAMPS_DU_POSTE) etat[cle] = nouvelEtat[cle];
+      dessinerEntete();
+      return;
+    }
     if (siChange && etat && nouvelEtat.revision === revisionAvant) {
       const sansPdf = (e) => JSON.stringify({ ...e, pdf_etat: null });
       if (sansPdf(nouvelEtat) === sansPdf(etat)) {   // seul le PDF de consultation a avancé
@@ -753,6 +809,7 @@ async function chercher(texte, redessiner = true) {
     } catch (e) { if (generation === generationRecherche) message(e.message, true); }
   }
   if (texte.trim()) ui.revele = null;
+  if (texte.trim() && enTelephone()) fermerFiche();    // les résultats prennent tout l'écran
   if (redessiner) dessiner();
 }
 
@@ -875,12 +932,35 @@ async function ouvrirCodeScanne(valeur) {
   chercher(identifiant);
 }
 
+/** Lit une étiquette dans une image : le lecteur du navigateur s'il en a un, sinon le nôtre (iPhone). */
+let detecteurQR;
+async function lireEtiquette(source, cote) {
+  if (detecteurQR === undefined) detecteurQR = window.BarcodeDetector
+    ? await window.BarcodeDetector.getSupportedFormats().then((f) => f.includes("qr_code")
+      ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null).catch(() => null) : null;
+  const vu = detecteurQR && await detecteurQR.detect(source).catch(() => []);
+  return vu?.[0]?.rawValue || CryoLecteurQR.lireImage(source, cote);
+}
+
 async function ouvrirScanner() {
   const dialogue = $("dialogue");
   if (dialogue.open) return;
   const video = h("video", { class: "scanner-video", autoplay: true, muted: true, playsinline: true });
   const statut = h("p", { class: "aide", role: "status", "aria-live": "polite" },
     "Saisissez un ID ci-dessous si la webcam n'est pas disponible.");
+  // Sans caméra en direct (HTTP, autorisation refusée), une photo de l'étiquette suffit.
+  const photo = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: async (e) => {
+    const fichier = e.target.files?.[0];
+    e.target.value = "";
+    if (!fichier) return;
+    try {
+      const image = await createImageBitmap(fichier);
+      const code = await lireEtiquette(image, 1400) || CryoLecteurQR.lireImage(image, 700);
+      if (!code) { statut.textContent = traduire("Aucun code QR lisible sur cette photo. Rapprochez-vous et recommencez."); return; }
+      dialogue.close();
+      ouvrirCodeScanne(code);
+    } catch { statut.textContent = traduire("Cette image n'a pas pu être lue."); }
+  } });
   const champId = h("input", { name: "id", required: true, autocomplete: "off", placeholder: "BX17 ou TU42" });
   let flux = null;
   let termine = false;
@@ -892,51 +972,44 @@ async function ouvrirScanner() {
   dialogue.addEventListener("close", arreter, { once: true });
   dialogue.replaceChildren(
     h("h3", {}, "Scanner un code QR"), video,
-    h("p", { class: "aide" }, "Sur téléphone, la caméra nécessite HTTPS avec un certificat approuvé."),
+    h("div", { class: "actions" }, photo, h("button", { type: "button", onclick: () => photo.click() }, iconeInterface("📷"), " ",
+      h("span", {}, "Prendre une photo de l'étiquette"))),
     formulaire((v) => { dialogue.close(); ouvrirCodeScanne(v.id); },
       champ("ID de boîte ou de tube", champId),
       h("div", { class: "actions" }, h("button", { class: "principal" }, "Ouvrir l'objet"),
         h("button", { type: "button", onclick: () => dialogue.close() }, "Fermer"))),
     statut);
   dialogue.showModal();
-  champId.focus();
+  if (!enTelephone()) champId.focus();   // sur téléphone, le clavier cacherait l'image
 
-  if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia) {
-    statut.textContent = "Cette combinaison navigateur/réseau ne permet pas le scan caméra. Saisissez l'ID.";
-    return;
-  }
-  if (!window.isSecureContext) {
-    statut.textContent = "La caméra est bloquée dans HTTP sur le réseau. Activez HTTPS et approuvez le certificat, ou saisissez l'ID.";
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    video.hidden = true;
+    statut.textContent = traduire("La caméra en direct n'est pas disponible ici. Prenez une photo de l'étiquette ou saisissez l'ID.");
     return;
   }
   try {
-    const formats = await window.BarcodeDetector.getSupportedFormats();
-    if (!formats.includes("qr_code")) {
-      statut.textContent = "Ce navigateur ne décode pas les QR codes. Saisissez l'ID.";
-      return;
-    }
-    const detecteur = new window.BarcodeDetector({ formats: ["qr_code"] });
-    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    flux = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     if (termine || !dialogue.open) { arreter(); return; }
     video.srcObject = flux;
     await video.play();
-    statut.textContent = "Pointez la caméra vers une étiquette Cryothèque.";
+    statut.textContent = traduire("Pointez la caméra vers une étiquette Cryothèque.");
     const lire = async () => {
       if (termine || !dialogue.open || !flux) return;
       try {
-        const codes = await detecteur.detect(video);
-        if (codes.length) {
-          const code = codes[0].rawValue;
+        const code = await lireEtiquette(video);
+        if (code && !termine) {
           dialogue.close();
           ouvrirCodeScanne(code);
           return;
         }
       } catch { /* l'image peut être temporairement illisible pendant le mouvement */ }
-      window.setTimeout(lire, 220);
+      window.setTimeout(lire, 150);
     };
     lire();
   } catch (e) {
-    statut.textContent = `Webcam indisponible : ${e.message || "autorisez la caméra ou saisissez l'ID."}`;
+    video.hidden = true;
+    statut.textContent = traduire("La caméra en direct n'est pas disponible ici. Prenez une photo de l'étiquette ou saisissez l'ID.");
     arreter();
   }
 }
@@ -1176,9 +1249,9 @@ function tubeDeplaceLocalement(e, id, boite, position) {
 
 // --- Dessin -----------------------------------------------------------------
 
-/** « modifier_tube — notes » (écrit par le serveur) → « Modification d'un tube », dans la langue choisie. */
+/** « modifier tube — notes » (écrit par le serveur) → « Modification d'un tube », dans la langue choisie. */
 function libelleAction(description) {
-  const action = String(description || "").split(/[^a-z_]/)[0];
+  const action = String(description || "").split(" — ")[0].replaceAll(" ", "_");
   const noms = [[/^(ajouter_tubes|placer_tubes|coller_tubes|creer_aliquots)$/, "Ajout de tubes"],
     [/^(ranger|dupliquer_boites)$/, "Nouvelle boîte"], [/^deplacer$/, "Déplacement d'une boîte"], [/^deplacer_tube$/, "Déplacement d'un tube"],
     [/^(retirer|retirer_objet_pose|archiver_appareil)$/, "Mise à la corbeille"], [/^(creer|dupliquer)_appareil$/, "Nouvel appareil"],
@@ -1211,11 +1284,8 @@ function compterCorbeille() {
     total: boites + racks + tiroirs + etages + appareils + tubes + poses };
 }
 
-function dessiner() {
-  if (!etat) return;
-  appliquerCouleursVue();
-  $("nom").textContent = etat.nom;
-  document.title = `${etat.nom} — Cryothèque`;
+/** Boutons du haut qui suivent l'inventaire : corbeille, salle d'attente, annuler et rétablir, bandeaux. */
+function dessinerEntete() {
   $("corbeille").replaceChildren(window.Vue3D?.visuelDasri?.() || "", ` ${traduire("Corbeille")} (${compterCorbeille().total})`);
   $("salle-attente").replaceChildren(iconeInterface("📥"), document.createTextNode(
     ` ${traduire("📥 Salle d'attente").replace(/^📥\s*/, "")} (${etat.salle_attente?.length || 0})`));
@@ -1227,13 +1297,6 @@ function dessiner() {
   $("retablir").title = libelleAction(etat.annulation?.retablir_description)
     ? `${traduire("Rétablir la dernière action annulée")} : ${libelleAction(etat.annulation.retablir_description)}`
     : traduire("Rétablir la dernière action annulée");
-  const enPause = Boolean(ui.historique || ui.importation);
-  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
-    $(id).hidden = enPause;
-  $("importer").hidden = Boolean(ui.historique);
-  document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
-  $("historique").setAttribute("aria-pressed", String(Boolean(ui.historique)));
-  $("accueil").setAttribute("aria-current", String(!ui.appareil && !ui.recherche && !ui.config && !ui.rangement));
   // Le menu ☰ signale ce qui attend : salle d'attente non vide.
   const enAttente = etat.salle_attente?.length || 0;
   $("menu-compte").hidden = !enAttente;
@@ -1241,6 +1304,23 @@ function dessiner() {
   $("menu-compte").classList.add("alerte");
   actualiserBadgeMaj();
   dessinerBandeaux();
+}
+
+function dessiner() {
+  if (!etat) return;
+  ModeTelephone.preparer();
+  const telephone = enTelephone();
+  appliquerCouleursVue();
+  $("nom").textContent = etat.nom;
+  document.title = `${etat.nom} — Cryothèque`;
+  dessinerEntete();
+  const enPause = Boolean(ui.historique || ui.importation);
+  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "labguru", "telephones", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
+    $(id).hidden = enPause;
+  $("importer").hidden = Boolean(ui.historique);
+  document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
+  $("historique").setAttribute("aria-pressed", String(Boolean(ui.historique)));
+  $("accueil").setAttribute("aria-current", String(!ui.appareil && !ui.recherche && !ui.config && !ui.rangement));
   dessinerFiltres();
   dessinerBarreAppareils();
   $("appareils").hidden = enPause;
@@ -1262,6 +1342,9 @@ function dessiner() {
   $("configuration").setAttribute("aria-pressed", String(Boolean(ui.config && !PAGES_A_PART.includes(ui.config))));
   $("mise-a-jour").setAttribute("aria-pressed", String(ui.config === "miseajour"));
   $("sauvegarde").setAttribute("aria-pressed", String(ui.config === "sauvegarde"));
+  $("labguru").setAttribute("aria-pressed", String(ui.config === "labguru"));
+  $("telephones").setAttribute("aria-pressed", String(ui.config === "telephones"));
+  $("version-telephone").textContent = traduire(telephone ? "Version complète" : "Version téléphone");
   if (ui.config) dessinerConfiguration();
   else if (ui.rapportPersonne) dessinerRapportPersonne();
   else if (ui.salleAttente) dessinerSalleAttente();
@@ -1272,7 +1355,10 @@ function dessiner() {
   else if (ui.urgence && !ui.recherche) dessinerUrgence();
   else if (ui.en3d && ui.falcon && ui.falcon === ui.tube) dessiner3d();
   else if (ui.revele && ui.en3d) dessiner3d();
+  else if (telephone && ui.recherche) ModeTelephone.resultats();
   else if (ui.recherche || filtresAvancesActifs()) dessinerResultats();
+  else if (telephone && !appareil) ModeTelephone.accueil();
+  else if (telephone && ui.liste) ModeTelephone.liste(appareil);
   else if (ui.excel && !ui.boite && !ui.nouvelle && !ui.deplacement) dessinerExcel();
   else if (ui.liste && appareil && planBoiteAuCentre()) dessinerBoiteCentrale(etat.boites[ui.boite]);
   else if (ui.liste && !ui.deplacement && !ui.nouvelle) dessinerListeVue(appareil);
@@ -3205,7 +3291,7 @@ function dessinerFiche() {
   let contenu = null;
   if (ui.salleAttente) contenu = null;
   else if (ui.corbeille) contenu = ficheCorbeille();
-  else if (ui.boite) contenu = ficheBoite(etat.boites[ui.boite]);
+  else if (ui.boite) contenu = enTelephone() ? ModeTelephone.fiche(etat.boites[ui.boite]) : ficheBoite(etat.boites[ui.boite]);
   else if (ui.objetPose && etat.objets_poses?.[ui.objetPose]) contenu = ficheObjetPose(etat.objets_poses[ui.objetPose]);
   installerPoigneeFiche();
   $("fiche").hidden = !contenu;
@@ -3217,7 +3303,8 @@ function dessinerFiche() {
     $("fiche").dataset.cle = cle;
     // La fiche peut contenir des groupes d'éléments : on les aplatit, sinon le navigateur
     // afficherait « [object HTMLDivElement] » à la place de la grille.
-    $("fiche").replaceChildren(fermer(), ...aplatirFiche(contenu));
+    const croix = enTelephone() && ui.boite ? [] : [fermer()];    // la fiche du téléphone a son bouton Retour
+    $("fiche").replaceChildren(...croix, ...aplatirFiche(contenu));
     $("fiche").scrollTop = defilement;
   }
 }
@@ -3563,7 +3650,7 @@ function nomObjetCatalogue(id, objet) {
   if (m) return `${traduire("Flasque")} ${m[1].toUpperCase()}`;
   m = id.match(/^schott-(500|1000|2000)$/);
   if (m) return `${traduire("Bouteille Schott")} ${m[1]} mL`;
-  return objet?.nom || id;
+  return objet?.nom ? traduire(objet.nom) : id;
 }
 
 function ouvrirAjoutObjet(c, reprise = {}) {
@@ -3732,9 +3819,9 @@ function ouvrirAjoutObjet(c, reprise = {}) {
     const fiche = type && enFiche ? formulaire(async (v) => {
       if (!placeObjetPossible(c, type)) return message(traduire("L'objet ne tient pas à cette place."), true);
       const g = gabaritBoite(type);
-      const vol = envolerVers3d(d.querySelector(".vitrine-scene-fiche")?.photographier?.(), c);
+      const vol = volEnCours = envolerVers3d(d.querySelector(".vitrine-scene-fiche")?.photographier?.(), c);
       d.close();
-      if (g && c.place) return cliquerPlace(c.place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } });
+      if (g && c.place) { volEnCours = null; return cliquerPlace(c.place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } }); }
       const champs = Object.fromEntries(Object.entries(v).filter(([k, x]) => k.startsWith("champ:") && x !== "")
         .map(([k, x]) => [k.slice(6), x]));
       if ((cat[type].modele || type) === "portoir-ouvert") Object.assign(champs, { nx:Number(v.nx), nz:Number(v.nz) });
@@ -5427,6 +5514,7 @@ function ficheTube(t) {
         : h("div", { class: "barre-fiche" },
           outilTube("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); }),
           outilTube("⌛", "Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })),
+          labguruRelie() ? outilTube("📝", "Labguru", () => noterDansLabguru([t])) : null,
           outilTube("🗑", "Retirer", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), "danger")),
       formeEtVolumeTube(t, emprunt),
       ...[...new Set([t.lien, t.lien_b414, t.lien_cle])].map((lien) => lienExterneTube("Lien", "Ouvrir le lien", lien)),
@@ -5704,6 +5792,9 @@ $("historique").addEventListener("click", () => {
 });
 $("importer").addEventListener("click", () => window.CryoImport?.ouvrir());
 $("scanner").addEventListener("click", ouvrirScanner);
+$("scanner-direct").addEventListener("click", ouvrirScanner);
+$("telephones").addEventListener("click", () => (ui.config === "telephones" ? aller(ui.appareil) : ouvrirConfiguration("telephones")));
+$("version-telephone").addEventListener("click", ModeTelephone.basculer);
 $("annuler").addEventListener("click", () => agir("annuler"));
 $("retablir").addEventListener("click", () => agir("retablir"));
 $("configuration").addEventListener("click", () => (ui.config && !PAGES_A_PART.includes(ui.config) ? aller(ui.appareil) : ouvrirConfiguration()));

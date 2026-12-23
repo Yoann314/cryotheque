@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import os
 import errno
 import gc
 import gzip
@@ -19,12 +20,15 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, copies, lecture, mise_a_jour, ressources
+from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, telephone
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
 FICHIERS = {
     "/": ("index.html", "text/html"),
+    "/mode-telephone.js": ("mode-telephone.js", "text/javascript"),
+    "/lecteur-qr.js": ("lecteur-qr.js", "text/javascript"),
+    "/telephone.js": ("telephone.js", "text/javascript"),
     "/preferences.js": ("preferences.js", "text/javascript"),
     "/importation.js": ("importation.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
@@ -39,6 +43,7 @@ FICHIERS = {
     "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
     "/mise-a-jour.js": ("mise-a-jour.js", "text/javascript"),
     "/sauvegarde.js": ("sauvegarde.js", "text/javascript"),
+    "/labguru.js": ("labguru.js", "text/javascript"),
     "/visite.js": ("visite.js", "text/javascript"),
     "/langues.js": ("langues.js", "text/javascript"),
     "/langues-v2.js": ("langues-v2.js", "text/javascript"),
@@ -87,16 +92,26 @@ class Serveur(ThreadingHTTPServer):
     # La page demande une quarantaine de fichiers d'un coup : avec la file de 5 connexions prévue par
     # défaut, le système en refusait et la page restait parfois vide.
     request_queue_size = 128
+    # Sous Windows, cette option laisserait deux programmes ouvrir le même port sans erreur.
+    allow_reuse_address = os.name != "nt"
 
 
-def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securise=False):
+def securiser(serveur, contexte):
+    """Chiffre un serveur déjà créé. La négociation attend la première lecture, dans le fil de la demande :
+    un client lent ou muet ne bloque pas les autres."""
+    serveur.socket = contexte.wrap_socket(serveur.socket, server_side=True, do_handshake_on_connect=False)
+
+
+def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securise=False, verrou=None, vie=None):
+    """verrou, vie : ceux de l'application ouverte sur ce poste, quand ce serveur la double pour les téléphones."""
     if partager and not securise:
         raise Erreur("USAGE", "Le mode partagé exige HTTPS et un certificat approuvé.")
     inventaire_id = lecture.lire(dossier).inv.id
     jeton = secrets.token_urlsafe(24)
-    un_a_la_fois = threading.Lock()
+    un_a_la_fois = verrou or threading.Lock()
     annulation = application.SessionAnnulation()
-    vie = dict(derniere=None, fermeture=None)  # heure de la dernière requête, de la dernière fermeture
+    double = vie is not None
+    vie = vie if double else dict(derniere=None, fermeture=None)  # heure de la dernière requête, de la dernière fermeture
     sessions = {}
     verrou_sessions = threading.Lock()
     tentatives = {}
@@ -106,17 +121,23 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     # Le mode partagé répond à d'autres postes : la mise à jour se fait sur celui qui le fait tourner.
     maj = None if partager else mise_a_jour.Suivi(dossier, auteur)
     copie = copies.Copies(dossier, un_a_la_fois, partage=partager)
+    cahier = labguru.Labguru(dossier, partage=partager)
+    mobiles = telephone.Telephones(dossier, un_a_la_fois, vie, partage=partager)
     session_locale = dict(jeton=jeton, auteur=auteur, annulation=annulation,
                           contexte_stockage=contexte_utilisateur("local", auteur))
 
     class Requete(BaseHTTPRequestHandler):
+        # Une connexion du réseau qui n'envoie rien est rendue au bout de ce délai.
+        timeout = 120 if partager else None
+
         def log_message(self, *args):
             pass
 
         def handle_one_request(self):
             super().handle_one_request()
             if getattr(self, "path", "").startswith("/api/fermer"):
-                vie["fermeture"] = time.monotonic()
+                if not double:    # fermer la page du téléphone ne ferme pas celle de l'ordinateur
+                    vie["fermeture"] = time.monotonic()
             elif getattr(self, "path", None):
                 vie["derniere"], vie["fermeture"] = time.monotonic(), None
 
@@ -297,6 +318,10 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._api(lambda: maj.etat() if maj else dict(possible=False, raison="partage"), attendre=False)
             if url.path == "/api/sauvegarde":
                 return self._api(copie.etat, attendre=False)
+            if url.path == "/api/labguru":
+                return self._api(cahier.etat, attendre=False)
+            if url.path == "/api/telephone":
+                return self._api(mobiles.etat, attendre=False)
             if url.path == "/api/battement":
                 return self._api(lambda: {})
             objet_3d = re.fullmatch(r"/(3d/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(js|json|html))", url.path)
@@ -379,7 +404,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     parse_qs(url.query).get("jeton", [""])[0], session["jeton"])
                 return self._repondre(204 if ok else 403, b"", "text/plain")
             if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour",
-                              "/api/sauvegarde"):
+                              "/api/sauvegarde", "/api/labguru", "/api/telephone"):
                 return self._repondre(403, b"", "text/plain")
             if partager and not self._origine_valide():
                 return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
@@ -405,6 +430,10 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._api(lambda: mettre_a_jour(demande), attendre=False)
             if chemin == "/api/sauvegarde":
                 return self._api(lambda: copie.agir(demande), attendre=False)
+            if chemin == "/api/labguru":
+                return self._api(lambda: cahier.agir(demande), attendre=False)
+            if chemin == "/api/telephone":
+                return self._api(lambda: mobiles.agir(demande), attendre=False)
             if chemin == "/api/calcul":
                 return self._api(lambda: api.calcul(dossier, demande))
             if chemin == "/api/apercu":
@@ -443,6 +472,13 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     serveur.partage = partager
     serveur.maj, serveur.relance, serveur.copie = maj, False, copie
     serveur.code_partage = code
+
+    def connectes(depuis):
+        """Noms des personnes dont la page a donné signe de vie depuis moins de `depuis` secondes."""
+        limite = time.monotonic() - depuis
+        with verrou_sessions:
+            return sorted({s["auteur"] for s in sessions.values() if s["derniere"] > limite})
+    serveur.connectes = connectes
     return serveur
 
 
@@ -535,7 +571,7 @@ def partager(dossier, port=8765, certificat=None, cle_privee=None):
     api.etat(dossier)
     serveur = creer(dossier, "", port, partager=True, securise=True)
     try:
-        serveur.socket = contexte.wrap_socket(serveur.socket, server_side=True)
+        securiser(serveur, contexte)
     except (OSError, ssl.SSLError):
         serveur.server_close()
         raise

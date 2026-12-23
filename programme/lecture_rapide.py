@@ -10,8 +10,7 @@ from .erreurs import Erreur
 _cache = OrderedDict()
 _lots = OrderedDict()
 _verrou = RLock()
-_recherche = OrderedDict()
-_verrou_recherche = RLock()
+_partage = OrderedDict()
 
 
 def signature(dossier):
@@ -59,25 +58,23 @@ def lire_lot(dossier):
         raise Erreur("VERROUILLE", "D'autres personnes enregistrent sans arrêt. Réessayez dans un instant.")
 
 
-def _inventaire_recherche(dossier):
-    """État rapproché réservé aux recherches en lecture seule."""
+def consulter(dossier):
+    """Lot et état rapproché partagés entre toutes les lectures : ne rien y modifier.
+    Une opération qui écrit passe par application.consulter, qui lui donne sa propre copie."""
     from . import application
     cle = str(Path(dossier).resolve())
-    with _verrou_recherche:
+    with _verrou:
         avant = signature(dossier)
-        entree = _recherche.get(cle)
+        entree = _partage.get(cle)
         if entree and entree[0] == avant:
-            _recherche.move_to_end(cle)
             return entree[1]
-        _, rapproche = application.consulter(dossier)
+        resultat = application.consulter(dossier)
         if signature(dossier) == avant:
-            _recherche[cle] = (avant, rapproche.apres)
-            _recherche.move_to_end(cle)
-            while len(_recherche) > 1:
-                _recherche.popitem(last=False)
+            _partage.clear()
+            _partage[cle] = (avant, resultat)
         else:
-            _recherche.pop(cle, None)
-        return rapproche.apres
+            _partage.pop(cle, None)
+        return resultat
 
 
 def etat(dossier, annulation=None):

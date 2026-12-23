@@ -7,7 +7,6 @@ tolérés). Rien n'est écrit ici.
 from __future__ import annotations  # « X | None » avec Python 3.9
 
 import hashlib
-import io
 import json
 import re
 import unicodedata
@@ -22,6 +21,7 @@ from modeles.generateur.ecriture import NOMS_ANCIENS, NOMS_FICHIERS
 from modeles.generateur.modele import (Appareil, Boite, Contenant, Etage, Inventaire, ObjetPose, Rack, Tag, Tiroir,
                                        Tube)
 
+from . import classeur_rapide
 from .erreurs import Erreur
 
 ROLES = ("plans", "details", "configuration")
@@ -289,6 +289,7 @@ class Lot:
     grilles: list = field(default_factory=list)        # dicts de _Tubes + valeur (onglets « Tubes … »)
     corbeille: list = field(default_factory=list)
     mouvements: list = field(default_factory=list)
+    rangs_mouvements: list = field(default_factory=list)  # n° de ligne Excel de chaque mouvement
     a_verifier: list = field(default_factory=list)
     parametres: list = field(default_factory=list)
     journal: list = field(default_factory=list)
@@ -297,9 +298,10 @@ class Lot:
     photos_appareils: dict = field(default_factory=dict)  # {ID appareil: data URI}
     delai_verrou: int = 15
 
-    def classeur(self, role):
-        """Classeur openpyxl complet, rouvert depuis les octets lus."""
-        return load_workbook(io.BytesIO(self.octets[role]))
+    def classeur(self, role, sans=()):
+        """Classeur openpyxl complet, rouvert depuis les octets lus. Les onglets `sans` (clés de schema.ONGLETS)
+        y sont vides : ceux que l'appelant va remplacer en entier."""
+        return classeur_rapide.modifiable(self.octets[role], {n for cle in sans for n in schema.ONGLETS[cle]})
 
 
 def _version_entiere(valeur):
@@ -313,7 +315,7 @@ def lire(dossier):
     p = chemins(dossier)
     octets = {role: chemin.read_bytes() for role, chemin in p.items()}
     try:
-        wb = {role: load_workbook(io.BytesIO(o), data_only=True) for role, o in octets.items()}
+        wb = {role: classeur_rapide.valeurs(o) for role, o in octets.items()}
     except Exception as e:  # fichier tronqué ou illisible
         raise Erreur("FICHIERS_INVALIDES", f"Un classeur est illisible : {e}")
 
@@ -581,7 +583,8 @@ def lire(dossier):
         if isinstance(tiroir, dict) and texte(tiroir.get("id")):
             ids_reserves.add(texte(tiroir.get("id")))
     inv.ids_reserves = sorted(ids_reserves)
-    mouvements = [l for _, l in lire_tableau(feuille(wb["details"], "mouvements"), schema.COLS_MOUVEMENTS)]
+    lignes_mouvements = lire_tableau(feuille(wb["details"], "mouvements"), schema.COLS_MOUVEMENTS)
+    mouvements = [l for _, l in lignes_mouvements]
     try:
         a_verifier = [l for _, l in lire_tableau(feuille(wb["details"], "a_verifier"), schema.COLS_A_VERIFIER)]
     except Erreur:
@@ -641,6 +644,7 @@ def lire(dossier):
     return Lot(dossier=dossier, chemins=p, empreintes={r: empreinte(o) for r, o in octets.items()},
                octets=octets, inv=inv, revision=revision_publication,
                lignes_boites=lignes_boites, cases=cases, grilles=grilles, corbeille=corbeille, mouvements=mouvements,
+               rangs_mouvements=[n for n, _ in lignes_mouvements],
                a_verifier=a_verifier, parametres=parametres, journal=journal, reference=reference,
                photos_boites=photos_boites, photos_appareils=photos_appareils,
                delai_verrou=delai if isinstance(delai, int) and delai > 0 else 15)

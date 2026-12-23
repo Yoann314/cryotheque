@@ -13,16 +13,15 @@ from modeles.generateur import schema
 
 from . import metier
 from .erreurs import Erreur
-from .lecture import cle_valeur, feuille, jour, lire_tableau, normaliser, texte
+from .lecture import cle_valeur, jour, normaliser, texte
 
 STATUTS = {"sortir": "sorti", "remettre": "present", "epuiser": "epuise", "jeter": "jete"}
 
 
 def lire(lot):
     """Toutes les lignes de l'onglet, avec leur numéro de ligne Excel."""
-    ws = feuille(lot.classeur("details"), "mouvements")
     res = []
-    for n, l in lire_tableau(ws, schema.COLS_MOUVEMENTS):
+    for n, l in zip(lot.rangs_mouvements, lot.mouvements):
         if not texte(l.get("action")) and not texte(l.get("objet")):
             continue
         quand = jour(l.get("date"))

@@ -40,17 +40,22 @@ freezer, so anyone in the team can find a sample.
 - **Fast entry:** paste a list from Excel, import a table, or type straight into the box.
 - **Find anything:** search by name, address, tag, sample type or date.
 - **Safe to use:** undo, full history, a backup before each change, and restore.
-- **On paper too:** A4 box maps, and QR codes for boxes and tubes.
+- **On your phone:** open the inventory from **☰ › Phone**, scan a code, and take tubes out or put them back in front
+  of the freezer. The 3D view is there too.
+- **On paper too:** A4 box maps, and QR code labels that the phone reads.
+- **Linked to Labguru:** record tubes in an experiment of your electronic notebook, or import a box.
 - **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or
   drive everything from the command line with JSON output.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
+
+<img src="docs/images/phone.jpg" alt="Three phone screens: the list of equipment, the open −80 °C freezer in 3D, and a tube with its Take out button">
 
 ## Try it
 
 ### In your browser
 
-Open the [online demo](https://yoann314.github.io/cryotheque/) on a computer. It is the real program with a fictional
-lab. Change anything you like: your changes stay in your browser, and reloading the page starts over.
+Open the [online demo](https://yoann314.github.io/cryotheque/) on a computer or a phone. It is the real program with a
+fictional lab: a −20 °C freezer, a −80 °C freezer and a nitrogen tank with six canisters. Change anything you like: your changes stay in your browser, and reloading the page starts over.
 
 ### On your computer
 

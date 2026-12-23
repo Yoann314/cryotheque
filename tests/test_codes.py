@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import unittest
@@ -16,3 +17,12 @@ class Codes(unittest.TestCase):
         resultat = subprocess.run([shutil.which("node")], input=(racine / "tests/test_codes.cjs").read_bytes(),
                                   cwd=racine, capture_output=True)
         self.assertEqual(resultat.returncode, 0, resultat.stderr.decode())
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
+    def test_etiquettes_photographiees_au_telephone(self):
+        """Lecteur maison, pour les navigateurs qui n'en ont pas : penché, flou, ombré, taché."""
+        racine = Path(__file__).resolve().parents[1]
+        resultat = subprocess.run([shutil.which("node"), str(racine / "tests/lecteur_qr.js"), str(racine / "interface")],
+                                  cwd=racine, capture_output=True)
+        self.assertEqual(resultat.returncode, 0, resultat.stderr.decode())
+        self.assertEqual([], json.loads(resultat.stdout)["rates"])

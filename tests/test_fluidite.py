@@ -27,6 +27,9 @@ class FauxReseau:
     def sendall(self, octets):
         self.sortie.write(octets)
 
+    def settimeout(self, _delai):
+        pass
+
 
 class Reponses(unittest.TestCase):
     def requete(self, chemin, partager=False, **entetes):

@@ -10,6 +10,8 @@ export function creerRendu(options) {
   rendu.toneMappingExposure = 0.95;
   rendu.shadowMap.enabled = true;
   rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Relire le journal de chaque matière bloque la page une dizaine de millisecondes ; utile seulement pour mettre au point.
+  rendu.debug.checkShaderErrors = false;
   return rendu;
 }
 

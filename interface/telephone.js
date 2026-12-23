@@ -1,0 +1,76 @@
+"use strict";
+// Page « Téléphone » de l'ordinateur : ouvrir l'accès des téléphones du même réseau, montrer le code à scanner.
+
+let suiviTelephones = null;
+let telephonesOccupes = false;
+
+function configTelephones() {
+  const zone = h("section", { class: "bloc page-telephones", id: "page-telephones" });
+  remplirTelephones(zone);
+  suivreTelephones();
+  return zone;
+}
+
+/** Tant que la page est affichée : qui est connecté, et l'accès est-il toujours ouvert ? */
+async function suivreTelephones() {
+  clearTimeout(suivreTelephones.minuteur);
+  try { suiviTelephones = await appel("/api/telephone"); } catch { /* serveur occupé : on garde le dernier état */ }
+  const zone = document.getElementById("page-telephones");
+  if (!zone) return;
+  if (!telephonesOccupes) remplirTelephones(zone);
+  if (suiviTelephones?.ouvert) suivreTelephones.minuteur = setTimeout(suivreTelephones, 5000);
+}
+
+async function agirTelephones(action) {
+  if (telephonesOccupes) return;
+  telephonesOccupes = true;
+  const zone = document.getElementById("page-telephones");
+  zone?.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  try { suiviTelephones = await appel("/api/telephone", { action }); }
+  catch (e) { message(e.message, true); }
+  finally {
+    telephonesOccupes = false;
+    suivreTelephones();
+  }
+}
+
+function remplirTelephones(zone) {
+  const s = suiviTelephones, cle = JSON.stringify([s, langueCryo]);
+  if (zone.dataset.etat === cle) return;     // rien de neuf : le code à scanner ne clignote pas
+  zone.dataset.etat = cle;
+  const contenu = [h("h2", {}, "Cryothèque sur votre téléphone"),
+    h("p", { class: "aide" }, "Trouvez, scannez, sortez, remettez et déplacez des tubes depuis un téléphone, devant le congélateur. Rien à installer : il s'ouvre dans son navigateur.")];
+  if (!s) contenu.push(h("p", {}, "Chargement…"));
+  else if (!s.possible) contenu.push(h("p", {}, s.raison === "demo"
+    ? "Cette démo s'ouvre directement sur un téléphone : visitez la même adresse avec lui."
+    : "L'accès des téléphones se règle sur l'ordinateur qui fait tourner Cryothèque."));
+  else if (!s.ouvert) contenu.push(
+    h("ul", { class: "etapes-telephone" },
+      h("li", {}, "Le téléphone et l'ordinateur doivent être sur le même Wi-Fi."),
+      h("li", {}, "Cryothèque reste ouverte sur l'ordinateur pendant l'usage."),
+      h("li", {}, "Seules les personnes qui ont le code entrent. Il change à chaque ouverture.")),
+    h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => agirTelephones("ouvrir") }, "Autoriser les téléphones")));
+  else {
+    const adresses = s.adresses || [];
+    contenu.push(adresses.length
+      ? h("div", { class: "telephone-ouvert" },
+        CryoCodes.svg(`${adresses[0]}#code=${s.code}`),
+        h("div", {},
+          h("ol", { class: "etapes-telephone" },
+            h("li", {}, "Scannez ce code avec l'appareil photo du téléphone, puis ouvrez le lien."),
+            h("li", {}, "Le téléphone affiche un avertissement la première fois : le certificat vient de votre ordinateur, pas d'un organisme. Choisissez de continuer."),
+            h("li", {}, "Écrivez votre nom : il signera vos actions dans l'historique.")),
+          h("p", {}, "Sans appareil photo, tapez cette adresse :", " ", h("code", {}, texteBrut(adresses.join("  ·  "))),
+            h("br"), "Code d'accès", " : ", h("code", { class: "code-telephone" }, texteBrut(s.code)))))
+      : h("p", { class: "alerte-urgence" }, "L'ordinateur n'est plus relié à un réseau privé."),
+      h("p", { role: "status" }, s.connectes?.length ? h("strong", {}, `${traduire("Connectés")} : `) : "Aucun téléphone connecté pour l'instant.",
+        s.connectes?.length ? texteBrut(s.connectes.join(", ")) : null),
+      h("details", { class: "aide-telephone" }, h("summary", {}, "La page ne s'ouvre pas sur le téléphone ?"),
+        h("ul", {},
+          h("li", {}, "Si l'ordinateur demande d'accepter les connexions entrantes, acceptez."),
+          h("li", {}, "Certains Wi-Fi d'établissement ou d'invités empêchent les appareils de se voir. Essayez un autre réseau, ou le partage de connexion du téléphone."),
+          h("li", {}, "Un VPN sur l'un des deux appareils peut aussi bloquer l'accès."))),
+      h("div", { class: "actions" }, h("button", { onclick: () => agirTelephones("fermer") }, "Fermer l'accès")));
+  }
+  zone.replaceChildren(...contenu);
+}

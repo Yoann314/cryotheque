@@ -54,7 +54,8 @@ const machineModeste = (() => {
   const coeurs = Number(navigator.hardwareConcurrency);
   return (memoire > 0 && memoire <= 4) || (coeurs > 0 && coeurs <= 4) || navigator.connection?.saveData === true;
 })();
-let modeEconomie = preferenceEconomie === "oui" || (preferenceEconomie !== "non" && machineModeste);
+const enTelephone = () => window.enTelephone?.() === true;   // voir mode-telephone.js
+let modeEconomie = preferenceEconomie === "oui" || (preferenceEconomie !== "non" && (machineModeste || enTelephone()));
 document.documentElement.classList.toggle("economie", modeEconomie);
 let sceneSalle, sceneBoite, sceneCourante;
 let boitePortee = null, idBoitePortee = null;   // copie 3D de la boîte que l'on porte, dans la scène même
@@ -211,7 +212,8 @@ function construireSalle() {
   appareils3d = new Map();
 
   // Seuls les appareils de la salle choisie sont posés dans la pièce 3D.
-  const liste = etat.appareils.filter((a) => window.dansSalleCourante?.(a) ?? true).map(decrireAppareil);
+  // Sur téléphone, un seul est construit : celui qu'on regarde.
+  const liste = etat.appareils.filter((a) => (enTelephone() ? a.id === ui.appareil : window.dansSalleCourante?.(a) ?? true)).map(decrireAppareil);
   // Les étagères murales prennent leur place dans la rangée, comme les autres appareils, mais elles
   // sont plaquées au mur : leur dos s'aligne sur le dos de l'appareil le plus profond, sans rien devant.
   const posees = liste.filter((d) => d.allure !== "etagere_murale");
@@ -237,9 +239,9 @@ function construireSalle() {
     if (!d.paillasse) d.ombre = contact(sceneSalle,d.x+d.largeur/2,-0.357,(d.z || 0)-(d.profondeur+d.ep)/2,d.coqueL,d.profondeur+d.ep+0.55);
     appareils3d.set(d.id, d);
   }
-  emplacementAjout = construireEmplacementAjout(LARGEUR_AJOUT);
-  emplacementAjout.position.set(xAjout - total / 2, -0.35, 0);
-  sceneSalle.add(emplacementAjout);
+  emplacementAjout = enTelephone() ? null : construireEmplacementAjout(LARGEUR_AJOUT);
+  emplacementAjout?.position.set(xAjout - total / 2, -0.35, 0);
+  if (emplacementAjout) sceneSalle.add(emplacementAjout);
   if (decorVisible) {
     decor ||= construireDecor();
     placerDecor(decor, { x0: liste.length ? liste[0].x - liste[0].ep : xAjout - total / 2,
@@ -268,6 +270,17 @@ function construireSalle() {
   dalle.receiveShadow = true;
   sceneSalle.add(dalle);
   etatConstruit = etat;
+  preparerMatieres();
+}
+
+/** Compile d'avance, sans bloquer la page, les matières des appareils encore fermés : la première
+ *  ouverture d'une porte n'attend plus la carte graphique. */
+let preparation = 0;
+function preparerMatieres() {
+  clearTimeout(preparation);
+  preparation = setTimeout(() => {
+    if (sceneCourante === sceneSalle) renderer.compileAsync(sceneSalle, camera).catch(() => {});
+  }, 300);
 }
 
 let boite3d = null;   // {b, plan, groupe, couvercle, positions: [{texte, groupe, tube, x, z}]}
@@ -904,6 +917,7 @@ function mettreEnEvidence() {
 let dessinerJusqua = 0;
 function prolongerRendu(ms = 900) {
   dessinerJusqua = Math.max(dessinerJusqua, performance.now() + ms);
+  dernierGeste = performance.now();   // ouvrir un appareil compte comme un geste (voir REPOS_FUMEE)
   reveiller();
 }
 
@@ -916,6 +930,7 @@ function reveiller() {
 }
 
 function reveillerCamera() {
+  seuleFumee = false;
   if (enMouvement || !renderer) return;
   enMouvement = true;
   horloge = performance.now();
@@ -926,6 +941,18 @@ function reveillerCamera() {
 // tant que l'image bouge ; dès qu'elle s'arrête, une dernière image nette est rendue. Au repos, rien
 // n'est rendu dans les deux modes ; un onglet caché ne reçoit plus d'images.
 const INTERVALLE_ECONOMIE = 1000 / 30;
+
+/* Une cuve d'azote ouverte fume sans fin. Quand rien d'autre ne bouge, 30 images par seconde suffisent à cette
+ * fumée ; et si personne ne touche à la page, elle se calme puis s'arrête, le processeur aussi. */
+const REPOS_FUMEE = 20000;
+let seuleFumee = false, dernierGeste = 0;
+function noterGeste() {
+  const now = performance.now(), dormait = now - dernierGeste > REPOS_FUMEE;
+  dernierGeste = now;
+  if (dormait) reveillerCamera();
+}
+for (const genre of ["pointermove", "pointerdown", "wheel", "keydown"])
+  addEventListener(genre, noterGeste, { passive: true, capture: true });
 let derniereImage = 0, minuterieNettete = 0, imageNette = false;
 
 function reglerDefinition(t, actif) {
@@ -937,12 +964,12 @@ function reglerDefinition(t, actif) {
     clearTimeout(minuterieNettete);
     minuterieNettete = setTimeout(() => { imageNette = true; reveillerCamera(); }, 160);
   }
-  const ratio = !modeEconomie ? Math.min(2, ecran) : bouge ? Math.min(1, ecran * 0.5) : Math.min(1.5, ecran);
+  const ratio = !modeEconomie ? Math.min(2, ecran) : bouge ? Math.min(1, ecran * 0.5) : Math.min(enTelephone() ? 2 : 1.5, ecran);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
 }
 
 function image(t) {
-  if (modeEconomie && t - horloge < INTERVALLE_ECONOMIE - 2 && canvas.isConnected) {
+  if ((modeEconomie || seuleFumee) && t - horloge < INTERVALLE_ECONOMIE - 2 && canvas.isConnected) {
     requestAnimationFrame(image);
     return;
   }
@@ -972,8 +999,10 @@ function image(t) {
       dessiner();
     }
   }
+  const autres = actif || boitePortee || porte3d || restauration;
   if (appliquerValeurs(t)) actif = true;
   if (performance.now() < dessinerJusqua) actif = ombresAFaire = true;
+  seuleFumee = actif && !autres && !ombresAFaire;
   if (boitePortee || porte3d || restauration) ombresAFaire = true;
   reglerDefinition(t, actif);
   rendre();
@@ -986,7 +1015,8 @@ function appliquerBuee(d, temps) {
     d.buee.nuage.visible = false;
     return false;
   }
-  return animerEffetFroid(d.buee, animee(`${d.allure === "incubateur" ? "vitre" : "porte"}:${d.id}`).v, temps, mouvementReduit());
+  return animerEffetFroid(d.buee, animee(`${d.allure === "incubateur" ? "vitre" : "porte"}:${d.id}`).v, temps, mouvementReduit(),
+    performance.now() - dernierGeste - REPOS_FUMEE);
 }
 
 function appliquerValeurs(temps=performance.now()) {
@@ -1125,7 +1155,7 @@ function rendre() {
       const titre = d.titreSalle;
       const hauteur = THREE.MathUtils.clamp(22 * pixel, 0.56, 2.4);
       titre.scale.set(hauteur * titre.userData.aspect, hauteur, 1);
-      titre.visible = !ui.appareil || ui.appareil === d.id;
+      titre.visible = !enTelephone() && (!ui.appareil || ui.appareil === d.id);    // sur téléphone, il est dans la barre
     }
     const titreAjout = emplacementAjout?.userData.titre;
     if (titreAjout) {
@@ -1286,10 +1316,14 @@ function toutRefermer() {
   reveiller();
 }
 
+/** Repères 3D qui servent à modifier l'appareil : sans effet sur téléphone. */
+const GESTES_ORDINATEUR = ["editer_appareil", "renommer_etage", "ajout_appareil", "rack_corbeille", "rack_ajout", "plateau_case"];
+
 function cliquer(objet) {
   const c = objet?.userData.cible;
   if (!c) return;
   const n = niveau();
+  if (enTelephone() && GESTES_ORDINATEUR.includes(c.type)) return;
   if (c.type === "editer_appareil") {
     const app = etat.appareils.find((a) => a.id === c.id);
     if (app) editerAppareil(app);
@@ -1920,7 +1954,7 @@ function brancher() {
         if (entree?.tube && entree.corps) objetDepart = entree.corps;
       }
       const c = objetDepart?.userData.cible;
-      if (c?.type === "boite" && niveau() !== "salle" && !ui.deplacement) {
+      if (c?.type === "boite" && niveau() !== "salle" && !ui.deplacement && !enTelephone()) {
         attente = setTimeout(() => { if (depart && !glisse && objetDepart) prendre(depart[0], depart[1]); }, 380);
       }
     } else {
@@ -1968,7 +2002,8 @@ function brancher() {
     }
     if (!glisse && Math.hypot(p[0] - depart[0], p[1] - depart[1]) < 6) return;
     // Dans une boîte ouverte, glisser un tube le porte ; partout ailleurs, glisser tourne la vue.
-    if (!glisse && (["tube", "boite", "rack", "objet_pose"].includes(objetDepart?.userData.cible.type)
+    // Sur téléphone, le doigt ne fait que tourner la vue : rien ne se déplace par mégarde.
+    if (!glisse && !enTelephone() && (["tube", "boite", "rack", "objet_pose"].includes(objetDepart?.userData.cible.type)
         || (objetDepart?.userData.cible.type === "puits" && objetDepart.userData.cible.plein))
         && e.buttons === 1 && !e.shiftKey) {
       doigts.set(e.pointerId, p);
@@ -2145,7 +2180,7 @@ async function suivreBatterie() {
   if (!batterie) return;
   const regler = () => {
     if (localStorage.getItem("cryotheque-3d-economie")) return;
-    const oui = machineModeste || (!batterie.charging && batterie.level <= (modeEconomie ? 0.3 : 0.25));
+    const oui = machineModeste || enTelephone() || (!batterie.charging && batterie.level <= (modeEconomie ? 0.3 : 0.25));
     if (oui !== modeEconomie) changerEconomie(oui);
   };
   batterie.addEventListener("levelchange", regler);
@@ -2549,7 +2584,24 @@ async function poserTransit(c, d) {
   }
 }
 
+/** Téléphone : revenir, savoir où l'on est, passer à la liste, recentrer. */
+function boutonsTelephone() {
+  const n = niveau(), app = etat.appareils.find((a) => a.id === ui.appareil);
+  const rack = rackSorti && rackDe(rackSorti), tiroir = tiroirActuel && tiroirDe(tiroirActuel);
+  const titre = n === "boite" ? "" : n === "objet" ? etat.objets_poses[ui.objetPose].nom    // la boîte a son nom dans le panneau
+    : n === "tiroir" && tiroir ? `${traduire("Tiroir")} ${terme(tiroir.t.libelle)}`
+      : n === "rack" && rack ? [termeFourni(`Étage ${rack.e.numero}`), termeFourni(rack.r.nom)].filter(Boolean).join(" · ") : app?.nom || "";
+  barre.replaceChildren(
+    h("div", { class: "chemin" }, h("button", { onclick: remonter }, "◀ ", traduire("Retour")), titre ? h("strong", {}, texteBrut(titre)) : null),
+    h("div", { class: "outils" },
+      n === "appareil" ? h("button", { onclick: () => choisirVue("liste") }, iconeInterface("☰"), " ", traduire("Liste")) : null,
+      h("button", { onclick: () => { derniereVue = null; appliquerNiveau(true); }, title: "Recentrer la vue", "aria-label": "Recentrer la vue" },
+        pictogramme("recentrer"))));
+  bandeRevele.hidden = true;
+}
+
 function boutons() {
+  if (enTelephone()) return boutonsTelephone();
   afficherTransit();
   const n = niveau();
   corbeille3d.title=traduire("Corbeille");
@@ -2717,6 +2769,7 @@ function creer() {
 function afficher() {
   if (!conteneur) creer();
   if (!renderer) return conteneur;
+  if (enTelephone() && ui.appareil && !appareils3d.has(ui.appareil)) etatConstruit = null;
   const neuf = etatConstruit !== etat;
   // La salle est invisible dans la boîte. La reconstruire au retour, une seule fois.
   if (neuf && (!etatConstruit || niveau() !== "boite" || !boite3d || boite3d.b.id !== ui.boite)) {

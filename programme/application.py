@@ -6,7 +6,7 @@ import math
 import uuid
 from copy import deepcopy
 from datetime import date, datetime
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from . import excel, metier, pdf, stockage, structure
 from .erreurs import Erreur
@@ -593,14 +593,18 @@ class Contexte:
 
 
 def executer(dossier, operation=None, *, appliquer=False, auteur="inconnu", resolutions=None,
-             apercu=None, reprendre_verrou=False, origine="commande", operation_id=None, pdf_en_arriere=False):
+             apercu=None, reprendre_verrou=False, origine="commande", operation_id=None, pdf_en_arriere=False,
+             photographier=None):
     """Simule (par défaut) ou applique une opération.
 
     Renvoie un dict : applique, effets, avertissements, apercu, operation, resultat.
+    photographier(lot, rapprochement) : à la simulation, décrit l'inventaire tel qu'il sera après l'écriture ;
+    l'interface le montre aussitôt au lieu d'attendre les classeurs.
     """
     stockage.exiger_aucune_transaction(dossier)
     if not appliquer:
-        return _derouler(dossier, operation, None, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere)
+        return _derouler(dossier, operation, None, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere,
+                         photographier)
     parametres = lire_parametres_configuration(dossier)
     valeur_delai = {texte(p.get("cle")): p.get("valeur") for p in parametres}.get("delai_verrou")
     delai = entier(valeur_delai)
@@ -613,7 +617,25 @@ def executer(dossier, operation=None, *, appliquer=False, auteur="inconnu", reso
         return _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere)
 
 
-def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False):
+def _lignes_retirees(ctx, auteur, operation):
+    """Lignes que l'opération ajoute à la corbeille."""
+    commun = dict(retire_le=date.today(), retire_par=auteur, operation=operation)
+    return ([dict(commun, objet=b.id, type_objet="boîte" if ctx.inv.langue == "fr" else "box", nom=b.contenu,
+                  origine=d["origine"], donnees=json.dumps(d, ensure_ascii=False)) for b, d in ctx.retraits]
+            + [dict(commun, objet=x["objet"], type_objet=x["type_objet"], nom=x["nom"], origine=x["origine"],
+                    donnees=json.dumps(x["donnees"], ensure_ascii=False, default=str))
+               for x in ctx.ajouts_corbeille])
+
+
+def _corbeille_prevue(ctx, auteur):
+    base = ctx.remplacer_corbeille
+    if base is None:
+        base = [l for l in ctx.lot.corbeille if texte(l.get("objet")) not in ctx.restaures]
+    return base + _lignes_retirees(ctx, auteur, "")
+
+
+def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False,
+              photographier=None):
     lot = lire(dossier)
     if verrou:
         if origine != "migration":
@@ -696,6 +718,12 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         raise Erreur("SOURCE_MODIFIEE", "L'inventaire ou la demande a changé depuis l'aperçu validé. "
                      "Refaites la simulation.")
     if not verrou:
+        # Une demande de mouvement ne change que ses lignes dans Excel : elle se montre une fois écrite.
+        if photographier and effets and not (ctx.mouvements or ctx.ajouts_mouvements
+                                             or ctx.remplacer_mouvements not in (None, lot.mouvements)):
+            # Les saisies faites dans Excel sont enregistrées par la même écriture : plus aucune en attente.
+            reponse["etat"] = dict(photographier(replace(lot, corbeille=_corbeille_prevue(ctx, auteur)), r),
+                                   changements=[])
         return reponse
     if (not effets and not resolutions and lot.reference and not ctx.mouvements and not ctx.ajouts_mouvements
             and not ctx.ajouts_a_verifier and ctx.remplacer_mouvements is None
@@ -712,14 +740,7 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     revision = lot.revision + 1
     inv.revision = revision
     modifiees = {e["objet"] for e in effets}
-    retraits = [dict(objet=b.id, type_objet="boîte" if inv.langue == "fr" else "box", nom=b.contenu,
-                     origine=d["origine"], retire_le=date.today(), retire_par=auteur, operation=op,
-                     donnees=json.dumps(d, ensure_ascii=False))
-                for b, d in ctx.retraits]
-    retraits.extend(dict(objet=x["objet"], type_objet=x["type_objet"], nom=x["nom"],
-                         origine=x["origine"], retire_le=date.today(), retire_par=auteur, operation=op,
-                    donnees=json.dumps(x["donnees"], ensure_ascii=False, default=str))
-                    for x in ctx.ajouts_corbeille)
+    retraits = _lignes_retirees(ctx, auteur, op)
 
     # Objets de configuration retirés par l'opération (rack vide, tag fusionné…) : leur ligne part.
     retires = {i for section in ("structure", "tags", "gabarits", "glossaire")

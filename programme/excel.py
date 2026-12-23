@@ -5,7 +5,6 @@ ajoutées par l'utilisateur, la configuration et les mises en forme sont conserv
 Seuls les onglets entièrement calculés (plans, légende, _Cases) sont redessinés.
 """
 
-import io
 import json
 import uuid
 from copy import copy
@@ -25,7 +24,7 @@ from modeles.generateur.modele import Contenant, Etage, compter_tubes
 from modeles.generateur.sommaire import poser
 from modeles.generateur.texte_securise import ecrire_cellule
 
-from . import lecture, metier
+from . import classeur_rapide, lecture, metier
 from .erreurs import Erreur
 from .lecture import entetes, entier, feuille, normaliser, onglet_plan_renomme, texte
 from .rapprochement import retenir_textes_plans, zones_calculees
@@ -78,9 +77,15 @@ def _ajuster_filtre(ws, derniere_ligne):
 
 
 def _enregistrer(wb):
-    tampon = io.BytesIO()
-    wb.save(tampon)
-    return tampon.getvalue()
+    return classeur_rapide.enregistrer(wb)
+
+
+def _ecrire_technique(ws, colonnes, lignes, langue):
+    """Onglet masqué, réécrit en entier à chaque enregistrement."""
+    ecrire_tableau(ws, colonnes, [], langue)
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(colonnes))}{max(2, len(lignes) + 1)}"
+    classeur_rapide.poser_lignes(ws, colonnes, lignes)
+    ws.sheet_state = "hidden"
 
 
 def _synchroniser(ws, colonnes, objets, valeurs, cles_objet, cles_ligne, retires=(), apres_ecriture=None):
@@ -515,7 +520,7 @@ def _marquer_plans(wb, inv, revision, cases):
 def construire_plans(lot, inv, modifiees, revision, auteur, retires=(), conserver_plans=False,
                      boites_tubes_modifies=()):
     """Renvoie (octets de Cryothèque.xlsx, texte des zones calculées des plans)."""
-    wb = lot.classeur("plans")
+    wb = lot.classeur("plans", sans=("cases", "titres", "tubes_grilles") if not conserver_plans else ("tubes_grilles",))
     if conserver_plans:
         cases = {texte(c.get("boite")): c for c in lot.cases if texte(c.get("boite")) in boites_tubes_modifies}
         if (set(cases) != set(boites_tubes_modifies)
@@ -546,8 +551,7 @@ def construire_plans(lot, inv, modifiees, revision, auteur, retires=(), conserve
         index, titre = wb.index(ancien), ancien.title
         wb.remove(ancien)
         ws = wb.create_sheet(titre, index)
-        ecrire_tableau(ws, schema.COLS_TUBES_GRILLES, grilles, inv.langue)
-        ws.sheet_state = "hidden"
+        _ecrire_technique(ws, schema.COLS_TUBES_GRILLES, grilles, inv.langue)
         poser(wb, inv, [c for c in lot.cases if c.get("onglet")], grilles, comptes)
         _noter_retours(wb, inv, zones)
         _marquer_plans(wb, inv, revision, lot.cases)
@@ -610,8 +614,7 @@ def construire_plans(lot, inv, modifiees, revision, auteur, retires=(), conserve
             construire()
         else:
             ws = wb.create_sheet(titre)
-            ecrire_tableau(ws, *tableaux[cle], inv.langue)
-            ws.sheet_state = "hidden"
+            _ecrire_technique(ws, *tableaux[cle], inv.langue)
         _placer(wb, wb[titre], index)
 
     poser(wb, inv, cases, grilles, comptes_tubes)

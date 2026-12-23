@@ -12,7 +12,8 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date
 
-from . import (application, export, gabarits, groupes_positions, historique, importation, metier, mouvements, pdf,
+from . import (application, export, gabarits, groupes_positions, historique, importation, lecture_rapide, metier,
+               mouvements, pdf,
                objets_poses, placement, quantites, recherche, revue, statistiques, stockage, structure, tri, variables)
 from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
@@ -270,7 +271,7 @@ def calcul(dossier, demande):
             raise Erreur("CONFLIT", f"{len(r.conflits)} point(s) Excel à trancher avant de préparer la revue.", r.conflits)
         return revue.previsualiser(r.apres, contenu, p.get("proprietaire"))
     if nom == "statistiques":
-        _lot, r = application.consulter(dossier)
+        _lot, r = lecture_rapide.consulter(dossier)
         return statistiques.calculer(r.apres, stockage.lire_journal(dossier))
     _lot, r = application.consulter(dossier)
     inv = r.apres
@@ -367,13 +368,13 @@ def _lignes(p):
 
 def consultation(dossier, unite="C"):
     """Le PDF de consultation, recréé à la demande (sans rien écrire dans le dossier)."""
-    _lot, r = application.consulter(dossier)
+    _lot, r = lecture_rapide.consulter(dossier)
     from . import pdf
     return pdf.nom_fichier(r.apres), pdf.consultation(r.apres, unite=unite), "application/pdf"
 
 
 def exporter(dossier, format_, portee):
-    _lot, r = application.consulter(dossier)
+    _lot, r = lecture_rapide.consulter(dossier)
     if format_ == "archive":
         return export.archive(_lot)
     if format_ == "stats":
@@ -385,7 +386,15 @@ def exporter(dossier, format_, portee):
 
 def etat(dossier, annulation=None):
     """Photographie complète de l'inventaire pour l'affichage. Ne modifie rien."""
-    lot, r = application.consulter(dossier)
+    lot, r = lecture_rapide.consulter(dossier)
+    return dict(_photographie(lot, r), verrou=stockage.lire_verrou(dossier),
+                annulation=annulation or dict(annuler=False, retablir=False, annuler_description="",
+                                              retablir_description=""),
+                excel_ouvert=stockage.marques_excel(lot.chemins))
+
+
+def _photographie(lot, r):
+    """Ce que montre l'interface, d'après un lot et son rapprochement, sans rien lire sur le disque."""
     inv = r.apres
     photo = metier.photo(inv)
     L = inv.langue
@@ -515,7 +524,7 @@ def etat(dossier, annulation=None):
             retard=bool(not e.get("rendu_le") and date_retour and date_retour < aujourd_hui)))
 
     i = 0 if L == "fr" else 1
-    demandes = mouvements.en_attente(lot)   # rouvre Détails.xlsx : une seule fois
+    demandes = mouvements.en_attente(lot)
     config = configuration(inv)
     compteurs_tags = {t["nom"]: t["compteurs"] for t in config["tags"]}
     return dict(
@@ -537,15 +546,13 @@ def etat(dossier, annulation=None):
         salle_attente=[m for m in demandes if m["action"] == "ranger"],
         conflits=r.conflits, changements=r.changements,
         colonnes_a_verifier=any(g.get("colonnes_inconnues") for g in lot.grilles),
-        avertissements=r.avertissements, verrou=stockage.lire_verrou(dossier),
-        annulation=annulation or dict(annuler=False, retablir=False, annuler_description="", retablir_description=""),
-        excel_ouvert=stockage.marques_excel(lot.chemins))
+        avertissements=r.avertissements)
 
 
 def photo_boite(dossier, ident):
     """Renvoie uniquement la photo demandée ; elle n'alourdit pas l'état général de l'inventaire."""
     ident = str(ident or "").strip()
-    lot, r = application.consulter(dossier)
+    lot, r = lecture_rapide.consulter(dossier)
     if not ident or not any(b.id == ident for b in r.apres.boites):
         raise Erreur("USAGE", "Cette boîte n'existe plus dans l'inventaire.")
     return dict(photo=lot.photos_boites.get(ident, ""), revision=lot.revision)
@@ -553,7 +560,7 @@ def photo_boite(dossier, ident):
 
 def plan_boite_a4(dossier, ident):
     """Aperçu HTML autonome et imprimable du plan d'une boîte ou d'un portoir au format A4."""
-    _lot, r = application.consulter(dossier)
+    _lot, r = lecture_rapide.consulter(dossier)
     ident = str(ident or "").strip()
     boite = (next((o for o in r.apres.objets_poses if o.id == ident), None)
              or metier.trouver_boite(r.apres, ident))
@@ -563,15 +570,14 @@ def plan_boite_a4(dossier, ident):
 def photo_appareil(dossier, ident):
     """Renvoie la photo de l'appareil demandée, sans alourdir l'état général."""
     ident = str(ident or "").strip()
-    lot, r = application.consulter(dossier)
+    lot, r = lecture_rapide.consulter(dossier)
     if not ident or not any(a.id == ident for a in r.apres.appareils):
         raise Erreur("USAGE", "Cet appareil n'existe plus dans l'inventaire.")
     return dict(photo=lot.photos_appareils.get(ident, ""), revision=lot.revision)
 
 
 def chercher(dossier, q, mode="et", sauf=(), inclure_anciens=False):
-    from .lecture_rapide import _inventaire_recherche
-    inv = _inventaire_recherche(dossier)
+    inv = lecture_rapide.consulter(dossier)[1].apres
     boites, tubes = recherche.chercher(inv, q, mode=mode, sauf=sauf,
                                        inclure_anciens=bool(inclure_anciens))
     par_id = {t.id: t.boite for t in inv.tubes}
@@ -1259,7 +1265,8 @@ def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
         appliquer=bool(demande.get("appliquer")), auteur=auteur, apercu=demande.get("apercu"),
         resolutions=demande.get("resolutions") or None,
         reprendre_verrou=bool(demande.get("reprendre_verrou")), origine=origine,
-        operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere)
+        operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
+        photographier=_photographie if demande.get("etat") else None)
     except Erreur as e:
         if e.code == "SOURCE_MODIFIEE" and e.details and isinstance(e.details[0], dict) and e.details[0].get("tube"):
             ident = e.details[0]["tube"]
@@ -1269,7 +1276,7 @@ def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
 
 
 def _instantane_session(dossier, resolutions=None, conserver_classeurs=False):
-    lot, r = application.consulter(dossier, resolutions or None)
+    lot, r = application.consulter(dossier, resolutions) if resolutions else lecture_rapide.consulter(dossier)
     return application.InstantaneSession(r.apres, lot.corbeille, lot.mouvements, lot.a_verifier,
                                          lot, conserver_classeurs)
 
@@ -1324,7 +1331,8 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
             dossier, restaurer, appliquer=bool(demande.get("appliquer")), auteur=auteur,
             apercu=demande.get("apercu"), resolutions=demande.get("resolutions") or None,
             reprendre_verrou=bool(demande.get("reprendre_verrou")), origine=origine,
-            operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere)
+            operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
+            photographier=_photographie if demande.get("etat") else None)
         if resultat["applique"]:
             session.confirmer(action)
             if client_id:

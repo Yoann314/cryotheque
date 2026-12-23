@@ -12,16 +12,16 @@
 <body class="connexion-partagee">
   <main class="carte-connexion">
     <h1><picture><source srcset="logo-sombre.png" media="(prefers-color-scheme: dark)"><img class="logo" src="logo.png" alt="" width="56" height="56"></picture> Cryothèque</h1>
-    <p>Accès au serveur de votre laboratoire. Demandez le code temporaire à la personne qui l’a démarré.</p>
+    <p data-texte id="demander-code">Demandez le code d’accès à la personne qui a ouvert Cryothèque.</p>
     <form id="connexion">
-      <label for="code">Code d’accès temporaire</label>
+      <label for="code" data-texte>Code d’accès</label>
       <input id="code" name="code" type="password" autocomplete="off" required maxlength="64" autocapitalize="none" spellcheck="false">
-      <label for="nom">Votre nom pour le journal</label>
+      <label for="nom" data-texte>Votre nom</label>
       <input id="nom" name="nom" type="text" autocomplete="name" required maxlength="60">
-      <button class="principal" type="submit">Ouvrir l’inventaire</button>
+      <button class="principal" type="submit" data-texte>Ouvrir l’inventaire</button>
       <p id="erreur-connexion" role="alert" aria-live="polite"></p>
     </form>
-    <p class="aide">Le nom est une étiquette déclarée par la personne connectée, pas un compte vérifié. Le serveur n’enregistre pas le code.</p>
+    <p class="aide" data-texte>Votre nom signe vos actions dans l’historique. Ce n’est pas un compte vérifié.</p>
   </main>
   <script src="connexion.js" defer></script>
 </body>

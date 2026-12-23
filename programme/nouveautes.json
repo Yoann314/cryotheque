@@ -1,5 +1,50 @@
 [
  {
+  "version": "",
+  "notes": [
+   {
+    "fr": "Téléphone : cherchez, scannez, sortez et rangez des tubes devant le congélateur, avec la 3D. Menu ☰ › Téléphone.",
+    "en": "Phone: find, scan, take out and store tubes in front of the freezer, with 3D. ☰ menu › Phone.",
+    "de": "Telefon: Röhrchen vor dem Gefrierschrank suchen, scannen, entnehmen und einlagern, mit 3D. Menü ☰ › Telefon.",
+    "es": "Teléfono: busque, escanee, saque y guarde tubos delante del congelador, con 3D. Menú ☰ › Teléfono.",
+    "zh": "手机：在冰箱前查找、扫描、取出和存放样管，并带有 3D 视图。菜单 ☰ › 手机。",
+    "ko": "휴대전화: 냉동고 앞에서 튜브를 찾고, 스캔하고, 꺼내고, 보관할 수 있으며 3D도 됩니다. 메뉴 ☰ › 휴대전화."
+   },
+   {
+    "fr": "Labguru : notez des tubes dans une expérience ou importez une boîte. Menu ☰ › Labguru.",
+    "en": "Labguru: record tubes in an experiment or import a box. ☰ menu › Labguru.",
+    "de": "Labguru: Röhrchen in einem Experiment festhalten oder eine Box importieren. Menü ☰ › Labguru.",
+    "es": "Labguru: anote tubos en un experimento o importe una caja. Menú ☰ › Labguru.",
+    "zh": "Labguru：将样管记录到实验中，或导入盒子。菜单 ☰ › Labguru。",
+    "ko": "Labguru: 실험에 튜브를 기록하거나 박스를 가져옵니다. 메뉴 ☰ › Labguru."
+   },
+   {
+    "fr": "Plus rapide : une action s'affiche presque aussitôt, l'enregistrement se termine derrière.",
+    "en": "Faster: an action shows almost at once, and saving finishes in the background.",
+    "de": "Schneller: Eine Aktion erscheint fast sofort, das Speichern läuft im Hintergrund weiter.",
+    "es": "Más rápido: una acción se muestra casi al instante y el guardado termina en segundo plano.",
+    "zh": "更快：操作几乎立即显示，保存在后台完成。",
+    "ko": "더 빨라짐: 작업이 거의 즉시 표시되고 저장은 뒤에서 마무리됩니다."
+   },
+   {
+    "fr": "Moins gourmand : la 3D ne calcule plus rien quand on ne touche à rien.",
+    "en": "Lighter: the 3D view computes nothing when nobody touches it.",
+    "de": "Sparsamer: Die 3D-Ansicht rechnet nicht, solange nichts bewegt wird.",
+    "es": "Más ligero: la vista 3D no calcula nada cuando nadie la toca.",
+    "zh": "更省资源：无人操作时，3D 视图不再进行计算。",
+    "ko": "더 가벼움: 아무도 조작하지 않으면 3D 화면은 계산을 멈춥니다."
+   },
+   {
+    "fr": "Le laboratoire d'essai a une cuve d'azote avec six canisters.",
+    "en": "The trial lab has a nitrogen tank with six canisters.",
+    "de": "Das Testlabor hat einen Stickstofftank mit sechs Kanistern.",
+    "es": "El laboratorio de prueba tiene un tanque de nitrógeno con seis canastillas.",
+    "zh": "试用实验室包含一个装有六个提筒的液氮罐。",
+    "ko": "시험용 실험실에 캐니스터 6개가 든 질소 탱크가 있습니다."
+   }
+  ]
+ },
+ {
   "version": "0.4.0",
   "notes": [
    {

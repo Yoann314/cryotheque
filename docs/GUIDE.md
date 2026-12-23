@@ -68,8 +68,8 @@ Quand un exécutable autonome est présent dans `logiciel`, le lanceur l'utilise
 - Une archive `.zip` ou un dossier contenant les trois classeurs Cryothèque permet de **remplacer l'inventaire**. Les classeurs actuels sont sauvegardés et le remplacement peut être annulé pendant la session. Depuis la vue d'ensemble, **Archive Cryothèque** télécharge une copie complète des trois classeurs, sans jeton ni session.
 - Dans Configuration › Gabarits, **Exporter** crée un petit fichier JSON pour un appareil vide, un rack ou une boîte ; **Importer** montre les créations et les modèles réutilisés avant confirmation. L'appareil exporté ne contient ni tags, ni pièce, ni données d'inventaire ou de maintenance ; les gabarits dont il dépend sont inclus.
 - Dans Configuration › Formats de boîtes, vous pouvez créer un gabarit bilingue ou copier et modifier un modèle sans boîte en service. Les modifications d'un format déjà utilisé sont bloquées ; copiez-le pour créer une variante.
-- Pour consulter et modifier depuis les téléphones du labo, une personne peut lancer `cryotheque partager --port 8765 --certificat serveur.pem --cle-privee serveur-cle.pem` sur un poste qui reste allumé. Elle transmet les adresses et le code temporaire affichés dans la console ; chaque personne saisit son nom pour le journal. Ce mode est désactivé par défaut et accessible depuis le réseau privé. HTTPS est obligatoire et le certificat doit être approuvé par le téléphone. Les sessions expirent après huit heures et les écritures restent une par une.
-- Dans une fiche boîte ou tube, **Imprimer l'étiquette** crée un QR code hors ligne qui contient uniquement l'ID Cryothèque. Depuis **Scanner**, la webcam ouvre la fiche correspondante si le navigateur prend en charge `BarcodeDetector` et si la page est dans un contexte sécurisé ; sinon, l'ID reste saisissable au clavier. Le modèle d'impression est une étiquette 50 × 30 mm.
+- **☰ › Téléphone** ouvre l'inventaire aux téléphones du labo : voir [Utiliser un téléphone](#utiliser-un-téléphone). Pour un ordinateur qui reste allumé, avec un certificat du service informatique, `cryotheque partager` fait la même chose sans fenêtre : voir [Mode partagé](partage-reseau.md).
+- Dans une fiche boîte ou tube, **Imprimer l'étiquette** crée un code QR qui contient uniquement l'ID Cryothèque. **Scanner** ouvre la fiche correspondante, avec la caméra en direct ou une photo de l'étiquette ; l'ID reste saisissable au clavier. Le modèle d'impression est une étiquette 50 × 30 mm.
 - La **vue tableur** permet de modifier plusieurs lignes et de vérifier les changements avant de les enregistrer.
 - **PDF de consultation** produit un plan imprimable et consultable depuis un téléphone.
 - Le filtre **Risques biologiques** affiche les boîtes et les tubes signalés ; **Registre biosécurité** exporte leurs localisations, quantités et responsables en CSV.
@@ -124,7 +124,29 @@ téléchargez un nouveau paquet. En mode partagé, effectuez la mise à jour sur
 - **Supprimer définitivement** est irréversible mais reste inscrit au journal. **Vider la corbeille** demande deux confirmations. Un appareil vide va à la corbeille avec sa structure et peut être restauré.
 - Ne supprimez pas manuellement les fichiers de l'historique ou les fichiers techniques.
 
-## Consulter depuis un téléphone
+## Relier Labguru
+
+Dans **☰ › Labguru**, indiquez l'adresse de votre Labguru et collez le jeton d'accès de votre profil. Le jeton reste sur votre ordinateur, jamais dans le dossier partagé.
+
+- **Noter dans une expérience** : choisissez des tubes, puis l'expérience. Cryothèque montre le texte avant de l'ajouter, et peut garder le lien de l'expérience dans la fiche des tubes.
+- **Importer une boîte** de Labguru : l'aperçu habituel de l'import s'affiche avant tout enregistrement.
+
+Rien n'est modifié ni supprimé dans Labguru : Cryothèque lit, et ajoute seulement ce que vous validez.
+
+## Utiliser un téléphone
+
+1. Sur l'ordinateur, ouvrez **☰ › Téléphone**, puis **Autoriser les téléphones**.
+2. Scannez le code affiché avec l'appareil photo du téléphone, puis ouvrez le lien.
+3. Le premier jour, le téléphone affiche un avertissement : le certificat vient de votre ordinateur, pas d'un organisme. Choisissez de continuer.
+4. Écrivez votre nom. Il signe vos actions dans l'historique.
+
+Le téléphone montre l'essentiel : les appareils en 3D, le contenu des boîtes, la recherche, les tubes sortis. On peut sortir, remettre, déplacer, ajouter et aliquoter un tube, écrire une note et scanner une étiquette. Le menu ☰ du téléphone propose aussi la version complète.
+
+- Le téléphone et l'ordinateur doivent être sur le même Wi-Fi. Certains Wi-Fi d'établissement empêchent les appareils de se voir : essayez alors le partage de connexion du téléphone.
+- L'accès dure tant que Cryothèque reste ouverte sur l'ordinateur, ou jusqu'à **Fermer l'accès**. Le code change à chaque ouverture.
+- L'échange est chiffré et seules les adresses du réseau privé sont acceptées.
+
+### Sans ordinateur ouvert
 
 Depuis l'application Fichiers ou le partage de l'équipe, ouvrez `Plans (consultation).pdf` pour chercher une boîte, un étage ou un tag. Le téléphone consulte le dossier partagé ; il ne lance pas le programme de bureau.
 

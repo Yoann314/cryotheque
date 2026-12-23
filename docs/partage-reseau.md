@@ -1,5 +1,7 @@
 # Mode partagé sur le réseau local
 
+Pour ouvrir l'inventaire à quelques téléphones pendant que Cryothèque est ouverte, utilisez plutôt **☰ › Téléphone** : même protection, sans terminal ni certificat à fournir (voir le [guide](GUIDE.md#utiliser-un-téléphone)). Cette page décrit le mode permanent, pour un ordinateur qui reste allumé.
+
 ## Démarrage
 
 Le mode réseau est explicite et ne modifie pas le comportement de `cryotheque ouvrir` :

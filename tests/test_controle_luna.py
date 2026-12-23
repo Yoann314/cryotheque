@@ -48,7 +48,7 @@ class FicheBoite2D(Base):
     def test_la_fiche_aplatit_ses_groupes_d_elements(self):
         app = source("app.js")
         self.assertIn("function aplatirFiche(", app)
-        self.assertRegex(app, r'\$\("fiche"\)\.replaceChildren\(fermer\(\), \.\.\.aplatirFiche\(contenu\)\)')
+        self.assertRegex(app, r'\$\("fiche"\)\.replaceChildren\(\.\.\.croix, \.\.\.aplatirFiche\(contenu\)\)')
         self.assertNotIn("...contenu.filter(Boolean)", app)
 
 

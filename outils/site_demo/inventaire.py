@@ -1,4 +1,4 @@
-"""Laboratoire fictif de la démonstration en ligne : un congélateur −20 °C et un congélateur −80 °C bien remplis.
+"""Laboratoire fictif de la démonstration et des téléchargements : un −20 °C, un −80 °C et une cuve d'azote remplis.
 
     .venv/bin/python -m outils.site_demo.inventaire DOSSIER
 
@@ -16,7 +16,7 @@ NOM = "Demo Lab"
 PIECE = "Main lab"
 PERSONNES = ("Ada", "Boris", "Chen", "Dalia")
 PROJETS = ("Hippocampus Atlas", "Vaccine X", "CRISPR Screen")
-MOINS_20, MOINS_80 = "Freezer −20", "Freezer −80"
+MOINS_20, MOINS_80, CUVE = "Freezer −20", "Freezer −80", "Nitrogen tank"
 TISSU, SERUM, ACIDES, PROTEINE = "Animal tissue", "Serum / plasma / fluid", "DNA / RNA / cDNA", "Protein / lysate"
 PLASMIDE, AMORCE, VIRUS, CELLULES = "Plasmid / bacterial strain", "Primer / oligo", "Virus / lentivirus / AAV", "Cell line / pellet"
 ANTICORPS, REACTIF, PCR, LIBRE = "Antibody", "Enzyme / reagent / chemical", "PCR product", "Free"
@@ -48,6 +48,12 @@ FALCON_80 = (
 SERIES_80 = (("Mouse liver", TISSU, "LIV"), ("Rat plasma", SERUM, "PLA"), ("Mouse cortex", TISSU, "CTX"),
              ("Genomic DNA", ACIDES, "gDNA"), ("HeLa pellets", CELLULES, "HeLa"), ("Mouse spleen", TISSU, "SPL"),
              ("Purified proteins", PROTEINE, "PROT"))
+# Cuve d'azote : un canister par ligne, cinq boîtes de haut en bas.
+CANISTERS = (
+    ("HEK293T", "293T", CELLULES), ("HeLa", "HL", CELLULES), ("iPSC line 4", "iPS", CELLULES),
+    ("Hybridoma 7D3", "7D3", CELLULES), ("Primary mouse neurons", "PMN", CELLULES), ("Mouse embryos", "EMB", TISSU),
+)
+NIVEAUX_CUVE = 5
 DETAIL_20 = (
     ("qPCR primers", "GB02", AMORCE, "TT01", "P", 64, {}),
     ("Plasmids", "GB01", PLASMIDE, "TT01", "pX", 45, dict(construction="pX458", concentration="500")),
@@ -88,7 +94,10 @@ def remplir(ctx, dossier):
         nom=MOINS_80, type="vertical", allure="congelateur", temperature="-80 °C", piece=PIECE, etages=[
             etage("GRF25", "GRG25", "GR04", "GR04"), etage("GR04", "GR04", "GRE45", "GR04"),
             etage("GRE45", "GR04", "GR04", "GR04"), etage("GR04", "GR04", "GR04", "GRE45")]))
-    froid20, froid80 = (metier.trouver_appareil(inv, n) for n in (MOINS_20, MOINS_80))
+    portoir = dict(disposition="racks", racks=1, gabarit="GR08", tiroirs=NIVEAUX_CUVE, places_tiroir=1)
+    agir("creer_appareil", description=dict(nom=CUVE, type="azote", temperature="-196 °C (azote)", piece=PIECE,
+                                            gabarit_boite="GB01", etages=[portoir] * len(CANISTERS)))
+    froid20, froid80, cuve = (metier.trouver_appareil(inv, n) for n in (MOINS_20, MOINS_80, CUVE))
     hauts = {(r.etage, r.position) for r in inv.racks if r.appareil == froid80.id and r.gabarit in ("GRF25", "GRG25")}
 
     def places(app, haut=False):
@@ -139,6 +148,11 @@ def remplir(ctx, dossier):
                alea.randint(5, 16), type_, ("TT02", "TT01")[k % 2])
     for nom, format_ in SIMPLES_20:
         ranger(froid20, bacs.pop(), nom, format_)
+
+    for canister, (nom, prefixe, type_) in enumerate(CANISTERS, 1):
+        for niveau in range(1, NIVEAUX_CUVE + 1):
+            garnir(ranger(cuve, (canister, 1, niveau, 1), f"{nom}, bank {niveau}", "GB01"), f"{prefixe}-{niveau}",
+                   alea.randint(12, 45), type_, "TT02")
 
     def poser(app, plateau, colonne, rangee, type_, nom, **plus):
         agir("ajouter_objet_pose", appareil=app.id, plateau=plateau, colonne=colonne, rangee=rangee, type=type_, nom=nom, **plus)

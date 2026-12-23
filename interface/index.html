@@ -11,6 +11,7 @@
   <link rel="icon" type="image/png" href="logo.png">
   <link rel="apple-touch-icon" href="icone-ecran.png">
   <link rel="stylesheet" href="style.css">
+  <script src="mode-telephone.js"></script>
 </head>
 <body class="appli">
   <!-- Une seule barre pour les actions de tous les jours ; le reste est rangé dans le menu ☰. -->
@@ -20,6 +21,7 @@
     <div class="zone-recherche">
       <input id="recherche" type="search" placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" aria-label="Chercher" data-i18n-placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" data-i18n-aria-label="Chercher" autocomplete="off">
     </div>
+    <button id="scanner-direct" class="icone" title="Scanner un code QR" data-i18n-title="Scanner un code QR" aria-label="Scanner un code QR" data-i18n-aria-label="Scanner un code QR"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM13 8h3v2M8 13h2v3"/></svg></button>
     <button id="filtres-bouton" class="bouton-filtres" aria-expanded="false" aria-controls="tags" title="Tags, risques, filtres détaillés et couleurs des tubes" data-i18n-title="Tags, risques, filtres détaillés et couleurs des tubes"><span class="icone-texte" aria-hidden="true">⚲</span> <span class="libelle" data-i18n="Filtres">Filtres</span><b id="filtres-compte" class="pastille-compte" hidden></b></button>
     <span class="groupe-boutons" role="group">
       <button id="annuler" class="icone" aria-label="Annuler" data-i18n-aria-label="Annuler" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action">↶</button>
@@ -33,6 +35,8 @@
         <button id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><span data-i18n="⇧ Importer">⇧ Importer</span></button>
         <button id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits">⚙ <span data-i18n="Configuration">Configuration</span></button>
         <button id="sauvegarde"><span data-i18n="Sauvegarde">Sauvegarde</span><span id="entree-sauvegarde" class="point-maj" hidden></span></button>
+        <button id="labguru">Labguru</button>
+        <button id="telephones"><span data-i18n="Téléphone">Téléphone</span></button>
         <button id="mise-a-jour"><span data-i18n="Mise à jour">Mise à jour</span><span id="entree-maj" class="point-maj" hidden></span></button>
         <button id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 9a8 8 0 1 1 .5 7M12 7v5l3 2"/></svg> <span data-i18n="Historique">Historique</span></button>
         <button id="corbeille" data-i18n="Corbeille">Corbeille</button>
@@ -61,6 +65,7 @@
               <option value="C" data-i18n="Celsius (°C)">Celsius (°C)</option>
               <option value="F" data-i18n="Fahrenheit (°F)">Fahrenheit (°F)</option>
             </select></label>
+          <button type="button" id="version-telephone"></button>
           <button type="button" id="effacer-donnees-locales" data-i18n="Effacer les données locales">Effacer les données locales</button>
         </div>
       </div>
@@ -86,6 +91,7 @@
   <script src="langues-v2.js"></script>
   <script src="langues-complement.js"></script>
   <script src="codes.js"></script>
+  <script src="lecteur-qr.js"></script>
   <script src="importation.js"></script>
   <script src="couleurs.js"></script>
   <script src="app.js"></script>
@@ -96,6 +102,8 @@
   <script src="modeles-tubes.js"></script>
   <script src="tableau-boite.js"></script>
   <script src="sauvegarde.js"></script>
+  <script src="labguru.js"></script>
+  <script src="telephone.js"></script>
   <script src="mise-a-jour.js"></script>
   <script src="visite.js"></script>
   <script type="module" src="vue3d.js"></script>

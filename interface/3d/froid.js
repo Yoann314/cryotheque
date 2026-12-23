@@ -283,9 +283,20 @@ function vie(s, i, retard, duree) {
   return [t, lisse(a * 6) * Math.pow(1 - a, 1.4)];
 }
 
-/** Avance l'effet ; renvoie vrai tant qu'il faut encore des images. */
-export function animerEffetFroid(effet, ouverture, temps, reduit) {
+const APAISEMENT = 2500;   // la fumée ralentit en 2,5 s au lieu de se figer d'un coup
+
+/** Avance l'effet ; renvoie vrai tant qu'il faut encore des images.
+ *  repos : depuis combien de ms (positif) plus personne ne regarde ; la fumée d'azote s'arrête alors. */
+export function animerEffetFroid(effet, ouverture, temps, reduit, repos = -1) {
   if (!effet) return false;
+  if (effet.genre === "azote" && effet.nuage.visible) {
+    // Le temps de l'effet s'arrête avec lui : au geste suivant, la fumée reprend où elle en était.
+    const pas = Math.max(0, temps - (effet.vu ?? temps));
+    const vitesse = repos <= 0 ? 1 : Math.max(0, 1 - repos / APAISEMENT);
+    effet.demarre += effet.arrete ? pas : pas * (1 - vitesse);
+    effet.arrete = repos >= APAISEMENT;
+  }
+  effet.vu = temps;
   const ecoule = Math.max(0, temps - effet.demarre);
   const s = ecoule / 1000;
   const enCours = effet.genre === "azote" || ecoule < effet.duree;
@@ -414,5 +425,5 @@ export function animerEffetFroid(effet, ouverture, temps, reduit) {
     }
     aCentre.needsUpdate = aForme.needsUpdate = true;
   }
-  return enCours && !reduit;
+  return enCours && !reduit && !effet.arrete;
 }

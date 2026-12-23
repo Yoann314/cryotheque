@@ -86,6 +86,15 @@ export async function objetApercu(id, options = {}) {
 
 async function produire(id, options, palette) {
   if (id === "profil") return profil(options, palette);
+  if (id === "un-appareil") {
+    // Un appareil de l'inventaire ouvert, tel que la salle 3D le montre, porte fermée.
+    const [{ construireAppareil }, { decrireAppareil }] = await Promise.all([import("./objets/appareil.js"), import("./objets/plan-appareil.js")]);
+    const d = Object.assign(decrireAppareil(etat.appareils.find((a) => a.id === options.appareil)), { sobre: true });
+    const objet = sansCibles(() => construireAppareil(d)), enseignes = [];
+    objet.traverse((o) => { if (o.userData.enseigne) enseignes.push(o); });
+    enseignes.forEach((o) => o.removeFromParent());    // son nom est écrit à côté
+    return rendreObjet(objet, options, palette);
+  }
   const [catalogue, exemples] = await charger();
   const objet = catalogue.objets.find((o) => o.id === id);
   if (!objet) throw new Error(`Objet inconnu : ${id}`);

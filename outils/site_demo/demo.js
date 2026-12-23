@@ -23,8 +23,8 @@
     const textes = {
       moteur: dire("Chargement du programme (une dizaine de Mo la première fois)…", "Loading the program (about 10 MB the first time)…"),
       inventaire: dire("Ouverture du laboratoire de démonstration…", "Opening the demo lab…"),
-      echec: dire("La démonstration n'a pas pu démarrer. Essayez avec un navigateur récent, sur ordinateur.",
-        "The demo could not start. Please try a recent browser on a computer."),
+      echec: dire("La démonstration n'a pas pu démarrer. Essayez avec un navigateur récent, ou sur un ordinateur.",
+        "The demo could not start. Please try a recent browser, or a computer."),
     };
     if (message) message.textContent = textes[etape];
     if (etape === "echec") { voile?.classList.add("echec"); console.error("Démonstration :", detail || ""); }
