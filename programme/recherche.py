@@ -25,6 +25,18 @@ def _correspond(requete, champs):
     return all(any(_mot_present(terme, texte, mots) for terme in alternatives) for alternatives in requete)
 
 
+def _rang(phrase, nom, *reperes):
+    """Place d'une réponse : le nom ou le repère exact, puis le nom qui commence ainsi, puis celui qui contient ces mots."""
+    nom = normaliser(nom)
+    if phrase in (nom, *map(normaliser, reperes)):
+        return 0
+    if nom.startswith(phrase):
+        return 1
+    if phrase in nom:
+        return 2
+    return 3 if all(mot in nom for mot in phrase.split()) else 4
+
+
 def _date_correspond(valeur, expression):
     """Compare une date ISO avec une année, un mois ou un jour demandé."""
     valeur = str(valeur or "")[:10]
@@ -195,6 +207,10 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
     if types_demandes or dates_demandees:
         boites_tubes_correspondants = {t.boite for t, _, _, _ in trouves.values()}
         boites = [b for b in boites if b["id"] in boites_tubes_correspondants]
+    if mots:
+        phrase = " ".join(mots)
+        boites.sort(key=lambda b: _rang(phrase, b["contenu"], b["id"], b["adresse"]))
+        tubes.sort(key=lambda t: _rang(phrase, t["nom"], t["id"], t["adresse"]))
     return boites, tubes
 
 
@@ -223,4 +239,6 @@ def chercher_objets(inv, texte="", mode="et", sauf=()):
         if _correspond(mots, [o.id, o.nom, appareil, cat.get(o.type, {}).get("nom"), *o.tags, *o.champs.values()]):
             resultats.append(dict(id=o.id, nom=o.nom, appareil=o.appareil,
                                   adresse=f"{appareil} · {o.plateau} · {o.colonne}, {o.rangee}"))
+    if mots:
+        resultats.sort(key=lambda o: _rang(" ".join(m for m, in mots), o["nom"], o["id"]))
     return resultats

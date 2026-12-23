@@ -25,6 +25,19 @@ class AdressesRapides(unittest.TestCase):
         self.assertEqual(len(set(n.casefold() for n in noms)), 2)
         self.assertTrue(all(len(n) <= 31 for n in noms))
 
+    def test_le_nom_exact_arrive_en_premier(self):
+        inv, _ = inventaire_vide()
+        fab = Fabrique(inv)
+        appareil = fab.appareil_tiroirs("Essai", "-20 °C", [6], gabarit_boite="GB03")
+        noms = ["Stock du plasma 5", "Plasma 50", "Plasma 3", "Plasma 5"]
+        boites = [fab.boite(appareil, (None, None, 1, n), nom) for n, nom in enumerate(noms, 1)]
+        for n, nom in enumerate(["PL-5 bis", "x PL-5", "PL-5"], 1):
+            fab.tube(boites[0], 1, n, nom, "Fictif")
+        self.assertEqual([b["contenu"] for b in recherche.chercher(inv, "plasma 5")[0]][:3],
+                         ["Plasma 5", "Plasma 50", "Stock du plasma 5"])
+        self.assertEqual([t["nom"] for t in recherche.chercher(inv, "pl-5")[1]], ["PL-5", "PL-5 bis", "x PL-5"])
+        self.assertEqual(recherche.chercher(inv, boites[2].id)[0][0]["id"], boites[2].id)
+
     def test_recherche_conserve_les_tags_herites_et_les_coupures(self):
         inv, _ = inventaire_vide()
         fab = Fabrique(inv)

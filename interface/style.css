@@ -599,8 +599,8 @@ input.nom-boite { font-size: calc(16px * var(--echelle-texte)); padding: 9px 12p
 .selecteur-zone:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .puce.puce-choisie { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 1px 4px 1px 9px;
   background: #e2e8f0; }
-.puce-retirer { border: 0; background: transparent; padding: 0 4px; min-height: 0; line-height: 1; color: #334155; font-size: 15px; cursor: pointer; }
-.puce-retirer:hover { color: #000; }
+.puce-retirer { border: 0; background: transparent; padding: 0 4px; min-height: 0; line-height: 1; color: inherit; opacity: .75; font-size: 15px; cursor: pointer; }
+.puce-retirer:hover { opacity: 1; }
 input.selecteur-saisie { flex: 1; min-width: 9em; width: auto; border: 0; padding: 4px; background: transparent; box-shadow: none; outline: none; }
 .selecteur-liste { position: fixed; z-index: 1000; inset: auto; margin: 0; box-sizing: border-box; color: var(--encre); overflow: auto;
   padding: 4px; border: 1px solid var(--trait); border-radius: 10px; background: var(--carte); box-shadow: 0 12px 32px rgb(0 0 0 / .22); }

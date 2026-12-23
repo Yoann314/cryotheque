@@ -798,6 +798,12 @@ async function chercher(texte, redessiner = true) {
     ui.statistiques = null;
     ui.rapportPersonne = null;
     ui.revueAnnuelle = null;
+    // Les réponses remplacent les pages de réglages ; une saisie en cours, elle, n'est jamais perdue.
+    if (redessiner) {
+      ui.config = null;
+      if (ui.tableur && !ui.tableur.modifs.size) ui.tableur = null;
+      if (ui.tableur || ui.rangement) message("Enregistrez ou quittez cette page pour voir les réponses.");
+    }
   }
   if (!texte.trim()) ui.recherche = null;
   else {
@@ -1267,7 +1273,7 @@ function libelleAction(description) {
 
 function puce(nom, herite = false) {
   const couleur = etat.tags.find((t) => t.nom === nom)?.couleur || "#d6d6d6";
-  return h("span", { class: "puce" + (herite ? " herite" : ""), style: `background:${couleur}`,
+  return h("span", { class: "puce" + (herite ? " herite" : ""), style: `background:${couleur};color:${contrasteCouleur(couleur)}`,
                      title: herite ? "Tag hérité du contenant" : null }, texteBrut(nom));
 }
 
@@ -2941,7 +2947,7 @@ function selecteurPuces(nom, valeurs, options, { placeholder = "Ajouter…", cou
     cache.value = choisies.join(", ");
     zone.querySelectorAll(".puce-choisie").forEach((el) => el.remove());
     saisie.before(...choisies.map((v) => h("span", { class: "puce puce-choisie",
-      style: couleur(v) ? `background:${couleur(v)}` : null },
+      style: couleur(v) ? `background:${couleur(v)};color:${contrasteCouleur(couleur(v))}` : null },
       texteBrut(v), h("button", { type: "button", class: "puce-retirer", "aria-label": `Retirer ${v}`,
         onclick: (e) => { e.stopPropagation(); choisies = choisies.filter((x) => x !== v); synchroniser(); saisie.focus(); } }, "×"))));
   };
