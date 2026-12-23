@@ -381,11 +381,9 @@ def _operation(a, dossier=None):
                           creer_boites=a.creer_boites)
         if a.mode == "remplacer":
             if chemin.is_dir():
-                noms = lecture.noms_acceptes()
                 try:
-                    parametres["fichiers"] = [dict(nom=f.relative_to(chemin).as_posix(), contenu=f.read_bytes())
-                        for f in chemin.iterdir() if f.is_file() and not f.is_symlink()
-                        and lecture.normaliser(f.name) in noms]
+                    parametres["fichiers"] = [dict(nom=nom, contenu=(chemin / nom).read_bytes())
+                                              for nom in importation.classeurs_du_dossier(chemin)]
                 except OSError as e:
                     raise Erreur("FICHIERS_INVALIDES", f"Dossier Cryothèque illisible : {e}")
             else:

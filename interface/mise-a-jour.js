@@ -5,6 +5,7 @@ let demandeMajEnCours = false;
 let relanceMaj = false;
 let minuteurMaj = null;
 let lecturesMaj = 0;
+let relancerApres = false;      // « Installer et relancer » : un seul clic pour les deux
 
 function configMiseAJour() {
   const zone = h("section", { class: "bloc", id: "suivi-maj" });
@@ -38,8 +39,9 @@ function choixMajAutomatique(s) {
 function remplirMiseAJour(zone) {
   const s = suiviMaj;
   const ligne = (titre, valeur) => h("p", {}, h("strong", {}, titre, " : "), texteBrut(valeur));
-  const bouton = (titre, action, actif = true) => h("button", {
+  const bouton = (titre, action, actif = true, classe = null) => h("button", {
     disabled: !actif || demandeMajEnCours || !!s?.travail || null,
+    class: classe,
     onclick: () => agirMiseAJour(action),
   }, titre);
   const contenu = [h("h2", {}, "Mise à jour")];
@@ -66,12 +68,12 @@ function remplirMiseAJour(zone) {
           h("option", { value: "stable", selected: s.canal === "stable" || null }, "Versions stables"),
           h("option", { value: "essai", selected: s.canal === "essai" || null }, "Dernières versions"))),
       h("div", { class: "actions" }, bouton("Rechercher", "rechercher"),
-        bouton("Installer", "installer", s.nouvelle && !s.a_relancer),
-        bouton("Relancer", "relancer", s.a_relancer),
+        s.a_relancer ? bouton("Relancer", "relancer", true, "principal")
+          : bouton("Installer et relancer", "installer", s.nouvelle, s.nouvelle ? "principal" : null),
         bouton("Revenir à la version précédente", "revenir", !!s.precedente)),
       s.precedente ? ligne("Version précédente", version(s.precedente)) : null);
     if (s.travail) {
-      const titres = { recherche: "Recherche en cours…", telechargement: "Téléchargement…", essai: "Vérification de l'inventaire…" };
+      const titres = { recherche: "Recherche en cours…", telechargement: "Téléchargement…", essai: "Vérification de l'inventaire…", pose: "Installation…" };
       contenu.push(h("p", { role: "status" }, titres[s.travail] || "Mise à jour en cours…"));
       if (s.travail === "telechargement")
         contenu.push(h("progress", { max: 1, value: s.part }));
@@ -117,6 +119,7 @@ async function lireMiseAJour() {
 async function agirMiseAJour(action, actif, canal) {
   if (demandeMajEnCours || relanceMaj) return;
   demandeMajEnCours = true;
+  relancerApres = action === "installer";
   try {
     const resultat = await appel("/api/mise-a-jour", { action, actif, canal });
     if (action === "relancer") {
@@ -146,6 +149,10 @@ async function surveillerMiseAJour() {
   clearTimeout(minuteurMaj);
   await lireMiseAJour();
   clearTimeout(minuteurMaj);
+  if (relancerApres && suiviMaj && !suiviMaj.travail) {
+    relancerApres = false;
+    if (suiviMaj.a_relancer && !suiviMaj.erreur) return agirMiseAJour("relancer");
+  }
   lecturesMaj++;
   minuteurMaj = setTimeout(surveillerMiseAJour, suiviMaj?.travail ? 1000 : lecturesMaj < 3 ? 8000
     : document.getElementById("suivi-maj") ? 30_000 : 600_000);

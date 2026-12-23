@@ -1,6 +1,7 @@
 import json
 
 from openpyxl import load_workbook
+from tests import aides
 from programme import api
 from programme.erreurs import Erreur
 from tests.test_socle import Base
@@ -14,7 +15,7 @@ class VariablesExcel(Base):
         boite = self.agir("ranger", contenu="Essai", ou="premiere-libre", gabarit="GB01")
         tube = self.agir("ajouter_tubes", boite=boite, noms="Tube", tags="Test")[0]
         self.agir("modifier_tube", tube=tube, champs={"concentration": "12"})
-        chemin = self.d / "Cryothèque.xlsx"
+        chemin = aides.plans(self.d)
         wb = load_workbook(chemin)
         lignes = list(wb["_Tubes"].iter_rows(min_row=2, values_only=True))
         ligne = next(l for l in lignes if l[5] == tube)
@@ -25,12 +26,19 @@ class VariablesExcel(Base):
         self.agir("synchroniser")
         self.assertEqual(api.etat(self.d)["tubes"][tube]["champs"]["concentration"], "15")
 
-    def test_onglet_de_tubes_absent_bloque_la_lecture(self):
-        chemin = self.d / "Cryothèque.xlsx"
+    def test_onglet_de_tubes_absent_se_repare(self):
+        chemin = aides.plans(self.d)
         wb = load_workbook(chemin)
         nom = next(w.title for w in wb if w.title.startswith("Tubes "))
         wb[nom].title = "Renommé"
         wb.save(chemin)
-        with self.assertRaises(Erreur) as refus:
-            api.etat(self.d)
-        self.assertIn(nom, str(refus.exception))
+        etat = api.etat(self.d)
+        self.assertEqual([(c["type"], c["choix"]) for c in etat["conflits"]], [("CLASSEUR_ABIME", ["reparer"])])
+        self.assertIn("renommés", etat["conflits"][0]["message"])
+        self.assertTrue(etat["tubes"])      # ce que le logiciel avait écrit reste affiché
+        with self.assertRaises(Erreur):
+            self.agir("ranger", contenu="Essai", ou="premiere-libre", gabarit="GB01")
+        api.agir(self.d, dict(action="synchroniser", parametres={}, appliquer=True,
+                              resolutions={etat["conflits"][0]["objet"]: "reparer"}), "test")
+        self.assertIn(nom, load_workbook(chemin).sheetnames)
+        self.assertEqual(api.etat(self.d)["conflits"], [])

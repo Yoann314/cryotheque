@@ -1,5 +1,6 @@
 """Une correction de tube sans changement de remplissage conserve les plans."""
 
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,9 +8,23 @@ from unittest import mock
 
 from openpyxl import load_workbook
 from modeles.generateur import demos
-from modeles.generateur import schema
+from modeles.generateur import ecriture, schema
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import application, excel, lecture, metier
+from programme import application, fichiers, lecture, metier
+from tests import aides
+
+
+@contextmanager
+def seuls_refaits(*noms):
+    """Seuls les classeurs de ces appareils sont refaits."""
+    reel, refaits = fichiers.construire, []
+
+    def construire(inv, ident, *a, **k):
+        refaits.append(inv.appareil(ident).nom)
+        return reel(inv, ident, *a, **k)
+    with mock.patch.object(fichiers, "construire", side_effect=construire):
+        yield
+    assert sorted(refaits) == sorted(noms), refaits
 
 
 class PlansTubesModifies(unittest.TestCase):
@@ -24,17 +39,17 @@ class PlansTubesModifies(unittest.TestCase):
             _, r = application.consulter(dossier)
             source = metier.trouver_tube(r.apres, "TU40").boite
             destination = next(b.id for b in r.apres.boites if b.detaillee and b.id != source)
-            with mock.patch.object(excel, "feuille_plan", side_effect=AssertionError("Plan inchangé")):
+            with seuls_refaits("FIFI"):
                 application.executer(dossier, lambda c: metier.deplacer_tube(c.inv, "TU40", destination),
                                      appliquer=True, auteur="test")
             lot, r = application.consulter(dossier)
             self.assertFalse(r.conflits)
             self.assertEqual(metier.trouver_tube(r.apres, "TU40").boite, destination)
-            wb = lot.classeur("plans")
+            wb = load_workbook(aides.plans(dossier))
             for ident in (source, destination):
                 b = metier.trouver_boite(r.apres, ident)
                 case = next(c for c in lot.cases if c.get("boite") == ident)
-                self.assertEqual(wb[case["onglet"]][case["cellule_tags"]].value, excel.texte_bas_boite(r.apres, b,
+                self.assertEqual(wb[case["feuille"]][case["cellule_tags"]].value, ecriture.texte_bas_boite(r.apres, b,
                                  sum(t.boite == ident and t.statut in metier.STATUTS_PRESENTS for t in r.apres.tubes)))
             wb.close()
 
@@ -47,15 +62,15 @@ class PlansTubesModifies(unittest.TestCase):
             _, r = application.consulter(dossier)
             tube = metier.trouver_tube(r.apres, "TU40")
             boite = metier.trouver_boite(r.apres, tube.boite)
-            with mock.patch.object(excel, "feuille_plan", side_effect=AssertionError("Plan inchangé")):
+            with seuls_refaits("FIFI"):
                 application.executer(dossier, lambda c: metier.ajouter_tubes(c.inv, boite.id, ["Ajout"]),
                                      appliquer=True, auteur="test")
             lot, r = application.consulter(dossier)
             self.assertFalse(r.conflits)
             case = next(c for c in lot.cases if c.get("boite") == boite.id)
-            wb = lot.classeur("plans")
-            self.assertEqual(wb[case["onglet"]][case["cellule_tags"]].value,
-                             excel.texte_bas_boite(r.apres, metier.trouver_boite(r.apres, boite.id),
+            wb = load_workbook(aides.plans(dossier))
+            self.assertEqual(wb[case["feuille"]][case["cellule_tags"]].value,
+                             ecriture.texte_bas_boite(r.apres, metier.trouver_boite(r.apres, boite.id),
                                                    len([t for t in r.apres.tubes if t.boite == boite.id
                                                         and t.statut in metier.STATUTS_PRESENTS])))
             wb.close()
@@ -67,7 +82,7 @@ class PlansTubesModifies(unittest.TestCase):
             ecrire_inventaire(inv, Path(dossier), **details)
             application.executer(dossier, lambda c: metier.modifier_tube(c.inv, "TU40", nom="Premier"),
                                  appliquer=True, auteur="test")
-            with mock.patch.object(excel, "feuille_plan", side_effect=AssertionError("Plan inchangé")):
+            with seuls_refaits("FIFI"):
                 application.executer(dossier, lambda c: metier.modifier_tube(c.inv, "TU40", nom="Second"),
                                      appliquer=True, auteur="test")
             lot, resultat = application.consulter(dossier)
@@ -89,7 +104,10 @@ class PlansTubesModifies(unittest.TestCase):
             colonnes = lecture.entetes(ws, schema.COLS_TAGS)
             ws.cell(2, colonnes["couleur"]).value = "#123456"
             wb.save(chemin)
-            with mock.patch.object(excel, "feuille_plan", wraps=excel.feuille_plan) as rendu:
-                application.executer(dossier, lambda c: metier.modifier_tube(c.inv, "TU40", nom="Second"),
-                                     appliquer=True, auteur="test")
-            self.assertTrue(rendu.called)
+            avant = aides.octets(dossier)
+            application.executer(dossier, lambda c: metier.modifier_tube(c.inv, "TU40", nom="Second"),
+                                 appliquer=True, auteur="test")
+            apres = aides.octets(dossier)
+            self.assertNotEqual(avant["Sans pièce/FIFI.xlsx"], apres["Sans pièce/FIFI.xlsx"])
+            self.assertIn("FF123456", {c.fill.fgColor.rgb.replace("00", "FF", 1) for l in load_workbook(
+                aides.plans(dossier))["Aide"].iter_rows() for c in l if c.fill.fill_type})

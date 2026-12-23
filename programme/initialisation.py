@@ -8,11 +8,10 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from modeles.generateur import demos, schema
+from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
-from modeles.generateur.texte_securise import ecrire_cellule
 
-from . import application, excel, historique, lecture, metier, stockage
+from . import application, fichiers, historique, lecture, stockage
 from .erreurs import Erreur
 
 
@@ -20,7 +19,7 @@ def creer(destination, langue="fr", nom=None):
     """Écrit un inventaire neuf, puis publie sa référence de départ.
 
     La construction se fait dans un dossier temporaire voisin et n'est renommée
-    qu'une fois les trois classeurs et la référence prêts. Le chemin cible doit
+    qu'une fois les classeurs et la référence prêts. Le chemin cible doit
     être neuf : aucun fichier existant n'est remplacé.
     """
     destination = Path(destination).expanduser().absolute()
@@ -43,13 +42,9 @@ def creer(destination, langue="fr", nom=None):
         temporaire = Path(preparation) / "inventaire"
         ecrire_inventaire(inv, temporaire, **details)
         lot = lecture.lire(temporaire)
-        photo = metier.photo(lot.inv)
-        _, zones = excel.construire_plans(lot, lot.inv, set(), lot.revision, lot.inv.auteur)
-        reference = dict(inventaire_id=lot.inv.id, revision=lot.revision,
-                         boites=photo["boites"], objets_poses=photo["objets_poses"], tags=photo["tags"],
-                         configuration=photo["config"], zones_plans=zones)
         (temporaire / "historique" / "reference.json").write_text(
-            json.dumps(reference, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            json.dumps(application.reference_de(lot.inv, lot.revision), ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8")
 
         if destination.exists() or destination.is_symlink():
             raise Erreur("USAGE", f"Le chemin « {destination} » a été créé entre-temps. Aucun fichier ne l'a remplacé.")
@@ -92,55 +87,11 @@ def _ignorer_transitoires(dossier, noms):
     return ignore
 
 
-def _changer_identite_classeur(chemin, identite, nom, revision=None, date=None):
-    from openpyxl import load_workbook
-
-    wb = load_workbook(chemin)
-    if "_Cryotheque" not in wb.sheetnames:
-        raise Erreur("FICHIERS_INVALIDES", f"Métadonnées absentes dans « {chemin.name} ».")
-    ws = wb["_Cryotheque"]
-    valeurs = {"inventaire_id": identite, "inventaire_nom": nom}
-    if revision is not None:
-        valeurs.update(revision=revision, enregistre_le=date, enregistre_par="Cryothèque")
-    trouvees = set()
-    for ligne in range(2, ws.max_row + 1):
-        cle = str(ws.cell(ligne, 1).value or "")
-        if cle in valeurs:
-            ecrire_cellule(ws.cell(ligne, 2), valeurs[cle])
-            trouvees.add(cle)
-    if trouvees != set(valeurs):
-        raise Erreur("FICHIERS_INVALIDES", f"Métadonnées incomplètes dans « {chemin.name} ».")
-    if any(lecture.texte(cle) == "classeur" and role == "configuration"
-           for cle, role in ws.iter_rows(min_row=2, max_col=2, values_only=True)):
-        parametres = lecture.feuille(wb, "inventaire")
-        colonnes = lecture.entetes(parametres, schema.COLS_INVENTAIRE)
-        for n, ligne in lecture.lire_tableau(parametres, schema.COLS_INVENTAIRE):
-            if lecture.texte(ligne.get("cle")) == "nom":
-                ecrire_cellule(parametres.cell(n, colonnes["valeur"]), nom)
-    wb.save(chemin)
-
-
-def _changer_reference(chemin, identite, revision=None):
-    if not chemin.is_file():
-        return
-    try:
-        reference = json.loads(chemin.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise Erreur("FICHIERS_INVALIDES", f"Référence illisible dans « {chemin} » : {e}.") from e
-    if not isinstance(reference, dict):
-        raise Erreur("FICHIERS_INVALIDES", f"Référence illisible dans « {chemin} ».")
-    reference["inventaire_id"] = identite
-    if revision is not None:
-        reference["revision"] = revision
-    chemin.write_text(json.dumps(reference, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-
-
 def dupliquer(source, destination, nom=None):
     """Crée une copie complète dans un autre dossier avec une nouvelle identité.
 
-    Les IDs d'objets, les classeurs historiques et le journal sont conservés. Les
-    références historiques sont rattachées à la nouvelle identité et les reçus de
-    session locale sont omis pour qu'aucune demande navigateur ne soit rejouée.
+    Les IDs d'objets, les classeurs historiques et le journal sont conservés. Les reçus
+    de session locale sont omis pour qu'aucune demande navigateur ne soit rejouée.
     """
     source = lecture.dossier_inventaire(Path(source).expanduser().absolute())
     destination = Path(destination).expanduser().absolute()
@@ -167,11 +118,9 @@ def dupliquer(source, destination, nom=None):
 
         nom_copie = _nom_independant(nom, lot.inv)
         identite = str(uuid.uuid4())
-        revision = lot.revision + 1
-        date_publication = datetime.now().isoformat(timespec="seconds")
         _sans_liens(source)
-        if lot.chemins["plans"].is_symlink():
-            raise Erreur("FICHIERS_INVALIDES", "Le classeur des plans est un lien symbolique.")
+        if any(c.is_symlink() for c in lot.chemins.values()):
+            raise Erreur("FICHIERS_INVALIDES", "Un des classeurs est un lien symbolique.")
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         staging_parent = Path(tempfile.mkdtemp(prefix=f".{destination.name}.copie-",
@@ -179,54 +128,33 @@ def dupliquer(source, destination, nom=None):
         staging = staging_parent / "inventaire"
         try:
             shutil.copytree(source, staging, ignore=_ignorer_transitoires)
-            try:
-                lot.chemins["plans"].resolve().relative_to(source.resolve())
-                plans_dans_source = True
-            except ValueError:
-                plans_dans_source = False
-            if not plans_dans_source:
-                shutil.copy2(lot.chemins["plans"], staging / lot.chemins["plans"].name)
+            # Les classeurs des pièces peuvent être dans le dossier de l'équipe, à côté de celui du logiciel.
+            for role, chemin in lot.chemins.items():
+                cible = staging / fichiers.nom_portable(lot, role)
+                cible.parent.mkdir(exist_ok=True)
+                if source in chemin.parents and staging / chemin.relative_to(source) != cible:
+                    (staging / chemin.relative_to(source)).unlink()     # renommé par l'équipe : il reprend son nom
+                if not cible.exists():
+                    octets = fichiers.octets_sains(lot, role)
+                    if octets is None:
+                        raise Erreur("FICHIERS_INVALIDES", f"« {chemin.name} » est introuvable.")
+                    cible.write_bytes(octets)
+            historique.noter_origine(staging, lot.inv.id, identite)
 
-            plans_copie = lecture.chemins(staging)
-            for role, chemin in plans_copie.items():
-                _changer_identite_classeur(chemin, identite, nom_copie, revision, date_publication)
+            def renommer(ctx):
+                ctx.inv.id, ctx.inv.nom = identite, nom_copie
 
-            sauvegardes = {ligne["id"] for ligne in historique.lister(source)}
-            for identifiant_sauvegarde in sorted(sauvegardes):
-                dossier_sauvegarde = staging / "historique" / "sauvegardes" / identifiant_sauvegarde
-                ancienne = historique.lire(staging, identifiant_sauvegarde)
-                if ancienne.inv.id != lot.inv.id:
-                    raise Erreur("FICHIERS_INVALIDES",
-                                 f"La sauvegarde « {identifiant_sauvegarde} » appartient à un autre inventaire.")
-                fichiers = lecture.chemins(dossier_sauvegarde)
-                for chemin in fichiers.values():
-                    _changer_identite_classeur(chemin, identite, nom_copie)
-                _changer_reference(dossier_sauvegarde / "reference.json", identite)
-
-            nouveau_lot = lecture.lire(staging)
-            inventaire_copie = rapprochement.apres
-            inventaire_copie.id = identite
-            inventaire_copie.nom = nom_copie
-            _, zones = excel.construire_plans(nouveau_lot, inventaire_copie, set(), revision, "Cryothèque")
-            photo = metier.photo(inventaire_copie)
-            reference = dict(inventaire_id=identite, revision=revision,
-                             boites=photo["boites"], objets_poses=photo["objets_poses"], tags=photo["tags"],
-                             configuration=photo["config"], zones_plans=zones)
-            chemin_reference = staging / "historique" / "reference.json"
-            chemin_reference.parent.mkdir(parents=True, exist_ok=True)
-            chemin_reference.write_text(json.dumps(reference, ensure_ascii=False, indent=1) + "\n",
-                                        encoding="utf-8")
-
-            operation = f"OP-COPIE-{uuid.uuid4().hex[:12]}"
+            # L'enregistrement ordinaire réécrit chaque classeur avec la nouvelle identité.
+            application.executer(staging, renommer, appliquer=True, auteur="Cryothèque", origine="logiciel",
+                                 operation_id=f"OP-COPIE-{uuid.uuid4().hex[:12]}")
             stockage.ajouter_journal(staging, [dict(
-                date=date_publication, auteur="Cryothèque", origine="logiciel", operation=operation,
-                effet=1, objet=identite, adresse="", champ="copie indépendante",
-                avant=lot.inv.id, apres=identite,
-            )])
+                date=datetime.now().isoformat(timespec="seconds"), auteur="Cryothèque", origine="logiciel",
+                operation=f"OP-COPIE-{identite[:8]}", effet=1, objet=identite, adresse="",
+                champ="copie indépendante", avant=lot.inv.id, apres=identite)])
 
             verrou.verifier()
             stockage.exiger_excel_ferme(lot.chemins)
-            if any(stockage.empreinte_fichier(chemin) != lot.empreintes[role]
+            if any(stockage.empreinte_fichier(chemin) != lot.empreintes.get(role)
                    for role, chemin in lot.chemins.items()):
                 raise Erreur("SOURCE_MODIFIEE", "L'inventaire source a changé pendant la copie. Recommencez.")
             if destination.exists() or destination.is_symlink():

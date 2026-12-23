@@ -8,7 +8,7 @@ from copy import deepcopy
 from datetime import date, datetime
 from dataclasses import asdict, replace
 
-from . import excel, metier, pdf, stockage, structure
+from . import accueil_differe, excel, fichiers, metier, pdf, stockage, structure
 from .erreurs import Erreur
 from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, texte
 from .lecture_rapide import lire_lot as lire
@@ -634,6 +634,13 @@ def _corbeille_prevue(ctx, auteur):
     return base + _lignes_retirees(ctx, auteur, "")
 
 
+def reference_de(inv, revision, photo=None):
+    """Témoin de ce que le logiciel vient d'écrire : les saisies faites ensuite dans Excel s'y comparent."""
+    photo = photo or metier.photo(inv)
+    return dict(inventaire_id=inv.id, revision=revision, boites=photo["boites"], objets_poses=photo["objets_poses"],
+                tags=photo["tags"], configuration=photo["config"])
+
+
 def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False,
               photographier=None):
     lot = lire(dossier)
@@ -642,7 +649,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             from .numerotation import convention_lot
             if not convention_lot(lot):
                 raise Erreur("FICHIERS_INVALIDES", "La numérotation des niveaux doit être mise à niveau avant toute écriture.")
-        stockage.exiger_excel_ferme(lot.chemins)
+        # Seuls les classeurs que l'écriture va toucher doivent être fermés : publier() le vérifie. Ici, ceux de toujours.
+        stockage.exiger_excel_ferme({role: c for role, c in lot.chemins.items() if not fichiers.est_appareil(role)})
     r = rapprocher(lot, resolutions)
     if r.conflits:
         raise Erreur("CONFLIT", f"{len(r.conflits)} point(s) à trancher avant de pouvoir écrire. "
@@ -652,11 +660,13 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     for grille in lot.grilles:
         for cellule in grille.get("colonnes_inconnues", []):
             ctx.ajouts_a_verifier.append(dict(
-                gravite="info", fichier="Cryothèque.xlsx", onglet=grille["onglet"],
+                gravite="info", fichier=lot.chemins[grille["role"]].name, onglet=grille["onglet"],
                 cellule=cellule["cellule"], objet=cellule.get("objet") or "",
                 probleme="Colonne ajoutée au tableau de tubes", valeur=cellule["valeur"],
                 proposition="Créer une variable dans la bibliothèque et reporter la valeur",
                 detecte_le=date.today(), resolu="non"))
+    if lot.ancien:
+        ctx.ajouts_a_verifier += excel.ajouts_anciens(lot)
     inv = ctx.inv
     photo_avant_excel = metier.photo(r.avant)
     depuis_excel = metier.differences(photo_avant_excel, metier.photo(inv))
@@ -725,7 +735,9 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             reponse["etat"] = dict(photographier(replace(lot, corbeille=_corbeille_prevue(ctx, auteur)), r),
                                    changements=[])
         return reponse
-    if (not effets and not resolutions and lot.reference and not ctx.mouvements and not ctx.ajouts_mouvements
+    a_refaire = lot.ancien or lot.ecarts        # classeurs à convertir ou à réparer, même sans rien changer
+    if (not effets and not resolutions and lot.reference and not a_refaire
+            and not ctx.mouvements and not ctx.ajouts_mouvements
             and not ctx.ajouts_a_verifier and ctx.remplacer_mouvements is None
             and ctx.remplacer_corbeille is None and ctx.remplacer_a_verifier is None
             and ctx.remplacer_parametres is None and not ctx.remplacer_tubes):
@@ -740,49 +752,49 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     revision = lot.revision + 1
     inv.revision = revision
     modifiees = {e["objet"] for e in effets}
-    retraits = _lignes_retirees(ctx, auteur, op)
+    retraits_lignes = _lignes_retirees(ctx, auteur, op)
 
     # Objets de configuration retirés par l'opération (rack vide, tag fusionné…) : leur ligne part.
     retires = {i for section in ("structure", "tags", "gabarits", "glossaire")
                for i in avant_op["config"][section] if i not in apres_op["config"][section]}
     retires.update(ctx.retires_config)
     base = ctx.source_lot or lot
-    # Une modification de tube sans effet sur les plans physiques conserve leurs feuilles.
-    # Comparer aussi les saisies Excel reprises avant la commande.
-    ids_tubes = set(photo_avant_excel["tubes"]) | set(apres_op["tubes"])
-    conserver_plans = (bool((base.reference or {}).get("zones_plans")) and ctx.source_lot is None
-                       and all(e["objet"] in ids_tubes for e in effets)
-                       and all(photo_avant_excel[k] == apres_op[k] for k in photo_avant_excel if k != "tubes"))
-    boites_tubes_modifies = set()
-    if conserver_plans:
-        for ident in ids_tubes:
-            avant, apres = photo_avant_excel["tubes"].get(ident), apres_op["tubes"].get(ident)
-            if avant != apres:
-                boites_tubes_modifies.update(t["boite"] for t in (avant, apres) if t and t.get("boite"))
-    plans, zones = excel.construire_plans(base, inv, modifiees, revision, auteur, retires,
-                                         conserver_plans=conserver_plans,
-                                         boites_tubes_modifies=boites_tubes_modifies)
-    nouveaux = dict(
-        plans=plans,
-        details=excel.construire_details(base, inv, apres_op, modifiees, retraits, ctx.restaures,
-                                         (base.journal if ctx.source_lot else stockage.lire_journal(dossier)) + journal,
-                                         revision, auteur,
-                                         mouvements=ctx.mouvements,
-                                         ajouts_mouvements=ctx.ajouts_mouvements,
-                                         remplacer_corbeille=ctx.remplacer_corbeille,
-                                         remplacer_mouvements=ctx.remplacer_mouvements,
-                                         ajouts_a_verifier=ctx.ajouts_a_verifier,
-                                         remplacer_a_verifier=ctx.remplacer_a_verifier,
-                                         remplacer_tubes=ctx.remplacer_tubes and ctx.source_lot is None,
-                                         supprimer_tubes=ctx.supprimer_tubes, migration=origine == "migration"),
-        configuration=excel.construire_configuration(base, inv, revision, auteur, retires,
-                                                      # La migration ajoute son marqueur sans reconstruire l’onglet.
-                                                      remplacer_parametres=None if origine == "migration"
-                                                      else ctx.remplacer_parametres))
-    reference = dict(inventaire_id=inv.id, revision=revision, boites=apres_op["boites"],
-                     objets_poses=apres_op["objets_poses"],
-                     tags=apres_op["tags"], configuration=apres_op["config"], zones_plans=zones)
-    _, avertissements_rotation = stockage.publier(lot, nouveaux, reference, journal, op, verrou)
+    racine = lot.racine or lot.dossier
+    classeurs, registre, cases, grilles = excel.construire_appareils(lot, base, inv, modifiees, revision, auteur)
+    nouveaux = {role: (racine / chemin, octets) for role, (chemin, octets) in classeurs.items()}
+    # Un classeur qui change de nom ou de pièce laisse l'ancien derrière lui ; celui d'un appareil archivé disparaît.
+    retraits = {}
+    for role, chemin in lot.chemins.items():
+        if role == "plans" or fichiers.est_appareil(role):
+            voulu = racine / registre[role]["chemin"] if role in registre else None
+            if voulu and fichiers.plat(voulu) == fichiers.plat(chemin):
+                if role in nouveaux:
+                    nouveaux[role] = (chemin, nouveaux[role][1])
+            else:
+                retraits[role] = chemin
+    # La migration ajoute son marqueur sans reconstruire l’onglet.
+    parametres = None if origine == "migration" else ctx.remplacer_parametres
+    contenu = fichiers.contenu_configuration(inv, parametres or base.parametres)
+    connue = lot.registre.get("configuration")
+    if (connue and connue["contenu"] == contenu and connue["empreinte"] == lot.empreintes["configuration"]
+            and ctx.source_lot is None and not retires):
+        registre["configuration"] = connue
+    else:
+        octets = excel.construire_configuration(base, inv, revision, auteur, retires, remplacer_parametres=parametres)
+        registre["configuration"] = fichiers.fiche(lot.chemins["configuration"].name, revision, octets, contenu)
+        nouveaux["configuration"] = (lot.chemins["configuration"], octets)
+    nouveaux["details"] = (lot.chemins["details"], excel.construire_details(
+        base, inv, apres_op, modifiees, retraits_lignes, ctx.restaures,
+        (base.journal if ctx.source_lot else stockage.lire_journal(dossier)) + journal, revision, auteur,
+        mouvements=ctx.mouvements, ajouts_mouvements=ctx.ajouts_mouvements,
+        remplacer_corbeille=ctx.remplacer_corbeille, remplacer_mouvements=ctx.remplacer_mouvements,
+        ajouts_a_verifier=ctx.ajouts_a_verifier, remplacer_a_verifier=ctx.remplacer_a_verifier,
+        remplacer_tubes=ctx.remplacer_tubes and ctx.source_lot is None, supprimer_tubes=ctx.supprimer_tubes,
+        migration=origine == "migration", registre=registre))
+    _, avertissements_rotation = stockage.publier(lot, nouveaux, retraits, reference_de(inv, revision, apres_op),
+                                                  journal, op, verrou)
+    reponse["avertissements"] = list(reponse["avertissements"]) + accueil_differe.demander(
+        dossier, racine, inv, registre, cases, grilles, pdf_en_arriere)
     reponse.update(applique=True, operation=op)
     reponse["avertissements"].extend(avertissements_rotation)
     try:

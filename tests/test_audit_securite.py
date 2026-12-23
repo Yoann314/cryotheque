@@ -108,7 +108,7 @@ class Formules(Base):
         self.assertEqual(inv.appareils[0].nom, "=2+2")
 
     def test_les_formules_de_l_equipe_sont_gardees(self):
-        chemin = lecture.chemins(self.d)["plans"]
+        chemin = self.d / "Détails.xlsx"
         wb = load_workbook(chemin)
         wb.create_sheet("Calculs de l'équipe")["A1"] = "=1+1"
         wb.save(chemin)

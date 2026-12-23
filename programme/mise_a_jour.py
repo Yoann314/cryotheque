@@ -1,8 +1,11 @@
 """Mises à jour depuis GitHub : seul logiciel/cryotheque.pyz change, jamais les classeurs.
 
 Le programme et son interface tiennent dans ce fichier. GitHub publie à côté une fiche (mise-a-jour.json)
-avec sa date et son empreinte. Une version n'est posée qu'après avoir ouvert l'inventaire à l'essai ;
-la précédente reste à côté, pour y revenir.
+avec sa date et son empreinte. Une version est reçue et essayée sur le disque de ce poste ; elle n'est posée dans le
+dossier partagé qu'après avoir ouvert l'inventaire. La précédente reste à côté, pour y revenir.
+
+Quand une version change la forme des classeurs, elle les convertit elle-même à sa première ouverture, une fois
+qu'elle répond : un démarrage manqué laisse l'inventaire tel que la version précédente sait le lire.
 """
 import hashlib
 import http.client
@@ -12,6 +15,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -162,8 +166,8 @@ def commande(pyz, dossier, *suite):
     return [sys.executable, "-I", str(pyz), "-d", str(dossier), "ouvrir", *suite]
 
 
-def essayer(pyz, dossier):
-    """Le nouveau programme doit savoir ouvrir cet inventaire, avec le Python de ce poste, avant d'être posé."""
+def essayer(pyz, dossier, refus="La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée."):
+    """Ce programme doit savoir ouvrir cet inventaire, avec le Python de ce poste, avant d'être posé."""
     try:
         essai = subprocess.run(commande(pyz, dossier, "--essai"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, timeout=ESSAI_MAX, creationflags=SANS_FENETRE)
@@ -171,8 +175,14 @@ def essayer(pyz, dossier):
     except (OSError, subprocess.SubprocessError) as e:
         code, sortie = 1, str(e)
     if code:
-        raise Erreur("MAJ_REFUSEE", "La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée.",
-                     [sortie[-800:]])
+        raise Erreur("MAJ_REFUSEE", refus, [sortie[-800:]])
+
+
+def copier(source, cible, empreinte):
+    """Copie vers le dossier partagé, relue : un réseau qui coupe ne laisse pas un programme tronqué."""
+    shutil.copyfile(source, cible)
+    if hashlib.sha256(cible.read_bytes()).hexdigest() != empreinte:
+        raise Erreur("MAJ_REFUSEE", "La copie vers le dossier du logiciel est incomplète. Rien n'a été changé ; réessayez.")
 
 
 class Suivi:
@@ -185,7 +195,7 @@ class Suivi:
         self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
         self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")
         self.verrou = threading.Lock()
-        self.travail = None         # « recherche », « telechargement », « essai »
+        self.travail = None         # « recherche », « telechargement », « essai », « pose »
         self.part = 0
         self.publiee = None
         self.verifiee = None        # heure de la dernière recherche réussie
@@ -285,11 +295,16 @@ class Suivi:
         try:
             if fiche["date"] <= self.installee()["date"]:
                 return
-            self.figer()
             self.travail, self.part = "telechargement", 0
-            telecharger(fiche, nouveau, lambda part: setattr(self, "part", part))
-            self.travail = "essai"
-            essayer(nouveau, self.dossier)
+            with tempfile.TemporaryDirectory(prefix="cryotheque-") as local:
+                # Sur ce poste : l'essai n'attend pas le serveur, et le dossier partagé ne reçoit qu'un programme éprouvé.
+                recu = Path(local) / PROGRAMME
+                telecharger(fiche, recu, lambda part: setattr(self, "part", part))
+                self.travail = "essai"
+                essayer(recu, self.dossier)
+                self.travail = "pose"
+                copier(recu, nouveau, fiche["sha256"])
+            self.figer()
             self._poser(nouveau)
             self.regler(ignorer="", echec="")
         finally:
@@ -312,9 +327,12 @@ class Suivi:
         precedent = self.base / PRECEDENT
         if not precedent.exists():
             raise Erreur("INTROUVABLE", "Aucune version précédente n'est gardée.")
-        self.figer()
         verrou = self._reserver()
         try:
+            self.travail = "essai"
+            essayer(precedent, self.dossier, "La version précédente ne sait pas lire les classeurs d'aujourd'hui : "
+                                             "elle n'est pas remise. Rien n'a été changé.")
+            self.figer()
             quittee = self.installee()["commit"]
             copie = self.base / f".{PROGRAMME}.{os.getpid()}.retour"
             shutil.copy2(precedent, copie)
@@ -420,12 +438,13 @@ class Suivi:
             return False
         print("La nouvelle version ne démarre pas : retour à la précédente.", flush=True)
         try:
+            essayer(precedent, self.dossier)
             echec = self.installee()["commit"]
             copie = self.base / f".{PROGRAMME}.{os.getpid()}.retour"
             shutil.copy2(precedent, copie)
             stockage.remplacer(copie, self.pyz)
             self.regler(echec=echec)
-        except OSError as e:
+        except (OSError, Erreur) as e:
             print(f"Retour impossible : {e}", flush=True)
             return False
         return self._demarrer(port, arret_auto)

@@ -34,9 +34,10 @@ def main(logiciel):
         labo, installation, publication = (racine / n for n in ("labo", "installation", "publication/downloads"))
         for dossier in (labo, installation, publication):
             dossier.mkdir(parents=True)
-        for dossier in (logiciel.parent, logiciel):
-            for fichier in dossier.glob("*.xlsx"):
-                shutil.copy2(fichier, labo / fichier.name)
+        for fichier in [*logiciel.parent.glob("*.xlsx"), *logiciel.parent.glob("*/*.xlsx")]:
+            piece = "" if fichier.parent in (logiciel, logiciel.parent) else fichier.parent.name
+            (labo / piece).mkdir(exist_ok=True)
+            shutil.copy2(fichier, labo / piece / fichier.name)
         nouveau = publication / maj.PROGRAMME
         shutil.copy2(original, nouveau)
         pyz = installation / maj.PROGRAMME
@@ -61,11 +62,12 @@ def main(logiciel):
             return enfant
 
         def empreintes():
-            return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in labo.glob("*.xlsx")}
+            return {p.relative_to(labo).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for motif in ("*.xlsx", "*/*.xlsx") for p in labo.glob(motif)}
 
         try:
             avant = empreintes()
-            assert len(avant) == 3, "Les trois classeurs sont nécessaires."
+            assert len(avant) > 3, "Détails, Configuration, la page d'entrée et un classeur par appareil sont nécessaires."
             suivi = maj.Suivi(labo)
             suivi.pyz = pyz
             suivi.en_marche = maj.edition(pyz)

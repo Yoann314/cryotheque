@@ -10,7 +10,7 @@ from datetime import date
 from modeles.generateur import catalogue, schema
 from modeles.generateur.texte_securise import ecrire_cellule, proteger_csv
 
-from . import lecture, metier, recherche, revue, temperature as affichage_temperature
+from . import fichiers, lecture, metier, recherche, revue, temperature as affichage_temperature
 from .erreurs import Erreur
 from .lecture import normaliser
 
@@ -172,11 +172,11 @@ def nom_fichier(titre, extension):
 
 
 def archive(lot):
-    """Archive portable des trois classeurs courants, sans session ni historique externe."""
+    """Archive portable de tous les classeurs, rangés comme sur le disque, sans session ni historique."""
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        for role, chemin in lot.chemins.items():
-            z.writestr(chemin.name, lot.octets[role])
+        for nom, octets in fichiers.portables(lot).items():
+            z.writestr(nom, octets)
     return nom_fichier(lot.inv.nom, "zip"), tampon.getvalue(), "application/zip"
 
 

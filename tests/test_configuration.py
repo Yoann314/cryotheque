@@ -2,6 +2,7 @@
 
 from openpyxl import load_workbook
 
+from tests import aides
 from programme import api, metier, stockage, structure
 from programme.erreurs import Erreur
 
@@ -72,7 +73,7 @@ class Assistant(Base):
         self.assertIn("GB01", case["compatibles"])
         self.assertFalse({"GB07", "GB08", "GB09", "GB16", "GBF50"} & set(case["compatibles"]))
 
-    def test_creer_appareil_ecrit_les_trois_classeurs(self):
+    def test_creer_appareil_ecrit_son_classeur(self):
         r = appliquer(self, "creer_appareil", description=self.DESCRIPTION)
         self.assertTrue(r["applique"])
         inv = self.etat().apres
@@ -80,8 +81,9 @@ class Assistant(Base):
         self.assertEqual(len([r for r in inv.racks if r.appareil == app.id]), 3)
         # 3 racks × 4 tiroirs × 4 places + 4 places ouvertes
         self.assertEqual(len(metier.places_existantes(inv)[app.id]), 3 * 16 + 4)
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
-        self.assertIn("Plan ALASKA", wb.sheetnames)
+        self.assertEqual(aides.plans(self.d, "ALASKA").name, "ALASKA.xlsx")
+        wb = load_workbook(aides.plans(self.d, "ALASKA"))
+        self.assertEqual(wb["Plan"]["A1"].value.split()[0], "ALASKA")
         racks = [l for l in wb["Racks"].iter_rows(min_row=2, values_only=True) if l[1] == "ALASKA"]
         self.assertEqual(len(racks), 3)
         conf = load_workbook(self.d / "Configuration.xlsx")
@@ -113,9 +115,8 @@ class Assistant(Base):
         self.assertEqual(len(metier.places_existantes(inv)[a.id]), len(metier.places_existantes(inv)[b.id]))
         self.assertFalse([x for x in inv.boites if x.appareil == b.id])
         appliquer(self, "modifier_appareil", appareil="FIFI bis", nom="RIRI")
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
-        self.assertIn("Plan RIRI", wb.sheetnames)
-        self.assertNotIn("Plan FIFI bis", wb.sheetnames)
+        self.assertEqual({c.name for c in aides.tous_les_plans(self.d)}, {"FIFI.xlsx", "RIRI.xlsx"})
+        self.assertFalse(list(self.d.glob("*/FIFI bis.xlsx")))
         self.assertFalse(self.etat().conflits)
 
     def test_renommer_un_appareil_garde_ses_boites(self):
@@ -168,7 +169,7 @@ class Structure(Base):
         appliquer(self, "retirer_rack", rack=rack)
         inv = self.etat().apres
         self.assertNotIn(rack, [x.id for x in inv.racks])
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
+        wb = load_workbook(aides.plans(self.d))
         self.assertNotIn(rack, [l[-1] for l in wb["Racks"].iter_rows(min_row=2, values_only=True)])
         conf = load_workbook(self.d / "Configuration.xlsx")
         self.assertNotIn(rack, [l[2] for l in conf["Structure"].iter_rows(min_row=2, values_only=True)])

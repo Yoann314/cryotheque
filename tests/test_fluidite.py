@@ -13,7 +13,8 @@ from openpyxl import load_workbook
 
 from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import application, lecture, metier, rapprochement, serveur
+from programme import application, lecture, metier, serveur
+from tests import aides
 
 
 class FauxReseau:
@@ -83,7 +84,6 @@ class TextesDesPlans(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dossier, ignore_errors=True)
         inv, details = demos.exemple_fifi()
         ecrire_inventaire(inv, self.dossier, **details)
-        rapprochement._textes_plans.clear()
 
     def ajouter(self, nom):
         inv = application.consulter(self.dossier)[1].apres
@@ -98,20 +98,10 @@ class TextesDesPlans(unittest.TestCase):
     def conflits(self):
         return [c["type"] for c in application.consulter(self.dossier)[1].conflits]
 
-    def test_retenus_identiques_a_une_relecture(self):
-        self.ajouter("Essai fluidité")
-        self.assertTrue(rapprochement._textes_plans)
-        lot = lecture.lire(self.dossier)
-        onglets = lot.reference["zones_plans"]
-        retenus = rapprochement._textes_des_plans(lot, onglets)
-        rapprochement._textes_plans.clear()
-        self.assertEqual(retenus, rapprochement._textes_des_plans(lecture.lire(self.dossier), onglets))
-
     def test_texte_tape_dans_le_plan_toujours_vu(self):
         self.ajouter("Essai fluidité")
         self.assertNotIn("ZONE_CALCULEE", self.conflits())
-        chemin = lecture.chemins(self.dossier)["plans"]
-        onglet = next(iter(lecture.lire(self.dossier).reference["zones_plans"]))
+        chemin, onglet = aides.plans(self.dossier), "Plan"
         wb = load_workbook(chemin)
         wb[onglet].cell(row=wb[onglet].max_row + 3, column=2, value="note tapée à la main")
         wb.save(chemin)

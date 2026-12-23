@@ -1,10 +1,10 @@
 "use strict";
-/* Vue Excel : les trois classeurs de l'inventaire, montrés comme dans Excel (feuilles, colonnes A, B, C…,
- * numéros de lignes, couleurs, cellules fusionnées, volets figés). Lecture seule : on modifie dans les autres
+/* Vue Excel : les classeurs de l'inventaire (page d'entrée, un par appareil, détails, configuration), montrés
+ * comme dans Excel (feuilles, colonnes A, B, C…, numéros de lignes, couleurs, cellules fusionnées, volets figés). Lecture seule : on modifie dans les autres
  * vues ou dans Excel même, et la vue suit les fichiers.
  */
 (() => {
-  const NOMS = { plans: "Inventaire", details: "Détails", configuration: "Configuration" };
+  const NOMS = { plans: "Inventaire", accueil: "Toutes les pièces", details: "Détails", configuration: "Configuration" };
   let liste = null;         // classeurs et feuilles, tels qu'à la dernière lecture
   let page = null;          // feuille affichée
   let source = null;        // état pour lequel la feuille a été lue
@@ -14,12 +14,7 @@
   const classeur = () => liste?.find((c) => c.id === ui.excel.classeur) || liste?.[0];
   const zone = () => $("vue").querySelector(".xl");
 
-  /** Le plan de l'appareil ouvert, sinon la première feuille visible. */
-  function feuilleParDefaut(c) {
-    const app = c.id === "plans" && etat.appareils.find((a) => a.id === ui.appareil);
-    const visibles = c.feuilles.filter((f) => !f.masquee);
-    return (app && visibles.find((f) => f.nom.endsWith(` ${app.nom}`)) || visibles[0] || c.feuilles[0])?.nom;
-  }
+  const feuilleParDefaut = (c) => (c.feuilles.find((f) => !f.masquee) || c.feuilles[0])?.nom;
 
   async function charger(debut = 1) {
     const moi = ++demande;
@@ -30,7 +25,7 @@
       const c = classeur();
       ui.excel.classeur = c.id;
       if (!c.feuilles.some((f) => f.nom === ui.excel.feuille)) ui.excel.feuille = feuilleParDefaut(c);
-      const lue = await appel(`/api/feuille?classeur=${c.id}&feuille=${encodeURIComponent(ui.excel.feuille)}&debut=${debut}`);
+      const lue = await appel(`/api/feuille?classeur=${encodeURIComponent(c.id)}&feuille=${encodeURIComponent(ui.excel.feuille)}&debut=${debut}`);
       if (moi !== demande || !ui.excel) return;
       page = lue;
       source = etat;
@@ -90,6 +85,19 @@
       couvertes.delete(`${haut}:${visibles[0]}`);
       etendues.set(`${haut}:${visibles[0]}`, [bas - haut + 1, visibles.length]);
     }
+    // Comme dans Excel, un texte plus long que sa case continue sur les cases vides de même couleur.
+    const deborder = (ligne, parColonne, i, texte, s) => {
+      if (typeof texte !== "string" || !texte || s?.retour || (s?.align && s.align !== "left")) return 1;
+      const besoin = texte.length * Math.min(20, s?.taille || 11) * (s?.gras ? 0.72 : 0.64) + 8, figee = page.colonnes[i].n <= colonnesFigees;
+      let n = 1, large = largeurs[i];
+      for (; large < besoin && i + n < page.colonnes.length; n++) {
+        const suivante = page.colonnes[i + n].n, [, valeur, style] = parColonne.get(suivante) || [];
+        if ((valeur ?? "") !== "" || couvertes.has(`${ligne.n}:${suivante}`) || etendues.has(`${ligne.n}:${suivante}`)
+          || (suivante <= colonnesFigees) !== figee || (page.styles[style]?.fond || "") !== (s?.fond || "") || page.styles[style]?.cadre) break;
+        large += largeurs[i + n];
+      }
+      return n;
+    };
     let y = ENTETE;
     const corps = page.lignes.map((ligne) => {
       const hauteur = Math.round((ligne.hauteur || 15) * 4 / 3) + 1, figee = ligne.n <= lignesFigees;
@@ -98,19 +106,20 @@
       const parColonne = new Map(ligne.cellules.map((c) => [c[0], c]));
       return h("tr", { style: `height:${hauteur}px` },
         h("th", { scope: "row", class: figee ? "figee" : null, style: figee ? `top:${haut}px` : null }, texteBrut(String(ligne.n))),
-        page.colonnes.map((c) => {
+        page.colonnes.map((c, i) => {
           const cle = `${ligne.n}:${c.n}`;
           if (couvertes.has(cle)) return null;
           const [, valeur = "", style, lien] = parColonne.get(c.n) || [];
-          const [rowspan, colspan] = etendues.get(cle) || [];
           const texte = texteCellule(valeur), fixe = c.n <= colonnesFigees;
+          const [rowspan, colspan] = etendues.get(cle) || [1, deborder(ligne, parColonne, i, texte, page.styles[style])];
+          if (!etendues.has(cle)) for (let k = 1; k < colspan; k++) couvertes.add(`${ligne.n}:${page.colonnes[i + k].n}`);
           const place = `${fixe ? `left:${gauche[rang.get(c.n)]}px;` : ""}${figee ? `top:${haut}px;` : ""}`;
           return h("td", { "data-c": c.lettre + ligne.n, rowspan: rowspan > 1 ? rowspan : null, colspan: colspan > 1 ? colspan : null,
             class: [fixe && "fixe", figee && "figee", typeof valeur === "number" && "nombre"].filter(Boolean).join(" ") || null,
             style: `${styles[style] || ""};${place}`, title: String(texte).length > 14 ? texteBrut(texte) : null,
             onclick: (e) => choisirCellule(e.currentTarget, c.lettre, ligne.n, texte) },
-            lien?.feuille && classeur().feuilles.some((f) => f.nom === lien.feuille)
-              ? h("button", { type: "button", class: "xl-lien", onclick: (e) => { e.stopPropagation(); choisirFeuille(lien.feuille, undefined, lien.cellule); } }, texteBrut(texte))
+            lien?.feuille && (lien.classeur ? liste.find((x) => x.id === lien.classeur) : classeur())?.feuilles.some((f) => f.nom === lien.feuille)
+              ? h("button", { type: "button", class: "xl-lien", onclick: (e) => { e.stopPropagation(); choisirFeuille(lien.feuille, lien.classeur, lien.cellule); } }, texteBrut(texte))
               : lien?.url ? h("a", { href: lien.url, target: "_blank", rel: "noopener noreferrer" }, texteBrut(texte)) : texteBrut(texte));
         }));
     });
@@ -121,16 +130,37 @@
       h("tbody", {}, corps));
   }
 
+  const ARRIERE = { details: 1, configuration: 1 };
+
+  function ouvrirClasseur(id) {
+    ui.excel.feuille = null;
+    ui.excel.classeur = id;
+    charger();
+  }
+
+  const boutonClasseur = (x, c) => x && h("button", { type: "button", "aria-pressed": String(x.id === c.id), title: texteBrut(x.nom),
+    onclick: () => ouvrirClasseur(x.id) }, NOMS[x.id] || texteBrut(x.nom));
+
+  /** Un classeur par appareil, rangé par pièce comme dans les dossiers. */
+  function choixAppareil(c) {
+    const pieces = new Map();
+    for (const x of liste.filter((y) => y.appareil)) pieces.set(x.piece, [...(pieces.get(x.piece) || []), x]);
+    if (!pieces.size) return null;
+    return h("select", { "aria-label": "Classeur d'un appareil", class: c.appareil ? "choisi" : null, onchange: (e) => ouvrirClasseur(e.target.value) },
+      c.appareil ? null : h("option", { value: "", selected: true, disabled: true }, "Un appareil…"),
+      [...pieces].map(([piece, classeurs]) => h("optgroup", { label: texteBrut(piece) }, classeurs.map((x) =>
+        h("option", { value: x.id, selected: x.id === c.id || null }, texteBrut(x.nom.replace(/\.xlsx$/i, "")))))));
+  }
+
   function peindre() {
     const c = classeur(), feuilles = c.feuilles.filter((f) => !f.masquee || ui.excel.masquees || f.nom === page.feuille);
     const suite = page.fin < page.total || page.debut > 1;
     $("vue").className = "vue-excel";
     $("vue").replaceChildren(h("section", { class: "xl", "aria-label": "Vue Excel" },
       h("div", { class: "xl-ruban" },
-        h("div", { class: "xl-classeurs", role: "group", "aria-label": "Classeurs" }, liste.map((x) =>
-          h("button", { type: "button", "aria-pressed": String(x.id === c.id), title: texteBrut(x.nom),
-            onclick: () => { ui.excel.feuille = null; ui.excel.classeur = x.id; charger(); } }, NOMS[x.id] || texteBrut(x.nom)))),
-        h("span", { class: "xl-fichier" }, texteBrut(c.nom)),
+        h("div", { class: "xl-classeurs", role: "group", "aria-label": "Classeurs" }, boutonClasseur(liste.find((x) => !x.appareil && !(x.id in ARRIERE)), c),
+          choixAppareil(c), Object.keys(ARRIERE).map((id) => boutonClasseur(liste.find((x) => x.id === id), c))),
+        h("span", { class: "xl-fichier" }, texteBrut(c.piece ? `${c.piece} › ${c.nom}` : c.nom)),
         h("span", { class: "xl-lecture" }, "Lecture seule"),
         h("label", { class: "coche" }, h("input", { type: "checkbox", checked: ui.excel.masquees || null,
           onchange: (e) => { ui.excel.masquees = e.target.checked; peindre(); } }), " Feuilles masquées")),
@@ -151,7 +181,7 @@
     if (suivi !== ui.appareil) {
       // Ouvrir un autre appareil montre son plan.
       suivi = ui.appareil;
-      if (ui.appareil) { ui.excel.classeur = "plans"; ui.excel.feuille = null; }
+      if (ui.appareil) { ui.excel.classeur = `appareil:${ui.appareil}`; ui.excel.feuille = null; }
     }
     if (page && source === etat && page.feuille === ui.excel.feuille && page.classeur === ui.excel.classeur) return peindre();
     if (!zone()) {

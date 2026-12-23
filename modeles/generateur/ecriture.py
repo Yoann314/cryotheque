@@ -1,4 +1,4 @@
-"""Écriture des trois classeurs à partir d'un Inventaire."""
+"""Écriture des classeurs à partir d'un Inventaire : un par appareil, Détails et Configuration."""
 
 import csv
 import json
@@ -9,9 +9,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.protection import SheetProtection
 
 from . import catalogue, schema, textes
@@ -39,7 +41,7 @@ BORD = Border(left=FIN, right=FIN, top=FIN, bottom=FIN)
 BORD_HAUT, BORD_BAS = Border(left=FIN, right=FIN, top=FIN), Border(left=FIN, right=FIN, bottom=FIN)
 ROUGE_HAUT, ROUGE_BAS = Border(left=ROUGE, right=ROUGE, top=ROUGE), Border(left=ROUGE, right=ROUGE, bottom=ROUGE)
 CENTRE_HAUT = Alignment(wrap_text=True, vertical="center", horizontal="center")
-CENTRE_BAS = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+CENTRE_BAS = Alignment(horizontal="center", vertical="top", wrap_text=True)
 
 
 @lru_cache(maxsize=512)
@@ -47,6 +49,18 @@ def remplir(hexa):
     return PatternFill("solid", fgColor=hexa.lstrip("#").upper())
 
 
+@lru_cache(maxsize=512)
+def encre_sur(fond):
+    """Noir ou blanc : la couleur de texte qui se lit le mieux sur ce fond."""
+    rvb = [int(fond.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, v, b = (x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in rvb)
+    clarte = 0.2126 * r + 0.7152 * v + 0.0722 * b
+    return "FFFFFF" if 1.05 / (clarte + 0.05) > (clarte + 0.05) / 0.072 else ENCRE
+
+
+# Cran de sûreté, pas un secret : il est écrit dans le guide, pour dépanner un classeur sans le logiciel.
+CLE_PROTECTION = "cryotheque"
+BLEU = "0B5394"
 HACHURE = PatternFill("lightUp", fgColor="9CA3AF", bgColor="E5E7EB")
 FORMAT_DATE = "DD/MM/YYYY"
 
@@ -71,9 +85,52 @@ def habiller(cellule, modeles, cle, **styles):
 
 # --- Outils communs ------------------------------------------------------------
 
+def lier(cellule, onglet_, reference, fichier=None, **style):
+    """Lien cliquable vers une cellule, dans ce classeur ou dans un autre (chemin relatif au classeur)."""
+    cellule.hyperlink = Hyperlink(ref=cellule.coordinate,
+                                  location=f"'{onglet_.replace(chr(39), chr(39) * 2)}'!{reference}")
+    if fichier:
+        cellule.hyperlink.target = fichier.replace(" ", "%20")   # Excel pour Mac refuse les accents codés
+    if style.pop("style", True):
+        style.setdefault("color", BLEU)
+        cellule.font = police(underline="single", **style)
+
+
+def proteger_feuille(ws, **permis):
+    """Seules les cellules déverrouillées s'écrivent ; élargir une colonne reste permis."""
+    ws.protection = SheetProtection(sheet=True, formatColumns=False, formatRows=False, **permis)
+    ws.protection.password = CLE_PROTECTION
+
+
+def proteger_classeur(wb):
+    """Onglets impossibles à supprimer, renommer, déplacer ou ajouter."""
+    wb.security = WorkbookProtection(lockStructure=True)
+    wb.security.workbookPassword = CLE_PROTECTION
+
+
 def nom_onglet_plan(nom_appareil, langue):
     brut = f"{onglet('plan', langue)} {nom_appareil}"
     return re.sub(r"[\[\]:*?/\\]", "-", brut)[:31]
+
+
+def place_en_clair(app, b, langue):
+    """« Étage 2 · Rack 3 · Tiroir 1 · Place 4 » : ce que l'on fait devant l'appareil, dans l'ordre."""
+    if b.chemin:
+        noms = [app.libelles_niveaux[i] if i < len(app.libelles_niveaux) and app.libelles_niveaux[i] else
+                ("Contenant" if langue == "fr" else "Container") for i in range(len(b.chemin) - 1)]
+        noms.append(etiquette("place", langue))
+        return " · ".join(f"{nom} {n}" for nom, n in zip(noms, b.chemin))
+    niveau = "etagere" if app.type == "paillasse" else "etage"
+    return " · ".join(f"{etiquette(cle, langue, app.type, app.libelles_niveaux)} {n}"
+                      for cle, n in ((niveau, b.etage), ("rack", b.rack), ("tiroir", b.tiroir), ("place", b.place))
+                      if n is not None)
+
+
+def nom_de_tiroir(libelle, app, langue):
+    """« T4 » se dit « Tiroir 4 » ; les autres niveaux sont déjà nommés en entier."""
+    if not re.fullmatch(r"T\d+(–T\d+)?", libelle):
+        return libelle
+    return f"{etiquette('tiroir', langue, app.type, app.libelles_niveaux)} {libelle.replace('T', '')}"
 
 
 def tags_texte(tags):
@@ -135,7 +192,7 @@ def feuille_listes(wb, langue, listes):
     return plages
 
 
-def feuille_technique(wb, inv, classeur, revision=0):
+def feuille_technique(wb, inv, classeur, revision=0, **autres):
     ws = wb.create_sheet(onglet("technique", inv.langue))
     lignes = [
         ("format", "Cryothèque"),
@@ -147,6 +204,7 @@ def feuille_technique(wb, inv, classeur, revision=0):
         ("revision", revision),
         ("enregistre_le", inv.date.isoformat()),
         ("enregistre_par", inv.auteur),
+        *autres.items(),
     ]
     ws.cell(row=1, column=1, value="cle").font = police(bold=True)
     ws.cell(row=1, column=2, value="valeur").font = police(bold=True)
@@ -161,9 +219,23 @@ def feuille_technique(wb, inv, classeur, revision=0):
 def feuille_lisez_moi(wb, titre, lignes):
     ws = wb.active
     ws.title = titre[0]
+    return remplir_lisez_moi(ws, titre[1], lignes)
+
+
+def ouvrir_mouvements(ws):
+    """Les demandes de mouvement s'ajoutent à la main : leurs lignes restent ouvertes, pas les titres."""
+    libre = Protection(locked=False)
+    for j in range(1, ws.max_column + 1):
+        ws.column_dimensions[get_column_letter(j)].protection = libre
+    for ligne in ws.iter_rows(min_row=2):
+        for c in ligne:
+            c.protection = libre
+
+
+def remplir_lisez_moi(ws, titre, lignes):
     ws.column_dimensions["A"].width = 3
     ws.column_dimensions["B"].width = 110
-    c = ws.cell(row=1, column=2, value=titre[1])
+    c = ws.cell(row=1, column=2, value=titre)
     c.font = police(bold=True, size=16)
     for i, texte in enumerate(lignes, start=3):
         c = ws.cell(row=i, column=2, value=texte)
@@ -331,7 +403,7 @@ def mise_en_page(inv, app):
     return groupes, blocs
 
 
-def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes=None):
+def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None):
     """Dessine le plan d'un appareil ; renvoie les cases de places.
 
     Si titres est une liste, on y ajoute les cases de titre d'étage et d'en-tête de rack,
@@ -341,12 +413,13 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
     if comptes_tubes is None:
         comptes_tubes = compter_tubes(inv)
     titres = [] if titres is None else titres
-    ws = wb.create_sheet(nom_onglet_plan(app.nom, L))
+    coloration = coloration or ("Personne" if L == "fr" else "Person")
+    ws = wb.create_sheet(onglet("plan", L))
     groupes, blocs = mise_en_page(inv, app)
 
     # Colonnes : A étage, B tiroir, puis groupes de places séparés par une colonne étroite.
     ws.column_dimensions["A"].width = 11
-    ws.column_dimensions["B"].width = 14
+    ws.column_dimensions["B"].width = 12
     col_groupe, montants, j = [], [], 3
     for gi, (_pos, n) in enumerate(groupes):
         if gi > 0:
@@ -360,7 +433,7 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
     derniere_col = j - 1
 
     type_txt = valeur("type_appareil", app.type, L)
-    ws.cell(row=1, column=1, value=f"{app.nom} — {type_txt}, {app.temperature}").font = police(bold=True, size=16)
+    ws.cell(row=1, column=1, value=f"{app.nom} — {type_txt}, {textes.temperature(app, L)}").font = police(bold=True, size=16)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(derniere_col - 4, 2))
     info = textes.t("maj", L).format(date=inv.date.strftime("%d/%m/%Y"), auteur=inv.auteur)
     c = ws.cell(row=1, column=derniere_col, value=info)
@@ -370,8 +443,10 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
     if app.tags:
         ligne_regle = f"Tags : {' · '.join(app.tags)}.   " + ligne_regle
     c = ws.cell(row=2, column=1, value=ligne_regle)
-    c.font = police(size=9, color=GRIS)
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=derniere_col)
+    c.font = police(size=10, color=GRIS)
+    c.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=max(derniere_col, 8))
+    ws.row_dimensions[2].height = 28 if derniere_col >= 12 else 56
 
     # Ligne 4 : en-têtes des places.
     r = 4
@@ -387,8 +462,10 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
             nom_place = (("Place" if L == "fr" else "Slot") if app.hierarchie_libre else
                          etiquette("place", L, app.type, app.libelles_niveaux)
                          if app.type == "personnalise" or app.libelles_niveaux else "P")
-            c = ws.cell(row=r, column=col_groupe[gi] + p - 1,
-                        value=f"{nom_place} {p}" if app.type == "personnalise" or app.libelles_niveaux else f"P{p}")
+            bout = "" if n == 1 or app.type == "azote" or app.hierarchie_libre else {
+                1: " · " + textes.t("devant", L), n: " · " + textes.t("au_fond", L)}.get(p, "")
+            c = ws.cell(row=r, column=col_groupe[gi] + p - 1, value=(
+                f"{nom_place} {p}" if app.type == "personnalise" or app.libelles_niveaux else f"P{p}") + bout)
             c.font = police(bold=True, color="FFFFFF")
             c.fill = remplir(FOND_ENTETE)
             c.alignment = Alignment(horizontal="center")
@@ -401,6 +478,10 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
     for rack in inv.racks:
         if rack.appareil == app.id:
             genres[rack.id] = inv.g_rack(rack.gabarit).get("genre")
+    poses = {}
+    for o in inv.objets_poses:
+        if o.appareil == app.id:
+            poses.setdefault(o.plateau, []).append(o.nom + (f" × {o.quantite}" if (o.quantite or 1) > 1 else ""))
     r = 5
     # La feuille se lit comme l'appareil : les niveaux hauts sont en haut,
     # donc l'étage 1 est dessiné en dernier, en bas de la feuille.
@@ -436,9 +517,7 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
             any(c.existe for c in rangee[gi]) for _l, rangee in lignes)}
         for rang, (libelle, rangee) in enumerate(lignes):
             numero = len(lignes) - rang
-            sens = textes.t("sens_avant_fond", L)
-            ws.cell(row=r, column=2, value=f"{libelle}\n{sens}" if libelle else sens).font = police(
-                bold=True, size=8)
+            ws.cell(row=r, column=2, value=nom_de_tiroir(libelle, app, L) or None).font = police(bold=True, size=10)
             ws.cell(row=r, column=2).alignment = Alignment(
                 vertical="center", horizontal="center", wrap_text=True)
             # Un tiroir vide reste modifiable mais tient en une ligne fine : une boîte seule dans un
@@ -448,7 +527,7 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
                 if (numero + 1) // 2 <= len(lignes))
             haut_seul = bool(hauts - fusionnes)
             ws.row_dimensions[r].height = (60 if haut_seul else 30) if occupe else (34 if haut_seul else 17)
-            ws.row_dimensions[r + 1].height = 13 if occupe else 7
+            ws.row_dimensions[r + 1].height = 23 if occupe else 7     # deux lignes : remplissage et tags
             for cc in montants:
                 for rr in (r, r + 1):
                     ws.cell(row=rr, column=cc).fill = remplir(FOND_MONTANT)
@@ -478,8 +557,17 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
                             appareil=app.id, etage=et, rack=rk, tiroir=ti, place=pl,
                             chemin=chemin,
                             boite=case.boite.id if case.boite else None,
-                            contenu_ecrit=case.boite.contenu if case.boite else None))
+                            contenu_ecrit=case.boite.contenu if case.boite else None,
+                            bas_ecrit=ws.cell(row=bas, column=col).value))
             r += 2
+        # Ce qui est posé sur l'étage sans être une boîte rangée : bouteilles, portoirs, cartons…
+        if poses.get(bloc.get("etage")):
+            c = ws.cell(row=r, column=2, value=textes.t("poses_ici", L) + " · ".join(poses.pop(bloc["etage"])))
+            c.font = police(size=9, italic=True, color="374151")
+            c.alignment = Alignment(vertical="center", wrap_text=True)
+            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=derniere_col)
+            ws.row_dimensions[r].height = 17 * (1 + len(str(c.value)) // max(20, 12 * derniere_col))
+            r += 1
         # Titre de l'étage (fusion verticale : zone de titre, pas de données).
         if bloc["titre"]:
             c = ws.cell(row=debut, column=1, value=bloc["titre"])
@@ -496,6 +584,9 @@ def feuille_plan(wb, inv, app, coloration="Personne", titres=None, comptes_tubes
             c = ws.cell(row=r - 1, column=cc)
             c.border = Border(left=c.border.left, right=c.border.right, top=c.border.top, bottom=EPAIS)
 
+    if poses:   # étage absent du dessin : l'objet reste lisible
+        c = ws.cell(row=r + 1, column=1, value=textes.t("poses_ici", L) + " · ".join(n for ns in poses.values() for n in ns))
+        c.font = police(size=9, italic=True, color="374151")
     ws.freeze_panes = "C5"
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
@@ -524,12 +615,13 @@ def _dessiner_case(ws, inv, case, r, col, coloration, comptes_tubes, ligne_bas=N
     if not b:
         return
     ecrire_cellule(haut, b.contenu)
-    haut.font = police(bold=True, size=10)
     tag = inv.tag_principal(b, coloration)
-    fond = remplir(tag.couleur) if tag else remplir(FOND_BOITE_SANS_TAG)
-    haut.fill = bas.fill = fond
+    couleur = tag.couleur if tag else FOND_BOITE_SANS_TAG
+    haut.fill = bas.fill = remplir(couleur)
+    long_ = len(b.contenu or "")      # deux lignes au plus : un nom très long s'écrit plus petit
+    haut.font = police(bold=True, size=10 if long_ <= 24 else 9 if long_ <= 30 else 8, color=encre_sur(couleur))
     bas.value = texte_bas_boite(inv, b, comptes_tubes[b.id])
-    bas.font = police(size=8, italic=True, color="374151")
+    bas.font = police(size=8, color=encre_sur(couleur))
     if b.etat == "precieuse":
         haut.border, bas.border = ROUGE_HAUT, ROUGE_BAS
 
@@ -605,14 +697,18 @@ def tous_onglets_tubes(inv, detaillees_seules=False):
         par_appareil.setdefault(b.appareil, []).append(b)
     # Excel compare les noms sans tenir compte de la casse et les limite à 31 caractères.
     for appareil in inv.appareils:
+        if len(inv.appareils) > 1:   # un classeur par appareil : les noms ne se croisent pas
+            pris = set()
         numeros = sorted({niveau_grille(appareil, b)
                           for b in par_appareil.get(appareil.id, []) if ((not detaillees_seules and appareil.type == "azote" and not appareil.hierarchie_libre) or b.detaillee)
                           and niveau_grille(appareil, b) is not None})
         for n in numeros:
             e = inv.etage(appareil.id, n) if appareil.type != "tiroirs" and not appareil.hierarchie_libre else None
-            suite = (f"{'Contenant' if inv.langue == 'fr' else 'Container'} {n}" if appareil.hierarchie_libre else e.nom if e and e.nom else
-                     f"T{n}" if appareil.type == "tiroirs" else f"C{n}")
-            base = INTERDITS_ONGLET.sub("-", f"Tubes {appareil.nom} {suite}")[:31].strip()
+            mot = (("contenant" if inv.langue == "fr" else "container") if appareil.hierarchie_libre else
+                   etiquette("tiroir" if appareil.type == "tiroirs" else "etage", inv.langue, appareil.type,
+                             appareil.libelles_niveaux).lower())
+            suite = e.nom if e and e.nom else f"{mot} {n}"
+            base = INTERDITS_ONGLET.sub("-", f"Tubes {suite}")[:31].strip(" '")
             titre, k = base, 2
             while titre.casefold() in pris:
                 suffixe = f" {k}"
@@ -623,14 +719,18 @@ def tous_onglets_tubes(inv, detaillees_seules=False):
     return res
 
 
-def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
-    """Crée en fin de classeur les onglets de tubes d'une cuve ; renvoie (titres, cases techniques)."""
+def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False, places=None, reperes=None):
+    """Crée en fin de classeur les onglets de tubes d'une cuve ; renvoie (titres, cases techniques).
+
+    places : {boîte: (onglet, cellule)} sur le plan ; le titre de chaque boîte y ramène d'un clic.
+    reperes : reçoit {boîte: (onglet, cellule)}, où chaque boîte commence ici."""
+    places, reperes = places or {}, {} if reperes is None else reperes
     from programme import metier, variables
     bibliotheque = variables.bibliotheque(inv)
     tubes_par_boite = {}
     for tube in inv.tubes:
         if tube.statut in STATUTS_DANS_LA_BOITE:
-            tubes_par_boite.setdefault(tube.boite, {})[tube.ligne, tube.colonne] = tube
+            tubes_par_boite.setdefault(tube.boite, {})[(tube.ligne, tube.colonne) if tube.ligne else tube.id] = tube
     L = inv.langue
     titres, cases, modeles = [], [], {}
     for numero, titre in (prevus if prevus is not None else tous_onglets_tubes(inv)).get(app.id, []):
@@ -665,9 +765,12 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
         for b in boites:
             g = inv.g_boite(b.gabarit)
             adresse = inv.adresse_boite(b)
-            niveau = f"{etiquette('tiroir', L, app.type, app.libelles_niveaux)} {b.tiroir}" if b.tiroir else ""
-            c = ws.cell(row=r, column=1, value=f"{niveau} — {b.contenu}   ({adresse})".strip(" —"))
+            c = ws.cell(row=r, column=1)
+            reperes[b.id] = (titre, c.coordinate)
+            ecrire_cellule(c, f"{b.contenu} — {place_en_clair(app, b, L)}   ({adresse})")
             c.font = police(bold=True, size=12, color="FFFFFF")
+            if b.id in places:
+                lier(c, *places[b.id], style=False)
             for j in range(1, largeur + 2):
                 ws.cell(row=r, column=j).fill = remplir(FOND_ENTETE)
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=largeur + 1)
@@ -680,8 +783,21 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
                 ws.row_dimensions[r].height = 24
                 r += 1
             if g["genre"] != "grille" or not g["lignes"] or not g["colonnes"]:
-                ws.cell(row=r, column=1, value="Boîte sans grille : voir le logiciel." if L == "fr" else "Box without a grid: see the software.").font = police(italic=True)
-                r += 2
+                # Rangement libre (Falcon couchés, sachets…) : les tubes se suivent, sans position à respecter.
+                c = ws.cell(row=r, column=1, value=textes.t("boite_libre", L))
+                c.font = police(size=9, italic=True, color=GRIS)
+                ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=largeur + 1)
+                r += 1
+                dedans = sorted(tubes_par_boite.get(b.id, {}).values(), key=lambda t: t.nom)
+                for debut in range(0, len(dedans), largeur):
+                    for co, t in enumerate(dedans[debut:debut + largeur], 2):
+                        c = ws.cell(row=r, column=co)
+                        ecrire_cellule(c, texte_tube(t))
+                        c.border, c.fill = BORD, remplir("E3F0FA")
+                        c.font, c.alignment = police(size=10), Alignment(wrap_text=True, vertical="top")
+                    ws.row_dimensions[r].height = 42
+                    r += 1
+                r += 1
                 continue
             appareil = inv.appareil(b.appareil)
             notation = b.notation_positions or appareil.notation_positions or inv.notation_positions
@@ -708,6 +824,7 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
                 c.fill = remplir(FOND_RACK)
                 ws.column_dimensions[get_column_letter(j)].width = 22
             debut_tableau = r
+            detaillees = {t.ligne for t in par_position.values() if details_tube(t)}
             entrees = {}
             for li in range(1, g["lignes"] + 1):
                 etiquette_ligne = (lettre_ligne(li, sauter_i) if notation != "numerique"
@@ -716,7 +833,8 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
                 c.font = police(bold=True)
                 c.alignment = Alignment(horizontal="center", vertical="center")
                 c.fill = remplir(FOND_RACK)
-                ws.row_dimensions[r].height = 42
+                # Trois lignes quand un tube de la rangée a des détails, sinon une rangée basse : la page se parcourt vite.
+                ws.row_dimensions[r].height = 42 if li in detaillees else 24
                 for co in range(1, g["colonnes"] + 1):
                     t = par_position.get((li, co))
                     c = ws.cell(row=r, column=co + 1, value=texte_tube(t) if t else None)
@@ -724,9 +842,9 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
                     sorti = bool(t) and t.statut == "sorti"
                     habiller(c, modeles, ("case", bool(t), rouge, sorti), border=BORD,
                              alignment=Alignment(wrap_text=True, vertical="top"),
-                             protection=Protection(locked=False),
-                             font=police(size=9, color="C00000" if rouge else ENCRE, italic=sorti) if t
-                             else police(size=9))
+                             protection=Protection(locked=False), fill=remplir(
+                                 "FFFFFF" if not t else FOND_BOITE_SANS_TAG if sorti else "FBE3E3" if rouge else "E3F0FA"),
+                             font=police(size=10, color="C00000" if rouge else ENCRE, italic=sorti))
                     entree = dict(onglet=titre, cellule=f"{get_column_letter(co + 1)}{r}", boite=b.id,
                                   ligne=li, colonne=co, tube=t.id if t else None,
                                   texte_ecrit=texte_tube(t) if t else None)
@@ -759,7 +877,6 @@ def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False):
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.sheet_view.zoomScale = 90
-        ws.protection = SheetProtection(sheet=True, formatColumns=False, formatRows=False)
     return titres, cases
 
 
@@ -768,143 +885,149 @@ def normaliser_simple(txt):
     return "".join(c for c in unicodedata.normalize("NFD", str(txt).casefold()) if unicodedata.category(c) != "Mn")
 
 
-# --- Cryothèque.xlsx (plans) ---------------------------------------------------------------
+# --- Un classeur par appareil ------------------------------------------------------------------
 
-def construire_classeur_plans(inv, detaillees_seules=False):
-    L = inv.langue
-    comptes_tubes = compter_tubes(inv)
-    wb = Workbook()
-    feuille_lisez_moi(wb, (onglet("lisez_moi", L), textes.t("titre_plans", L)), textes.lisez_moi("plans", L))
-
-    cases, titres, grilles = [], [], []
-    prevus = tous_onglets_tubes(inv, detaillees_seules)
-    avec_grilles = {a.id for a in appareils_a_grilles(inv, detaillees_seules)}
-    for app in inv.appareils:
-        cases += feuille_plan(wb, inv, app, titres=titres, comptes_tubes=comptes_tubes)
-        if app.id in avec_grilles:
-            grilles += feuilles_tubes(wb, inv, app, prevus, detaillees_seules)[1]
-
-    listes = feuille_listes(wb, L, {
-        "etat": valeurs("etat_boite", L),
-        "risque": valeurs("risque", L),
-        "niveau": valeurs("niveau_boite", L),
-        "oui_non": valeurs("oui_non", L),
-        "notation": [valeur("notation_positions", k, L) for k in ("alphanumerique", "numerique")],
-        "ordre_positions": [valeur("ordre_remplissage", k, L) for k in ("ligne", "colonne", "serpentin")],
-        "gabarit": [g[1][0 if L == "fr" else 1] for g in catalogue.GABARITS_BOITES],
-        "appareil": [a.nom for a in inv.appareils] or ["—"],
-        "gabarit_rack": list(dict.fromkeys([g["nom"] for g in catalogue.racks_fournis(L)]
-                                           + [g["nom"] for g in inv.gabarits_racks.values()])),
-    })
-
-    lignes = []
-    for b in sorted(inv.boites, key=lambda b: (inv.appareils.index(inv.appareil(b.appareil)),
-                                               b.chemin or tuple(n or 0 for n in
-                                                                 (b.etage, b.rack, b.tiroir, b.place)))):
-        g = gabarit_boite(b.gabarit)
-        lignes.append(dict(
-            adresse=inv.adresse_boite(b), appareil=inv.appareil(b.appareil).nom,
-            etage=b.etage, rack=b.rack, tiroir=b.tiroir, place=b.place, contenu=b.contenu,
-            chemin=" › ".join(map(str, b.chemin)),
-            tags=tags_texte(b.tags), tags_herites=tags_texte(inv.tags_herites_boite(b)),
-            heriter_tags=valeur("oui_non", "oui" if b.heriter_tags else "non", L),
-            notation_positions=valeur("notation_positions", b.notation_positions, L) if b.notation_positions else None,
-            ordre_remplissage=valeur("ordre_remplissage", b.ordre_remplissage, L) if b.ordre_remplissage else None,
-            sauter_i=(None if b.sauter_i is None else valeur("oui_non", "oui" if b.sauter_i else "non", L)),
-            gabarit=g["noms"][0 if L == "fr" else 1],
-            niveau=valeur("niveau_boite", "detaillee" if b.detaillee else "simple", L),
-            tubes=inv.remplissage(b, comptes_tubes[b.id]) or None, date_entree=b.date_entree,
-            etat=valeur("etat_boite", b.etat, L),
-            risque=None if b.risque == "aucun" else valeur("risque", b.risque, L),
-            remarques=b.remarques, modifie_le=inv.date, modifie_par=inv.auteur, id=b.id))
-    ws = wb.create_sheet(onglet("boites", L))
-    ecrire_tableau(ws, schema.COLS_BOITES, lignes, L, listes={
-        "etat": listes["etat"], "risque": listes["risque"], "niveau": listes["niveau"],
-        "gabarit": listes["gabarit"], "appareil": listes["appareil"],
-        "heriter_tags": listes["oui_non"], "notation_positions": listes["notation"],
-        "ordre_remplissage": listes["ordre_positions"], "sauter_i": listes["oui_non"]})
-
-    lignes = []
-    for rk in sorted(inv.racks, key=lambda r: (inv.appareils.index(inv.appareil(r.appareil)), r.etage, r.position)):
-        lignes.append(dict(
-            nom=rk.nom, appareil=inv.appareil(rk.appareil).nom, etage=rk.etage, position=rk.position,
-            gabarit=inv.g_rack(rk.gabarit)["nom"], tags=tags_texte(rk.tags),
-            tags_herites=tags_texte(inv.tags_herites_rack(rk)),
-            heriter_tags=valeur("oui_non", "oui" if rk.heriter_tags else "non", L), couleur=rk.couleur,
-            remarques=rk.remarques, modifie_le=inv.date, modifie_par=inv.auteur, id=rk.id))
-    ws = wb.create_sheet(onglet("racks", L))
-    ecrire_tableau(ws, schema.COLS_RACKS, lignes, L,
-                   listes={"appareil": listes["appareil"], "gabarit": listes["gabarit_rack"],
-                           "heriter_tags": listes["oui_non"]})
-
-    feuille_legende(wb, inv)
-    feuille_technique(wb, inv, "plans")
-    ws = wb.create_sheet(onglet("cases", L))
-    ecrire_tableau(ws, schema.COLS_CASES, cases, L)
-    ws.sheet_state = "hidden"
-    ws = wb.create_sheet(onglet("titres", L))
-    ecrire_tableau(ws, schema.COLS_TITRES, titres, L)
-    ws.sheet_state = "hidden"
-    ws = wb.create_sheet(onglet("tubes_grilles", L))
-    ecrire_tableau(ws, schema.COLS_TUBES_GRILLES, grilles, L)
-    ws.sheet_state = "hidden"
-    if not detaillees_seules:   # un fichier par appareil n'a ni sommaire ni liste : tout tient sur son plan
-        from .sommaire import poser
-        poser(wb, inv, cases, grilles, comptes_tubes)
-    presenter_plans(wb, [nom_onglet_plan(a.nom, L) for a in inv.appareils], cases, L, titres)
-    return wb
+def ligne_boite(inv, b, nombre_tubes, suivi=(None, None)):
+    """Ligne de l'onglet masqué « Boîtes » : tout ce que le logiciel sait d'une boîte."""
+    L, i = inv.langue, 0 if inv.langue == "fr" else 1
+    oui = lambda v: valeur("oui_non", "oui" if v else "non", L)
+    return dict(
+        adresse=inv.adresse_boite(b), appareil=inv.appareil(b.appareil).nom,
+        etage=b.etage, rack=b.rack, tiroir=b.tiroir, place=b.place,
+        chemin=" › ".join(map(str, b.chemin)), contenu=b.contenu,
+        tags=tags_texte(b.tags), couleur=b.couleur, tags_herites=tags_texte(inv.tags_herites_boite(b)),
+        heriter_tags=oui(b.heriter_tags),
+        notation_positions=valeur("notation_positions", b.notation_positions, L) if b.notation_positions else None,
+        ordre_remplissage=valeur("ordre_remplissage", b.ordre_remplissage, L) if b.ordre_remplissage else None,
+        sauter_i=None if b.sauter_i is None else oui(b.sauter_i),
+        gabarit=inv.g_boite(b.gabarit)["noms"][i],
+        groupes_positions=json.dumps(b.groupes_positions, ensure_ascii=False, separators=(",", ":"))
+        if b.groupes_positions else None,
+        niveau=valeur("niveau_boite", "detaillee" if b.detaillee else "simple", L),
+        tubes=inv.remplissage(b, nombre_tubes) or None, date_entree=b.date_entree,
+        etat=valeur("etat_boite", b.etat, L),
+        risque=None if b.risque == "aucun" else valeur("risque", b.risque, L),
+        remarques=b.remarques, modifie_le=suivi[0], modifie_par=suivi[1], id=b.id)
 
 
-def ecrire_plans(inv, chemin):
-    enregistrer(construire_classeur_plans(inv), chemin)
+def _tags_utiles(inv):
+    """Tags portés par quelque chose dans cet appareil : les seuls dont la légende a besoin."""
+    noms = {t for liste in (inv.appareils, inv.etages, inv.racks, inv.tiroirs, inv.contenants, inv.boites, inv.tubes)
+            for o in liste for t in o.tags}
+    return [t for t in inv.tags if t.nom in noms]
 
 
-def presenter_plans(wb, onglets_plans, cases, langue, titres=()):
-    """Cryothèque.xlsx tel que l'équipe le voit : les plans et la légende, rien d'autre.
-
-    Restent modifiables : les cases de contenu des places existantes, les titres d'étage et les
-    en-têtes de rack (pour les renommer). Insérer ou supprimer une ligne ou une colonne est
-    impossible, ce qui décalerait toutes les adresses. Les onglets techniques (LISEZ-MOI, Boîtes,
-    Racks…) sont masqués. La structure du classeur n'est pas verrouillée : l'équipe peut
-    réordonner les onglets à sa guise, le logiciel les retrouve par leur nom et garde l'ordre.
-    """
-    libres = {}
+def _choix_de_tags(wb, ws, inv, cases):
+    """Sur la petite ligne des tags, une flèche propose ceux qui existent ; en écrire un autre reste permis."""
+    noms = sorted({t.nom for t in inv.tags if t.etat == "actif"}, key=str.casefold)
+    if not noms:
+        return
+    plage = feuille_listes(wb, inv.langue, {"tags": noms})["tags"]
+    choix = DataValidation(type="list", formula1=plage, allow_blank=True, showErrorMessage=False)
     for c in cases:
-        libres.setdefault(c["onglet"], []).append(c["cellule"])
-        if c.get("cellule_tags"):
-            libres[c["onglet"]].append(c["cellule_tags"])
-    for t in titres:
-        libres.setdefault(t["onglet"], []).append(t["cellule"])
-    legende = onglet("legende", langue)
-    accueil = set(schema.ONGLETS["sommaire"] + schema.ONGLETS["trouver"])
-    visibles = set(onglets_plans) | {legende} | accueil | {ws.title for ws in wb.worksheets if ws.title.startswith("Tubes ")}
-    for ws in wb.worksheets:
-        if ws.title in onglets_plans:
-            for ref in libres.get(ws.title, ()):
-                ws[ref].protection = Protection(locked=False)
-            ws.protection = SheetProtection(sheet=True, formatColumns=False, formatRows=False,
-                                            selectLockedCells=False, selectUnlockedCells=False)
-        elif ws.title == legende:
-            ws.protection = SheetProtection(sheet=True, formatColumns=False, formatRows=False)
-        if ws.title not in visibles and ws.sheet_state == "visible":
-            ws.sheet_state = "hidden"
-        ws.sheet_view.tabSelected = False
-    premier = next((i for i, ws in enumerate(wb.worksheets) if ws.title in schema.ONGLETS["sommaire"]
-                    or ws.title in onglets_plans),
-                   next(i for i, ws in enumerate(wb.worksheets) if ws.sheet_state == "visible"))
-    wb.active = premier
-    wb.worksheets[premier].sheet_view.tabSelected = True
-    wb.security = None
+        choix.add(c["cellule_tags"])
+    ws.add_data_validation(choix)
+
+
+def poser_photos(wb, nom_onglet, photos):
+    """Images en texte, par morceaux : une cellule d'Excel ne tient que 32 767 caractères."""
+    if not photos:
+        return
+    ws = wb.create_sheet(nom_onglet)
+    ws.append(["ID", "Partie", "Données image"])
+    for ident, photo in sorted(photos.items()):
+        for partie, debut in enumerate(range(0, len(photo), 30_000)):
+            ws.append([ident, partie, photo[debut:debut + 30_000]])
+
+
+def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=None, accueil=None, onglet_accueil=None):
+    """Le classeur d'un appareil, refait à neuf : son plan, ses tubes et une page d'aide.
+
+    fichier : nom du classeur sans extension, repère des saisies ; suivi : {boîte ou rack: (modifié le, par)} ;
+    accueil : chemin relatif de la page d'entrée, si elle existe.
+    Renvoie (classeur, cases du plan, cases de tubes).
+    """
+    from .edition import marquer_feuille
+    seul = inv.de_appareil(ident)
+    app, L, suivi = seul.appareils[0], inv.langue, suivi or {}
+    comptes = compter_tubes(seul)
+    wb = Workbook()
+    wb.remove(wb.active)
+    titres = []
+    cases = feuille_plan(wb, seul, app, titres=titres, comptes_tubes=comptes)
+    plan = wb.worksheets[0]
+    places = {c["boite"]: (plan.title, c["cellule"]) for c in cases if c["boite"]}
+    reperes = {}
+    onglets_tubes, grilles = feuilles_tubes(wb, seul, app, tous_onglets_tubes(seul), places=places, reperes=reperes)
+
+    # Du plan aux tubes d'un clic sur le remplissage, et retour.
+    premieres = {}
+    for g in grilles:
+        premieres.setdefault(g["boite"], (g["onglet"], g["cellule"]))
+    premieres = {**reperes, **premieres}
+    detaillees = {b.id for b in seul.boites if b.detaillee}
+    for c in cases:
+        if c["boite"] in detaillees and c["boite"] in premieres and c["bas_ecrit"]:
+            bas = plan[c["cellule_tags"]]
+            lier(bas, *premieres[c["boite"]], size=8, color=bas.font.color.rgb[-6:])
+    for titre in onglets_tubes:
+        lier(wb[titre].cell(row=3, column=1, value=textes.t("lien_plan", L)), plan.title, "A1", size=10)
+    if accueil:
+        lier(plan.cell(row=3, column=1, value=textes.t("lien_accueil", L)), onglet_accueil, "A1", accueil, size=10)
+
+    seul.tags = _tags_utiles(seul)
+    feuille_legende(wb, seul)
+    visibles = len(wb.worksheets)
+    seul.tags = inv.tags
+    _choix_de_tags(wb, plan, inv, cases)
+
+    boites = sorted(seul.boites, key=lambda b: b.chemin or tuple(n or 0 for n in (b.etage, b.rack, b.tiroir, b.place)))
+    racks = sorted(seul.racks, key=lambda r: (r.etage, r.position))
+    tableaux = (
+        ("boites", schema.COLS_BOITES, [ligne_boite(seul, b, comptes[b.id], suivi.get(b.id, (None, None))) for b in boites]),
+        ("racks", schema.COLS_RACKS, [dict(
+            nom=rk.nom, appareil=app.nom, etage=rk.etage, position=rk.position, gabarit=inv.g_rack(rk.gabarit)["nom"],
+            tags=tags_texte(rk.tags), tags_herites=tags_texte(seul.tags_herites_rack(rk)),
+            heriter_tags=valeur("oui_non", "oui" if rk.heriter_tags else "non", L), couleur=rk.couleur,
+            remarques=rk.remarques, modifie_le=suivi.get(rk.id, (None, None))[0],
+            modifie_par=suivi.get(rk.id, (None, None))[1], id=rk.id) for rk in racks]),
+        ("cases", schema.COLS_CASES, cases), ("titres", schema.COLS_TITRES, titres),
+        ("tubes_grilles", schema.COLS_TUBES_GRILLES, grilles))
+    for cle, colonnes, lignes in tableaux:
+        ecrire_tableau(wb.create_sheet(onglet(cle, L)), colonnes, lignes, L)
+    feuille_technique(wb, inv, "appareil", revision, appareil_id=app.id, appareil_nom=app.nom, fichier=fichier or app.nom)
+    poser_photos(wb, "media_boites", {b.id: b.photo for b in boites if b.photo})
+    poser_photos(wb, "media_appareils", {app.id: app.photo} if app.photo else {})
+
+    for ref in [c[cle] for c in cases for cle in ("cellule", "cellule_tags")] + [t["cellule"] for t in titres]:
+        plan[ref].protection = Protection(locked=False)
+    for i, ws in enumerate(wb.worksheets):
+        proteger_feuille(ws)
+        ws.sheet_state = "visible" if i < visibles else "hidden"
+        if i < visibles:
+            marquer_feuille(ws, revision)
+        ws.sheet_view.tabSelected = ws is plan
+    wb.active = 0
+    proteger_classeur(wb)
+    return wb, cases, grilles
 
 
 def feuille_legende(wb, inv):
     L = inv.langue
     ws = wb.create_sheet(onglet("legende", L))
     ws.column_dimensions["A"].width = 16
-    ws.column_dimensions["B"].width = 14
+    ws.column_dimensions["B"].width = 26
     ws.column_dimensions["C"].width = 60
-    ws.cell(row=1, column=1, value=textes.t("legende_titre", L)).font = police(bold=True, size=14)
+    ws.cell(row=1, column=1, value=textes.t("aide_titre", L)).font = police(bold=True, size=14)
     r = 3
+    for ligne in textes.aide(L):
+        c = ws.cell(row=r, column=1, value=ligne)
+        c.font = police(size=11)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3)
+        ws.row_dimensions[r].height = 16 * (1 + len(ligne) // 95)
+        r += 1
+    r += 1
     ws.cell(row=r, column=1, value=textes.t("legende_cases", L)).font = police(bold=True)
     r += 1
     exemples = [
@@ -930,13 +1053,15 @@ def feuille_legende(wb, inv):
     for t in sorted(inv.tags, key=lambda t: (t.categorie, t.nom)):
         ws.cell(row=r, column=1, value=t.categorie).font = police(color=GRIS)
         c = ws.cell(row=r, column=2, value=t.nom)
-        c.fill = remplir(t.couleur)
+        c.fill, c.font = remplir(t.couleur), police(color=encre_sur(t.couleur))
         c.border = BORD
         ws.cell(row=r, column=3, value=t.description or None)
         r += 1
     if not inv.tags:
         ws.cell(row=r, column=2, value=textes.t("aucun_tag", L)).font = police(italic=True, color=GRIS)
     ws.sheet_view.showGridLines = False
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
 # --- Détails.xlsx -------------------------------------------------------------
@@ -965,7 +1090,17 @@ def replier_colonnes(ws, numeros, replier=True):
         d.hidden, d.outlineLevel = replier, 1 if replier else 0
 
 
-def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbeille=(), journal=()):
+def feuille_fichiers(wb, registre, langue):
+    """Onglet masqué : quel classeur porte quel appareil, tel que le logiciel l'a écrit en dernier."""
+    for nom in schema.ONGLETS["fichiers"]:
+        if nom in wb.sheetnames:
+            wb.remove(wb[nom])
+    ws = wb.create_sheet(onglet("fichiers", langue))
+    ecrire_tableau(ws, schema.COLS_FICHIERS, [dict(f, role=role) for role, f in registre.items()], langue)
+    ws.sheet_state = "hidden"
+
+
+def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbeille=(), journal=(), registre=None):
     L = inv.langue
     wb = Workbook()
     palettes = inv.palettes or catalogue.PALETTES
@@ -1023,6 +1158,11 @@ def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbe
     ecrire_tableau(wb.create_sheet(onglet("corbeille", L)), schema.COLS_CORBEILLE, list(corbeille), L)
     ecrire_tableau(wb.create_sheet(onglet("journal", L)), schema.COLS_JOURNAL, list(journal)[-500:], L)
     feuille_technique(wb, inv, "details")
+    feuille_fichiers(wb, registre or {}, L)
+    for ws in wb.worksheets:
+        proteger_feuille(ws, autoFilter=False)
+    ouvrir_mouvements(wb[onglet("mouvements", L)])
+    proteger_classeur(wb)
     enregistrer(wb, chemin)
 
 
@@ -1166,6 +1306,9 @@ def ecrire_configuration(inv, chemin):
             ws.cell(row=k, column=4).font = police(color="FFFFFF")
 
     feuille_technique(wb, inv, "configuration")
+    for ws in wb.worksheets:
+        proteger_feuille(ws, autoFilter=False)
+    proteger_classeur(wb)
     enregistrer(wb, chemin)
 
 
@@ -1182,11 +1325,26 @@ ENTETE_JOURNAL = ["date", "auteur", "origine", "operation", "effet", "objet", "a
 
 
 def ecrire_inventaire(inv, dossier, **details):
+    """Écrit un inventaire neuf d'un seul tenant : Détails, Configuration, la page d'entrée et les pièces."""
+    from programme import fichiers
+    from . import accueil
     dossier = Path(dossier)
-    plans, det, conf = NOMS_FICHIERS[inv.langue]
+    entree, det, conf = NOMS_FICHIERS[inv.langue]
     ecrire_configuration(inv, dossier / conf)
-    ecrire_plans(inv, dossier / plans)
-    ecrire_details(inv, dossier / det, **details)
+    registre = {"configuration": fichiers.fiche(conf, 0, (dossier / conf).read_bytes(), "")}
+    cases, grilles = [], []
+    suivi = {o.id: (inv.date, inv.auteur) for o in [*inv.boites, *inv.racks]}
+    contenus = fichiers.contenus(inv)
+    for role, chemin in fichiers.chemins_prevus(inv).items():
+        octets, cases_app, grilles_app = fichiers.construire(inv, fichiers.ident(role), chemin, 0, suivi)
+        registre[role] = fichiers.fiche(chemin, 0, octets, contenus[fichiers.ident(role)])
+        for cible in (dossier / chemin, fichiers.copie(dossier, role)):
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            cible.write_bytes(octets)
+        cases += cases_app
+        grilles += grilles_app
+    ecrire_details(inv, dossier / det, registre=registre, **details)
+    (dossier / entree).write_bytes(accueil.construire(inv, registre, cases, grilles))
     hist = dossier / "historique"
     (hist / "sauvegardes").mkdir(parents=True, exist_ok=True)
     (hist / "sauvegardes" / ".gardez-moi").write_text("")

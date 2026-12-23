@@ -4,6 +4,7 @@ import json
 
 from openpyxl import load_workbook
 
+from tests import aides
 from programme import api
 from programme.erreurs import Erreur
 from tests.test_socle import Base
@@ -26,7 +27,7 @@ class GroupesPositions(Base):
         boite = api.etat(self.d)["boites"]["BX17"]
         self.assertEqual(boite["groupes_positions"], [dict(
             id=ident, titre="Contrôles", couleur="#D04567", positions=["A1", "A2"])])
-        wb = load_workbook(self.d / "Cryothèque.xlsx", data_only=True)
+        wb = load_workbook(aides.plans(self.d), data_only=True)
         ws = wb["Boîtes"]
         titres = [c.value for c in ws[1]]
         ligne = next(row for row in ws.iter_rows(min_row=2, values_only=True)

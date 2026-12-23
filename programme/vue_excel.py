@@ -1,4 +1,11 @@
-"""Lecture des trois classeurs feuille par feuille, avec leur mise en forme, pour les montrer comme dans Excel."""
+"""Lecture des classeurs feuille par feuille, avec leur mise en forme, pour les montrer comme dans Excel."""
+
+import io
+import os
+from collections import OrderedDict
+from urllib.parse import unquote
+from xml.etree.ElementTree import fromstring
+from zipfile import ZipFile
 
 from datetime import date, datetime
 
@@ -6,14 +13,21 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 
-from . import lecture
+from modeles.generateur.ecriture import NOMS_FICHIERS
+from modeles.generateur.schema import ONGLETS
+
+from . import fichiers, lecture
 from .erreurs import Erreur
 
 LIGNES_MAX = 300      # lignes envoyées à la fois
 COLONNES_MAX = 200
 # Couleurs du thème Office, pour les cellules coloriées à la main dans Excel.
 THEME = ("FFFFFF", "000000", "E7E6E6", "44546A", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47")
-_memoire = {}         # chemin -> (date et taille du fichier, classeur, styles déjà traduits)
+OUVERTS = 6           # classeurs gardés en mémoire : on passe souvent de l'un à l'autre
+ACCUEIL = "accueil"   # page d'entrée Cryothèque.xlsx
+_M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_memoire = OrderedDict()   # chemin -> (date et taille du fichier, classeur, styles déjà traduits)
+_onglets = {}              # chemin -> (date et taille, [(nom, masqué)])
 
 
 def _classeur(chemin):
@@ -26,22 +40,67 @@ def _classeur(chemin):
         except Exception as e:
             raise Erreur("FICHIERS_INVALIDES", f"« {chemin.name} » ne peut pas être lu.") from e
         _memoire[chemin] = connu
+        while len(_memoire) > OUVERTS:
+            _memoire.popitem(last=False)
+    _memoire.move_to_end(chemin)
     return connu[1], connu[2]
 
 
 def _feuilles(classeur):
-    return [f for f in classeur.worksheets if f.sheet_state != "veryHidden"]
+    # « Chercher » n'est que formules, calculées par Excel seul : ici, la recherche du logiciel fait mieux.
+    return [f for f in classeur.worksheets if f.sheet_state != "veryHidden" and f.title not in ONGLETS["chercher"]]
+
+
+def _noms_des_feuilles(chemin):
+    """[(nom, masquée)] sans ouvrir les feuilles : la liste de cinquante classeurs reste immédiate."""
+    infos = chemin.stat()
+    marque = (infos.st_mtime_ns, infos.st_size)
+    connu = _onglets.get(chemin)
+    if not connu or connu[0] != marque:
+        with ZipFile(io.BytesIO(chemin.read_bytes())) as z:
+            feuilles = fromstring(z.read("xl/workbook.xml")).find(f"{_M}sheets")
+        connu = _onglets[chemin] = (marque, [(f.get("name"), f.get("state", "visible") != "visible") for f in feuilles
+                                             if f.get("state") != "veryHidden" and f.get("name") not in ONGLETS["chercher"]])
+    return connu[1]
+
+
+def _chemins(dossier):
+    """{identifiant: chemin} : la page d'entrée, les appareils dans l'ordre des pièces, Détails, Configuration."""
+    trouves, registre, racine = lecture.disposition(dossier)
+    if not registre:
+        return trouves
+    page = next((racine / noms[0] for noms in NOMS_FICHIERS.values() if (racine / noms[0]).exists()), None)
+    appareils = sorted((r for r in trouves if fichiers.est_appareil(r)), key=lambda r: fichiers.plat(registre[r]["chemin"]))
+    return {**({ACCUEIL: page} if page else {}), **{r: trouves[r] for r in appareils},
+            "details": trouves["details"], "configuration": trouves["configuration"]}
 
 
 def classeurs(dossier):
     """Les classeurs de l'inventaire et leurs feuilles, dans l'ordre d'Excel."""
     reponse = []
-    for role, chemin in lecture.chemins(dossier).items():
-        classeur, _styles = _classeur(chemin)
-        reponse.append(dict(id=role, nom=chemin.name, feuilles=[
-            dict(nom=f.title, masquee=f.sheet_state != "visible", lignes=f.max_row, colonnes=f.max_column)
-            for f in _feuilles(classeur)]))
+    for role, chemin in _chemins(dossier).items():
+        try:
+            noms = _noms_des_feuilles(chemin)
+        except Exception:       # absent ou abîmé : le logiciel le dit ailleurs et le refait
+            continue
+        fiche = dict(id=role, nom=chemin.name, feuilles=[dict(nom=n, masquee=m) for n, m in noms])
+        if fichiers.est_appareil(role):
+            fiche.update(appareil=fichiers.ident(role), piece=chemin.parent.name)
+        reponse.append(fiche)
     return dict(classeurs=reponse)
+
+
+def _trouver(dossier, demande):
+    """Identifiant, nom de fichier ou nom d'appareil → (identifiant, chemin, tous les chemins)."""
+    tous = _chemins(dossier)
+    if demande in ("", None, "plans", ACCUEIL):
+        demande = ACCUEIL if ACCUEIL in tous else "plans" if "plans" in tous else "details"
+    voulu = fichiers.plat(demande)
+    trouves = [r for r, c in tous.items() if voulu in (fichiers.plat(r), fichiers.plat(fichiers.ident(r)) if
+               fichiers.est_appareil(r) else "", fichiers.plat(c.name), fichiers.plat(c.stem))]
+    if len(trouves) != 1:
+        raise Erreur("USAGE", "Ce classeur n'existe pas.")
+    return trouves[0], tous[trouves[0]], tous
 
 
 def _couleur(c):
@@ -90,24 +149,29 @@ def _valeur(v):
     return v if isinstance(v, (int, float)) else str(v)
 
 
-def _lien(lien):
-    """Lien d'une cellule : « feuille interne » ou adresse web, rien d'autre."""
+def _lien(lien, chemin, tous):
+    """Lien d'une cellule : feuille du classeur, autre classeur de l'inventaire ou adresse web, rien d'autre."""
     if not isinstance(lien, Hyperlink):
         return None
+    if lien.target and not lien.target.startswith(("https://", "http://")):
+        cible, _, reste = unquote(lien.target).partition("#")
+        voulu = fichiers.plat(os.path.normpath(chemin.parent / cible))
+        role = next((r for r, c in tous.items() if fichiers.plat(os.path.normpath(c)) == voulu), None)
+        nom, _, cellule = (lien.location or reste).rpartition("!")
+        return role and dict(classeur=role, feuille=nom.strip("#'").replace("''", "'"), cellule=cellule)
     if lien.location:
         nom, _, cellule = lien.location.rpartition("!")
         return dict(feuille=nom.strip("#'").replace("''", "'"), cellule=cellule)
-    if lien.target and lien.target.startswith(("https://", "http://")):
-        return dict(url=lien.target)
-    return None
+    return dict(url=lien.target) if lien.target else None
 
 
 def feuille(dossier, classeur_id, nom, debut=1):
     """Une feuille, à partir de la ligne « debut » : cellules, styles, largeurs, fusions et volets figés."""
-    chemin = lecture.chemins(dossier).get(classeur_id)
-    if chemin is None:
-        raise Erreur("USAGE", "Ce classeur n'existe pas.")
-    classeur, connus = _classeur(chemin)
+    classeur_id, chemin, tous = _trouver(dossier, classeur_id)
+    try:
+        classeur, connus = _classeur(chemin)
+    except FileNotFoundError:
+        raise Erreur("INTROUVABLE", f"« {chemin.name} » a disparu : il sera refait au prochain enregistrement.")
     f = next((x for x in _feuilles(classeur) if x.title == nom), None)
     if f is None:
         raise Erreur("USAGE", "Cette feuille n'existe plus dans le classeur.")
@@ -142,7 +206,7 @@ def feuille(dossier, classeur_id, nom, debut=1):
                 rangs[cle] = len(styles)
                 styles.append(style)
             fiche = [c.column, "" if valeur is None else _valeur(valeur), rangs[cle]]
-            lien = _lien(getattr(c, "hyperlink", None))
+            lien = _lien(getattr(c, "hyperlink", None), chemin, tous)
             if lien:
                 fiche.append(lien)
             cellules.append(fiche)

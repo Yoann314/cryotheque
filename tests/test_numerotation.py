@@ -9,6 +9,7 @@ from openpyxl.utils.cell import coordinate_to_tuple
 
 from openpyxl import load_workbook
 
+from tests import aides
 from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
 from programme import pdf
@@ -29,8 +30,8 @@ class Numerotation(unittest.TestCase):
         ecrire_inventaire(self.inv, self.dossier, **details)
 
     def test_excel_place_etage_et_tiroir_un_en_bas_et_marque_le_sens(self):
-        wb = load_workbook(self.dossier / "Cryothèque.xlsx", data_only=True)
-        ws = wb["Plan NUMEROTATION"]
+        wb = load_workbook(aides.plans(self.dossier), data_only=True)
+        ws = wb["Plan"]
         cases = list(wb["_Cases"].iter_rows(min_row=2, values_only=True))
         positions = {}
         for ligne in cases:
@@ -49,7 +50,7 @@ class Numerotation(unittest.TestCase):
         self.assertGreater(position_un[0], tiroir_deux)
         rows = {coordinate_to_tuple(ligne[1])[0] for ligne in cases if ligne[3] == self.app.id}
         for row in rows:
-            self.assertIn("Avant -> fond", str(ws.cell(row=row, column=2).value))
+            self.assertRegex(str(ws.cell(row=row, column=2).value), r"^Tiroir \d+$")
 
     def test_pdf_presente_les_etages_du_haut_vers_le_bas_avec_repere(self):
         octets = pdf.consultation(self.inv)

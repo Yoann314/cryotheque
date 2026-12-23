@@ -82,7 +82,6 @@
     "Commencer chaque groupe (aliquots, colonne Groupe) sur une nouvelle rangée": "Start each group (aliquots, Group column) on a new row",
     "Congelé": "Frozen",
     "Connexion refusée.": "Connection refused.",
-    "Copie complète des trois classeurs Cryothèque": "Complete copy of all three Cryothèque workbooks",
     "Critère": "Criterion",
     "Dossier Cryothèque": "Cryothèque folder",
     "Emplacement de la clé : ": "Key location: ",

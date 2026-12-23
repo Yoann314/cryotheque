@@ -8,9 +8,9 @@ Si le disque est absent, la copie est retentée tous les quarts d'heure ; un poi
 
 ## Complète, à la main
 
-L’export d’archive contient les trois classeurs. Pour conserver aussi le journal, les références et les sauvegardes précédentes, utilisez la sauvegarde complète. Les photos intégrées aux classeurs sont incluses. Les reçus de session sont exclus.
+L’export d’archive contient tous les classeurs, un dossier par pièce. Pour conserver aussi le journal, les références et les sauvegardes précédentes, utilisez la sauvegarde complète. Les photos intégrées aux classeurs sont incluses. Les reçus de session sont exclus.
 
-La commande `restaurer-copie` accepte aussi l’archive des trois classeurs, y compris au-delà de la limite d’import web de 25 Mo. Cet export ne contient pas l’historique.
+La commande `restaurer-copie` accepte aussi l’archive des classeurs, y compris au-delà de la limite d’import web de 25 Mo. Cet export ne contient pas l’historique.
 
 Fermez Excel, synchronisez les saisies en attente, puis choisissez un support distinct du dossier de travail. Exemple dans un terminal
 
@@ -31,7 +31,7 @@ Open **☰ › Backup** and choose a folder on another disk or a server. Copies 
 
 ## Complete, by hand
 
-The archive export contains the three workbooks. A complete backup also includes the journal, references and earlier backups. Embedded photos are included. Session receipts are excluded.
+The archive export contains all the workbooks, one folder per room. A complete backup also includes the journal, references and earlier backups. Embedded photos are included. Session receipts are excluded.
 
 The `restaurer-copie` command also accepts the three-workbook export, including files above the 25 MB web import limit. That export excludes history.
 

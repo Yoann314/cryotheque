@@ -4,6 +4,7 @@ import unittest
 
 from openpyxl import load_workbook
 
+from tests import aides
 from modeles.generateur import demos
 from programme import api
 from programme import application
@@ -60,7 +61,7 @@ class Interface(Base):
         resultat = self.faire("modifier", boite="BX17", couleur="#1A2b3C")
         self.assertTrue(resultat["applique"])
         self.assertEqual(api.etat(self.d)["boites"]["BX17"]["couleur"], "#1A2B3C")
-        ws = load_workbook(self.d / "Cryothèque.xlsx")["Boîtes"]
+        ws = load_workbook(aides.plans(self.d))["Boîtes"]
         titres = [c.value for c in ws[1]]
         cellule = next(l[titres.index("Couleur de boîte")].value for l in ws.iter_rows(min_row=2)
                        if l[titres.index("ID")].value == "BX17")

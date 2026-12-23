@@ -1,6 +1,5 @@
-"""Pages « Sommaire » et « Trouver » de Cryothèque.xlsx, et plans qui s'adaptent au remplissage."""
+"""Page d'entrée calculée, colonnes repliées, plans qui s'adaptent au remplissage."""
 
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,66 +7,29 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from modeles.generateur import demos
-from modeles.generateur.ecriture import construire_classeur_plans, ecrire_inventaire
-from programme import api, application, metier
-
-RACINE = Path(__file__).resolve().parents[1]
-
-
-def cible(cellule):
-    onglet, _, ref = cellule.hyperlink.location.rpartition("!")
-    return onglet.strip("'").replace("''", "'"), ref
+from modeles.generateur.ecriture import construire_classeur_appareil, ecrire_inventaire
+from programme import application, metier
+from tests import aides
 
 
-class Pages(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.dossier = Path(self.tmp.name) / "labo"
-        shutil.copytree(RACINE / "demo" / "labo-fictif", self.dossier)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def appliquer(self, geste):
-        application.executer(self.dossier, geste, appliquer=True, auteur="Test", origine="test")
-
-    def test_chaque_lien_mene_a_la_bonne_boite(self):
-        self.appliquer(lambda c: metier.modifier(c.inv, c.inv.boites[0].id, "Boîte témoin").id)
-        wb = load_workbook(self.dossier / "Cryothèque.xlsx")
-        inv = application.consulter(self.dossier)[1].apres
-        ws = wb["Trouver"]
-        self.assertEqual(ws.max_row - 3, len(inv.boites) + len(inv.objets_poses))
-        self.assertIn("Boîte témoin", [ws.cell(n, 1).value for n in range(4, ws.max_row + 1)])
-        for n in range(4, 4 + len(inv.boites)):
-            onglet, ref = cible(ws.cell(n, 1))
-            self.assertEqual(wb[onglet][ref].value, ws.cell(n, 1).value)
-            if ws.cell(n, 8).hyperlink:
-                onglet, ref = cible(ws.cell(n, 8))
-                self.assertTrue(onglet.startswith("Tubes "))
-                haut = wb[onglet][ref].row - 2
-                self.assertIn(ws.cell(n, 2).value, "".join(str(wb[onglet].cell(h, 1).value or "") for h in (haut, haut + 1)))
-        for ligne in wb["Sommaire"].iter_rows():
-            for c in ligne:
-                if c.hyperlink:
-                    self.assertIn(cible(c)[0], wb.sheetnames)
-
-    def test_le_sommaire_suit_un_changement_de_tubes_seul(self):
-        inv = application.consulter(self.dossier)[1].apres
-        boite = next(b for b in inv.boites if b.detaillee and 0 < sum(t.boite == b.id for t in inv.tubes) < 60)
-        avant = sum(t.boite == boite.id and t.statut in ("present", "sorti") for t in inv.tubes)
-        self.appliquer(lambda c: [t.id for t in metier.ajouter_tubes(c.inv, boite.id, ["Tube témoin"], tags=boite.tags)])
-        self.assertFalse(application.consulter(self.dossier)[1].conflits)
-        wb = load_workbook(self.dossier / "Cryothèque.xlsx")
-        ligne = next(n for n in range(4, 200) if wb["Trouver"].cell(n, 2).value == inv.adresse_boite(boite))
-        self.assertTrue(wb["Trouver"].cell(ligne, 8).value.startswith(f"{avant + 1} / "))
-        self.assertTrue(wb["Trouver"].protection.sheet)
-        self.assertFalse(wb["Trouver"].protection.autoFilter)   # False : filtrer reste permis
-
-    def test_un_rapprochement_ne_signale_pas_les_liens_du_logiciel(self):
-        self.appliquer(lambda c: metier.modifier(c.inv, c.inv.boites[0].id, "Renommée").id)
-        etat = api.etat(self.dossier)
-        self.assertFalse([x for x in etat.get("a_verifier", []) if "Sommaire" in str(x)])
-        self.assertFalse(application.consulter(self.dossier)[1].conflits)
+class PageDEntree(unittest.TestCase):
+    def test_elle_suit_un_changement_de_tubes_seul(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dossier = Path(tmp)
+            ecrire_inventaire(demos.labo_fictif()[0], dossier)
+            inv = application.consulter(dossier)[1].apres
+            boite = next(b for b in inv.boites if b.detaillee and 0 < sum(t.boite == b.id for t in inv.tubes) < 60)
+            application.executer(dossier, lambda c: [t.id for t in metier.ajouter_tubes(c.inv, boite.id, ["Tube témoin"], tags=boite.tags)],
+                                 appliquer=True, auteur="Test", origine="test")
+            self.assertFalse(application.consulter(dossier)[1].conflits)
+            wb = load_workbook(dossier / "Cryothèque.xlsx")
+            ws = wb["Tous les tubes"]
+            self.assertIn("Tube témoin", [ws.cell(n, 1).value for n in range(5, ws.max_row + 1)])
+            ws = wb["Toutes les boîtes"]
+            ligne = next(n for n in range(5, ws.max_row + 1) if ws.cell(n, 5).value == inv.adresse_boite(boite))
+            avant = sum(t.boite == boite.id and t.statut in ("present", "sorti") for t in inv.tubes)
+            self.assertTrue(ws.cell(ligne, 6).value.startswith(f"{avant + 1} / "))
+            self.assertFalse(ws.protection.autoFilter)      # False : filtrer reste permis
 
 
 class ColonnesDesTubes(unittest.TestCase):
@@ -102,7 +64,8 @@ class Remplissage(unittest.TestCase):
                 inv.boites = inv.boites[:gardees]
                 ids = {b.id for b in inv.boites}
                 inv.tubes = [t for t in inv.tubes if t.boite in ids]
-            ws = construire_classeur_plans(inv)["Plan FRIGO-SPATIAL"]
+            app = next(a for a in inv.appareils if a.nom == "FRIGO-SPATIAL")
+            ws = construire_classeur_appareil(inv, app.id)[0]["Plan"]
             hauteur[nom] = sum(ws.row_dimensions[n].height or 15 for n in range(5, ws.max_row + 1))
         self.assertLess(hauteur["seul"], 650)
 
@@ -122,13 +85,13 @@ class Remplissage(unittest.TestCase):
             dossier = Path(tmp) / "labo"
             dossier.mkdir()
             ecrire_inventaire(inv, dossier)
-            chemin = dossier / "Cryothèque.xlsx"
+            chemin = aides.plans(dossier, app.id)
             wb = load_workbook(chemin)
             lot, _r = application.consulter(dossier)
             cases = [c for c in lot.cases if c["appareil"] == app.id and str(c["etage"]) == str(rack.etage)
                      and str(c["rack"]) == str(rack.position)]
             self.assertEqual({int(c["tiroir"]) for c in cases}, {1, 2})
-            ws = wb[cases[0]["onglet"]]
+            ws = wb[cases[0]["feuille"]]
             for c in cases:
                 self.assertEqual(ws[c["cellule_tags"]].row - ws[c["cellule"]].row, 3)
                 self.assertTrue(any(c["cellule"] == str(z).split(":")[0] for z in ws.merged_cells.ranges))

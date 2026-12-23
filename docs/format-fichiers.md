@@ -1,33 +1,42 @@
-# Format des fichiers Cryothèque — version de schéma 1
+# Format des fichiers Cryothèque — version de schéma 2
 
 Ce document est le contrat que le programme (J2) et les IA doivent respecter. Les libellés FR et EN de chaque onglet et de chaque colonne sont définis dans `modeles/generateur/schema.py`. On reconnaît une colonne par son libellé, quelle que soit la langue, en tolérant la casse et les accents ; on la manipule ensuite par sa clé.
 
 ## Dossier d'un inventaire
 
 ```
-Cryothèque.xlsx (ancien nom Plans.xlsx) · Détails.xlsx (Details.xlsx en anglais) · Configuration.xlsx
-historique/journal.csv · historique/sauvegardes/ · historique/rotations.csv · historique/operations-client/
-historique/labguru.json · historique/tournees.json
+Cryothèque.xlsx                      page d'entrée, calculée, jamais relue
+<pièce>/<APPAREIL>.xlsx              un classeur par appareil : là où l'équipe écrit
+Cryothèque (logiciel)/
+  Détails.xlsx · Configuration.xlsx
+  historique/journal.csv · historique/sauvegardes/ · historique/copies/ · historique/rotations.csv
+  historique/operations-client/ · historique/labguru.json · historique/tournees.json
 ```
 
-Chaque sous-dossier `historique/sauvegardes/AAAA-MM-JJ_HHMMSS_OPERATION/` contient les trois classeurs tels qu'ils étaient juste avant l'opération, et parfois `reference.json`. La rotation garde les instantanés quotidiens récents, un par semaine pour la période hebdomadaire, puis un par mois ; les durées sont réglées par `sauvegardes_journalieres_jours` et `sauvegardes_hebdomadaires_semaines` dans `Configuration.xlsx › Inventaire`. `historique/rotations.csv` conserve les noms des dossiers supprimés et l'état de la rotation. `historique/operations-client/` garde uniquement les identifiants des écritures de navigateur, pour qu'une reprise après redémarrage ne répète pas une opération déjà inscrite au journal. La consultation historique ouvre des copies temporaires en lecture seule. Une restauration produit une nouvelle publication depuis le circuit normal ; `journal.csv` est uniquement complété et n'est jamais remplacé.
+En anglais : `Cryotheque.xlsx`, `Details.xlsx`, `Cryotheque (software)`. Dans une archive, une sauvegarde ou un inventaire créé en ligne de commande, tout est dans un même dossier, avec les pièces à côté de `Détails.xlsx`.
+
+**Registre.** L'onglet masqué `_Fichiers` de `Détails.xlsx` dit, pour chaque rôle (`configuration`, `appareil:<ID>`), le chemin, la révision de la dernière écriture, l'empreinte SHA-256 et l'empreinte du contenu. Un classeur d'appareil n'est réécrit que si son contenu change. Un fichier renommé ou déplacé est reconnu à l'`appareil_id` de son onglet `_Cryotheque` ; un fichier disparu ou abîmé est relu depuis `historique/copies/`, puis refait (choix `reparer` quand le fichier du disque est illisible). Les noms de fichiers sont uniques dans tout l'inventaire ; un appareil sans pièce va dans « Sans pièce ». Un fichier étranger n'est jamais remplacé.
+
+**Sauvegardes.** Chaque sous-dossier `historique/sauvegardes/AAAA-MM-JJ_HHMMSS_OPERATION/` contient les seuls classeurs touchés par l'opération, tels qu'ils étaient juste avant, avec `manifeste.json` (chemin et empreinte de tous les autres, à retrouver dans les sauvegardes voisines ou les copies) et `reference.json`. La rotation garde les instantanés quotidiens récents, un par semaine, puis un par mois, et n'efface jamais un fichier dont une sauvegarde gardée a besoin ; les durées sont réglées par `sauvegardes_journalieres_jours` et `sauvegardes_hebdomadaires_semaines` dans `Configuration.xlsx › Inventaire`. `historique/rotations.csv` conserve les noms des dossiers supprimés. `historique/operations-client/` garde les identifiants des écritures de navigateur, pour qu'une reprise ne répète pas une opération. Une restauration produit une nouvelle publication ; `journal.csv` est uniquement complété.
 
 `historique/labguru.json` garde les liens entre les boîtes et Labguru, avec leur dernier état commun, sans jeton. `historique/tournees.json` garde la clé des tournées sans réseau et les mouvements déjà reçus : qui lit ce dossier peut ouvrir ces fichiers, comme il peut lire l'inventaire.
 
 ## Règles communes
 
-La version de schéma actuelle est 1. Le lecteur accepte `Plans.xlsx` comme ancien nom de `Cryothèque.xlsx` et les noms anglais. Il contrôle le rôle, l’UUID d’inventaire et la révision commune des trois fichiers avant toute écriture. Un rôle, une version ou un UUID incompatible bloque l’ouverture en écriture. Les colonnes facultatives ajoutées sont lues par leur libellé et conservées lors de la mise à niveau.
+La version de schéma actuelle est 2. La version 1 (tous les plans dans `Cryothèque.xlsx`, ou `Plans.xlsx`) se lit toujours ; elle est convertie à l'ouverture du logiciel ou à la première écriture, après une copie complète. Le lecteur contrôle le rôle et l’UUID d’inventaire de chaque classeur. Une version inconnue ou un UUID incompatible bloque l’ouverture. Une colonne ajoutée à `Détails.xlsx` est conservée ; une colonne ou un onglet ajouté à l'ancien `Cryothèque.xlsx` est noté dans « À vérifier ».
 
-La convention spatiale `bas_haut_v1` est enregistrée dans les paramètres. Un inventaire ancien sans marqueur est converti au premier enregistrement protégé. Les trois classeurs sont sauvegardés avant publication dans `historique/sauvegardes/`. Une transaction interrompue est reprise à partir de `historique/transaction.json` avec la commande de réparation. En cas d’empreinte inattendue, conserver les fichiers et la sauvegarde pour rapprochement manuel.
+**Protection.** Toutes les feuilles et la structure des classeurs sont verrouillées avec la clé `cryotheque`, publique : elle évite les fausses manœuvres. Restent ouverts : le contenu et les tags des cases du plan, les titres d'étage et de rack, les cases de tubes, les lignes de l'onglet `Mouvements` et la case de recherche de la page d'entrée.
+
+La convention spatiale `bas_haut_v1` est enregistrée dans les paramètres. Un inventaire ancien sans marqueur est converti au premier enregistrement protégé. Une transaction interrompue est reprise à partir de `historique/transaction.json` avec la commande de réparation. En cas d’empreinte inattendue, conserver les fichiers et la sauvegarde pour rapprochement manuel.
 
 Les repères `_Cases`, `_Titres` et `_Tubes` relient les cellules modifiables aux objets. Une feuille absente ou un repère ambigu bloque la réécriture. Une colonne ajoutée dans un tableau de tubes est conservée dans « À vérifier » pour rapprochement. Les variables et modèles de colonnes partagés sont enregistrés dans `Configuration.xlsx`.
 
 - En-têtes en ligne 1, figés, avec filtres automatiques. Les colonnes grises sont calculées, réécrites par le logiciel et ignorées en lecture.
-- Aucune formule, aucune macro. Les fusions sont réservées aux titres des onglets `Plan …`.
+- Aucune macro. Aucune formule, sauf dans la page d'entrée, que le logiciel ne relit pas.
 - Les dates sont de vraies dates Excel (affichage JJ/MM/AAAA).
 - Une quantité de tube est un texte associant un nombre et l'unité saisie. Les valeurs à virgule ou à point sont acceptées ; l'interface et le tableur affichent le séparateur décimal de la langue choisie sans convertir l'unité. Un changement de langue n'écrit pas dans les classeurs.
 - Les tags sont des noms séparés par des virgules. `Tags` contient les tags directs, modifiables ; `Tags hérités` est calculé à partir des contenants (appareil → étage → rack → tiroir ou appareil → contenant parenté → boîte).
-- Onglets masqués : `_Cryotheque` (clé/valeur : `format`, `version_schema`, `classeur`, `inventaire_id`, `inventaire_nom`, `langue`, `revision`, `enregistre_le`, `enregistre_par`) et `_Listes` (menus déroulants). Les trois classeurs d'un même inventaire partagent le même `inventaire_id`.
+- Onglets masqués : `_Cryotheque` (clé/valeur : `format`, `version_schema`, `classeur`, `inventaire_id`, `inventaire_nom`, `langue`, `revision`, `enregistre_le`, `enregistre_par`) et `_Listes` (menus déroulants). Tous les classeurs d'un même inventaire partagent le même `inventaire_id`.
 
 ## Adresses
 
@@ -47,14 +56,18 @@ Dans une cuve d’azote, l’étage correspond au canister, le rack à la canne 
 
 Dans `Configuration.xlsx › Structure`, un plateau ouvert peut préciser `Colonnes du plateau`, `Rangées du plateau` et `Hauteur utile (cm)`. Les deux premières valeurs définissent une grille (jusqu'à 40 par dimension) dont le produit correspond à la capacité ; des cellules vides conservent le comportement des anciens plateaux. Ces colonnes sont ajoutées à droite lors d'une écriture sur un ancien classeur.
 
-## Cryothèque.xlsx
+## <pièce>/<APPAREIL>.xlsx
 
-- `Plan <appareil>` : ligne 1, titre et date ; ligne 2, règle d'usage ; ligne 4, en-têtes P1…Pn. Ensuite, un bloc par étage : une ligne avec le nom et les tags des racks, puis deux lignes par tiroir (contenu modifiable, puis ligne calculée). Une case hachurée n'existe pas ; « (pas de rack) » signale un emplacement de rack libre ; « — » une position de rack inexistante à cet étage.
-- `Sommaire` et `Trouver` (`Overview`, `Find`) : pages dérivées, protégées et réécrites à chaque enregistrement. Le lecteur ne les utilise pas ; rien de ce qui y serait saisi n'est repris.
+- `Plan` : ligne 1, titre ; ligne 2, règle d'usage ; ligne 3, retour à la page d'entrée. Ensuite, un bloc par étage : une ligne avec le nom et les tags des racks, puis deux lignes par tiroir (contenu modifiable, puis tags et remplissage). Une case hachurée n'existe pas ; « (pas de rack) » signale un emplacement de rack libre.
+- `Tubes …` : un onglet par étage, tiroir ou canister qui contient des boîtes détaillées ; une grille par boîte. `Aide` : mode d'emploi et légende des tags.
 - `_Cases` (masqué) : une ligne par case existante, avec `Onglet`, `Cellule`, `Cellule tags`, `Appareil (ID)`, les coordonnées standard ou `Chemin hiérarchique`, `Boîte (ID)` et `Contenu écrit`, la valeur publiée par le logiciel. Ce dernier champ sert de témoin pour la comparaison à trois voies (D2).
-- `Boîtes`, `Racks`, `Légende` : voir `schema.py`. `Niveau` vaut `simple` (contenu texte seul) ou `détaillée` (tubes dans `Détails.xlsx`). `Tubes` vaut « n / capacité ». `Groupes de positions` est un JSON compact contenant les groupes nommés (`id`, `titre`, `couleur`, `positions`) ; une position ne peut apparaître que dans un seul groupe de sa boîte.
+- `Boîtes`, `Racks` (masqués, calculés) : voir `schema.py`. `Niveau` vaut `simple` (contenu texte seul) ou `détaillée` (tubes dans `Détails.xlsx`). `Tubes` vaut « n / capacité ». `Groupes de positions` est un JSON compact contenant les groupes nommés (`id`, `titre`, `couleur`, `positions`) ; une position ne peut apparaître que dans un seul groupe de sa boîte.
 - `media_boites` (très masqué, facultatif) : photo JPEG, PNG ou WebP du couvercle/de l'intérieur, découpée en fragments de 30 000 caractères et rattachée à l'ID de boîte. La taille d'une image est limitée à 1,5 Mo ; sa signature est vérifiée à la lecture. `reference.json` ne garde que son empreinte SHA-256 pour détecter les changements sans recopier l'image dans le journal. Les sauvegardes et archives la conservent dans `Plans.xlsx` ; une photo de corbeille reste récupérable jusqu'à la suppression définitive de la boîte.
-- `media_appareils` (très masqué, facultatif) : photo JPEG, PNG ou WebP de chaque appareil, selon le même découpage et la même limite que `media_boites`, rattachée à l'ID de l'appareil. `reference.json` conserve seulement son empreinte SHA-256 ; les sauvegardes et archives gardent l'image dans `Plans.xlsx`, y compris pendant le passage par la corbeille.
+- `media_appareils` (très masqué, facultatif) : photo JPEG, PNG ou WebP de chaque appareil, selon le même découpage et la même limite que `media_boites`, rattachée à l'ID de l'appareil. `reference.json` conserve seulement son empreinte SHA-256 ; les sauvegardes et archives gardent l'image, y compris pendant le passage par la corbeille.
+
+## Cryothèque.xlsx, la page d'entrée
+
+`Chercher` (une case, quatre mots au plus, réponses calculées par Excel), `Pièces`, `Appareils`, `Toutes les boîtes`, `Tous les tubes`. Refaite après chaque écriture, sans la retarder ; ouverte dans Excel, elle attend sa fermeture. L'onglet masqué `_Cryotheque` porte sa révision.
 
 ## Détails.xlsx
 
@@ -71,7 +84,7 @@ Dans `Configuration.xlsx › Structure`, un plateau ouvert peut préciser `Colon
 - Le nom du labo (`Inventaire › Nom de l'inventaire`) se modifie depuis l'application (✎ en haut à gauche). La salle d'un appareil est la colonne `Appareils › Pièce`.
 - Un rack « T tiroirs × B boîtes » créé depuis la fenêtre « Nouvel appareil » réutilise un gabarit de rack identique, s'il existe. Sinon, il en ajoute un, nommé « Rack T tiroirs × B boîtes », dans `Configuration.xlsx › Gabarits de racks`.
 - `Structure` : une ligne par étage (parent = ID de l'appareil, `Capacité` = racks ou places, `Disposition` = racks à tiroirs, étagère ouverte ou vide), par tiroir (parent = ID du rack ou de l'appareil, `Capacité` = places) ou par contenant libre (parent = ID de l'appareil ou d'un autre contenant, `Numéro` = ordre parmi les enfants, `Capacité` = 0 s'il a des sous-contenants, de 1 à 40 s'il termine par des places). Chaque contenant a un ID stable ; une hiérarchie contient au plus 10 000 nœuds, 32 niveaux et 40 enfants par parent. Les parents absents, cycles, numéros de fratrie dupliqués et feuilles sans place rendent le classeur invalide.
-- `Plans.xlsx › Boîtes` ajoute `Chemin hiérarchique`, les numéros séparés par ` › `, pour les appareils en hiérarchie libre. `Étage`, `Rack` et `Tiroir` restent vides dans ces lignes ; `Place` répète le dernier numéro pour faciliter le tri. `Couleur de boîte` est facultative et accepte un code `#RRGGBB`; elle est conservée au journal et dans les restaurations. Les classeurs anciens sans cette colonne restent lisibles. Les colonnes de coordonnées standard restent utilisées partout ailleurs.
+- `Boîtes` ajoute `Chemin hiérarchique`, les numéros séparés par ` › `, pour les appareils en hiérarchie libre. `Étage`, `Rack` et `Tiroir` restent vides dans ces lignes ; `Place` répète le dernier numéro pour faciliter le tri. `Couleur de boîte` est facultative et accepte un code `#RRGGBB`; elle est conservée au journal et dans les restaurations. Les classeurs anciens sans cette colonne restent lisibles. Les colonnes de coordonnées standard restent utilisées partout ailleurs.
 - `Gabarits racks`, `Gabarits boîtes`, `Types de tubes`. Un gabarit de boîte stocke son nom d'affichage, ses noms français et anglais (`Nom français`, `Nom anglais`), son genre, ses dimensions ou sa capacité, les types de tubes acceptés et sa hauteur. Les deux colonnes de noms sont facultatives dans les classeurs anciens ; le nom historique ou le catalogue fournit le repli. L'interface permet de créer un gabarit, de copier une variante et de modifier un gabarit sans boîte en service. Les gabarits en usage restent immuables pour les boîtes existantes.
   Un changement de format d'une boîte conserve ses coordonnées. Il est refusé si des tubes seraient hors grille, si la capacité est dépassée ou si le nouveau gabarit n'accepte pas un type de tube présent. Une empreinte de l'aperçu évite d'appliquer un plan devenu périmé. La création de boîtes identiques réutilise le gabarit source, les tags, la couleur et les réglages, mais les boîtes restent vides.
   Le catalogue comprend `GB10` (« 4 Falcon horizontaux ») : boîte libre de capacité 4, compatible avec les tubes de 15 et 50 mL (`TT04` et `TT05`). Ses tubes n'ont pas de coordonnées nominatives ; le logiciel limite le nombre de tubes actifs à quatre.
@@ -95,8 +108,8 @@ Les nouvelles dates du journal incluent le décalage horaire. L’auteur est le 
 - Les en-têtes sont proposés par synonymes français/anglais, dont `Lien B414` / `B414 link` et `Lien CLÉ / Labguru` / `CLÉ / Labguru link`, puis corrigés dans la correspondance des colonnes. Si aucune ligne d'en-tête n'est reconnue, toutes les lignes sont importées et les colonnes reçoivent des noms génériques.
 - `Format de boîte` / `Box format` (lignes × colonnes, par exemple `9x9`) fixe la taille des boîtes créées ; sans lui, elles prennent le format habituel de l'appareil.
 - Limites d'import : 25 Mo par demande, 20 000 lignes et 100 colonnes. Les données restent dans le traitement local du programme.
-- L'archive de remplacement est un `.zip` contenant exactement un classeur de chacun des trois rôles : `Plans.xlsx`, `Détails.xlsx` (ou `Details.xlsx`) et `Configuration.xlsx`. Un dossier comportant ces trois classeurs est aussi accepté. Les chemins traversants et les doublons d'un même rôle sont refusés ; les fichiers annexes ne sont pas repris.
-- Le remplacement passe par la publication normale : sauvegarde préalable, nouvelle révision, journal append-only et possibilité d'annulation dans la session d'interface. L'export d'archive contient uniquement les trois classeurs, sans `historique/`, jeton ni donnée de session.
+- L'archive de remplacement est un `.zip` contenant un seul `Détails.xlsx`, un seul `Configuration.xlsx` et les classeurs des appareils, dans leurs dossiers de pièces. Un dossier non compressé et une archive de l'ancien format sont aussi acceptés. Les chemins traversants et les doublons d'un même rôle sont refusés ; les fichiers annexes ne sont pas repris.
+- Le remplacement passe par la publication normale : sauvegarde préalable, nouvelle révision, journal append-only et possibilité d'annulation dans la session d'interface. L'export d'archive contient uniquement les classeurs, sans `historique/`, jeton ni donnée de session.
 - Les imports tabulaires ne prétendent pas reproduire le format propriétaire d'un autre logiciel. Ils lisent les cellules et laissent l'utilisateur mapper les colonnes ; les champs inconnus peuvent être ignorés sans perdre les lignes du fichier source.
 
 ## Bibliothèque de gabarits partageables

@@ -8,16 +8,14 @@ ou une ligne disparue ne suffit jamais à supprimer une boîte.
 import copy
 import json
 import re
-from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date
-from threading import Lock
 
 from modeles.generateur.schema import valeur as valeur_schema
 
 from . import metier, objets_poses, temperature
 from .erreurs import Erreur
-from .lecture import boite_depuis_ligne, empreinte, entier, normaliser, texte
+from .lecture import boite_depuis_ligne, entier, normaliser, texte
 from .migration import plusieurs_boites
 
 
@@ -38,6 +36,29 @@ def _choix(resolutions, *cles):
             resolutions.setdefault("_utilisees", set()).add(cle)
             return v
     return None
+
+
+def _place(case):
+    """Place désignée par une case de plan : (clé de place, champs de la boîte qui s'y range)."""
+    chemin = tuple(int(p) for p in (x.strip() for x in texte(case.get("chemin")).split("›")) if p.isdigit())
+    niveaux = tuple(entier(case.get(k)) for k in metier.NIVEAUX)
+    champs = dict(zip(metier.NIVEAUX, (None, None, None, chemin[-1]) if chemin else niveaux), chemin=chemin)
+    return chemin or niveaux, champs
+
+
+def _deplacements(lot, ref):
+    """Boîtes coupées d'une case et collées dans une autre : {boîte: case d'arrivée}, si aucun doute n'est possible."""
+    parties, arrivees = {}, {}
+    for c in lot.cases:
+        ident = texte(c.get("boite"))
+        if not c.get("onglet_present"):
+            continue
+        if ident in ref and not c.get("valeur_plan"):
+            parties.setdefault(normaliser(ref[ident]["contenu"]), []).append(ident)
+        elif not ident and c.get("valeur_plan"):
+            arrivees.setdefault(normaliser(c["valeur_plan"]), []).append(c)
+    return {boites[0]: arrivees[nom][0] for nom, boites in parties.items()
+            if len(boites) == 1 and len(arrivees.get(nom, ())) == 1}
 
 
 def rapprocher(lot, resolutions=None):
@@ -68,6 +89,14 @@ def rapprocher(lot, resolutions=None):
             lignes[ident] = (n, l)
 
     cases_par_boite = {texte(c.get("boite")): c for c in lot.cases if texte(c.get("boite"))}
+
+    # Classeurs d'appareil perdus, abîmés ou remplacés : leur dernière version écrite a été lue à la place.
+    for role, (etat, message) in lot.ecarts.items():
+        fichier = lot.registre[role]["chemin"]
+        if etat == "absent":
+            avert.append(message)
+        elif _choix(resolutions, fichier, role) != "reparer":
+            conflit("CLASSEUR_ABIME", fichier, fichier, message, ["reparer"])
 
     # 2. Référence : ce que le logiciel a publié.
     ref = {}
@@ -114,6 +143,8 @@ def rapprocher(lot, resolutions=None):
     apres.boites = []
 
     # 3. Chaque boîte connue.
+    deplacees = {} if lot.ancien else _deplacements(lot, ref)
+    arrivees = {id(c) for c in deplacees.values()}
     for ident, p in ref.items():
         case = cases_par_boite.get(ident)
         adr = p["adresse"]
@@ -137,7 +168,14 @@ def rapprocher(lot, resolutions=None):
         temoin = p["contenu"]
         tableau = b.contenu
         plan = temoin
-        if case and case["onglet_present"]:
+        if ident in deplacees:
+            arrivee = deplacees[ident]
+            b.appareil = texte(arrivee.get("appareil"))
+            for cle, v in _place(arrivee)[1].items():
+                setattr(b, cle, v)
+            # La petite ligne n'est pas toujours collée avec le nom : sans elle, les tags restent ceux de la boîte.
+            case = dict(case, valeur_tags=arrivee.get("valeur_tags") or case.get("bas_ecrit") or "")
+        elif case and case["onglet_present"]:
             plan = case["valeur_plan"]
         elif case:
             avert.append(f"L'onglet « {case['onglet']} » a été renommé ou supprimé : il sera recréé.")
@@ -180,7 +218,9 @@ def rapprocher(lot, resolutions=None):
         # sont des tags ; comparer les deux éditions à la dernière publication.
         if case and case["onglet_present"] and case.get("cellule_tags"):
             coord = texte(case["cellule_tags"])
-            if lot.reference:
+            if not lot.ancien:
+                publie = texte(case.get("bas_ecrit"))
+            elif lot.reference:
                 publie = lot.reference.get("zones_plans", {}).get(case["onglet"], {}).get(coord, "")
             else:
                 indicateurs = []
@@ -196,7 +236,7 @@ def rapprocher(lot, resolutions=None):
                 calcules = [x for x in elements_publies if x not in anciens]
                 tags_plan = [x.strip() for x in re.split(r"\s*·\s*|,", saisi) if x.strip() and x.strip() not in calcules]
                 tags_tableau = b.tags
-                if (not lot.reference or tags_tableau != anciens) and tags_plan != tags_tableau:
+                if (lot.ancien and not lot.reference or tags_tableau != anciens) and tags_plan != tags_tableau:
                     ref_tags = f"{case['onglet']}!{coord}"
                     choix = _choix(resolutions, ref_tags)
                     if choix == "plan":
@@ -223,7 +263,7 @@ def rapprocher(lot, resolutions=None):
 
     # 5. Texte tapé dans une case libre d'un plan.
     for case in lot.cases:
-        if texte(case.get("boite")):
+        if texte(case.get("boite")) or id(case) in arrivees:
             continue
         if not case.get("valeur_plan"):
             if case.get("valeur_tags"):
@@ -232,7 +272,7 @@ def rapprocher(lot, resolutions=None):
                         "Un tag a été saisi sous une place vide. Ajoutez un nom de boîte avant de synchroniser.")
             continue
         app = texte(case.get("appareil"))
-        cle = tuple(entier(case.get(k)) for k in metier.NIVEAUX)
+        cle, champs = _place(case)
         contenu = case["valeur_plan"]
         deja = metier.occupant(apres, app, cle)
         if deja:
@@ -245,10 +285,11 @@ def rapprocher(lot, resolutions=None):
         ids_pris.add(ident)
         gab = next((a.gabarit_boite for a in apres.appareils if a.id == app), "GB01")
         tags = [x.strip() for x in re.split(r"\s*·\s*|,", case.get("valeur_tags") or "") if x.strip()]
-        apres.boites.append(metier.Boite(ident, app, *cle, contenu, gabarit=gab, tags=tags))
+        apres.boites.append(metier.Boite(ident, app, *(champs[k] for k in metier.NIVEAUX), contenu, gabarit=gab,
+                                         tags=tags, chemin=champs["chemin"]))
 
     # 6. Saisies dans les zones calculées du plan (tags, cases hachurées…).
-    if lot.reference:
+    if lot.reference or lot.zones:
         _verifier_zones_calculees(lot, resolutions, conflit)
 
     # 7. Tags écrits dans Excel.
@@ -443,60 +484,40 @@ def _reprendre_grilles(lot, inv, avert, conflit, resolutions):
 
 
 def _verifier_zones_calculees(lot, resolutions, conflit):
-    publiees = lot.reference.get("zones_plans", {})
-    if not publiees:
-        return
-    textes_plans = _textes_des_plans(lot, publiees)
+    if lot.ancien:
+        publiees = lot.reference.get("zones_plans", {})
+        textes_plans = _textes_des_plans(lot, publiees) if publiees else {}
+    else:
+        publiees = {onglet: ecrits for onglet, (ecrits, _lus) in lot.zones.items()}
+        textes_plans = {onglet: lus for onglet, (_ecrits, lus) in lot.zones.items()}
     cases = {}
     for c in lot.cases:
         cases.setdefault(texte(c.get("onglet")), set()).update(
             texte(c.get(cle)) for cle in ("cellule", "cellule_tags") if texte(c.get(cle)))
+    # Une colonne ajoutée à un tableau de tubes a déjà sa place : l'onglet « À vérifier ».
+    ajoutees = {(texte(g.get("onglet")), c["cellule"].rstrip("0123456789"))
+                for g in lot.grilles for c in g.get("colonnes_inconnues", ())}
     for onglet, cellules in publiees.items():
         if onglet not in textes_plans:
             continue
         actuelles, exclues = textes_plans[onglet], cases.get(onglet, set())
         for coord in sorted((set(actuelles) | set(cellules)) - exclues):
             a, b = cellules.get(coord, ""), actuelles.get(coord, "")
-            if a == b or not b:
+            if a == b or not b or (onglet, coord.rstrip("0123456789")) in ajoutees:
                 continue
             ref = f"{onglet}!{coord}"
             if _choix(resolutions, ref) == "ignorer":
                 continue
             conflit("ZONE_CALCULEE", ref, ref,
-                    f"« {b} » a été tapé en {ref}, une zone réécrite par le logiciel (les tags se "
-                    "saisissent dans l'onglet Boîtes). Déplacez ce texte, ou confirmez qu'il peut être effacé.",
+                    f"« {b} » a été tapé en {ref}, une zone réécrite par le "
+                    "logiciel. Déplacez ce texte, ou confirmez qu'il peut être effacé.",
                     ["ignorer"])
 
 
-_textes_plans = OrderedDict()   # {empreinte de Cryothèque.xlsx: {onglet: {cellule: texte}}}
-_verrou_textes = Lock()
-
-
-def retenir_textes_plans(octets, wb, onglets):
-    """Retient les textes d'un Cryothèque.xlsx que le logiciel vient lui-même d'écrire."""
-    _ranger_textes((empreinte(octets), tuple(sorted(onglets))),
-                   {onglet: zones_calculees(wb[onglet], ()) for onglet in onglets if onglet in wb.sheetnames})
-
-
-def _ranger_textes(cle, textes):
-    with _verrou_textes:
-        _textes_plans[cle] = textes
-        while len(_textes_plans) > 2:
-            _textes_plans.popitem(last=False)
-    return textes
-
-
 def _textes_des_plans(lot, onglets):
-    """Textes des plans d'un classeur. Rouvrir ce classeur est l'étape la plus lente d'une modification,
-    et la même version est comparée plusieurs fois de suite : on la garde sous son empreinte."""
-    cle = (lot.empreintes["plans"], tuple(sorted(onglets)))
-    with _verrou_textes:
-        if cle in _textes_plans:
-            _textes_plans.move_to_end(cle)
-            return _textes_plans[cle]
+    """Textes des plans d'un inventaire d'avant, où tous sont dans Cryothèque.xlsx."""
     wb = lot.classeur("plans")
-    return _ranger_textes(cle, {onglet: zones_calculees(wb[onglet], ())
-                                for onglet in onglets if onglet in wb.sheetnames})
+    return {onglet: zones_calculees(wb[onglet], ()) for onglet in onglets if onglet in wb.sheetnames}
 
 
 def zones_calculees(ws, cases):

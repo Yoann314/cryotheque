@@ -13,7 +13,7 @@ from programme import api, application, initialisation, metier
 
 # Tout est en anglais de laboratoire : la démonstration se partage hors de France.
 NOM = "Demo Lab"
-PIECE = "Main lab"
+PIECE, CHAMBRE = "Main lab", "Freezer room"      # un dossier par pièce, un Excel par appareil
 PERSONNES = ("Ada", "Boris", "Chen", "Dalia")
 PROJETS = ("Hippocampus Atlas", "Vaccine X", "CRISPR Screen")
 MOINS_20, MOINS_80, CUVE = "Freezer −20", "Freezer −80", "Nitrogen tank"
@@ -91,11 +91,11 @@ def remplir(ctx, dossier):
     agir("creer_appareil", description=dict(nom=MOINS_20, type="vertical", allure="frigo", temperature="-20 °C",
                                             piece=PIECE, etages=[tiroirs, tiroirs, clayette, clayette, clayette]))
     agir("creer_appareil", description=dict(
-        nom=MOINS_80, type="vertical", allure="congelateur", temperature="-80 °C", piece=PIECE, etages=[
+        nom=MOINS_80, type="vertical", allure="congelateur", temperature="-80 °C", piece=CHAMBRE, etages=[
             etage("GRF25", "GRG25", "GR04", "GR04"), etage("GR04", "GR04", "GRE45", "GR04"),
             etage("GRE45", "GR04", "GR04", "GR04"), etage("GR04", "GR04", "GR04", "GRE45")]))
     portoir = dict(disposition="racks", racks=1, gabarit="GR08", tiroirs=NIVEAUX_CUVE, places_tiroir=1)
-    agir("creer_appareil", description=dict(nom=CUVE, type="azote", temperature="-196 °C (azote)", piece=PIECE,
+    agir("creer_appareil", description=dict(nom=CUVE, type="azote", temperature="-196 °C (azote)", piece=CHAMBRE,
                                             gabarit_boite="GB01", etages=[portoir] * len(CANISTERS)))
     froid20, froid80, cuve = (metier.trouver_appareil(inv, n) for n in (MOINS_20, MOINS_80, CUVE))
     hauts = {(r.etage, r.position) for r in inv.racks if r.appareil == froid80.id and r.gabarit in ("GRF25", "GRG25")}

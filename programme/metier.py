@@ -852,7 +852,8 @@ def positions_libres(inv, b):
 
 
 def trouver_tube(inv, ref):
-    t = next((t for t in inv.tubes if normaliser(t.id) == normaliser(ref)), None)
+    voulu = normaliser(ref)
+    t = next((t for t in inv.tubes if t.id == ref), None) or next((t for t in inv.tubes if normaliser(t.id) == voulu), None)
     if not t:
         raise Erreur("INTROUVABLE", f"Aucun tube « {ref} ».")
     return t

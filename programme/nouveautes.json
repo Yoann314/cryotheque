@@ -3,6 +3,38 @@
   "version": "",
   "notes": [
    {
+    "fr": "Un dossier par pièce, un Excel par appareil. Cryothèque.xlsx trouve une boîte ou un tube : tapez un mot, cliquez. Vos classeurs sont rangés à la première ouverture, les anciens sont gardés.",
+    "en": "One folder per room, one Excel file per device. Cryotheque.xlsx finds a box or a tube: type a word, click. Your workbooks are rearranged on first opening and the former ones are kept.",
+    "de": "Ein Ordner pro Raum, eine Excel-Datei pro Gerät. Cryothèque.xlsx findet eine Box oder ein Röhrchen: Wort eingeben, klicken. Ihre Arbeitsmappen werden beim ersten Öffnen neu geordnet, die alten bleiben erhalten.",
+    "es": "Una carpeta por sala, un Excel por equipo. Cryothèque.xlsx encuentra una caja o un tubo: escriba una palabra y haga clic. Sus libros se ordenan en la primera apertura y los antiguos se conservan.",
+    "zh": "每个房间一个文件夹，每台设备一个 Excel 文件。在 Cryothèque.xlsx 中输入一个词并点击，即可找到盒子或试管。首次打开时会整理您的工作簿，原文件会保留。",
+    "ko": "방마다 폴더 하나, 장비마다 Excel 파일 하나. Cryothèque.xlsx에서 단어를 입력하고 클릭하면 상자나 튜브를 찾을 수 있습니다. 처음 열 때 통합 문서가 정리되며 이전 파일은 보관됩니다."
+   },
+   {
+    "fr": "Dans Excel, seules les cases prévues s'écrivent. Un fichier déplacé, supprimé ou abîmé est retrouvé ou refait.",
+    "en": "In Excel, only the intended cells can be typed in. A moved, deleted or damaged file is found again or rebuilt.",
+    "de": "In Excel sind nur die vorgesehenen Zellen beschreibbar. Eine verschobene, gelöschte oder beschädigte Datei wird wiedergefunden oder neu erstellt.",
+    "es": "En Excel solo se puede escribir en las celdas previstas. Un archivo movido, eliminado o dañado se vuelve a encontrar o se rehace.",
+    "zh": "在 Excel 中只能填写指定的单元格。被移动、删除或损坏的文件会被找回或重建。",
+    "ko": "Excel에서는 지정된 셀에만 입력할 수 있습니다. 이동, 삭제 또는 손상된 파일은 다시 찾거나 새로 만듭니다."
+   },
+   {
+    "fr": "Un fichier ouvert dans Excel ne bloque plus que son appareil, pas tout l'inventaire.",
+    "en": "A file open in Excel now only blocks its own device, not the whole inventory.",
+    "de": "Eine in Excel geöffnete Datei sperrt nur noch ihr Gerät, nicht mehr das ganze Inventar.",
+    "es": "Un archivo abierto en Excel ya solo bloquea su equipo, no todo el inventario.",
+    "zh": "在 Excel 中打开的文件只会锁定对应的设备，不再锁定整个库存。",
+    "ko": "Excel에서 열린 파일은 이제 해당 장비만 잠그며 전체 재고를 잠그지 않습니다."
+   },
+   {
+    "fr": "Mise à jour en un clic : « Installer et relancer ». Le programme s'ouvre trois fois plus vite.",
+    "en": "One-click update: “Install and restart”. The program opens three times faster.",
+    "de": "Aktualisierung mit einem Klick: „Installieren und neu starten“. Das Programm öffnet sich dreimal schneller.",
+    "es": "Actualización con un clic: «Instalar y reiniciar». El programa se abre tres veces más rápido.",
+    "zh": "一键更新：“安装并重新启动”。程序打开速度提高到三倍。",
+    "ko": "한 번 클릭으로 업데이트: “설치 후 다시 시작”. 프로그램이 세 배 빠르게 열립니다."
+   },
+   {
     "fr": "Mises à jour automatiques : choisissez les versions stables, les dernières versions ou aucune. Menu ☰ › Mise à jour.",
     "en": "Automatic updates: choose stable versions, the latest versions or none. ☰ menu › Updates.",
     "de": "Automatische Updates: Wählen Sie stabile Versionen, die neuesten Versionen oder keine. Menü ☰ › Updates.",

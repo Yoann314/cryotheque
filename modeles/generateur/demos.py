@@ -152,7 +152,7 @@ def exemple_fifi():
             remarques="Ancienne habitude : deux boîtes notées dans la même case.")
 
     a_verifier = [dict(
-        gravite="attention", fichier="Plans.xlsx", onglet="Boîtes", objet=f.inv.boites[-1].id,
+        gravite="attention", fichier="Cryothèque.xlsx", onglet="Boîtes", objet=f.inv.boites[-1].id,
         probleme="Plusieurs boîtes notées dans une seule case (« / »).", valeur="RB3 / RB4",
         proposition="Découper en deux boîtes : RB3 et RB4.", detecte_le=JOUR, resolu="non")]
     return inv, dict(a_verifier=a_verifier, journal=_journal_creation(inv))
@@ -256,7 +256,7 @@ def labo_fictif():
         mouvements=[dict(numero=1, date=JOUR, demandeur="Chloé Roux", action="sortir",
                          objet=inv.adresse_tube(tubes[3]), commentaire="Pour la PCR de demain",
                          etat="en attente", id="MV1")],
-        a_verifier=[dict(gravite="info", fichier="Plans.xlsx", onglet="Boîtes",
+        a_verifier=[dict(gravite="info", fichier="Cryothèque.xlsx", onglet="Boîtes",
                          objet=inv.boites[-1].id, probleme="Boîte sans contenu identifié.",
                          valeur=inv.boites[-1].contenu, proposition="Identifier la boîte ou la retirer.",
                          detecte_le=JOUR, resolu="non")],

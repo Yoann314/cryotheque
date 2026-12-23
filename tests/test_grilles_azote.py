@@ -5,6 +5,7 @@ import json
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
+from tests import aides
 from programme import api, application, rapprochement
 
 from .test_socle import Base
@@ -26,33 +27,33 @@ class GrillesAzote(Base):
         appliquer(self, "ajouter_tubes", boite=self.boite.id, noms="HEK 293T\nHEK 293T")
 
     def grilles(self):
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
+        wb = load_workbook(aides.plans(self.d, "CUVE T"))
         lignes = [dict(zip(["onglet", "cellule", "boite", "ligne", "colonne", "tube", "texte_ecrit"], r))
                   for r in wb["_Tubes"].iter_rows(min_row=2, values_only=True)
-                  if r[0] == "Tubes CUVE T C1"]
+                  if r[0] == "Tubes canister 1"]
         return wb, lignes
 
     def test_onglet_de_tubes_apres_le_plan_de_la_cuve(self):
         wb, lignes = self.grilles()
         noms = wb.sheetnames
-        self.assertIn("Tubes CUVE T C1", noms)
-        self.assertEqual(noms.index("Tubes CUVE T C1"), noms.index("Plan CUVE T") + 1)
+        self.assertIn("Tubes canister 1", noms)
+        self.assertEqual(noms.index("Tubes canister 1"), noms.index("Plan") + 1)
         self.assertEqual(len(lignes), 81)  # grille 9 × 9
         plein = [l for l in lignes if l["tube"]]
         self.assertEqual(len(plein), 2)
-        cellule = wb["Tubes CUVE T C1"][plein[0]["cellule"]]
+        cellule = wb["Tubes canister 1"][plein[0]["cellule"]]
         self.assertEqual(cellule.value, "HEK 293T")
         self.assertFalse(cellule.protection.locked)
 
     def test_saisies_reprises_et_case_videe_restauree(self):
         wb, lignes = self.grilles()
-        ws = wb["Tubes CUVE T C1"]
+        ws = wb["Tubes canister 1"]
         plein = [l for l in lignes if l["tube"]]
         vide = next(l for l in lignes if not l["tube"])
         ws[plein[0]["cellule"]] = "HEK 293T clone 4"
         ws[plein[1]["cellule"]] = None
         ws[vide["cellule"]] = "Nouvelle lignée\nP2 · 15/12/2026"
-        wb.save(self.d / "Cryothèque.xlsx")
+        wb.save(aides.plans(self.d, "CUVE T"))
         r = self.etat()
         self.assertTrue(any(c["type"] == "CASE_TUBE_VIDEE" for c in r.conflits))
         api.agir(self.d, dict(action="synchroniser", parametres={},
@@ -63,17 +64,17 @@ class GrillesAzote(Base):
         nouveau = tubes["Nouvelle lignée"]
         self.assertEqual((nouveau.ligne, nouveau.colonne), (vide["ligne"], vide["colonne"]))
         wb, _ = self.grilles()
-        self.assertEqual(wb["Tubes CUVE T C1"][vide["cellule"]].value, "Nouvelle lignée\nP2 · 15/12/2026")
+        self.assertEqual(wb["Tubes canister 1"][vide["cellule"]].value, "Nouvelle lignée\nP2 · 15/12/2026")
 
     def test_retrait_confirme_conserve_la_position_et_actualise_le_compteur(self):
         wb, lignes = self.grilles()
         cible = next(l for l in lignes if l["tube"])
-        wb["Tubes CUVE T C1"][cible["cellule"]] = None
-        wb.save(self.d / "Cryothèque.xlsx")
+        wb["Tubes canister 1"][cible["cellule"]] = None
+        wb.save(aides.plans(self.d, "CUVE T"))
         demande = dict(action="synchroniser", parametres={}, resolutions={cible["tube"]: "retirer"})
-        avant = (self.d / "Cryothèque.xlsx").read_bytes()
+        avant = (aides.plans(self.d, "CUVE T")).read_bytes()
         api.agir(self.d, demande, "test")
-        self.assertEqual((self.d / "Cryothèque.xlsx").read_bytes(), avant)
+        self.assertEqual((aides.plans(self.d, "CUVE T")).read_bytes(), avant)
         api.agir(self.d, dict(demande, appliquer=True), "test")
         inv = self.etat().apres
         tube = next(t for t in inv.tubes if t.id == cible["tube"])
@@ -82,7 +83,7 @@ class GrillesAzote(Base):
         wb, lignes = self.grilles()
         position = next(l for l in lignes if l["cellule"] == cible["cellule"])
         self.assertEqual((position["ligne"], position["colonne"]), (cible["ligne"], cible["colonne"]))
-        self.assertIsNone(wb["Tubes CUVE T C1"][cible["cellule"]].value)
+        self.assertIsNone(wb["Tubes canister 1"][cible["cellule"]].value)
 
     def test_trente_septieme_position_d_un_format_neuf_par_neuf(self):
         _, lignes = self.grilles()
@@ -102,9 +103,9 @@ class GrillesAzote(Base):
 
     def test_colonne_ajoutee_conservee_dans_a_verifier(self):
         lot, _ = application.consulter(self.d)
-        grille = next(g for g in lot.grilles if g.get("tube"))
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
-        ws = wb[grille["onglet"]]
+        grille = next(g for g in lot.grilles if g.get("tube") and g["boite"] == self.boite.id)
+        wb = load_workbook(aides.plans(self.d, "CUVE T"))
+        ws = wb[grille["feuille"]]
         refs = json.loads(grille["tableau"])
         colonne = max(ws[ref].column for ref in refs.values()) + 1
         ligne = ws[refs["nom"]].row
@@ -112,7 +113,7 @@ class GrillesAzote(Base):
                      if g["onglet"] == grille["onglet"] and g["boite"] == grille["boite"] and g.get("tableau")) - 1
         ws.cell(entete, colonne, "Dilution libre")
         ws.cell(ligne, colonne, "1/20")
-        wb.save(self.d / "Cryothèque.xlsx")
+        wb.save(aides.plans(self.d, "CUVE T"))
         r = self.etat()
         self.assertTrue(any("colonne ajoutée" in a for a in r.avertissements))
         self.assertTrue(api.etat(self.d)["colonnes_a_verifier"])

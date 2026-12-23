@@ -5,7 +5,8 @@ langue. Le programme reconnaît les colonnes par leur libellé (toutes langues,
 casse et accents tolérés) et travaille ensuite avec les clés.
 """
 
-VERSION_SCHEMA = 1
+VERSION_SCHEMA = 2          # un classeur par appareil, rangé par pièce
+ANCIENNE_VERSION = 1        # un seul classeur pour tous les plans : lu, puis converti
 LANGUES = ("fr", "en")
 
 
@@ -23,14 +24,17 @@ class Col:
 # --- Noms des onglets -------------------------------------------------------
 
 ONGLETS = {
-    # Cryothèque.xlsx
+    # Cryothèque.xlsx, la page d'entrée
+    "chercher": ("Chercher", "Search"),
+    "pieces": ("Pièces", "Rooms"),
+    "toutes_boites": ("Toutes les boîtes", "All boxes"),
+    "tous_tubes": ("Tous les tubes", "All tubes"),
+    # Un classeur par appareil
     "lisez_moi": ("LISEZ-MOI", "README"),
-    "sommaire": ("Sommaire", "Overview"),
-    "trouver": ("Trouver", "Find"),
-    "plan": ("Plan", "Map"),  # préfixe : « Plan FIFI »
+    "plan": ("Plan", "Map"),
     "boites": ("Boîtes", "Boxes"),
     "racks": ("Racks", "Racks"),
-    "legende": ("Légende", "Legend"),
+    "legende": ("Aide", "Help"),
     # Détails.xlsx
     "tubes": ("Tubes", "Tubes"),
     "objets_poses": ("Objets posés", "Placed objects"),
@@ -57,6 +61,7 @@ ONGLETS = {
     "titres": ("_Titres", "_Titles"),
     "tubes_grilles": ("_Tubes", "_Tubes"),
     "listes": ("_Listes", "_Lists"),
+    "fichiers": ("_Fichiers", "_Files"),
 }
 
 
@@ -382,6 +387,16 @@ COLS_CASES = [
     Col("chemin", "Chemin hiérarchique", "Hierarchy path", 24),
     Col("boite", "Boîte (ID)", "Box (ID)", 10),
     Col("contenu_ecrit", "Contenu écrit", "Written contents", 24),
+    Col("bas_ecrit", "Ligne du bas écrite", "Written bottom line", 24),
+]
+
+# Registre des classeurs (Détails.xlsx) : quel fichier porte quel appareil, tel que le logiciel l'a écrit.
+COLS_FICHIERS = [
+    Col("role", "Rôle", "Role", 20),
+    Col("chemin", "Fichier", "File", 40),
+    Col("revision", "Révision", "Revision", 9),
+    Col("empreinte", "Empreinte", "Fingerprint", 66),
+    Col("contenu", "Empreinte du contenu", "Content fingerprint", 20),
 ]
 
 # Titres d'étage et en-têtes de rack des plans : cases modifiables dans Excel. Le texte écrit

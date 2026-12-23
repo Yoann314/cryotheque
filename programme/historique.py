@@ -1,21 +1,27 @@
-"""Consultation et chargement isolé des états conservés dans les sauvegardes."""
+"""Consultation et chargement isolé des états conservés dans les sauvegardes.
+
+Une sauvegarde ne garde que les classeurs que l'enregistrement a remplacés. Les autres se retrouvent, d'après leur
+empreinte, dans les sauvegardes suivantes ou dans les copies de contrôle. Les anciennes sauvegardes, complètes, se
+lisent comme avant.
+"""
 
 import hashlib
+import json
 import re
-import shutil
 import tempfile
 from pathlib import Path
 
-from . import lecture
+from . import lecture, stockage
 from .erreurs import Erreur
 from .rapprochement import rapprocher
 
 
-ROLES = ("plans", "details", "configuration")
 NOM_SAUVEGARDE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_.+$")
+ORIGINES = "origines.json"      # identités d'avant d'un inventaire dupliqué : ses anciennes sauvegardes restent les siennes
 
 
 def _chemin(dossier, ident):
+    """(dossier de la sauvegarde, {rôle: (nom, empreinte ou None, chemin ou None s'il est gardé ailleurs)})."""
     ident = str(ident or "")
     if not ident or Path(ident).name != ident or ident in (".", ".."):
         raise Erreur("USAGE", "Identifiant de sauvegarde invalide.")
@@ -23,37 +29,34 @@ def _chemin(dossier, ident):
     chemin = (racine / ident).resolve()
     if chemin.parent != racine or not chemin.is_dir():
         raise Erreur("INTROUVABLE", f"Sauvegarde « {ident} » introuvable.")
-    try:
-        fichiers = lecture.chemins(chemin)
-    except Erreur:
-        raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » ne contient pas les trois classeurs.")
-    if any(fichier.is_symlink() or fichier.resolve().parent != chemin for fichier in fichiers.values()):
-        raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » contient un lien vers un fichier externe.")
-    ref = chemin / "reference.json"
-    if ref.is_symlink():
+    manifeste = stockage.lire_manifeste(chemin)
+    if manifeste is None:
+        try:
+            fichiers = {role: (c.name, None, c) for role, c in lecture.chemins(chemin).items()}
+        except Erreur:
+            raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » est incomplète.")
+        if set(fichiers) != set(lecture.ROLES):
+            raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » est incomplète.")
+    else:
+        fichiers = {role: (f["chemin"], f["empreinte"], chemin / f["chemin"] if f.get("ici") else None)
+                    for role, f in manifeste.items()}
+    for _nom, _empreinte, c in fichiers.values():
+        if c is not None and (c.is_symlink() or not c.is_file() or chemin not in c.resolve().parents):
+            raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » est incomplète ou contient un lien vers "
+                         "un fichier externe.")
+    if (chemin / "reference.json").is_symlink():
         raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {ident} » contient un lien technique externe.")
     return chemin, fichiers
 
 
 def empreinte(dossier, ident):
-    """Empreinte des trois classeurs : elle lie l'aperçu à sa source précise."""
+    """Empreinte des classeurs : elle lie l'aperçu à sa source précise."""
     chemin, fichiers = _chemin(dossier, ident)
     h = hashlib.sha256()
-    for role in ROLES:
-        fichier = fichiers[role]
-        h.update(f"{role}:{fichier.name}".encode("utf-8"))
-        h.update(b"\0")
-        with open(fichier, "rb") as f:
-            for bloc in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(bloc)
-    reference = chemin / "reference.json"
-    h.update(b"reference.json\0")
-    if reference.is_file():
-        with open(reference, "rb") as f:
-            for bloc in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(bloc)
-    else:
-        h.update(b"absente")
+    for role in sorted(fichiers):
+        nom, connue, fichier = fichiers[role]
+        h.update(f"{role}:{nom}:{connue or stockage.empreinte_fichier(fichier)}\0".encode("utf-8"))
+    h.update(f"reference:{stockage.empreinte_fichier(chemin / 'reference.json')}".encode("utf-8"))
     return h.hexdigest()
 
 
@@ -82,18 +85,47 @@ def lire(dossier, ident, empreinte_attendue=None):
     actuelle = empreinte(dossier, ident)
     if empreinte_attendue and actuelle != empreinte_attendue:
         raise Erreur("SOURCE_MODIFIEE", "La sauvegarde a changé depuis l'aperçu. Recommencez.")
+    contenus = {}
+    for role, (nom, connue, fichier) in fichiers.items():
+        octets = fichier.read_bytes() if fichier is not None else None
+        if connue and (octets is None or lecture.empreinte(octets) != connue):
+            octets = stockage.retrouver_octets(dossier, role, connue)
+        if octets is None:
+            raise Erreur("FICHIERS_INVALIDES", f"« {nom} » de cette sauvegarde n'existe plus. Choisissez-en une autre.")
+        contenus[nom] = octets
     with tempfile.TemporaryDirectory(prefix="cryotheque-historique-") as temporaire:
         cible = Path(temporaire)
-        for role in ROLES:
-            shutil.copyfile(fichiers[role], cible / fichiers[role].name)
+        for nom, octets in contenus.items():
+            (cible / nom).parent.mkdir(exist_ok=True)
+            (cible / nom).write_bytes(octets)
         ref = chemin / "reference.json"
         if ref.is_file():
             (cible / "historique").mkdir()
-            shutil.copyfile(ref, cible / "historique" / "reference.json")
+            (cible / "historique" / "reference.json").write_bytes(ref.read_bytes())
         lot = lecture.lire(cible)
         r = rapprocher(lot)
         if r.conflits:
             raise Erreur("FICHIERS_INVALIDES", "La sauvegarde contient des conflits et ne peut pas être restaurée.",
                          r.conflits)
         lot.inv = r.apres
+        lot.inv.id = _identite(dossier, lot.inv.id)
         return lot
+
+
+def _identite(dossier, ident):
+    """Identité actuelle d'une sauvegarde faite avant la duplication de l'inventaire."""
+    try:
+        origines = json.loads((Path(dossier) / "historique" / ORIGINES).read_text(encoding="utf-8"))
+        return origines["identite"] if ident in origines["avant"] else ident
+    except (OSError, ValueError, KeyError, TypeError):
+        return ident
+
+
+def noter_origine(dossier, avant, apres):
+    fichier = Path(dossier) / "historique" / ORIGINES
+    try:
+        anciennes = json.loads(fichier.read_text(encoding="utf-8"))["avant"]
+    except (OSError, ValueError, KeyError, TypeError):
+        anciennes = []
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    fichier.write_text(json.dumps(dict(identite=apres, avant=[*anciennes, avant]), indent=1), encoding="utf-8")

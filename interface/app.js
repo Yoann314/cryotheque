@@ -441,7 +441,7 @@ const ESSAIS_ECRITURE = 8;
 const ecritureCroisee = (e, enregistrement) => ["VERROUILLE", "REPRISE_REQUISE"].includes(e.code)
   || (enregistrement && e.code === "SOURCE_MODIFIEE" && !e.details?.length);
 
-/* Écrire les trois classeurs prend une seconde ou deux. Le serveur sait déjà, dès la simulation, à quoi
+/* Écrire les classeurs prend une seconde ou deux. Le serveur sait déjà, dès la simulation, à quoi
  * ressemblera l'inventaire : l'interface le montre aussitôt, et l'enregistrement se termine derrière.
  * En cas d'échec, l'état d'avant est rendu. */
 const CHAMPS_DU_POSTE = ["revision", "annulation", "verrou", "excel_ouvert", "pdf_etat"];
@@ -1542,7 +1542,7 @@ function dessiner3d() {
 }
 
 function choisirVue(mode) {
-  ui.excel = mode === "excel" ? ui.excel || { classeur: "plans", feuille: null, cellule: null, masquees: false } : null;
+  ui.excel = mode === "excel" ? ui.excel || { classeur: null, feuille: null, cellule: null, masquees: false } : null;
   if (ui.excel) fermerFiche();
   ui.en3d = mode === "3d";
   if (!ui.en3d) ui.falcon = null;
@@ -2090,7 +2090,7 @@ function dessinerBandeaux() {
     b.push(h("p", { class: "alerte-urgence" }, traduire("Le PDF de consultation est périmé.")));
   }
   if (etat.excel_ouvert.length)
-    b.push(h("div", { class: "bandeau" }, "Un classeur est ouvert dans Excel : consultation seulement. Fermez-le pour modifier."));
+    b.push(h("div", { class: "bandeau" }, `Ouvert dans Excel : ${etat.excel_ouvert.map((n) => n.replace(/^~\$|^\.~lock\.|#$/g, "")).join(", ")}. Fermez ce fichier avant de modifier ici ce qu'il contient.`));
   if (etat.verrou)
     b.push(h("div", { class: "bandeau" }, `Inventaire en cours de modification par ${etat.verrou.auteur}.`));
   if (etat.conflits.length > 1 && etat.conflits.every(c => c.choix.length))
@@ -2139,7 +2139,7 @@ function dessinerBandeaux() {
 }
 
 const LIBELLES_CHOIX = {
-  plan: "Garder le plan", tableau: "Garder l'onglet Boîtes", restaurer: "Remettre", retirer: "Mettre à la corbeille",
+  reparer: "Refaire le classeur", plan: "Garder le plan", tableau: "Garder l'onglet Boîtes", restaurer: "Remettre", retirer: "Mettre à la corbeille",
   ignorer: "Effacer ce texte",
 };
 

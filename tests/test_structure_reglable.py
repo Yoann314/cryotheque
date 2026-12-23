@@ -5,6 +5,7 @@ l'aller-retour par Configuration.xlsx sans changer les adresses. Un rack « T ti
 réutilise un gabarit identique ou en crée un.
 """
 
+from tests import aides
 from modeles.generateur.ecriture import mise_en_page
 from programme import api, metier
 
@@ -26,7 +27,7 @@ class StructureReglable(Base):
             libelles_niveaux=["Niveau"], contenants=[dict(chemin=[1], capacite=3)]))
         boite = appliquer(self, "ranger", contenu="Boîte test", ou="CONTENANTS TEST-1-1")["resultat"]
         tube = appliquer(self, "ajouter_tubes", boite=boite, noms="Tube test", position="A1")["resultat"][0]
-        chemin = self.d / "Cryothèque.xlsx"
+        chemin = aides.plans(self.d, "CONTENANTS TEST")
         wb = load_workbook(chemin)
         grille = lecture.feuille(wb, "tubes_grilles")
         entree = next(c for _, c in lecture.lire_tableau(grille, schema.COLS_TUBES_GRILLES)
@@ -113,7 +114,7 @@ class StructureReglable(Base):
         self.assertEqual(len(metier.places_existantes(inv)[app.id]), 64)
         self.assertEqual(api.rendu_appareil(inv, app)["description"]["etages"][1]["colonnes_plateau"], 10)
         from openpyxl import load_workbook
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
+        wb = load_workbook(aides.plans(self.d, "GRILLE 60"))
         cases_excel = [ligne for ligne in wb["_Cases"].iter_rows(min_row=2, values_only=True)
                        if ligne[3] == app.id and ligne[4] == 2]
         self.assertEqual(len(cases_excel), 60)

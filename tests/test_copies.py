@@ -2,6 +2,7 @@
 import base64
 import io
 import os
+import shutil
 import tempfile
 import time
 import unittest
@@ -15,11 +16,17 @@ from programme.erreurs import Erreur
 
 
 class Copies(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        modele = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(modele.cleanup)
+        cls.modele = Path(inventaire.creer(Path(modele.name) / "labo"))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
-        self.labo = Path(inventaire.creer(self.base / "labo"))
+        self.labo = Path(shutil.copytree(self.modele, self.base / "labo"))
         self.ailleurs = self.base / "disque"
         self.ailleurs.mkdir()
         (self.base / "maison").mkdir()
@@ -42,7 +49,7 @@ class Copies(unittest.TestCase):
         rendue = sauvegarde.restaurer(archive, self.base / "rendue")
         self.assertEqual(lecture.lire(rendue).inv.id, lecture.lire(self.labo).inv.id)
         petite = base64.b64decode(self.copies.agir(dict(action="extraire", nom=archive.name))["contenu"])
-        self.assertEqual(len(zipfile.ZipFile(io.BytesIO(petite)).namelist()), 3)
+        self.assertEqual(len(zipfile.ZipFile(io.BytesIO(petite)).namelist()), 3 + len(lecture.lire(self.labo).inv.appareils))
         self.assertEqual(importation.lire(archive.name, petite)["type"], "archive")
 
     def test_repart_seulement_si_un_classeur_change_meme_ouvert_dans_excel(self):

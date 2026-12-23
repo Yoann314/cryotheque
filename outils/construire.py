@@ -4,7 +4,8 @@
 
 Produit :
     Cryothèque/
-    ├── Cryothèque.xlsx                      (le seul fichier que voit l'équipe : plans protégés + légende)
+    ├── Cryothèque.xlsx                 (page d'entrée : chercher, pièces, appareils)
+    ├── Salle 204/FIFI.xlsx, …          (un dossier par pièce, un classeur par appareil)
     └── Cryothèque (logiciel)/          (« Cryothèque (software) » en anglais)
         ├── Détails.xlsx, Configuration.xlsx, historique/   (copie de --inventaire)
         ├── Plans (consultation).pdf
@@ -17,7 +18,7 @@ Produit :
             ├── depannage/              (les mêmes lanceurs avec un terminal, pour lire une erreur)
             └── LICENCES/
 
-Le logiciel trouve Cryothèque.xlsx dans le dossier parent de son propre dossier.
+Le logiciel range les dossiers des pièces dans le dossier parent de son propre dossier.
 
 cryotheque.pyz ne demande que Python 3.9 ou plus récent, sans aucun module à installer.
 --executable fabrique en plus, avec PyInstaller, un exécutable qui n'a même pas besoin de
@@ -27,7 +28,9 @@ et Linux). Les lanceurs préfèrent cet exécutable quand il est présent.
 
 import argparse
 import importlib.metadata
+import importlib.util
 import json
+import marshal
 import platform
 import re
 import shutil
@@ -190,8 +193,12 @@ def edition():
                 date=datetime.fromtimestamp(int(date), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
-def construire_pyz(cible):
-    """Archive exécutable : programme, générateur, interface, openpyxl et et_xmlfile."""
+def construire_pyz(cible, compiles=True):
+    """Archive exécutable : programme, générateur, interface, openpyxl et et_xmlfile.
+
+    Chaque module y est aussi déjà compilé : l'ouverture est trois fois plus rapide avec le Python des paquets.
+    Un autre Python ignore ces .pyc et lit les sources, toujours présentes.
+    """
     import et_xmlfile
     import openpyxl
     cible.parent.mkdir(parents=True, exist_ok=True)
@@ -207,6 +214,12 @@ def construire_pyz(cible):
             for f, nom in _fichiers(base, base.parent):
                 if f.suffix == ".py" or f.suffix in (".typed", ".txt"):
                     z.write(f, nom)
+        for nom in [n for n in z.namelist() if n.endswith(".py") and n != "__main__.py"] if compiles else ():
+            source = z.read(nom)
+            code = compile(source, nom, "exec", dont_inherit=True)
+            # En-tête d'un .pyc que Python ne compare pas à sa source : ils sont écrits ensemble, ici.
+            z.writestr(nom + "c", importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little")
+                       + importlib.util.source_hash(source) + marshal.dumps(code))
     cible.chmod(cible.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return cible
 
@@ -380,25 +393,26 @@ def embarquer_pythons(archives, logiciel):
 
 
 def construire(inventaire, vers, executable=False, pythons=None):
-    """Cryothèque.xlsx seul à la racine ; tout le reste dans le sous-dossier du logiciel."""
-    from programme import lecture, pdf
+    """La page d'entrée et un dossier par pièce à la racine ; tout le reste dans le sous-dossier du logiciel."""
+    from programme import excel, fichiers, lecture, pdf
     from programme.application import consulter
     racine = Path(vers)
     if racine.exists() and any(racine.iterdir()):
         sys.exit(f"« {racine} » n'est pas vide : choisissez un dossier neuf.")
     source = lecture.dossier_inventaire(inventaire)
-    classeurs = lecture.chemins(source)
-    langue = "en" if classeurs["details"].name == "Details.xlsx" else "fr"
+    lot = lecture.lire(source)
+    langue = lot.inv.langue
     vers = racine / SOUS_DOSSIER[langue]
     vers.mkdir(parents=True)
-    shutil.copy2(classeurs["plans"], racine / classeurs["plans"].name)
-    from programme.excel import proteger_plans_existants
-    proteger_plans_existants(racine / classeurs["plans"].name)
-    for role in ("details", "configuration"):
-        shutil.copy2(classeurs[role], vers / classeurs[role].name)
+    logiciel = {lot.chemins[role].name for role in ("details", "configuration")}
+    for nom, octets in fichiers.portables(lot).items():
+        cible = (vers if nom in logiciel else racine) / nom
+        cible.parent.mkdir(exist_ok=True)
+        cible.write_bytes(octets)
     if (source / "historique").is_dir():
         shutil.copytree(source / "historique", vers / "historique",
                         ignore=shutil.ignore_patterns("temporaire", "transaction.json"))
+    excel.convertir_ancien(vers)
     _lot, r = consulter(vers)
     pyz = construire_pyz(vers / "logiciel" / "cryotheque.pyz")
     licences(vers / "logiciel" / "LICENCES")

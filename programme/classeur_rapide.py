@@ -203,6 +203,30 @@ def _lire_feuille(titre, xml, textes, dates, epoque):
     return _Feuille(titre, lignes, max_row, max_column)
 
 
+class _TextesNumerotes:
+    """Tient lieu de table des textes partagés : elle n'est lue que si l'onglet demandé s'en sert."""
+
+    def __getitem__(self, rang):
+        return ("texte partagé", rang)
+
+
+def lignes_d_un_onglet(octets, noms):
+    """Valeurs d'un seul onglet technique, ligne 2 et suivantes, sans lire le reste du classeur ; None s'il manque."""
+    with ZipFile(io.BytesIO(octets)) as z:
+        racine = fromstring(z.read("xl/workbook.xml"))
+        liens = {r.get("Id"): r.get("Target") for r in fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        cible = next((liens[f.get(f"{_R}id")] for f in racine.find(f"{_M}sheets") if f.get("name") in noms), None)
+        if cible is None:
+            return None
+        feuille = _lire_feuille("", z.read(cible[1:] if cible.startswith("/") else f"xl/{cible}"),
+                                _TextesNumerotes(), {}, CALENDAR_WINDOWS_1900)
+        lignes = list(feuille.iter_rows(min_row=2))
+        if any(isinstance(v, tuple) for ligne in lignes for v in ligne):
+            textes = _textes_partages(z, set(z.namelist()))
+            lignes = [tuple(textes[v[1]] if isinstance(v, tuple) else v for v in ligne) for ligne in lignes]
+        return lignes
+
+
 def valeurs(octets):
     """Classeur en lecture seule. Un fichier abîmé échoue ici comme il échouait avec openpyxl."""
     try:

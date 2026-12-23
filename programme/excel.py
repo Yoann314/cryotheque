@@ -1,8 +1,7 @@
-"""Mise à jour des classeurs existants.
+"""Mise à jour des classeurs.
 
-On modifie les fichiers tels qu'ils sont, au lieu de les régénérer : les colonnes
-ajoutées par l'utilisateur, la configuration et les mises en forme sont conservées.
-Seuls les onglets entièrement calculés (plans, légende, _Cases) sont redessinés.
+Le classeur d'un appareil est refait à neuf dès qu'il change : une fausse manœuvre n'y survit jamais. Détails et
+Configuration sont modifiés tels qu'ils sont : colonnes ajoutées et mises en forme y restent.
 """
 
 import json
@@ -11,25 +10,21 @@ from copy import copy
 from datetime import date, datetime
 from pathlib import Path
 
-from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
 from modeles.generateur import catalogue, schema, textes
-from modeles.generateur.ecriture import (FORMAT_DATE, ecrire_tableau, feuille_legende,
-                                         feuille_plan, nom_onglet_plan, police, presenter_plans, remplir,
-                                         appareils_a_grilles, feuilles_tubes, niveau_grille, replier_colonnes, texte_bas_boite,
-                                         tous_onglets_tubes)
+from modeles.generateur.ecriture import (FORMAT_DATE, ecrire_tableau, feuille_fichiers, ouvrir_mouvements, police,
+                                         poser_photos, proteger_classeur, proteger_feuille, remplir, remplir_lisez_moi,
+                                         replier_colonnes)
+from modeles.generateur.modele import Contenant, Etage
+from modeles.generateur.texte_securise import ecrire_cellule
 
-from modeles.generateur.modele import Contenant, Etage, compter_tubes
-from modeles.generateur.sommaire import poser
-from modeles.generateur.texte_securise import ecrire_cellule, sans_formule
-
-from . import classeur_rapide, lecture, metier
+from . import classeur_rapide, fichiers, lecture, metier
 from .erreurs import Erreur
-from .lecture import entetes, entier, feuille, normaliser, onglet_plan_renomme, texte
-from .rapprochement import retenir_textes_plans, zones_calculees
+from .lecture import entetes, entier, feuille, normaliser, texte
 
 JOURNAL_RECENT = 500
+ONGLETS_ANCIENS = ("Sommaire", "Overview", "Trouver", "Find", "Légende", "Legend", "media_boites", "media_appareils")
 # Champs communs d'un tube dont la colonne est repliée tant que personne ne s'en sert.
 COLONNES_FICHE = {"type_tube", "provenance", "bouchon", "groupe", "lien", "lien_b414", "lien_cle", "precieux",
                   "risque", "cycles", "issu_de", "variables_modele"}
@@ -78,14 +73,6 @@ def _ajuster_filtre(ws, derniere_ligne):
 
 def _enregistrer(wb):
     return classeur_rapide.enregistrer(wb)
-
-
-def _ecrire_technique(ws, colonnes, lignes, langue):
-    """Onglet masqué, réécrit en entier à chaque enregistrement."""
-    ecrire_tableau(ws, colonnes, [], langue)
-    ws.auto_filter.ref = f"A1:{get_column_letter(len(colonnes))}{max(2, len(lignes) + 1)}"
-    classeur_rapide.poser_lignes(ws, colonnes, lignes)
-    ws.sheet_state = "hidden"
 
 
 def _synchroniser(ws, colonnes, objets, valeurs, cles_objet, cles_ligne, retires=(), apres_ecriture=None):
@@ -147,7 +134,7 @@ def _cle_id(ligne):
 def _technique(wb, revision, auteur, nom, inventaire_id):
     ws = feuille(wb, "technique")
     nouveau = dict(inventaire_id=inventaire_id, revision=revision, enregistre_le=datetime.now().isoformat(timespec="seconds"),
-                   enregistre_par=auteur)
+                   enregistre_par=auteur, version_schema=schema.VERSION_SCHEMA)
     if nom:
         nouveau["inventaire_nom"] = nom
     for n in range(2, ws.max_row + 1):
@@ -156,321 +143,129 @@ def _technique(wb, revision, auteur, nom, inventaire_id):
             ecrire_cellule(ws.cell(row=n, column=2), nouveau[cle])
 
 
-# --- Cryothèque.xlsx (plans) ----------------------------------------------------------------
+# --- Un classeur par appareil ---------------------------------------------------------------
 
-def _ligne_boite(inv, b, nombre_tubes):
-    L = inv.langue
-    return dict(
-        adresse=metier.adresse(inv, b), appareil=metier.nom_appareil(inv, b.appareil),
-        etage=b.etage, rack=b.rack, tiroir=b.tiroir, place=b.place,
-        chemin=" › ".join(map(str, b.chemin)), contenu=b.contenu,
-        tags=", ".join(b.tags), couleur=b.couleur, tags_herites=", ".join(inv.tags_herites_boite(b)),
-        heriter_tags=_oui(b.heriter_tags, L),
-        notation_positions=(schema.valeur("notation_positions", b.notation_positions, L)
-                            if b.notation_positions else ""),
-        ordre_remplissage=(schema.valeur("ordre_remplissage", b.ordre_remplissage, L)
-                           if b.ordre_remplissage else ""),
-        sauter_i=("" if b.sauter_i is None else _oui(b.sauter_i, L)),
-        gabarit=inv.g_boite(b.gabarit)["noms"][0 if L == "fr" else 1],
-        groupes_positions=json.dumps(b.groupes_positions, ensure_ascii=False, separators=(",", ":")),
-        niveau=schema.valeur("niveau_boite", "detaillee" if b.detaillee else "simple", L),
-        tubes=inv.remplissage(b, nombre_tubes), date_entree=b.date_entree,
-        etat=schema.valeur("etat_boite", b.etat, L),
-        risque="" if b.risque == "aucun" else schema.valeur("risque", b.risque, L),
-        remarques=b.remarques, id=b.id)
-
-
-def _maj_boites(ws, inv, modifiees, auteur, comptes_tubes):
-    pos = entetes(ws, schema.COLS_BOITES)
-    par_id = {b.id: b for b in inv.boites}
-    par_place = {(normaliser(metier.nom_appareil(inv, b.appareil)),) + metier.cle_place(b): b
-                 for b in inv.boites}
-    faites, a_effacer = set(), []
-    for n in _lignes_remplies(ws, pos):
-        def val(cle):
-            return ws.cell(row=n, column=pos[cle]).value if cle in pos else None
-        ident = texte(val("id"))
-        if ident:
-            b = par_id.get(ident)
-        else:
-            app = next((a for a in inv.appareils if normaliser(a.nom) == normaliser(val("appareil"))), None)
-            if app and app.hierarchie_libre:
-                parties = [p.strip() for p in texte(val("chemin")).split("›")]
-                cle_place = tuple(int(p) for p in parties) if parties and all(p.isdigit() for p in parties) else ()
-            else:
-                cle_place = tuple(entier(val(k)) for k in metier.NIVEAUX)
-            cle = (normaliser(val("appareil")),) + cle_place
-            b = par_place.get(cle)
-        if not b or b.id in faites:
-            a_effacer.append(n)
-            continue
-        faites.add(b.id)
-        valeurs = _ligne_boite(inv, b, comptes_tubes[b.id])
-        if b.id in modifiees:
-            valeurs.update(modifie_le=date.today(), modifie_par=auteur)
-        for cle, v in valeurs.items():
-            if cle in pos:
-                _ecrire(ws, n, pos[cle], v)
-    for n in reversed(a_effacer):
-        ws.delete_rows(n)
-    derniere = max(_lignes_remplies(ws, pos), default=1)
-    for b in inv.boites:
-        if b.id not in faites:
-            valeurs = _ligne_boite(inv, b, comptes_tubes[b.id])
-            valeurs.update(modifie_le=date.today(), modifie_par=auteur)
-            derniere = _ajouter(ws, pos, derniere, valeurs)
-    _ajuster_filtre(ws, derniere)
-
-
-def _maj_photos_boites(wb, lot, inv):
-    """Stocke les data URI par morceaux, sans dépasser la taille d'une cellule Excel."""
-    ws = wb["media_boites"] if "media_boites" in wb.sheetnames else wb.create_sheet("media_boites")
-    ws.sheet_state = "veryHidden"
-    reserves = set()
-    reserves.update(texte(l.get("objet")) for l in lot.corbeille
-                    if texte(l.get("type_objet")).casefold() in ("boite", "boîte", "box"))
-    ids_gardes = {b.id for b in inv.boites} | reserves
-    ids_gardes.update(texte(l.get("id")) for _numero, l in lot.lignes_boites if texte(l.get("id")))
-    photos = {ident: photo for ident, photo in lot.photos_boites.items() if ident in ids_gardes}
+def _verifier_photos(inv):
     for b in inv.boites:
         if b.photo:
-            photos[b.id] = metier.valider_photo(b.photo)
-        else:
-            photos.pop(b.id, None)
-
-    if ws.max_row:
-        ws.delete_rows(1, ws.max_row)
-    for colonne, titre in enumerate(("ID boîte", "Partie", "Données image"), start=1):
-        ws.cell(row=1, column=colonne, value=titre)
-    ligne = 2
-    for ident, photo in sorted(photos.items()):
-        for partie, debut in enumerate(range(0, len(photo), 30_000)):
-            ws.cell(row=ligne, column=1, value=ident)
-            ws.cell(row=ligne, column=2, value=partie)
-            ws.cell(row=ligne, column=3, value=photo[debut:debut + 30_000])
-            ligne += 1
-
-
-def _maj_photos_appareils(wb, lot, inv):
-    """Stocke les photos d'appareils dans un onglet masqué de Cryothèque.xlsx."""
-    ws = wb["media_appareils"] if "media_appareils" in wb.sheetnames else wb.create_sheet("media_appareils")
-    ws.sheet_state = "veryHidden"
-    reserves = {texte(l.get("objet")) for l in lot.corbeille
-                if texte(l.get("type_objet")).casefold() in ("appareil", "device")}
-    ids_gardes = {a.id for a in inv.appareils} | set(inv.archives) | reserves
-    photos = {ident: photo for ident, photo in lot.photos_appareils.items() if ident in ids_gardes}
-    for appareil in inv.appareils:
-        if appareil.photo:
-            photo = metier.valider_photo(appareil.photo)
-            empreinte = metier.empreinte_photo(photo)
-            if appareil.photo_sha256 and appareil.photo_sha256 != empreinte:
-                raise Erreur("FICHIERS_INVALIDES", f"La photo de l'appareil {appareil.nom} ne correspond plus à son empreinte.")
-            appareil.photo_sha256 = empreinte
-            photos[appareil.id] = photo
-        else:
-            appareil.photo_sha256 = ""
-            photos.pop(appareil.id, None)
-
-    if ws.max_row:
-        ws.delete_rows(1, ws.max_row)
-    for colonne, titre in enumerate(("ID appareil", "Partie", "Données image"), start=1):
-        ws.cell(row=1, column=colonne, value=titre)
-    ligne = 2
-    for ident, photo in sorted(photos.items()):
-        for partie, debut in enumerate(range(0, len(photo), 30_000)):
-            ws.cell(row=ligne, column=1, value=ident)
-            ws.cell(row=ligne, column=2, value=partie)
-            ws.cell(row=ligne, column=3, value=photo[debut:debut + 30_000])
-            ligne += 1
-
-
-def _maj_racks(ws, inv, retires):
-    def valeurs(r):
-        return dict(nom=r.nom, appareil=metier.nom_appareil(inv, r.appareil), etage=r.etage, position=r.position,
-                    gabarit=inv.g_rack(r.gabarit)["nom"], tags=", ".join(r.tags),
-                    tags_herites=", ".join(inv.tags_herites_rack(r)),
-                    heriter_tags=_oui(r.heriter_tags, inv.langue), couleur=r.couleur, remarques=r.remarques,
-                    id=r.id)
-
-    def cles_ligne(l):
-        return _cle_id(l) + [("pos", normaliser(l.get("appareil")), entier(l.get("etage")), entier(l.get("position")))]
-
-    _synchroniser(ws, schema.COLS_RACKS, inv.racks, valeurs,
-                  lambda r: [("id", r.id), ("pos", normaliser(metier.nom_appareil(inv, r.appareil)),
-                                            r.etage, r.position)],
-                  cles_ligne, retires)
-
-
-def _placer(wb, ws, index):
-    wb._sheets.remove(ws)
-    wb._sheets.insert(index, ws)
-
-
-def proteger_plans_existants(chemin):
-    """Applique la présentation protégée à un Cryothèque.xlsx écrit avant cette protection.
-
-    Ne change aucune valeur : seuls la protection des cellules et l'affichage des onglets changent.
-    """
-    wb = load_workbook(chemin)
-    tech = {texte(k): v for k, v in feuille(wb, "technique").iter_rows(min_row=2, max_col=2, values_only=True)}
-    langue = texte(tech.get("langue")) or "fr"
-    ws = feuille(wb, "cases")
-    pos = entetes(ws, schema.COLS_CASES)
-    cases = [dict(onglet=texte(ws.cell(row=n, column=pos["onglet"]).value),
-                  cellule=texte(ws.cell(row=n, column=pos["cellule"]).value),
-                  cellule_tags=texte(ws.cell(row=n, column=pos["cellule_tags"]).value) if "cellule_tags" in pos else "")
-             for n in range(2, ws.max_row + 1) if ws.cell(row=n, column=pos["onglet"]).value]
-    titres = []
-    try:
-        ws = feuille(wb, "titres")
-        pos = entetes(ws, schema.COLS_TITRES)
-        titres = [dict(onglet=texte(ws.cell(row=n, column=pos["onglet"]).value),
-                       cellule=texte(ws.cell(row=n, column=pos["cellule"]).value))
-                  for n in range(2, ws.max_row + 1) if ws.cell(row=n, column=pos["onglet"]).value]
-    except Erreur:
-        pass
-    onglets = [n for n in wb.sheetnames if n in {c["onglet"] for c in cases}]
-    presenter_plans(wb, onglets, cases, langue, [t for t in titres if t["onglet"] in onglets])
-    Path(chemin).write_bytes(_enregistrer(wb))
-
-
-def _maj_feuilles_tubes(wb, inv, anciens):
-    """Recalcule les onglets « Tubes … » des cuves d'azote en gardant leur place dans le classeur.
-
-    anciens : titres des onglets de tubes écrits la dernière fois. Un onglet nouveau se place
-    juste après le plan de sa cuve (ou après ses autres onglets de tubes).
-    """
-    onglets = tous_onglets_tubes(inv)
-    prevus = {app.id: [t for _n, t in onglets.get(app.id, [])] for app in appareils_a_grilles(inv)}
-    tous = {t for ts in prevus.values() for t in ts}
-    a_retirer = [n for n in wb.sheetnames if n in tous or n in anciens]
-    places = {n: wb.sheetnames.index(n) for n in a_retirer}
-    for n in sorted(a_retirer, key=places.get, reverse=True):
-        wb.remove(wb[n])
-    grilles, crees = [], []
-    for app in appareils_a_grilles(inv):
-        titres, cases = feuilles_tubes(wb, inv, app, onglets)
-        grilles += cases
-        crees += [(app, t) for t in titres]
-    for app, titre in sorted((x for x in crees if x[1] in places), key=lambda x: places[x[1]]):
-        _placer(wb, wb[titre], min(places[titre], len(wb.sheetnames) - 1))
-    for app, titre in crees:
-        if titre in places:
+            b.photo = metier.valider_photo(b.photo)
+    for a in inv.appareils:
+        if not a.photo:
+            a.photo_sha256 = ""
             continue
-        voisins = [nom_onglet_plan(app.nom, inv.langue)] + [t for t in prevus[app.id] if t != titre]
-        indices = [wb.sheetnames.index(n) for n in voisins if n in wb.sheetnames and
-                   (n == voisins[0] or n in places or prevus[app.id].index(n) < prevus[app.id].index(titre))]
-        if indices:
-            _placer(wb, wb[titre], max(indices) + 1)
-    return grilles
+        a.photo = metier.valider_photo(a.photo)
+        empreinte = metier.empreinte_photo(a.photo)
+        if a.photo_sha256 and a.photo_sha256 != empreinte:
+            raise Erreur("FICHIERS_INVALIDES", f"La photo de l'appareil {a.nom} ne correspond plus à son empreinte.")
+        a.photo_sha256 = empreinte
 
 
-def _maj_grilles_tubes_ciblees(wb, inv, lot, boites_modifiees):
-    """Redessine seulement les onglets contenant les tubes modifiés."""
-    prevus = tous_onglets_tubes(inv)
-    boites = {b.id: b for b in inv.boites if b.id in boites_modifiees}
-    appareils = {a.id: a for a in inv.appareils}
-    titres = set()
-    for b in boites.values():
-        a = appareils[b.appareil]
-        niveau = niveau_grille(a, b)
-        titres.update(t for n, t in prevus.get(a.id, []) if n == niveau)
-    titres.update(texte(c.get("onglet")) for c in lot.grilles
-                  if c.get("colonnes_inconnues") or texte(c.get("valeur")) != texte(c.get("texte_ecrit")))
-    anciens = {texte(c.get("onglet")) for c in lot.grilles if texte(c.get("boite")) in boites_modifiees}
-    if not titres <= set(wb.sheetnames) or anciens - titres:
-        return _maj_feuilles_tubes(wb, inv, {texte(c.get("onglet")) for c in lot.grilles})
-    places = {t: wb.sheetnames.index(t) for t in titres}
-    for titre in titres:
-        wb.remove(wb[titre])
-    grilles = [c for c in lot.grilles if texte(c.get("onglet")) not in titres]
-    selection = {a: [(n, t) for n, t in niveaux if t in titres] for a, niveaux in prevus.items()}
-    for app in inv.appareils:
-        if selection.get(app.id):
-            _, cases = feuilles_tubes(wb, inv, app, selection)
-            grilles.extend(cases)
-    for titre in sorted(titres, key=places.get):
-        _placer(wb, wb[titre], min(places[titre], len(wb.sheetnames) - 1))
-    return grilles
+def construire_appareils(lot, base, inv, modifiees, revision, auteur):
+    """Refait à neuf les classeurs des appareils touchés, et eux seuls.
 
-
-def mettre_a_niveau_plans(dossier):
-    """Cryothèque.xlsx écrit par une version précédente : onglets libérés, titres renommables.
-
-    Retire le verrou de structure (l'équipe peut réordonner les onglets) et ajoute l'onglet
-    masqué _Titres avec les titres d'étage et les en-têtes de rack, déverrouillés. Aucune valeur
-    ne change ; un titre dont le texte ne correspond pas au plan recalculé est laissé de côté.
-    Renvoie True si le fichier a été modifié.
+    Un classeur est touché si ce qu'il montre a changé, si quelqu'un l'a modifié dans Excel, s'il est perdu ou
+    abîmé, ou s'il doit changer de nom ou de pièce. Renvoie (nouveaux {rôle: (chemin relatif, octets)}, registre,
+    cases, grilles) ; ces deux dernières décrivent tous les appareils, pour la page d'entrée.
     """
-    from openpyxl import Workbook
-    from openpyxl.styles import Protection
-    from . import stockage
+    _verifier_photos(inv)
+    racine = lot.racine or lot.dossier
+    suivi, jour = dict(base.suivi), date.today()
+    for o in [*inv.boites, *inv.racks]:
+        if o.id in modifiees or o.id not in suivi:
+            suivi[o.id] = (jour, auteur)
+    contenus = fichiers.contenus(inv)
+    cases_lues, grilles_lues = {}, {}
+    for lues, lignes in ((cases_lues, lot.cases), (grilles_lues, lot.grilles)):
+        for ligne in lignes:
+            lues.setdefault(ligne["role"], []).append(ligne)
+    nouveaux, registre, cases, grilles = {}, {}, [], []
+    for role, chemin in fichiers.chemins_prevus(inv, lot.registre, racine).items():
+        ident, ancien = fichiers.ident(role), lot.registre.get(role)
+        if (ancien and ancien["contenu"] == contenus[ident] and lot.empreintes.get(role) == ancien["empreinte"]
+                and role not in lot.ecarts and fichiers.plat(chemin) == fichiers.plat(ancien["chemin"])
+                and fichiers.plat(lot.chemins[role].relative_to(racine).as_posix()) == fichiers.plat(chemin)):
+            registre[role] = ancien
+            cases += cases_lues.get(role, ())
+            grilles += grilles_lues.get(role, ())
+            continue
+        octets, cases_app, grilles_app = fichiers.construire(inv, ident, chemin, revision, suivi)
+        nouveaux[role] = (chemin, octets)
+        registre[role] = fichiers.fiche(chemin, revision, octets, contenus[ident])
+        cases += cases_app
+        grilles += grilles_app
+    return nouveaux, registre, cases, grilles
 
-    def etat_mise_a_niveau(wb):
-        verrouille = bool(wb.security and wb.security.lockStructure)
-        try:
-            feuille(wb, "titres")
-            sans_titres = False
-        except Erreur:
-            sans_titres = True
-        try:
-            feuille(wb, "tubes_grilles")
-            sans_grilles = False
-        except Erreur:
-            sans_grilles = True
-        return verrouille, sans_titres, sans_grilles
 
-    stockage.exiger_aucune_transaction(dossier)
-    lot = lecture.lire(dossier)
-    if not any(etat_mise_a_niveau(lot.classeur("plans"))):
+def _photos_en_reserve(lot, inv):
+    """Photos de boîtes et d'appareils partis à la corbeille ou archivés : elles attendent dans Détails.xlsx."""
+    boites, appareils = {b.id for b in inv.boites}, {a.id for a in inv.appareils}
+    corbeille = {texte(l.get("objet")) for l in lot.corbeille}
+    connues = corbeille | {texte(l.get("id")) for _n, l in lot.lignes_boites}
+    return ({i: p for i, p in lot.photos_boites.items() if i in connues and i not in boites},
+            {i: p for i, p in lot.photos_appareils.items()
+             if i not in appareils and i in corbeille | set(inv.archives)})
+
+
+def _finir(wb, classeur, langue, ancien):
+    """Aide à jour, cellules et onglets protégés. Seules les demandes de mouvement s'écrivent à la main."""
+    if ancien:
+        noms = [n for n in schema.ONGLETS["lisez_moi"] if n in wb.sheetnames]
+        for ws in [wb[n] for n in noms]:
+            wb.remove(ws)
+            neuve = wb.create_sheet(schema.onglet("lisez_moi", langue), 0)
+            remplir_lisez_moi(neuve, textes.t("titre_" + dict(details="details", configuration="config")[classeur], langue),
+                              textes.lisez_moi(classeur, langue))
+        wb.active = 0
+    for ws in wb.worksheets:
+        proteger_feuille(ws, autoFilter=False)
+    if classeur == "details":
+        ouvrir_mouvements(feuille(wb, "mouvements"))
+    proteger_classeur(wb)
+
+
+def ajouts_anciens(lot):
+    """Colonnes et onglets que l'équipe avait ajoutés dans l'ancien Cryothèque.xlsx : lignes pour « À vérifier »."""
+    wb, chemin, res = classeur_rapide.valeurs(lot.octets["plans"]), lot.chemins["plans"], []
+    onglets = {n for noms in schema.ONGLETS.values() for n in noms} | set(ONGLETS_ANCIENS)
+    onglets |= {texte(x.get("onglet")) for x in [*lot.cases, *lot.grilles]}
+    plans = {f"{p} {a.nom}"[:31] for a in lot.inv.appareils for p in schema.ONGLETS["plan"]}
+    commun = dict(gravite="info", fichier=chemin.name, detecte_le=date.today(), resolu="non")
+    for ws in wb.worksheets:
+        lignes = list(ws.iter_rows(values_only=True))
+        if ws.title in schema.ONGLETS["boites"] and lignes:
+            connues = set(entetes(ws, schema.COLS_BOITES).values())
+            ident = entetes(ws, schema.COLS_BOITES).get("id")
+            for n, ligne in enumerate(lignes[1:], start=2):
+                for j, v in enumerate(ligne, start=1):
+                    if j not in connues and texte(v) and j <= len(lignes[0]) and texte(lignes[0][j - 1]):
+                        res.append(dict(commun, onglet=ws.title, cellule=f"{get_column_letter(j)}{n}",
+                                        objet=texte(ligne[ident - 1]) if ident else "",
+                                        probleme="Colonne ajoutée à l'onglet Boîtes", valeur=f"{texte(lignes[0][j - 1])} : {texte(v)}",
+                                        proposition="Reporter la valeur dans les remarques de la boîte"))
+        elif ws.title not in onglets | plans and any(texte(v) for ligne in lignes for v in ligne):
+            res.append(dict(commun, onglet=ws.title, cellule="A1", objet="", probleme="Onglet ajouté par l'équipe",
+                            valeur=ws.title, proposition="Le recopier dans un classeur à part : l'original est dans "
+                                                         "historique/sauvegardes"))
+    return res
+
+
+def convertir_ancien(dossier, auteur="Cryothèque"):
+    """Passe un inventaire d'avant à un dossier par pièce et un classeur par appareil, une seule fois.
+
+    L'enregistrement ordinaire fait tout : il vérifie qu'aucun classeur n'est ouvert, garde les anciens dans
+    historique/sauvegardes, puis publie les nouveaux d'un seul tenant. Renvoie vrai si la conversion a eu lieu."""
+    from . import application
+    if fichiers.lire_registre(lecture._chercher(Path(dossier), "details")) is not None:
         return False
-
-    with stockage.Verrou(dossier, "Cryothèque · mise à niveau", lot.delai_verrou, True) as verrou:
-        stockage.exiger_aucune_transaction(dossier)
-        lot = lecture.lire(dossier)
-        stockage.exiger_excel_ferme(lot.chemins)
-        wb = lot.classeur("plans")
-        verrouille, sans_titres, sans_grilles = etat_mise_a_niveau(wb)
-        if not verrouille and not sans_titres and not sans_grilles:
-            return False
-
-        from .application import consulter
-        inv = consulter(dossier)[1].apres
-        if sans_grilles:
-            grilles = _maj_feuilles_tubes(wb, inv, set())
-            ws = wb.create_sheet(schema.ONGLETS["tubes_grilles"][0 if inv.langue == "fr" else 1])
-            ecrire_tableau(ws, schema.COLS_TUBES_GRILLES, grilles, inv.langue)
-            ws.sheet_state = "hidden"
-        if sans_titres:
-            titres = []
-            for app in inv.appareils:
-                calcules = []
-                feuille_plan(Workbook(), inv, app, titres=calcules)
-                for t in calcules:
-                    ws_plan = wb[t["onglet"]] if t["onglet"] in wb.sheetnames else None
-                    if ws_plan is not None and texte(ws_plan[t["cellule"]].value) == texte(t["texte_ecrit"]):
-                        ws_plan[t["cellule"]].protection = Protection(locked=False)
-                        titres.append(t)
-            ws = wb.create_sheet(schema.ONGLETS["titres"][0 if inv.langue == "fr" else 1])
-            ecrire_tableau(ws, schema.COLS_TITRES, titres, inv.langue)
-            ws.sheet_state = "hidden"
-        wb.security = None
-
-        nouveaux = dict(lot.octets)
-        nouveaux["plans"] = _enregistrer(wb)
-        operation = f"OP-MISE-A-NIVEAU-{uuid.uuid4().hex[:12]}"
-        journal = [dict(date=datetime.now().isoformat(timespec="seconds"), auteur="Cryothèque",
-                        origine="logiciel", operation=operation, effet=1, objet=inv.id,
-                        adresse="", champ="mise à niveau du plan", avant="ancien format",
-                        apres="format courant")]
-        stockage.publier(lot, nouveaux, lot.reference, journal, operation, verrou)
-    return True
+    resultat = application.executer(dossier, lambda ctx: None, appliquer=True, auteur=auteur, origine="logiciel",
+                                    operation_id=f"OP-PIECES-{datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:8]}")
+    return bool(resultat.get("applique"))
 
 
 def mettre_a_niveau_numerotation(dossier):
     """Convertit une seule fois les coordonnées historiques en numérotation bas-vers-haut.
 
-    Le marqueur est écrit avec les trois classeurs par la publication transactionnelle
+    Le marqueur est écrit avec les classeurs par la publication transactionnelle
     commune. Elle refuse un classeur Excel ouvert et sauvegarde les originaux avant
     le premier remplacement.
     """
@@ -509,139 +304,6 @@ def mettre_a_niveau_numerotation(dossier):
     return bool(resultat.get("applique"))
 
 
-def _marquer_plans(wb, inv, revision, cases):
-    from modeles.generateur.edition import marquer_feuille
-    noms = {nom_onglet_plan(a.nom, inv.langue) for a in inv.appareils}
-    noms.update(texte(c.get("onglet")) for c in cases)
-    for nom in noms.intersection(wb.sheetnames):
-        marquer_feuille(wb[nom], revision)
-
-
-def construire_plans(lot, inv, modifiees, revision, auteur, retires=(), conserver_plans=False,
-                     boites_tubes_modifies=()):
-    """Renvoie (octets de Cryothèque.xlsx, texte des zones calculées des plans)."""
-    wb = lot.classeur("plans", sans=("cases", "titres", "tubes_grilles") if not conserver_plans else ("tubes_grilles",))
-    if conserver_plans:
-        cases = {texte(c.get("boite")): c for c in lot.cases if texte(c.get("boite")) in boites_tubes_modifies}
-        if (set(cases) != set(boites_tubes_modifies)
-                or any(c.get("onglet") not in wb.sheetnames or not c.get("cellule_tags") for c in cases.values())):
-            conserver_plans = False
-    if conserver_plans:
-        comptes = compter_tubes(inv)
-        boites = {b.id: b for b in inv.boites}
-        ws_boites = feuille(wb, "boites")
-        colonnes = entetes(ws_boites, schema.COLS_BOITES)
-        lignes_boites = {texte(ws_boites.cell(n, colonnes["id"]).value): n
-                         for n in range(2, ws_boites.max_row + 1)}
-        if not set(cases) <= set(lignes_boites):
-            raise Erreur("FICHIERS_INVALIDES", "Une boîte du plan manque dans l'onglet Boîtes.")
-        zones = {onglet: dict(cellules) for onglet, cellules in lot.reference["zones_plans"].items()}
-        for ident, case in cases.items():
-            b = boites[ident]
-            bas = texte_bas_boite(inv, b, comptes[ident])
-            ecrire_cellule(wb[case["onglet"]][case["cellule_tags"]], bas)
-            cellules = zones.setdefault(case["onglet"], {})
-            if bas:
-                cellules[case["cellule_tags"]] = bas
-            else:
-                cellules.pop(case["cellule_tags"], None)
-            _ecrire(ws_boites, lignes_boites[ident], colonnes["tubes"], inv.remplissage(b, comptes[ident]))
-        grilles = _maj_grilles_tubes_ciblees(wb, inv, lot, set(boites_tubes_modifies))
-        ancien = feuille(wb, "tubes_grilles")
-        index, titre = wb.index(ancien), ancien.title
-        wb.remove(ancien)
-        ws = wb.create_sheet(titre, index)
-        _ecrire_technique(ws, schema.COLS_TUBES_GRILLES, grilles, inv.langue)
-        poser(wb, inv, [c for c in lot.cases if c.get("onglet")], grilles, comptes)
-        _noter_retours(wb, inv, zones)
-        _marquer_plans(wb, inv, revision, lot.cases)
-        _technique(wb, revision, auteur, inv.nom, inv.id)
-        return _plans_ecrits(wb, zones)
-    comptes_tubes = compter_tubes(inv)
-    _maj_boites(feuille(wb, "boites"), inv, modifiees, auteur, comptes_tubes)
-    _maj_photos_boites(wb, lot, inv)
-    _maj_photos_appareils(wb, lot, inv)
-    _maj_racks(feuille(wb, "racks"), inv, retires)
-
-    onglets_plans = {texte(c.get("onglet")) for c in lot.cases}
-    # Un plan dont l'équipe a renommé l'onglet reprend son nom (le logiciel le retrouve par son titre).
-    for app in inv.appareils:
-        titre = nom_onglet_plan(app.nom, inv.langue)
-        if titre not in wb.sheetnames:
-            ws = onglet_plan_renomme(wb, app.nom, onglets_plans | {titre})
-            if ws is not None:
-                onglets_plans.discard(ws.title)
-                ws.title = titre
-                onglets_plans.add(titre)
-    # Plans d'un appareil renommé ou archivé : l'ancien onglet disparaît (il est recalculé).
-    actuels = {nom_onglet_plan(a.nom, inv.langue) for a in inv.appareils}
-    for titre in onglets_plans - actuels:
-        if titre in wb.sheetnames:
-            wb.remove(wb[titre])
-    onglets_plans &= actuels
-    cases, zones, cases_titres, titres = [], {}, set(), []
-    for app in inv.appareils:
-        titre = nom_onglet_plan(app.nom, inv.langue)
-        if titre in wb.sheetnames:
-            index = wb.sheetnames.index(titre)
-            wb.remove(wb[titre])
-        else:
-            # Juste après le dernier plan existant, même si l'équipe a réordonné les onglets.
-            places = [i for i, n in enumerate(wb.sheetnames) if n in onglets_plans or n in cases_titres]
-            index = 1 + max(places) if places else 1
-        nouvelles = feuille_plan(wb, inv, app, "Personne" if inv.langue == "fr" else "Person", titres, comptes_tubes)
-        cases_titres.add(titre)
-        ws = wb[titre]
-        _placer(wb, ws, index)
-        cases += nouvelles
-        zones[titre] = zones_calculees(ws, {c["cellule"] for c in nouvelles})
-
-    grilles = _maj_feuilles_tubes(wb, inv, {texte(c.get("onglet")) for c in lot.grilles})
-    tableaux = {"cases": (schema.COLS_CASES, cases), "titres": (schema.COLS_TITRES, titres),
-                "tubes_grilles": (schema.COLS_TUBES_GRILLES, grilles)}
-    for cle, construire in (("legende", lambda: feuille_legende(wb, inv)), ("cases", None), ("titres", None),
-                            ("tubes_grilles", None)):
-        try:
-            ancien = feuille(wb, cle)
-        except Erreur:  # classeur écrit avant l'onglet _Titres
-            ancien = None
-        if ancien is not None:
-            index, titre = wb.sheetnames.index(ancien.title), ancien.title
-            wb.remove(ancien)
-        else:
-            index, titre = len(wb.sheetnames), schema.ONGLETS[cle][0 if inv.langue == "fr" else 1]
-        if construire:
-            construire()
-        else:
-            ws = wb.create_sheet(titre)
-            _ecrire_technique(ws, *tableaux[cle], inv.langue)
-        _placer(wb, wb[titre], index)
-
-    poser(wb, inv, cases, grilles, comptes_tubes)
-    # Seuls les onglets fabriqués ici : ceux de l'équipe gardent leurs formules.
-    sans_formule(wb, cases_titres | {g["onglet"] for g in grilles}
-                 | {schema.ONGLETS[cle][0 if inv.langue == "fr" else 1] for cle in ("sommaire", "trouver", "legende")})
-    _noter_retours(wb, inv, zones)
-    presenter_plans(wb, [nom_onglet_plan(a.nom, inv.langue) for a in inv.appareils], cases, inv.langue, titres)
-    _marquer_plans(wb, inv, revision, cases)
-    _technique(wb, revision, auteur, inv.nom, inv.id)
-    return _plans_ecrits(wb, zones)
-
-
-def _noter_retours(wb, inv, zones):
-    """Le lien « Sommaire » de chaque plan est posé en dernier : il fait partie des textes du logiciel."""
-    for app in inv.appareils:
-        titre = nom_onglet_plan(app.nom, inv.langue)
-        if titre in wb.sheetnames:
-            zones.setdefault(titre, {})["A3"] = texte(wb[titre]["A3"].value)
-
-
-def _plans_ecrits(wb, zones):
-    octets = _enregistrer(wb)
-    retenir_textes_plans(octets, wb, zones)
-    return octets, zones
-
-
 # --- Détails.xlsx --------------------------------------------------------------
 
 def _migrer_cellules(ws, colonnes, anciennes, nouvelles):
@@ -659,7 +321,7 @@ def _migrer_cellules(ws, colonnes, anciennes, nouvelles):
 def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, revision, auteur,
                        mouvements=None, ajouts_mouvements=None, remplacer_corbeille=None,
                        remplacer_mouvements=None, ajouts_a_verifier=None, remplacer_a_verifier=None,
-                       remplacer_tubes=False, supprimer_tubes=(), migration=False):
+                       remplacer_tubes=False, supprimer_tubes=(), migration=False, registre=None):
     wb = lot.classeur("details")
     L = inv.langue
 
@@ -863,7 +525,15 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
         derniere = _ajouter(ws, pos, derniere, ligne)
     _ajuster_filtre(ws, derniere)
 
+    for nom, photos in zip(("media_boites", "media_appareils"), _photos_en_reserve(lot, inv)):
+        if nom in wb.sheetnames:
+            wb.remove(wb[nom])
+        poser_photos(wb, nom, photos)
+        if photos:
+            wb[nom].sheet_state = "veryHidden"
+    feuille_fichiers(wb, registre or {}, L)
     _technique(wb, revision, auteur, inv.nom, inv.id)
+    _finir(wb, "details", L, lot.ancien)
     return _enregistrer(wb)
 
 
@@ -1124,4 +794,5 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
             lambda l: _cle_id(l) + [("groupe", normaliser(l.get("groupe")))], retires)
 
     _technique(wb, revision, auteur, inv.nom, inv.id)
+    _finir(wb, "configuration", L, lot.ancien)
     return _enregistrer(wb)

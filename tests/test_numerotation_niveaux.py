@@ -15,6 +15,7 @@ from programme.erreurs import Erreur
 from programme.excel import mettre_a_niveau_numerotation
 from programme.lecture import entetes, feuille, texte
 from programme.numerotation import convertir_ancienne_numerotation
+from tests import aides
 
 
 def ancien_inventaire(dossier, langue="fr"):
@@ -91,7 +92,7 @@ class NumerotationNiveaux(unittest.TestCase):
                        if p.is_dir() and not p.name.startswith(".")]
         self.assertEqual(len(sauvegardes), 1)
         for role, chemin in self.chemins.items():
-            self.assertEqual((sauvegardes[0] / chemin.name).read_bytes(), avant[role])
+            self.assertEqual((sauvegardes[0] / chemin.relative_to(self.dossier)).read_bytes(), avant[role])
         self.assertFalse(mettre_a_niveau_numerotation(self.dossier))
         self.assertEqual(len([p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
                              if p.is_dir() and not p.name.startswith(".")]), 1)
@@ -151,7 +152,8 @@ class NumerotationNiveaux(unittest.TestCase):
 
     def test_refuse_un_classeur_ouvert_sans_ecriture_ni_sauvegarde(self):
         avant = {role: chemin.read_bytes() for role, chemin in self.chemins.items()}
-        marque = self.chemins["plans"].with_name(f"~${self.chemins['plans'].name}")
+        ouvert = aides.plans(self.dossier)
+        marque = ouvert.with_name(f"~${ouvert.name}")
         marque.write_text("test", encoding="utf-8")
         with self.assertRaises(Erreur) as erreur:
             mettre_a_niveau_numerotation(self.dossier)
@@ -214,13 +216,13 @@ class NumerotationNiveaux(unittest.TestCase):
         self.assertGreaterEqual(position_basse, 0)
         self.assertLess(position_haute, position_basse)
 
-        wb = load_workbook(self.chemins["plans"], data_only=True)
+        wb = load_workbook(aides.plans(self.dossier, "AZOTE"), data_only=True)
         cases = list(wb["_Cases"].iter_rows(min_row=2, values_only=True))
         haut = next(l for l in cases if l[9] == "BX-CANNE-HAUT")
         bas = next(l for l in cases if l[9] == "BX-CANNE-BAS")
         self.assertEqual(haut[6], 4)
         self.assertEqual(bas[6], 1)
-        plan = wb["Plan AZOTE"]
+        plan = wb["Plan"]
         self.assertLess(coordinate_to_tuple(haut[1])[0], coordinate_to_tuple(bas[1])[0])
 
     def test_conversion_bilingue(self):

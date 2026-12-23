@@ -156,8 +156,15 @@ class Copies:
 
     def signature(self):
         """Change dès qu'un classeur est enregistré, par Cryothèque ou par Excel ; ne lit pas leur contenu."""
-        return "|".join(f"{s.st_mtime_ns}:{s.st_size}" for s in
-                        (p.stat() for _, p in sorted(lecture.chemins(self.source).items())))
+        def etat(p):
+            try:
+                s = p.stat()
+                return f"{s.st_mtime_ns}:{s.st_size}"
+            except FileNotFoundError:
+                return "absent"
+        # Une empreinte courte : avec un classeur par appareil, la liste complète gonflerait les réglages.
+        return hashlib.sha256("|".join(etat(p) for _, p in sorted(lecture.chemins(self.source).items()))
+                              .encode()).hexdigest()
 
     def a_faire(self):
         r = self.reglages()
@@ -206,7 +213,7 @@ class Copies:
         self.regler(dossier=str(dossier), signature="", choisi=time.time(), faite=0, erreur="")
 
     def extraire(self, nom):
-        """Les trois classeurs d'une copie, prêts pour la page d'import, qui montre l'aperçu avant de remplacer."""
+        """Les classeurs d'une copie, prêts pour la page d'import, qui montre l'aperçu avant de remplacer."""
         archive = self.rangement() / nom if NOM.fullmatch(nom) and self.reglages().get("dossier") else None
         if not archive or not archive.is_file():
             raise Erreur("INTROUVABLE", "Cette copie n'existe plus.")
@@ -214,7 +221,7 @@ class Copies:
         try:
             with zipfile.ZipFile(archive) as z, zipfile.ZipFile(sortie, "w") as petite:
                 attendues = json.loads(z.read("manifeste.json"))["fichiers"]
-                for fichier in (n for n in z.namelist() if n in sauvegarde.NOMS_CLASSEURS):
+                for fichier in (n for n in z.namelist() if sauvegarde.est_classeur(n)):
                     octets = z.read(fichier)
                     if hashlib.sha256(octets).hexdigest() != attendues[fichier]:
                         raise ValueError(fichier)

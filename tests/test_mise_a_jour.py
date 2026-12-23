@@ -6,11 +6,8 @@ import os
 import socket
 import subprocess
 import tempfile
-import threading
 import unittest
 import zipfile
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,11 +16,6 @@ from outils.site_demo import inventaire
 from programme import __version__, ressources
 from programme import mise_a_jour as maj
 from programme.erreurs import Erreur
-
-
-class SansJournal(SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
 
 
 def version(source, cible, date, invalide=False):
@@ -48,10 +40,6 @@ class MiseAJour(unittest.TestCase):
         (cls.base / maj.CANAUX["essai"]).mkdir()
         cls.original = construire.construire_pyz(cls.base / "original.pyz")
         cls.labo = inventaire.creer(cls.base / "labo")
-        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), partial(SansJournal, directory=str(cls.base)))
-        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
-        cls.addClassCleanup(cls.serveur.server_close)
-        cls.addClassCleanup(cls.serveur.shutdown)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -62,9 +50,14 @@ class MiseAJour(unittest.TestCase):
         self.suivi = maj.Suivi(self.labo)
         self.suivi.pyz = self.pyz
         self.suivi.en_marche = maj.edition(self.pyz)
-        self.source = patch.dict(os.environ, CRYOTHEQUE_SOURCE_MAJ=f"http://127.0.0.1:{self.serveur.server_port}/")
-        self.source.start()
-        self.addCleanup(self.source.stop)
+        self.lectures = []
+        source = patch.object(maj, "_ouvrir", side_effect=self.ouvrir)
+        source.start()
+        self.addCleanup(source.stop)
+
+    def ouvrir(self, nom, canal="stable"):
+        self.lectures.append(nom)
+        return open(self.base / maj.CANAUX[canal] / nom, "rb")
 
     def publier(self, date="2001-01-01T00:00:00Z", invalide=False, canal="stable"):
         publication = self.base / maj.CANAUX[canal]
@@ -125,6 +118,53 @@ class MiseAJour(unittest.TestCase):
             verrou.unlink()
         self.suivi.agir(dict(action="automatique", actif=False))
         self.assertFalse(autre.reglages()["automatique"])
+
+    def test_essayee_sur_ce_poste_avant_d_entrer_dans_le_dossier_partage(self):
+        """Le dossier de l'équipe ne reçoit qu'un programme éprouvé, et rien ne traîne ensuite."""
+        self.publier()
+        self.suivi.rechercher()
+        vus, reel = [], maj.essayer
+        with patch.object(maj, "essayer", side_effect=lambda pyz, d: (vus.append((Path(pyz), sorted(
+                p.name for p in self.logiciel.iterdir()))), reel(pyz, d))):
+            self.suivi.installer()
+        (essaye, presents), = vus
+        self.assertNotIn(self.logiciel, essaye.parents)
+        self.assertEqual(presents, sorted([maj.PROGRAMME, maj.VERROU]))
+        self.assertFalse(essaye.exists())
+        self.assertEqual(sorted(p.name for p in self.logiciel.iterdir()), sorted([maj.PROGRAMME, maj.PRECEDENT, maj.REGLAGES]))
+
+    def test_copie_tronquee_par_le_reseau(self):
+        self.publier()
+        self.suivi.rechercher()
+        with patch.object(maj.shutil, "copyfile", side_effect=lambda s, c: Path(c).write_bytes(Path(s).read_bytes()[:1000])):
+            with self.assertRaises(Erreur):
+                self.suivi.installer()
+        self.assertEqual(maj.edition(self.pyz)["date"], "2000-01-01T00:00:00Z")
+        self.assertEqual([p.name for p in self.logiciel.iterdir()], [maj.PROGRAMME])
+
+    def test_un_collegue_l_a_deja_installee(self):
+        self.publier()
+        self.suivi.rechercher()
+        version(self.original, self.pyz, "2001-01-01T00:00:00Z")
+        self.suivi.installer()
+        self.assertEqual(self.lectures, [maj.FICHE])        # rien n'est téléchargé une seconde fois
+        self.assertTrue(self.suivi.etat()["a_relancer"])
+
+    def test_ne_revient_pas_a_une_version_qui_ne_lit_plus_les_classeurs(self):
+        version(self.original, self.logiciel / maj.PRECEDENT, "1999-01-01T00:00:00Z", invalide=True)
+        with self.assertRaises(Erreur) as refus:
+            self.suivi.revenir()
+        self.assertIn("précédente ne sait pas lire", refus.exception.message)
+        self.assertEqual(maj.edition(self.pyz)["date"], "2000-01-01T00:00:00Z")
+        self.assertFalse((self.logiciel / maj.VERROU).exists())
+        with patch.object(self.suivi, "_demarrer", return_value=False), contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(self.suivi.relancer(1, False))
+        self.assertEqual(maj.edition(self.pyz)["date"], "2000-01-01T00:00:00Z")
+
+    def test_programme_deja_compile(self):
+        with zipfile.ZipFile(self.original) as z:
+            noms = set(z.namelist())
+        self.assertLessEqual({n + "c" for n in noms if n.endswith(".py") and n != "__main__.py"}, noms)
 
     def test_relance_et_retour_si_le_demarrage_echoue(self):
         for invalide in (False, "demarrage"):

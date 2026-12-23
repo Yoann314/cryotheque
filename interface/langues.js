@@ -791,7 +791,6 @@ Object.assign(TEXTES.en, {
   "Cette position est occupée.": "This position is occupied.",
   "Choisissez une boîte, puis une position.": "Choose a box, then a position.",
   "La corbeille est vide.": "The trash is empty.",
-  "Un classeur est ouvert dans Excel : consultation seulement. Fermez-le pour modifier.": "A workbook is open in Excel: read-only mode. Close it to make changes.",
   "À trancher avant de pouvoir modifier :": "Resolve these before editing:",
   "Modifié dans Excel depuis la dernière fois :": "Changed in Excel since last time:",
   "Intégrer ces changements": "Apply these changes",
@@ -960,8 +959,6 @@ Object.assign(TEXTES.en, {
   "Fichier": "File",
   "Exporter": "Export",
   "Importation…": "Importing…",
-  "Les trois classeurs actuels seront sauvegardés automatiquement. L'action pourra être annulée dans cette session.":
-    "The current three workbooks will be backed up automatically. You can undo this replacement during the current session.",
   "La grille a changé pendant le calcul. Relancez l'aperçu.": "The grid changed during calculation. Preview it again.",
   "L'inventaire ou la grille a changé. Vérifiez le nouvel aperçu avant de confirmer.":
     "The inventory or grid changed. Review the new preview before confirming.",

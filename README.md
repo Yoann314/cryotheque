@@ -165,7 +165,7 @@ Command names and messages are in French. The full reference is in [the guide fo
 
 ## Your data stays yours
 
-- Everything is saved in three Excel files that you can read without the program.
+- One folder per room, one Excel file per device. `Cryotheque.xlsx` finds any box or tube, even without the program.
 - There is no account and no cloud inventory. The program checks GitHub for updates without sending lab data.
   You can turn automatic checks and installation off in the Updates menu.
 - Put the folder on a shared drive and several people can use it. Each action is saved at once. If two people save at

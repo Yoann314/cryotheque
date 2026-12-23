@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from programme import api, application, historique, initialisation, lecture, metier, stockage
 from programme.cli import main
 from programme.erreurs import Erreur
+from tests import aides
 
 
 class CopieIndependante(unittest.TestCase):
@@ -61,7 +62,7 @@ class CopieIndependante(unittest.TestCase):
             self.assertEqual(metadata["inventaire_id"], copie.inv.id)
             self.assertEqual(metadata["inventaire_nom"], "Bêta")
             self.assertEqual(metadata["revision"], copie.revision)
-            self.assertEqual(metadata["classeur"], role)
+            self.assertEqual(metadata["classeur"], role.partition(":")[0])
         self.assertTrue(any(l["champ"] == "copie indépendante" for l in stockage.lire_journal(self.copie)))
         self.assertEqual(lecture.lire(self.source).inv.id, identite_source)
         self.assertEqual({chemin.relative_to(self.source).as_posix(): chemin.read_bytes()
@@ -103,13 +104,14 @@ class CopieIndependante(unittest.TestCase):
         self.assertEqual(main(["dupliquer", "--dossier", str(self.source), "--vers", str(self.copie)]), 0)
         self.assertNotEqual(lecture.lire(self.copie).inv.id, lecture.lire(self.source).inv.id)
 
-    def test_copie_un_classeur_de_plans_place_dans_le_dossier_parent(self):
-        plans = self.source / "Cryothèque.xlsx"
-        plans.rename(self.racine / plans.name)
+    def test_copie_les_pieces_placees_dans_le_dossier_parent(self):
+        for nom in ("Cryothèque.xlsx", "Sans pièce"):
+            (self.source / nom).rename(self.racine / nom)
 
         initialisation.dupliquer(self.source, self.copie)
 
         self.assertTrue((self.copie / "Cryothèque.xlsx").is_file())
+        self.assertTrue((self.copie / "Sans pièce" / "FIFI.xlsx").is_file())
         self.assertEqual(len(application.consulter(self.copie)[1].apres.boites), 8)
 
     def test_commande_cli_restaure_l_historique_du_dossier_selectionne(self):
@@ -128,7 +130,8 @@ class CopieIndependante(unittest.TestCase):
         self.assertEqual(metier.adresse(restauree, bx17), "FIFI-2-3-1-4")
 
     def test_refuse_une_saisie_excel_non_synchronisee(self):
-        wb = load_workbook(self.source / "Cryothèque.xlsx")
+        chemin = aides.plans(self.source)
+        wb = load_workbook(chemin)
         ws = wb["Boîtes"]
         entetes = [cell.value for cell in ws[1]]
         colonne_id = entetes.index("ID") + 1
@@ -136,7 +139,7 @@ class CopieIndependante(unittest.TestCase):
         ligne = next(row for row in range(2, ws.max_row + 1)
                      if ws.cell(row, colonne_id).value == "BX17")
         ws.cell(ligne, colonne_contenu, "Saisie en attente")
-        wb.save(self.source / "Cryothèque.xlsx")
+        wb.save(chemin)
 
         with self.assertRaises(Erreur) as erreur:
             initialisation.dupliquer(self.source, self.copie)

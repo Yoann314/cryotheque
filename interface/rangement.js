@@ -127,7 +127,7 @@ function barreExport(portee, imprimerFn) {
     h("button", { onclick: () => exporter("xlsx", portee), title: "Liste des tubes + un plan par boîte" }, "Excel"),
     h("button", { onclick: () => exporter("csv", portee) }, "CSV"),
     Object.keys(portee || {}).length === 0
-      ? h("button", { onclick: () => exporter("archive"), title: "Copie complète des trois classeurs Cryothèque" }, "Archive Cryothèque") : null,
+      ? h("button", { onclick: () => exporter("archive"), title: "Copie complète de tous les classeurs Excel" }, "Archive Cryothèque") : null,
     h("button", { onclick: () => ouvrirTableur(portee), title: "Modifier comme dans Excel" }, "Tableur"));
 }
 

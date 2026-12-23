@@ -9,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 
 from modeles.generateur import schema
 from modeles.generateur.demos import labo_fictif
-from modeles.generateur.ecriture import construire_classeur_plans
+from modeles.generateur.ecriture import construire_classeur_appareil
 from programme import classeur_rapide
 
 
@@ -73,13 +73,13 @@ class ClasseurRapide(unittest.TestCase):
 
     def test_labo_fictif(self):
         inv, _ = labo_fictif()
-        donnees = octets(construire_classeur_plans(inv))
+        donnees = octets(construire_classeur_appareil(inv, inv.appareils[0].id)[0])
         self.comparer(donnees)
         self.comparer(comme_excel(donnees))
 
     def test_onglets_techniques_vides_a_l_ouverture_et_ecrits_directement(self):
         inv, _ = labo_fictif()
-        donnees = octets(construire_classeur_plans(inv))
+        donnees = octets(construire_classeur_appareil(inv, inv.appareils[0].id)[0])
         titre = schema.ONGLETS["cases"][0]
         wb = classeur_rapide.modifiable(donnees, {titre})
         self.assertIsNone(wb[titre]["A1"].value)

@@ -41,7 +41,7 @@ def mesurer(nombre, excel=False):
             debut = perf_counter()
             ecrire_inventaire(inv, dossier)
             mesures["creation_excel_secondes"] = round(perf_counter() - debut, 4)
-            chemins = list(Path(dossier).glob("*.xlsx"))
+            chemins = [p for motif in ("*.xlsx", "*/*.xlsx") for p in Path(dossier).glob(motif)]
             mesures["excel_octets"] = sum(p.stat().st_size for p in chemins)
             debut = perf_counter()
             for chemin in chemins:

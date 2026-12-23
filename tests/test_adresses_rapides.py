@@ -14,6 +14,14 @@ class AdressesRapides(unittest.TestCase):
             appareil = fab.appareil_tiroirs("Congélateur au nom très long" + suffixe, "-20 °C", [1])
             boite = fab.boite(appareil, (None, None, 1, 1), "Essai", detaillee=True)
         noms = [titre for niveaux in tous_onglets_tubes(inv).values() for _, titre in niveaux]
+        self.assertEqual(noms, ["Tubes tiroir 1"] * 2)      # un classeur par appareil
+        nom = "Un étage au nom vraiment très long"
+        a = fab.appareil_vertical("Vertical", "-80 °C", [dict(capacite=1, racks={1: "GR01"}) for _ in range(2)])
+        for e in inv.etages:
+            if e.appareil == a.id:
+                e.nom = nom
+                fab.boite(a, (e.numero, 1, 1, 1), "Essai", detaillee=True)
+        noms = [titre for _, titre in tous_onglets_tubes(inv)[a.id]]
         self.assertEqual(len(set(n.casefold() for n in noms)), 2)
         self.assertTrue(all(len(n) <= 31 for n in noms))
 

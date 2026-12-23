@@ -15,6 +15,7 @@ from unittest import mock
 
 from openpyxl import load_workbook
 
+from tests import aides
 from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
 from programme import application, metier, recherche, stockage
@@ -45,7 +46,10 @@ class Base(unittest.TestCase):
         return application.executer(self.d, op, appliquer=True, auteur="test", **kw)
 
     def octets(self):
-        return {p.name: p.read_bytes() for p in self.d.glob("*.xlsx")}
+        return aides.octets(self.d)
+
+    def plans(self, appareil=None):
+        return aides.plans(self.d, appareil)
 
     def excel(self, nom, modification):
         """Simule une personne qui modifie un classeur dans Excel."""
@@ -55,17 +59,11 @@ class Base(unittest.TestCase):
 
     def case(self, adresse):
         """(onglet, cellule) de la case du plan pour une adresse."""
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
-        inv = self.etat().apres
-        app, cle = metier.lire_adresse(inv, adresse)
-        for l in wb["_Cases"].iter_rows(min_row=2, values_only=True):
-            if l[3] == app.id and tuple(l[4:8]) == cle:
-                return l[0], l[1]
-        raise AssertionError(adresse)
+        return aides.case(self.d, adresse)[1:]
 
     def taper_plan(self, adresse, valeur):
         onglet, cellule = self.case(adresse)
-        self.excel("Cryothèque.xlsx", lambda wb: wb[onglet].__setitem__(cellule, valeur))
+        self.excel(self.plans(), lambda wb: wb[onglet].__setitem__(cellule, valeur))
 
     def taper_boites(self, ident, colonne, valeur):
         def f(wb):
@@ -74,7 +72,7 @@ class Base(unittest.TestCase):
             for ligne in ws.iter_rows(min_row=2):
                 if ligne[titres.index("ID")].value == ident:
                     ligne[titres.index(colonne)].value = valeur
-        self.excel("Cryothèque.xlsx", f)
+        self.excel(self.plans(), f)
 
     def conflits(self):
         return [c["type"] for c in self.etat().conflits]
@@ -113,7 +111,7 @@ class Operations(Base):
         self.assertEqual(tube["Adresse"], "FIFI-2-4-1-2:B7")
         self.assertEqual(tube["Tags hérités"], "Équipe B, LEC2")
         onglet, cellule = self.case("FIFI-2-4-1-2")
-        self.assertEqual(load_workbook(self.d / "Cryothèque.xlsx")[onglet][cellule].value, "RB1")
+        self.assertEqual(load_workbook(self.plans())[onglet][cellule].value, "RB1")
         journal = stockage.lire_journal(self.d)
         self.assertTrue(any(l["objet"] == "TU42" and l["apres"] == "FIFI-2-4-1-2:B7" for l in journal))
         self.assertEqual(len(list((self.d / "historique" / "sauvegardes").glob("*_OP-*"))), 1)
@@ -165,12 +163,12 @@ class Operations(Base):
             for ligne in ws.iter_rows(min_row=2):
                 if ligne[ids].value == "BX17":
                     ws.cell(row=ligne[0].row, column=col, value="note perso")
-        self.excel("Cryothèque.xlsx", ajouter)
+            wb.create_sheet("Calculs")["A1"] = 3
+        self.d = aides.ancien(tempfile.mkdtemp(prefix="cryo-ancien-"))
+        self.excel(self.plans(), ajouter)
         self.appliquer(lambda c: metier.deplacer(c.inv, "BX17", "FIFI-2-4-1-2") and None)
-        ws = load_workbook(self.d / "Cryothèque.xlsx")["Boîtes"]
-        titres = [c.value for c in ws[1]]
-        ligne = next(dict(zip(titres, l)) for l in ws.iter_rows(min_row=2, values_only=True) if "BX17" in l)
-        self.assertEqual(ligne["Ma colonne"], "note perso")
+        lignes = application.consulter(self.d)[0].a_verifier
+        self.assertEqual([(l["objet"], l["valeur"]) for l in lignes[-2:]], [("BX17", "Ma colonne : note perso"), (None, "Calculs")])
 
 
 class SaisiesExcel(Base):
@@ -188,13 +186,14 @@ class SaisiesExcel(Base):
         self.taper_boites("BX17", "Tags", "LEC2, Bruno")
         onglet, cellule = self.case("FIFI-2-3-1-4")
         dessous = cellule.rstrip("0123456789") + str(int(cellule.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) + 1)
-        self.assertIn("TAGS_PLAN", self.conflits())
-        self.appliquer(resolutions={f"{onglet}!{dessous}": "tableau"})
+        # Sans témoin de la dernière écriture, un ancien inventaire ne sait pas lequel des deux a changé.
+        ref = aides.reference(self.plans(), onglet, dessous)
+        self.appliquer(resolutions={ref: "tableau"} if self.conflits() else None)
         self.coherent()
         self.assertEqual(self.boite("BX17").contenu, "RB1 ter")
         self.assertEqual(self.boite("BX17").tags, ["LEC2", "Bruno"])
         onglet, cellule = self.case("FIFI-2-3-1-4")
-        self.assertEqual(load_workbook(self.d / "Cryothèque.xlsx")[onglet][cellule].value, "RB1 ter")
+        self.assertEqual(load_workbook(self.plans())[onglet][cellule].value, "RB1 ter")
 
     def test_conflit_jamais_tranche_seul(self):
         self.taper_plan("FIFI-2-3-1-4", "RB2")
@@ -222,7 +221,7 @@ class SaisiesExcel(Base):
             ids = [c.value for c in ws[1]].index("ID")
             n = next(l[0].row for l in ws.iter_rows(min_row=2) if l[ids].value == "BX17")
             ws.delete_rows(n)
-        self.excel("Cryothèque.xlsx", supprimer)
+        self.excel(self.plans(), supprimer)
         self.assertEqual(self.conflits(), ["LIGNE_DISPARUE"])
         self.appliquer(resolutions={"BX17": "retirer"})
         self.coherent()
@@ -239,7 +238,7 @@ class SaisiesExcel(Base):
             for k, v in dict(Appareil="fifi", Étage=1, Rack=4, Tiroir=2, Place=1,
                              Contenu="Boîte notée au tableau", Tags="Zoé").items():
                 ws.cell(row=n, column=titres.index(k) + 1, value=v)
-        self.excel("Cryothèque.xlsx", ligne)
+        self.excel(self.plans(), ligne)
         r = self.etat()
         self.assertEqual(r.conflits, [])
         self.assertTrue(any("Zoé" in a for a in r.avertissements))
@@ -248,7 +247,7 @@ class SaisiesExcel(Base):
         contenus = [b.contenu for b in self.etat().apres.boites]
         self.assertIn("Boîte notée au plan", contenus)
         self.assertEqual(contenus.count("Boîte notée au tableau"), 1)
-        ws = load_workbook(self.d / "Cryothèque.xlsx")["Boîtes"]
+        ws = load_workbook(self.plans())["Boîtes"]
         self.assertEqual(sum("Boîte notée au tableau" in l for l in ws.iter_rows(values_only=True)), 1)
 
     def test_deux_boites_a_la_meme_place(self):
@@ -259,9 +258,9 @@ class SaisiesExcel(Base):
         self.appliquer(lambda c: metier.taguer(c.inv, ["BX17"], ["Alice"]) and None)
         onglet, cellule = self.case("FIFI-2-3-1-4")
         dessous = cellule.rstrip("0123456789") + str(int(cellule.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) + 1)
-        wb = load_workbook(self.d / "Cryothèque.xlsx")
+        wb = load_workbook(self.plans())
         self.assertFalse(wb[onglet][dessous].protection.locked)
-        self.excel("Cryothèque.xlsx", lambda wb: wb[onglet].__setitem__(dessous, "Alice · Projet bleu"))
+        self.excel(self.plans(), lambda wb: wb[onglet].__setitem__(dessous, "Alice · Projet bleu"))
         self.assertEqual(self.conflits(), [])
         self.appliquer()
         self.coherent()
@@ -271,12 +270,19 @@ class SaisiesExcel(Base):
         self.appliquer(lambda c: metier.taguer(c.inv, ["BX17"], ["Alice"]) and None)
         onglet, cellule = self.case("FIFI-2-3-1-4")
         dessous = cellule.rstrip("0123456789") + str(int(cellule.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) + 1)
-        self.excel("Cryothèque.xlsx", lambda wb: wb[onglet].__setitem__(dessous, "Alice · Plan"))
+        self.excel(self.plans(), lambda wb: wb[onglet].__setitem__(dessous, "Alice · Plan"))
         self.taper_boites("BX17", "Tags", "Alice, Tableau")
         self.assertIn("TAGS_PLAN", self.conflits())
-        self.appliquer(resolutions={f"{onglet}!{dessous}": "plan"})
+        self.appliquer(resolutions={aides.reference(self.plans(), onglet, dessous): "plan"})
         self.coherent()
         self.assertEqual(self.boite("BX17").tags, ["Alice", "Plan"])
+
+
+class SaisiesAncienFormat(SaisiesExcel):
+    """Les mêmes saisies dans un inventaire d'avant : elles sont intégrées, puis les classeurs sont convertis."""
+
+    def setUp(self):
+        self.d = aides.ancien(tempfile.mkdtemp(prefix="cryo-ancien-"))
 
 
 class VerrousEtReprise(Base):
@@ -292,11 +298,21 @@ class VerrousEtReprise(Base):
         self.assertEqual(self.octets(), avant)
 
     def test_excel_ouvert(self):
-        for marque in ("~$Cryothèque.xlsx", ".~lock.Détails.xlsx#"):
-            (self.d / marque).write_text("")
+        plan = self.plans()
+        for marque in (plan.with_name(f"~${plan.name}"), self.d / ".~lock.Détails.xlsx#"):
+            marque.write_text("")
             self.refus("EXCEL_OUVERT")
-            (self.d / marque).unlink()
+            marque.unlink()
         self.deplacer()
+
+    def test_page_d_entree_ouverte_ne_bloque_rien(self):
+        temoin = self.d / "~$Cryothèque.xlsx"
+        temoin.write_text("")
+        avant = (self.d / "Cryothèque.xlsx").read_bytes()
+        r = self.deplacer()
+        self.assertTrue(r["applique"])
+        self.assertTrue(any("Cryothèque.xlsx" in a for a in r["avertissements"]))
+        self.assertEqual((self.d / "Cryothèque.xlsx").read_bytes(), avant)
 
     def test_verrou_d_un_autre(self):
         with stockage.Verrou(self.d, "Alice"):

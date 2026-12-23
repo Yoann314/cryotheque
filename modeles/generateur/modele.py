@@ -7,7 +7,7 @@ positions et remplissage, à partir d'objets identifiés par un ID stable.
 from __future__ import annotations  # « X | None » avec Python 3.9
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from . import catalogue
@@ -305,6 +305,15 @@ class Inventaire:
         return self.gabarits_boites.get(ident) or gabarit_boite(ident)
 
     # --- recherche ---------------------------------------------------------
+    def de_appareil(self, ident):
+        """Vue réduite à un seul appareil. Les objets sont partagés : ne rien y modifier."""
+        boites = [b for b in self.boites if b.appareil == ident]
+        ids = {b.id for b in boites}
+        return replace(self, appareils=[a for a in self.appareils if a.id == ident], boites=boites,
+                       tubes=[t for t in self.tubes if t.boite in ids],
+                       **{k: [o for o in getattr(self, k) if o.appareil == ident]
+                          for k in ("etages", "racks", "tiroirs", "contenants", "objets_poses")})
+
     def appareil(self, ident):
         return next(a for a in self.appareils if a.id == ident)
 

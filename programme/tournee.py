@@ -1,6 +1,6 @@
 """Tournée : le téléphone emporte une copie de l'inventaire là où il n'y a pas de réseau, et rapporte ses mouvements.
 
-Au départ, l'ordinateur prépare les trois classeurs. Le téléphone y fait tourner le même programme et note chaque
+Au départ, l'ordinateur prépare les classeurs. Le téléphone y fait tourner le même programme et note chaque
 action (Journal). Au retour, l'ordinateur les refait dans l'ordre sur l'inventaire du jour (rejouer) : en une seule
 écriture, après un aperçu où la personne voit ce qui a changé entre-temps.
 Le chiffrement du trajet se fait dans les deux navigateurs (interface/tournee.js), avec la clé gardée ici.
@@ -15,7 +15,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import lecture_rapide, metier, mise_a_jour, stockage
+from . import fichiers, lecture_rapide, metier, mise_a_jour, stockage
 from .erreurs import Erreur
 
 FICHIER = "tournees.json"
@@ -92,12 +92,13 @@ def _archive(fichiers):
 
 
 def preparer(dossier):
-    """Les trois classeurs, relus sans écriture en cours, et le numéro de la tournée."""
+    """Tous les classeurs, relus sans écriture en cours, et le numéro de la tournée."""
     stockage.exiger_aucune_transaction(dossier)
-    inv = lecture_rapide.consulter(dossier)[1].apres
+    lot, r = lecture_rapide.consulter(dossier)
+    inv = r.apres
     ident = f"{datetime.now():%Y%m%d}-{secrets.token_hex(4)}"
     maintenant = datetime.now().astimezone().isoformat(timespec="seconds")
-    classeurs = [(p.name, p.read_bytes()) for p in sorted(Path(dossier).glob("*.xlsx")) if not p.name.startswith(("~$", "."))]
+    classeurs = sorted(fichiers.portables(lot).items())
     fiche = dict(id=ident, inventaire=inv.id, nom=inv.nom or "Cryothèque", prepare=maintenant)
     contenu = _archive(classeurs)
     etat(dossier)

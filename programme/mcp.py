@@ -44,7 +44,7 @@ _TOUS = [
     _outil("cryo_calcul", "Fait un calcul sans rien écrire : placement, suggestions, tri, plan d'urgence, lecture d'un fichier… (voir cryo_actions).",
            {"calcul": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True}}, ("calcul",), True),
     _outil("cryo_excel", "Montre une feuille d'un classeur telle qu'elle est dans Excel. Sans feuille, liste les classeurs et leurs feuilles.",
-           {"classeur": {"type": "string", "enum": ["plans", "details", "configuration"]}, "feuille": {"type": "string"},
+           {"classeur": {"type": "string", "description": "Nom d'un appareil, « accueil », « details » ou « configuration »."}, "feuille": {"type": "string"},
             "debut": {"type": "integer", "minimum": 1, "description": "Première ligne (300 lignes à la fois)."}}, (), True),
     _outil("cryo_plan", "Montre le plan et l'occupation d'un appareil.",
            {"appareil": {"type": "string"}}, ("appareil",), True),
@@ -155,7 +155,7 @@ def _ecrire(dossier, auteur, action, parametres, args, session=None):
 def _excel(dossier, args):
     if not args.get("feuille"):
         return vue_excel.classeurs(dossier)
-    f = vue_excel.feuille(dossier, args.get("classeur") or "plans", str(args["feuille"]), args.get("debut") or 1)
+    f = vue_excel.feuille(dossier, args.get("classeur") or "", str(args["feuille"]), args.get("debut") or 1)
     lettres = {c["n"]: c["lettre"] for c in f["colonnes"]}
     return {"classeur": f["classeur"], "feuille": f["feuille"], "debut": f["debut"], "fin": f["fin"], "total": f["total"],
             "cellules": {f"{lettres[c[0]]}{ligne['n']}": c[1] for ligne in f["lignes"] for c in ligne["cellules"]

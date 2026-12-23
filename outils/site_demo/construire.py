@@ -79,10 +79,10 @@ def construire(vers):
     with tempfile.TemporaryDirectory() as provisoire:
         labo = inventaire.creer(Path(provisoire) / "labo")
         with zipfile.ZipFile(vers / "inventaire.zip", "w", zipfile.ZIP_DEFLATED) as z:
-            for f in sorted(Path(labo).glob("*.xlsx")):
-                z.write(f, f.name)
+            for f in sorted(f for m in ("*.xlsx", "*/*.xlsx") for f in Path(labo).glob(m)):
+                z.write(f, f.relative_to(labo).as_posix())
         (vers / "index.html").write_text(page(lecture.lire(labo).inv.id), encoding="utf-8")
-        complet = distribution.construire_pyz(Path(provisoire) / "programme.pyz")
+        complet = distribution.construire_pyz(Path(provisoire) / "programme.pyz", compiles=False)
         with zipfile.ZipFile(complet) as source, zipfile.ZipFile(vers / "programme.zip", "w", zipfile.ZIP_DEFLATED) as z:
             for nom in source.namelist():
                 # Les pages sont déjà dans le site : le programme n'a besoin que du catalogue d'objets.

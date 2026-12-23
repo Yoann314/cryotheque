@@ -1,7 +1,7 @@
-"""Lecture des trois classeurs d'un inventaire vers le modèle en mémoire.
+"""Lecture des classeurs d'un inventaire vers le modèle en mémoire : un par appareil, Détails et Configuration.
 
-Les colonnes sont reconnues par leur libellé (toutes langues, casse et accents
-tolérés). Rien n'est écrit ici.
+Les inventaires d'avant (tous les plans dans un seul Cryothèque.xlsx) se lisent toujours. Les colonnes sont
+reconnues par leur libellé (toutes langues, casse et accents tolérés). Rien n'est écrit ici.
 """
 
 from __future__ import annotations  # « X | None » avec Python 3.9
@@ -10,21 +10,25 @@ import hashlib
 import json
 import re
 import unicodedata
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from threading import Lock
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from modeles.generateur import catalogue, schema
 from modeles.generateur.ecriture import NOMS_ANCIENS, NOMS_FICHIERS
 from modeles.generateur.modele import (Appareil, Boite, Contenant, Etage, Inventaire, ObjetPose, Rack, Tag, Tiroir,
                                        Tube)
 
-from . import classeur_rapide
+from . import classeur_rapide, fichiers
 from .erreurs import Erreur
 
-ROLES = ("plans", "details", "configuration")
+ROLES = ("plans", "details", "configuration")     # inventaires d'avant : trois classeurs
+SOUS_DOSSIERS = ("Cryothèque (logiciel)", "Cryotheque (software)")
 
 
 def normaliser(texte):
@@ -242,29 +246,42 @@ def dossier_inventaire(dossier):
     return sous[0] if len(sous) == 1 else dossier
 
 
-def chemins(dossier):
-    """Chemins des trois classeurs, en français ou en anglais.
+def _chercher(dossier, role):
+    i = ROLES.index(role)
+    candidats = _candidats(dossier, i)
+    if role == "plans":
+        candidats += _candidats(dossier.parent, i)
+    trouve = next((c for c in candidats if c.exists()), None)
+    if not trouve:
+        raise Erreur("FICHIERS_INVALIDES", f"« {NOMS_FICHIERS['fr'][i]} » introuvable dans {dossier}.")
+    return trouve
 
-    Cryothèque.xlsx peut se trouver dans le dossier parent (disposition « plans à part ») ;
-    les deux autres classeurs restent toujours dans le dossier du logiciel.
-    """
+
+def disposition(dossier):
+    """(chemins, registre, dossier de l'équipe). Registre vide : inventaire d'avant, aux plans réunis."""
     dossier = Path(dossier)
-    res = {}
-    for i, role in enumerate(ROLES):
-        candidats = _candidats(dossier, i)
-        if role == "plans":
-            candidats += _candidats(dossier.parent, i)
-        trouve = next((c for c in candidats if c.exists()), None)
-        if not trouve:
-            raise Erreur("FICHIERS_INVALIDES",
-                         f"« {NOMS_FICHIERS['fr'][i]} » introuvable dans {dossier}.")
-        res[role] = trouve
-    return res
+    details = _chercher(dossier, "details")
+    registre = fichiers.lire_registre(details)
+    if registre is None:
+        trouves = {role: details if role == "details" else _chercher(dossier, role) for role in ROLES}
+        return trouves, {}, trouves["plans"].parent
+    racine = fichiers.racine_equipe(dossier, registre, [NOMS_FICHIERS[L][0] for L in ("fr", "en")], SOUS_DOSSIERS)
+    return {"details": details, "configuration": _chercher(dossier, "configuration"),
+            **fichiers.localiser(racine, registre)}, registre, racine
+
+
+def chemins(dossier):
+    """{rôle: chemin} des classeurs de l'inventaire : Détails, Configuration et un par appareil.
+
+    Un appareil dont le classeur a disparu garde son chemin attendu. Dans un inventaire d'avant, le rôle
+    « plans » désigne Cryothèque.xlsx, qui peut se trouver dans le dossier parent.
+    """
+    return disposition(dossier)[0]
 
 
 def lire_parametres_configuration(dossier):
     """Lit les réglages nécessaires au verrou sans ouvrir les plans ni les tubes."""
-    chemin = chemins(dossier)["configuration"]
+    chemin = _chercher(Path(dossier), "configuration")
     try:
         wb = load_workbook(chemin, read_only=True, data_only=True)
     except Exception as e:
@@ -285,7 +302,7 @@ class Lot:
     inv: Inventaire
     revision: int
     lignes_boites: list = field(default_factory=list)  # [(n° de ligne, dict brut)]
-    cases: list = field(default_factory=list)          # dicts de _Cases + valeur_plan
+    cases: list = field(default_factory=list)          # dicts de _Cases + valeur_plan, feuille, role
     grilles: list = field(default_factory=list)        # dicts de _Tubes + valeur (onglets « Tubes … »)
     corbeille: list = field(default_factory=list)
     mouvements: list = field(default_factory=list)
@@ -297,6 +314,16 @@ class Lot:
     photos_boites: dict = field(default_factory=dict)  # {ID boîte: data URI}
     photos_appareils: dict = field(default_factory=dict)  # {ID appareil: data URI}
     delai_verrou: int = 15
+    registre: dict = field(default_factory=dict)       # {rôle: fiche} ; vide pour un inventaire d'avant
+    racine: Path | None = None                         # dossier de l'équipe, qui contient les pièces
+    suivi: dict = field(default_factory=dict)          # {ID boîte ou rack: (modifié le, modifié par)}
+    ecarts: dict = field(default_factory=dict)         # {rôle: (état, message)} des classeurs à refaire
+    zones: dict = field(default_factory=dict)          # {onglet: ({cellule: écrit}, {cellule: lu})} des plans retouchés
+
+    @property
+    def ancien(self):
+        """Vrai pour la disposition d'avant : tous les plans dans Cryothèque.xlsx."""
+        return not self.registre
 
     def classeur(self, role, sans=()):
         """Classeur openpyxl complet, rouvert depuis les octets lus. Les onglets `sans` (clés de schema.ONGLETS)
@@ -310,10 +337,251 @@ def _version_entiere(valeur):
     return int(chiffre) if re.fullmatch(r"[0-9]{1,20}", chiffre) else None
 
 
+def _technique(classeur, nom):
+    t = {texte(k): v for k, v in feuille(classeur, "technique").iter_rows(min_row=2, max_col=2, values_only=True)}
+    if t.get("format") != "Cryothèque":
+        raise Erreur("FICHIERS_INVALIDES", f"{nom} n'est pas un classeur Cryothèque.")
+    version = _version_entiere(t.get("version_schema"))
+    if version not in (schema.ANCIENNE_VERSION, schema.VERSION_SCHEMA):
+        plus = " Mettez Cryothèque à jour sur cet ordinateur." if (version or 0) > schema.VERSION_SCHEMA else ""
+        raise Erreur("FICHIERS_INVALIDES", f"{nom} : version de format {t.get('version_schema')} inconnue.{plus}")
+    return t
+
+
+def _extraire(plans, prefixe="", appareils=None):
+    """Tout ce qu'un classeur de plans contient, avec les valeurs actuelles de ses cases.
+
+    prefixe : nom du classeur, placé devant celui des onglets pour qu'un repère désigne une seule case.
+    appareils : inventaire d'avant, dont les onglets ont pu être renommés par l'équipe.
+    """
+    lignes_cases = [c for _, c in lire_tableau(feuille(plans, "cases"), schema.COLS_CASES)]
+    try:
+        lignes_titres = [t for _, t in lire_tableau(feuille(plans, "titres"), schema.COLS_TITRES)]
+    except Erreur:  # classeur écrit avant l'onglet _Titres
+        lignes_titres = []
+    connus = {texte(c.get("onglet")) for c in lignes_cases}
+    reels = {}
+    for c in lignes_cases if appareils else ():
+        onglet = texte(c.get("onglet"))
+        if onglet in reels or onglet in plans.sheetnames:
+            continue
+        nom = appareils.get(texte(c.get("appareil")))
+        ws = onglet_plan_renomme(plans, nom, connus | set(reels.values())) if nom else None
+        if ws is not None:
+            reels[onglet] = ws.title
+
+    def onglet_reel(nom):
+        nom = texte(nom)
+        return reels.get(nom, nom if nom in plans.sheetnames else None)
+
+    def repere(nom):
+        return f"{prefixe} › {nom}" if prefixe else nom
+
+    cases = []
+    for c in lignes_cases:
+        reel, cellule = onglet_reel(c.get("onglet")), texte(c.get("cellule"))
+        c["onglet_present"] = reel is not None
+        c["valeur_plan"] = texte(plans[reel][cellule].value) if reel else None
+        cellule_tags = texte(c.get("cellule_tags"))
+        c["valeur_tags"] = texte(plans[reel][cellule_tags].value) if reel and cellule_tags else None
+        c["feuille"], c["onglet"] = reel or texte(c.get("onglet")), repere(texte(c.get("onglet")))
+        cases.append(c)
+
+    # Grilles de tubes : la valeur actuelle de chaque case.
+    try:
+        lignes_grilles = [g for _, g in lire_tableau(feuille(plans, "tubes_grilles"), schema.COLS_TUBES_GRILLES)]
+    except Erreur:  # classeur écrit avant les onglets de tubes
+        lignes_grilles = []
+    grilles = []
+    tableaux_grilles = {}
+    for g in lignes_grilles:
+        onglet = texte(g.get("onglet"))
+        g["onglet_present"] = onglet in plans.sheetnames
+        if not g["onglet_present"]:
+            raise Erreur("FICHIERS_INVALIDES", f"Onglet de tubes absent : {repere(onglet)}. Restaurez son nom avant de continuer.")
+        g["feuille"], g["onglet"] = onglet, repere(onglet)
+        cellule = texte(g.get("cellule"))
+        if not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", cellule):
+            raise Erreur("FICHIERS_INVALIDES", f"Repère de tube invalide : {onglet}.")
+        g["valeur"] = texte(plans[onglet][cellule].value)
+        g["saisies_tableau"] = {}
+        if g["onglet_present"] and texte(g.get("tableau")):
+            try:
+                refs = json.loads(texte(g["tableau"]))
+                if not isinstance(refs, dict) or any(
+                        not isinstance(k, str) or not (k in ("nom", "tags") or k.startswith("champ:"))
+                        or not isinstance(ref, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", ref)
+                        for k, ref in refs.items()):
+                    raise ValueError("Repères invalides")
+                g["saisies_tableau"] = {k: texte(plans[onglet][ref].value) for k, ref in refs.items()}
+                if refs:
+                    cle_tableau = (onglet, texte(g.get("boite")))
+                    tableau = tableaux_grilles.setdefault(cle_tableau, dict(colonnes=0, lignes=[]))
+                    tableau["colonnes"] = max(tableau["colonnes"], *(plans[onglet][ref].column for ref in refs.values()))
+                    tableau["lignes"].append((g, plans[onglet][next(iter(refs.values()))].row))
+            except (ValueError, TypeError, KeyError) as e:
+                raise Erreur("FICHIERS_INVALIDES", f"Repères de tableau invalides : {onglet}.") from e
+        grilles.append(g)
+
+    # Une colonne ajoutée à droite d'un tableau ne doit pas disparaître à la publication.
+    largeurs = {onglet: plans[onglet].max_column for onglet in {cle[0] for cle in tableaux_grilles}}
+    for (onglet, _), tableau in tableaux_grilles.items():
+        ws = plans[onglet]
+        entete = min(rang for _, rang in tableau["lignes"]) - 1
+        colonne = tableau["colonnes"] + 1
+        trouves = []
+        while colonne <= largeurs[onglet] and texte(ws.cell(entete, colonne).value):
+            nom = texte(ws.cell(entete, colonne).value)
+            valeurs = [(ws.cell(rang, colonne).coordinate, texte(ws.cell(rang, colonne).value), g.get("tube"))
+                       for g, rang in tableau["lignes"] if texte(ws.cell(rang, colonne).value)]
+            trouves.extend(dict(cellule=ref, valeur=f"{nom} : {val}", objet=ident) for ref, val, ident in valeurs)
+            if not valeurs:
+                trouves.append(dict(cellule=ws.cell(entete, colonne).coordinate, valeur=nom))
+            colonne += 1
+        if trouves:
+            tableau["lignes"][0][0]["colonnes_inconnues"] = trouves
+
+    titres = []
+    for t in lignes_titres:
+        reel = onglet_reel(t.get("onglet"))
+        if reel:
+            titres.append(dict(t, valeur=plans[reel][texte(t.get("cellule"))].value))
+    return dict(cases=cases, grilles=grilles, titres=titres,
+                racks=[l for _, l in lire_tableau(feuille(plans, "racks"), schema.COLS_RACKS)],
+                boites=lire_tableau(feuille(plans, "boites"), schema.COLS_BOITES),
+                photos_boites=lire_photos_boites(plans), photos_appareils=lire_photos_appareils(plans))
+
+
+_extraits = OrderedDict()   # chemin → (repère du fichier, octets, empreinte, technique, extrait)
+_verrou_extraits = Lock()
+
+
+def _textes(octets):
+    """{onglet: {cellule: texte}} des onglets visibles d'un classeur d'appareil."""
+    classeur = classeur_rapide.valeurs(octets)
+    caches = {n for cle in ("boites", "racks", "cases", "titres", "tubes_grilles", "technique", "listes")
+              for n in schema.ONGLETS[cle]} | {"media_boites", "media_appareils"}
+    res = {}
+    for nom in classeur.sheetnames:
+        if nom not in caches:
+            res[nom] = {f"{get_column_letter(j)}{i}": texte(v)
+                        for i, ligne in enumerate(classeur[nom].iter_rows(values_only=True), 1)
+                        for j, v in enumerate(ligne, 1) if v is not None and texte(v)}
+    return res
+
+
+def _analyser(octets, nom):
+    w = classeur_rapide.valeurs(octets)
+    t = _technique(w, nom)
+    if normaliser(t.get("classeur")) != "appareil":
+        raise Erreur("FICHIERS_INVALIDES", f"{nom} n'est pas le classeur d'un appareil.")
+    return t, _extraire(w, texte(t.get("fichier")) or Path(nom).stem)
+
+
+def _lire_classeur(chemin):
+    """(octets, empreinte, technique, extrait), gardés en mémoire tant que le fichier ne change pas."""
+    cle, marque = str(chemin), fichiers.repere(chemin)
+    with _verrou_extraits:
+        connu = _extraits.get(cle)
+        if connu and connu[0] == marque:
+            _extraits.move_to_end(cle)
+            return connu[1:]
+    octets = Path(chemin).read_bytes()
+    resultat = (octets, empreinte(octets), *_analyser(octets, Path(chemin).name))
+    retenir_classeur(chemin, marque, resultat)
+    return resultat
+
+
+def retenir_classeur(chemin, marque, resultat):
+    with _verrou_extraits:
+        _extraits[str(chemin)] = (marque, *resultat)
+        _extraits.move_to_end(str(chemin))
+        while len(_extraits) > 400:
+            _extraits.popitem(last=False)
+
+
+def _copie_ecrite(dossier, role, fiche):
+    """Ce que le logiciel a écrit en dernier pour ce rôle : la copie de contrôle, sinon une sauvegarde."""
+    from .stockage import retrouver_octets
+    octets = retrouver_octets(dossier, role, fiche["empreinte"])
+    return None if octets is None else (octets, fiche["empreinte"], *_analyser(octets, Path(fiche["chemin"]).name))
+
+
+def _saisies(extrait):
+    """Ce que l'équipe a tapé dans un classeur, en clair, pour ne rien perdre en silence."""
+    res = [c["valeur_plan"] for c in extrait["cases"] if c["valeur_plan"] and c["valeur_plan"] != texte(c.get("contenu_ecrit"))]
+    res += [g["valeur"].split("\n")[0] for g in extrait["grilles"] if g["valeur"] and g["valeur"] != texte(g.get("texte_ecrit"))]
+    return res
+
+
+def _octets_du_disque(chemin):
+    try:
+        octets = Path(chemin).read_bytes()
+        return octets, empreinte(octets)
+    except OSError:
+        return None
+
+
+def _lire_appareil(dossier, role, chemin, fiche, inv_id):
+    """Classeur d'un appareil. Absent, abîmé, remplacé ou décalé : on lit ce que le logiciel avait écrit et on le dit.
+
+    Renvoie (octets sur le disque ou None, empreinte ou None, extrait, écart ou None, zones retouchées)."""
+    nom, etat, detail, lu, sur_disque = Path(fiche["chemin"]).name, None, "", None, None
+    try:
+        lu = _lire_classeur(chemin)
+        sur_disque = lu[:2]
+        t = lu[2]
+        if texte(t.get("inventaire_id")) != inv_id or texte(t.get("appareil_id")) != fichiers.ident(role):
+            etat, detail = "etranger", f"« {nom} » a été remplacé par un autre classeur."
+        elif _version_entiere(t.get("revision")) != fiche["revision"]:
+            etat, detail = "ancien", f"« {nom} » a été remplacé par une version plus ancienne."
+    except FileNotFoundError:
+        etat, detail = "absent", f"« {fiche['chemin']} » a disparu : il sera refait au prochain enregistrement."
+    except Erreur:
+        etat, detail = "decale", f"Des onglets de « {nom} » ont été renommés ou supprimés."
+        sur_disque = sur_disque or _octets_du_disque(chemin)
+    except Exception:
+        etat, detail = "illisible", f"« {nom} » ne s'ouvre plus."
+        sur_disque = _octets_du_disque(chemin)
+    if etat is None and lu[1] == fiche["empreinte"]:
+        return *lu[:2], lu[3], None, {}
+    ecrit = _copie_ecrite(dossier, role, fiche)
+    zones = {}
+    if etat is None and ecrit:
+        ouvertes = {}
+        for liste in (ecrit[3]["cases"], ecrit[3]["grilles"], ecrit[3]["titres"]):
+            for x in liste:
+                refs = [texte(x.get("cellule")), texte(x.get("cellule_tags"))]
+                refs += json.loads(texte(x.get("tableau")) or "{}").values() if x.get("tableau") else ()
+                ouvertes.setdefault(x.get("feuille") or texte(x.get("onglet")), set()).update(refs)
+        manquants = attendus = 0
+        prefixe = texte(lu[2].get("fichier")) or Path(nom).stem
+        textes_actuels = _textes(lu[0])
+        for onglet, textes_ecrits in _textes(ecrit[0]).items():
+            libres, actuels = ouvertes.get(onglet, set()), textes_actuels.get(onglet, {})
+            fixes = {k: v for k, v in textes_ecrits.items() if k not in libres}
+            attendus += len(fixes)
+            manquants += sum(1 for k, v in fixes.items() if actuels.get(k) != v)
+            zones[f"{prefixe} › {onglet}"] = (fixes, {k: v for k, v in actuels.items() if k not in libres})
+        if manquants >= 3 and manquants * 5 > attendus:
+            etat, detail = "decale", f"Des lignes ou des colonnes de « {nom} » ont été déplacées."
+    if etat is None:
+        return *lu[:2], lu[3], None, zones
+    if ecrit is None:
+        raise Erreur("FICHIERS_INVALIDES", f"{detail} Aucune copie n'en a été gardée : remettez le fichier "
+                     f"« {fiche['chemin']} », ou restaurez une sauvegarde.")
+    if etat != "absent":
+        saisies = _saisies(lu[3]) if lu and etat != "etranger" else []
+        detail += " Son contenu n'a pas été lu ; le logiciel peut le refaire." + (
+            f" Saisies trouvées dedans, à reporter : {', '.join(f'« {s} »' for s in saisies[:8])}." if saisies else "")
+    return *(sur_disque or (None, None)), ecrit[3], (etat, detail), {}
+
+
 def lire(dossier):
     dossier = Path(dossier)
-    p = chemins(dossier)
-    octets = {role: chemin.read_bytes() for role, chemin in p.items()}
+    p, registre, racine = disposition(dossier)
+    roles = ("details", "configuration") if registre else ROLES
+    octets = {role: p[role].read_bytes() for role in roles}
     try:
         wb = {role: classeur_rapide.valeurs(o) for role, o in octets.items()}
     except Exception as e:  # fichier tronqué ou illisible
@@ -321,55 +589,51 @@ def lire(dossier):
 
     tech = {}
     for role, w in wb.items():
-        t = {texte(k): v for k, v in feuille(w, "technique").iter_rows(min_row=2, max_col=2, values_only=True)}
-        if t.get("format") != "Cryothèque":
-            raise Erreur("FICHIERS_INVALIDES", f"{p[role].name} n'est pas un classeur Cryothèque.")
-        role_declare = normaliser(t.get("classeur"))
-        if role_declare != role:
+        t = tech[role] = _technique(w, p[role].name)
+        if normaliser(t.get("classeur")) != role:
             raise Erreur("FICHIERS_INVALIDES", f"{p[role].name} : rôle déclaré « {texte(t.get('classeur')) or 'vide'} » "
-                         f"au lieu de « {role} ». Choisissez les trois classeurs du même inventaire.")
-        if _version_entiere(t.get("version_schema")) != schema.VERSION_SCHEMA:
-            raise Erreur("FICHIERS_INVALIDES",
-                         f"{p[role].name} : version de format {t.get('version_schema')} inconnue.")
-        tech[role] = t
+                         f"au lieu de « {role} ». Choisissez les classeurs du même inventaire.")
+        if _version_entiere(t.get("version_schema")) != (schema.VERSION_SCHEMA if registre else schema.ANCIENNE_VERSION):
+            raise Erreur("FICHIERS_INVALIDES", f"{p[role].name} : version de format {t.get('version_schema')} inattendue. "
+                         "Choisissez les classeurs du même inventaire.")
 
     identites = {role: texte(t.get("inventaire_id")) for role, t in tech.items()}
     absent = next((role for role, ident in identites.items() if not ident), None)
     if absent:
         raise Erreur("FICHIERS_INVALIDES", f"{p[absent].name} : identifiant d'inventaire vide. "
                      "Aucune écriture n'est permise avant réparation du jeu de fichiers.")
-    identite_plans = identites["plans"]
-    differents = [role for role, ident in identites.items() if ident != identite_plans]
+    maitre = roles[0]
+    differents = [role for role, ident in identites.items() if ident != identites[maitre]]
     if differents:
         noms = ", ".join(p[role].name for role in differents)
-        raise Erreur("FICHIERS_INVALIDES", f"{noms} ne porte(nt) pas le même identifiant que {p['plans'].name}. "
-                     "Choisissez les trois classeurs du même inventaire.")
+        raise Erreur("FICHIERS_INVALIDES", f"{noms} ne porte(nt) pas le même identifiant que {p[maitre].name}. "
+                     "Choisissez les classeurs du même inventaire.")
 
     langues = {role: normaliser(t.get("langue")) for role, t in tech.items()}
-    langue_plans = langues["plans"]
-    if langue_plans not in ("fr", "en"):
-        raise Erreur("FICHIERS_INVALIDES", f"{p['plans'].name} : langue inconnue « {texte(tech['plans'].get('langue'))} ».")
-    langues_differentes = [role for role, langue in langues.items() if langue != langue_plans]
+    langue = langues[maitre]
+    if langue not in ("fr", "en"):
+        raise Erreur("FICHIERS_INVALIDES", f"{p[maitre].name} : langue inconnue « {texte(tech[maitre].get('langue'))} ».")
+    langues_differentes = [role for role, autre in langues.items() if autre != langue]
     if langues_differentes:
         noms = ", ".join(p[role].name for role in langues_differentes)
-        raise Erreur("FICHIERS_INVALIDES", f"{noms} n'a/ont pas la même langue que {p['plans'].name}.")
+        raise Erreur("FICHIERS_INVALIDES", f"{noms} n'a/ont pas la même langue que {p[maitre].name}.")
 
     revisions = {role: _version_entiere(t.get("revision")) for role, t in tech.items()}
     revision_invalide = next((role for role, revision in revisions.items()
                               if not isinstance(revision, int) or revision < 0), None)
     if revision_invalide:
         raise Erreur("FICHIERS_INVALIDES", f"{p[revision_invalide].name} : révision de publication invalide.")
-    revision_plans = revisions["plans"]
-    revisions_differentes = [role for role, revision in revisions.items() if revision != revision_plans]
+    revision_publication = revisions[maitre]
+    attendues = {role: registre[role]["revision"] if role in registre else revision_publication for role in roles}
+    revisions_differentes = [role for role in roles if revisions[role] != attendues[role]]
     if revisions_differentes:
         noms = ", ".join(p[role].name for role in revisions_differentes)
-        raise Erreur("FICHIERS_INVALIDES", f"La révision de {noms} ne correspond pas à {p['plans'].name}. "
+        raise Erreur("FICHIERS_INVALIDES", f"La révision de {noms} ne correspond pas à {p[maitre].name}. "
                      "Les classeurs ne forment pas une publication complète.")
 
-    t = tech["plans"]
-    revision_publication = revision_plans
+    t = tech[maitre]
     inv = Inventaire(id=texte(t.get("inventaire_id")), nom=texte(t.get("inventaire_nom")),
-                     langue=langue_plans, revision=revision_publication)
+                     langue=langue, revision=revision_publication)
 
     conf = wb["configuration"]
     parametres = [l for _, l in lire_tableau(feuille(conf, "inventaire"), schema.COLS_INVENTAIRE)]
@@ -426,113 +690,56 @@ def lire(dossier):
     _lire_glossaire(conf, inv)
     _lire_palettes(conf, inv)
 
-    plans = wb["plans"]
-    photos_boites = lire_photos_boites(plans)
-    photos_appareils = lire_photos_appareils(plans)
+    empreintes = {role: empreinte(o) for role, o in octets.items()}
+    ecarts, zones = {}, {}
+    if registre:
+        extraits = []
+        for role, fiche in registre.items():
+            if not fichiers.est_appareil(role):
+                continue
+            octets[role], empreintes[role], extrait, ecart, touchees = _lire_appareil(dossier, role, p[role], fiche, inv.id)
+            extraits.append((role, extrait))
+            zones.update(touchees)
+            if ecart:
+                ecarts[role] = ecart
+    else:
+        extraits = [("plans", _extraire(wb["plans"], appareils={a.id: a.nom for a in inv.appareils}))]
+
+    # Chaque lecture reçoit ses propres lignes : celles gardées en mémoire servent aux suivantes.
+    photos_boites = lire_photos_boites(wb["details"])
+    photos_appareils = lire_photos_appareils(wb["details"])
+    lignes_boites, cases, grilles, titres, suivi = [], [], [], [], {}
     appareils = {normaliser(a.nom): a.id for a in inv.appareils}
-    for _, l in lire_tableau(feuille(plans, "racks"), schema.COLS_RACKS):
-        app = appareils.get(normaliser(l.get("appareil")))
-        if not app:
-            continue
-        gab = next((g["id"] for g in inv.gabarits_racks.values()
-                    if normaliser(g["nom"]) == normaliser(l.get("gabarit"))), "GR04")
-        inv.racks.append(Rack(texte(l.get("id")), texte(l.get("nom")), app, entier(l.get("etage")),
-                              entier(l.get("position")), gab, tags=liste_tags(l.get("tags")),
-                              heriter_tags=cle_valeur("oui_non", l.get("heriter_tags"), "oui") == "oui",
-                              couleur=texte(l.get("couleur")), remarques=texte(l.get("remarques"))))
-
-    lignes_boites = lire_tableau(feuille(plans, "boites"), schema.COLS_BOITES)
-
-    lignes_cases = [c for _, c in lire_tableau(feuille(plans, "cases"), schema.COLS_CASES)]
-    try:
-        lignes_titres = [t for _, t in lire_tableau(feuille(plans, "titres"), schema.COLS_TITRES)]
-    except Erreur:  # classeur écrit avant l'onglet _Titres
-        lignes_titres = []
-    # Onglets de plan renommés par l'équipe : on lit le plan sous son nouveau nom.
-    connus = {texte(c.get("onglet")) for c in lignes_cases}
-    reels = {}
-    for c in lignes_cases:
-        onglet = texte(c.get("onglet"))
-        if onglet in reels or onglet in plans.sheetnames:
-            continue
-        app = inv.appareil(texte(c.get("appareil")))
-        ws = onglet_plan_renomme(plans, app.nom, connus | set(reels.values())) if app else None
-        if ws is not None:
-            reels[onglet] = ws.title
-
-    def onglet_reel(nom):
-        nom = texte(nom)
-        return reels.get(nom, nom if nom in plans.sheetnames else None)
-
-    cases = []
-    for c in lignes_cases:
-        reel, cellule = onglet_reel(c.get("onglet")), texte(c.get("cellule"))
-        c["onglet_present"] = reel is not None
-        c["valeur_plan"] = texte(plans[reel][cellule].value) if reel else None
-        cellule_tags = texte(c.get("cellule_tags"))
-        c["valeur_tags"] = texte(plans[reel][cellule_tags].value) if reel and cellule_tags else None
-        cases.append(c)
-
-    # Grilles de tubes des cuves d'azote : la valeur actuelle de chaque case.
-    try:
-        lignes_grilles = [g for _, g in lire_tableau(feuille(plans, "tubes_grilles"), schema.COLS_TUBES_GRILLES)]
-    except Erreur:  # classeur écrit avant les onglets de tubes
-        lignes_grilles = []
-    grilles = []
-    tableaux_grilles = {}
-    for g in lignes_grilles:
-        onglet = texte(g.get("onglet"))
-        g["onglet_present"] = onglet in plans.sheetnames
-        if not g["onglet_present"]:
-            raise Erreur("FICHIERS_INVALIDES", f"Onglet de tubes absent : {onglet}. Restaurez son nom avant de continuer.")
-        cellule = texte(g.get("cellule"))
-        if not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", cellule):
-            raise Erreur("FICHIERS_INVALIDES", f"Repère de tube invalide : {onglet}.")
-        g["valeur"] = texte(plans[onglet][cellule].value)
-        g["saisies_tableau"] = {}
-        if g["onglet_present"] and texte(g.get("tableau")):
-            try:
-                refs = json.loads(texte(g["tableau"]))
-                if not isinstance(refs, dict) or any(
-                        not isinstance(k, str) or not (k in ("nom", "tags") or k.startswith("champ:"))
-                        or not isinstance(ref, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", ref)
-                        for k, ref in refs.items()):
-                    raise ValueError("Repères invalides")
-                g["saisies_tableau"] = {k: texte(plans[onglet][ref].value) for k, ref in refs.items()}
-                if refs:
-                    cle_tableau = (onglet, texte(g.get("boite")))
-                    tableau = tableaux_grilles.setdefault(cle_tableau, dict(colonnes=0, lignes=[]))
-                    tableau["colonnes"] = max(tableau["colonnes"], *(plans[onglet][ref].column for ref in refs.values()))
-                    tableau["lignes"].append((g, plans[onglet][next(iter(refs.values()))].row))
-            except (ValueError, TypeError, KeyError) as e:
-                raise Erreur("FICHIERS_INVALIDES", f"Repères de tableau invalides : {onglet}.") from e
-        grilles.append(g)
-
-    # Une colonne ajoutée à droite d'un tableau ne doit pas disparaître à la publication.
-    largeurs = {onglet: plans[onglet].max_column for onglet in {cle[0] for cle in tableaux_grilles}}
-    for (onglet, _), tableau in tableaux_grilles.items():
-        ws = plans[onglet]
-        entete = min(rang for _, rang in tableau["lignes"]) - 1
-        colonne = tableau["colonnes"] + 1
-        trouves = []
-        while colonne <= largeurs[onglet] and texte(ws.cell(entete, colonne).value):
-            nom = texte(ws.cell(entete, colonne).value)
-            valeurs = [(ws.cell(rang, colonne).coordinate, texte(ws.cell(rang, colonne).value), g.get("tube"))
-                       for g, rang in tableau["lignes"] if texte(ws.cell(rang, colonne).value)]
-            trouves.extend(dict(cellule=ref, valeur=f"{nom} : {val}", objet=ident) for ref, val, ident in valeurs)
-            if not valeurs:
-                trouves.append(dict(cellule=ws.cell(entete, colonne).coordinate, valeur=nom))
-            colonne += 1
-        if trouves:
-            tableau["lignes"][0][0]["colonnes_inconnues"] = trouves
+    for role, e in extraits:
+        lignes_boites += [(n, dict(l)) for n, l in e["boites"]]
+        cases += [dict(c, role=role) for c in e["cases"]]
+        grilles += [dict(g, role=role) for g in e["grilles"]]
+        titres += e["titres"]
+        photos_boites.update(e["photos_boites"])
+        photos_appareils.update(e["photos_appareils"])
+        for l in [*e["racks"], *(l for _n, l in e["boites"])]:
+            if texte(l.get("id")):
+                suivi[texte(l["id"])] = (jour(l.get("modifie_le")), texte(l.get("modifie_par")))
+        for l in e["racks"]:
+            # Le nom de l'appareil a pu changer dans Configuration.xlsx : le classeur dit de quel appareil il s'agit.
+            app = fichiers.ident(role) if registre else appareils.get(normaliser(l.get("appareil")))
+            if not app or not any(a.id == app for a in inv.appareils):
+                continue
+            gab = next((g["id"] for g in inv.gabarits_racks.values()
+                        if normaliser(g["nom"]) == normaliser(l.get("gabarit"))), "GR04")
+            inv.racks.append(Rack(texte(l.get("id")), texte(l.get("nom")), app, entier(l.get("etage")),
+                                  entier(l.get("position")), gab, tags=liste_tags(l.get("tags")),
+                                  heriter_tags=cle_valeur("oui_non", l.get("heriter_tags"), "oui") == "oui",
+                                  couleur=texte(l.get("couleur")), remarques=texte(l.get("remarques"))))
+        if registre:
+            nom = next((a.nom for a in inv.appareils if a.id == fichiers.ident(role)), None)
+            for _n, l in lignes_boites[len(lignes_boites) - len(e["boites"]):] if nom else ():
+                l["appareil"] = nom
 
     # Titres d'étage et en-têtes de rack réécrits dans le plan : renomment l'étage ou le rack.
-    for t in lignes_titres:
-        reel = onglet_reel(t.get("onglet"))
-        if not reel:
-            continue
+    for t in titres:
         genre = texte(t.get("genre"))
-        nom = nom_depuis_titre(t.get("texte_ecrit"), plans[reel][texte(t.get("cellule"))].value, genre)
+        nom = nom_depuis_titre(t.get("texte_ecrit"), t["valeur"], genre)
         if nom is None:
             continue
         if genre == "rack":
@@ -611,7 +818,7 @@ def lire(dossier):
                 from . import metier
                 actuelle = metier.empreinte_photo(photos_boites.get(ident, ""))
                 if actuelle != attendue:
-                    raise Erreur("FICHIERS_INVALIDES", f"La photo de la boîte {ident} manque ou a été modifiée dans Cryothèque.xlsx.")
+                    raise Erreur("FICHIERS_INVALIDES", f"La photo de la boîte {ident} manque ou a été modifiée dans Excel.")
     configuration_reference = (reference or {}).get("configuration", {})
     appareils_reference = configuration_reference.get("appareils", {}) if isinstance(configuration_reference, dict) else {}
     from . import metier
@@ -620,7 +827,7 @@ def lire(dossier):
         attendue = sauvegarde.get("photo_sha256") if isinstance(sauvegarde, dict) else ""
         actuelle = metier.empreinte_photo(photos_appareils.get(appareil.id, ""))
         if attendue and actuelle != attendue:
-            raise Erreur("FICHIERS_INVALIDES", f"La photo de l'appareil {appareil.nom} manque ou a été modifiée dans Cryothèque.xlsx.")
+            raise Erreur("FICHIERS_INVALIDES", f"La photo de l'appareil {appareil.nom} manque ou a été modifiée dans Excel.")
         appareil.photo = photos_appareils.get(appareil.id, "")
         appareil.photo_sha256 = attendue or actuelle
     for ligne in corbeille:
@@ -639,9 +846,10 @@ def lire(dossier):
             source = photos_appareils if cle_objet == "appareil" else photos_boites
             if metier.empreinte_photo(source.get(ident, "")) != attendue:
                 libelle = "l'appareil" if cle_objet == "appareil" else "la boîte"
-                raise Erreur("FICHIERS_INVALIDES", f"La photo de {libelle} {ident} manque ou a été modifiée dans Cryothèque.xlsx.")
+                raise Erreur("FICHIERS_INVALIDES", f"La photo de {libelle} {ident} manque ou a été modifiée dans Excel.")
 
-    return Lot(dossier=dossier, chemins=p, empreintes={r: empreinte(o) for r, o in octets.items()},
+    return Lot(dossier=dossier, chemins=p, empreintes=empreintes, registre=registre, racine=racine, ecarts=ecarts,
+               zones=zones, suivi=suivi,
                octets=octets, inv=inv, revision=revision_publication,
                lignes_boites=lignes_boites, cases=cases, grilles=grilles, corbeille=corbeille, mouvements=mouvements,
                rangs_mouvements=[n for n, _ in lignes_mouvements],

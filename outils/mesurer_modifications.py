@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from modeles.generateur.demos import Fabrique
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import application, excel, metier, pdf_differe, stockage
+from programme import accueil_differe, application, excel, metier, pdf_differe, stockage
 from outils.mesurer_inventaire import construire
 
 
@@ -45,7 +45,7 @@ def mesurer(nombre):
             with ExitStack() as pile:
                 for module, fonctions in (
                     (application, ("lire", "rapprocher")),
-                    (excel, ("construire_plans", "construire_details", "construire_configuration")),
+                    (excel, ("construire_appareils", "construire_details", "construire_configuration")),
                     (stockage, ("publier",)),
                 ):
                     for f in fonctions:
@@ -54,7 +54,7 @@ def mesurer(nombre):
                 application.executer(dossier, lambda ctx: action(ctx.inv) and None,
                                      appliquer=True, auteur="Banc Terra", pdf_en_arriere=True)
                 duree = perf_counter() - debut
-            while pdf_differe.statut(dossier)["en_cours"]:
+            while pdf_differe.statut(dossier)["en_cours"] or accueil_differe.en_attente():
                 sleep(0.05)
             mesures.append(dict(operation=nom, secondes=round(duree, 4),
                                 etapes_secondes={k: round(v, 4) for k, v in etapes.items()}))

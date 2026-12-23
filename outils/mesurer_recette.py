@@ -12,7 +12,7 @@ from time import perf_counter, sleep
 
 from modeles.generateur.demos import Fabrique, inventaire_vide
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import api, application, lecture, lecture_rapide, metier, pdf_differe, recherche
+from programme import accueil_differe, api, application, lecture, lecture_rapide, metier, pdf_differe, recherche
 
 
 def scenario(appareils=10, boites_par_appareil=200, tubes_par_boite=25):
@@ -63,7 +63,7 @@ def mesurer(appareils=10, boites=200, tubes=25, repetitions=3, memoire=False):
                 chronometrer("ecriture", lambda: application.executer(
                     dossier, lambda c: metier.ajouter_tubes(c.inv, inv.boites[0].id, [f"Témoin {i}"]) and None,
                     appliquer=True, auteur="Banc", pdf_en_arriere=True))
-                while pdf_differe.statut(dossier)["en_cours"]:
+                while pdf_differe.statut(dossier)["en_cours"] or accueil_differe.en_attente():
                     sleep(0.05)
             resultat = dict(appareils=appareils, boites=len(inv.boites), tubes=len(inv.tubes),
                             repetitions=repetitions, systeme=platform.platform(),

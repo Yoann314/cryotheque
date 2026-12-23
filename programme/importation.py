@@ -16,9 +16,10 @@ from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
+from modeles.generateur.schema import ONGLETS
 from modeles.generateur.texte_securise import lire_csv
 
-from . import classeur_recu, gabarits, lecture, metier
+from . import classeur_rapide, classeur_recu, gabarits, lecture, metier
 from .classeur_recu import COLONNES_MAX, LIGNES_MAX
 from .erreurs import Erreur
 from .lecture import normaliser, texte
@@ -149,12 +150,10 @@ def _archive(nom, contenu):
         archive = zipfile.ZipFile(io.BytesIO(contenu))
     except Exception as e:
         raise Erreur("FICHIERS_INVALIDES", f"L'archive ne peut pas être ouverte : {e}")
-    attendus = lecture.noms_acceptes()
     fichiers = []
     total = 0
     for info in archive.infolist():
-        chemin = PurePosixPath(info.filename)
-        if chemin.is_absolute() or ".." in chemin.parts or info.is_dir() or normaliser(chemin.name) not in attendus:
+        if info.is_dir() or not _utile(info.filename):
             continue
         total += info.file_size
         if total > TAILLE_MAX:
@@ -169,46 +168,90 @@ def _archive(nom, contenu):
     return _archive_fichiers(fichiers)
 
 
+def _utile(nom):
+    """Classeurs de l'inventaire, à toute profondeur, sans l'historique ni les fichiers cachés."""
+    morceaux = str(nom).replace("\\", "/").split("/")
+    return (len(morceaux) <= 5 and morceaux[-1].lower().endswith(".xlsx")
+            and all(m and m != ".." and ":" not in m and not m.startswith((".", "~$")) for m in morceaux)
+            and "historique" not in morceaux and "__MACOSX" not in morceaux)
+
+
+def classeurs_du_dossier(dossier):
+    """Chemins relatifs des classeurs d'un inventaire rangé sur ce disque."""
+    dossier = Path(dossier)
+    noms = [p.relative_to(dossier).as_posix() for motif in ("*.xlsx", "*/*.xlsx") for p in dossier.glob(motif)
+            if p.is_file() and not p.is_symlink()]
+    return [n for n in noms if _utile(n)]
+
+
+def _disposer(fichiers, dossier):
+    """Écrit un dossier à un classeur par appareil tel qu'il a été fourni. Renvoie son dossier du logiciel, ou None
+    si c'est un inventaire d'avant, aux plans réunis."""
+    noms = {normaliser(NOMS[1]) for NOMS in lecture.NOMS_FICHIERS.values()}
+    for nom, octets in fichiers:
+        if normaliser(PurePosixPath(nom).name) in noms:
+            try:
+                if classeur_rapide.lignes_d_un_onglet(octets, ONGLETS["fichiers"]) is None:
+                    return None
+            except Exception:
+                return None
+            for autre, contenu in fichiers:
+                cible = dossier / autre
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                cible.write_bytes(contenu)
+            return (dossier / nom).parent
+    return None
+
+
 def _archive_fichiers(fichiers):
+    fichiers = [(str(n).replace("\\", "/"), o) for n, o in fichiers if _utile(n)]
+    if sum(len(o) for _n, o in fichiers) > TAILLE_MAX:
+        raise Erreur("FICHIERS_INVALIDES", "Le contenu décompressé de l'archive dépasse 25 Mo.")
+    for _nom, octets in fichiers:
+        try:
+            classeur_recu.verifier_taille(octets)
+        except zipfile.BadZipFile as e:
+            raise Erreur("FICHIERS_INVALIDES", f"Le tableur est illisible : {e}") from e
+    if sum(normaliser(PurePosixPath(n).name) in {normaliser(x[1]) for x in lecture.NOMS_FICHIERS.values()}
+           for n, _o in fichiers) > 1:
+        raise Erreur("FICHIERS_INVALIDES", "Plusieurs classeurs « Détails.xlsx » ont été fournis.")
+    with tempfile.TemporaryDirectory(prefix="cryo-import-") as temp:
+        dossier = _disposer(fichiers, Path(temp)) or _disposer_ancien(fichiers, Path(temp))
+        return _lire_dossier(dossier)
+
+
+def _disposer_ancien(fichiers, dossier):
     attendus = {normaliser(n): (role, n) for langue in ("fr", "en")
                 for role, n in zip(lecture.ROLES, lecture.NOMS_FICHIERS[langue])}
     for i, anciens in lecture.NOMS_ANCIENS.items():
         for n in anciens:
             attendus.setdefault(normaliser(n), (lecture.ROLES[i], n))
     trouves = {}
-    total = 0
-    for chemin_brut, octets in fichiers:
-        chemin = PurePosixPath(str(chemin_brut).replace("\\", "/"))
-        if chemin.is_absolute() or ".." in chemin.parts:
-            continue
-        total += len(octets)
-        if total > TAILLE_MAX:
-            raise Erreur("FICHIERS_INVALIDES", "Le contenu décompressé de l'archive dépasse 25 Mo.")
-        role_couple = attendus.get(normaliser(chemin.name))
+    for chemin, octets in fichiers:
+        role_couple = attendus.get(normaliser(PurePosixPath(chemin).name))
         if role_couple:
             role, canonique = role_couple
             if role in trouves:
                 raise Erreur("FICHIERS_INVALIDES", f"Plusieurs classeurs « {canonique} » ont été fournis.")
             trouves[role] = (canonique, octets)
     if set(trouves) != set(lecture.ROLES):
-        raise Erreur("FICHIERS_INVALIDES", "Fournissez Cryothèque.xlsx (ou Plans.xlsx), Détails.xlsx et Configuration.xlsx.")
-    with tempfile.TemporaryDirectory(prefix="cryo-import-") as temp:
-        dossier = Path(temp)
-        for canonique, octets in trouves.values():
-            try:
-                classeur_recu.verifier_taille(octets)
-            except zipfile.BadZipFile as e:
-                raise Erreur("FICHIERS_INVALIDES", f"Le tableur est illisible : {e}") from e
-            (dossier / canonique).write_bytes(octets)
-        from .numerotation import convertir_source
-        from .rapprochement import rapprocher
-        lot = lecture.lire(dossier)
-        rapprochement = rapprocher(lot)
-        if rapprochement.conflits:
-            raise Erreur("CONFLIT", "Résolvez les conflits dans l’archive avant de l’importer.",
-                         rapprochement.conflits)
-        lot.inv = rapprochement.apres
-        convertir_source(lot)
+        raise Erreur("FICHIERS_INVALIDES", "Fournissez tout le dossier de l'inventaire : les dossiers des pièces, "
+                     "Détails.xlsx et Configuration.xlsx.")
+    for canonique, octets in trouves.values():
+        (dossier / canonique).write_bytes(octets)
+    return dossier
+
+
+def _lire_dossier(dossier):
+    from .numerotation import convertir_source
+    from .rapprochement import rapprocher
+    lot = lecture.lire(dossier)
+    rapprochement = rapprocher(lot)
+    if rapprochement.conflits:
+        raise Erreur("CONFLIT", "Résolvez les conflits dans l’archive avant de l’importer.",
+                     rapprochement.conflits)
+    lot.inv = rapprochement.apres
+    convertir_source(lot)
     return lot
 
 

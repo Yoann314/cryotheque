@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from openpyxl import load_workbook
+from tests import aides
 from modeles.generateur import demos, schema
 from modeles.generateur.ecriture import ecrire_inventaire
 from programme import application, lecture
@@ -23,7 +24,7 @@ class CacheLots(unittest.TestCase):
                 second = application.lire(dossier)
                 self.assertEqual(second.lignes_boites[0][1]["contenu"], nom)
                 self.assertEqual(lire.call_count, 1)
-                chemin = lecture.chemins(dossier)["plans"]
+                chemin = aides.plans(dossier)
                 wb = load_workbook(chemin)
                 ws = lecture.feuille(wb, "boites")
                 colonnes = lecture.entetes(ws, schema.COLS_BOITES)

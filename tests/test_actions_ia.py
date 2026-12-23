@@ -85,9 +85,8 @@ class ParMcp(Base):
 
     def test_vue_excel(self):
         classeurs = self.appeler("cryo_excel")["classeurs"]
-        self.assertEqual([c["id"] for c in classeurs], ["plans", "details", "configuration"])
-        feuille = next(f["nom"] for f in classeurs[0]["feuilles"] if not f["masquee"])
-        self.assertTrue(self.appeler("cryo_excel", classeur="plans", feuille=feuille)["cellules"])
+        self.assertEqual([c["id"] for c in classeurs], ["accueil", "appareil:AP1", "details", "configuration"])
+        self.assertTrue(self.appeler("cryo_excel", classeur="FIFI", feuille="Plan")["cellules"])
 
     def test_vue_excel_refusee_si_des_champs_sont_masques(self):
         noms = lambda masques: {o["name"] for o in mcp._outils_autorises({"masques": masques})}
@@ -106,11 +105,11 @@ class VueExcel(Base):
                         self.assertLess(cellule[2], len(page["styles"]))
 
     def test_refus_et_pages(self):
-        for classeur, nom in (("../etc", "x"), ("plans", "absente")):
+        for classeur, nom in (("../etc", "x"), ("appareil:AP1", "absente"), ("appareil:absent", "Plan")):
             with self.assertRaises(Erreur):
                 vue_excel.feuille(self.d, classeur, nom)
-        c = vue_excel.classeurs(self.d)["classeurs"][0]
-        self.assertEqual(vue_excel.feuille(self.d, "plans", c["feuilles"][0]["nom"], "2")["debut"], 2)
+        c = vue_excel.classeurs(self.d)["classeurs"][1]
+        self.assertEqual(vue_excel.feuille(self.d, c["id"], c["feuilles"][0]["nom"], "2")["debut"], 2)
 
 
 if __name__ == "__main__":

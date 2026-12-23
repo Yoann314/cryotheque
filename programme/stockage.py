@@ -1,4 +1,4 @@
-"""Verrou, sauvegardes, publication des trois classeurs, journal et reprise."""
+"""Verrou, sauvegardes, publication des classeurs, journal et reprise."""
 
 import csv
 import hashlib
@@ -18,7 +18,8 @@ from modeles.generateur.ecriture import ENTETE_JOURNAL
 from modeles.generateur.texte_securise import lire_csv, proteger_csv
 
 from .erreurs import Erreur
-from .lecture import chemins, empreinte, empreinte_fichier
+from .fichiers import nom_portable, octets_sains
+from .lecture import empreinte, empreinte_fichier
 
 NOM_VERROU = "Cryotheque.verrou"
 NOM_JOURNAL_OPERATION = re.compile(r"[0-9]{20}-[0-9a-f]{64}\.csv")
@@ -51,18 +52,34 @@ def remplacer(source, cible):
 
 def marques_excel(chemins):
     """Fichiers témoins montrant qu'un classeur est ouvert dans un tableur."""
-    trouvees = []
+    temoins, trouvees = {}, set()
     for chemin in chemins.values():
+        if chemin.parent not in temoins:
+            try:
+                noms = os.listdir(chemin.parent)
+            except OSError:
+                noms = ()
+            temoins[chemin.parent] = {unicodedata.normalize("NFC", n) for n in noms if n.startswith(("~$", ".~lock."))}
         nom = unicodedata.normalize("NFC", chemin.name)
-        attendus = {f"~${nom}", f"~${nom[2:]}", f".~lock.{nom}#"}
-        for autre in chemin.parent.iterdir():
-            if unicodedata.normalize("NFC", autre.name) in attendus:
-                trouvees.append(autre.name)
-    return sorted(set(trouvees))
+        trouvees |= {f"~${nom}", f"~${nom[2:]}", f".~lock.{nom}#"} & temoins[chemin.parent]
+    return sorted(trouvees)
+
+
+def _tenu(chemin):
+    """Sous Windows, un classeur ouvert dans Excel refuse l'écriture même quand son témoin n'est pas visible."""
+    if os.name != "nt":
+        return False
+    try:
+        with insister(lambda: open(chemin, "r+b"), delai=1.0):
+            return False
+    except FileNotFoundError:
+        return False
+    except PermissionError:
+        return True
 
 
 def exiger_excel_ferme(chemins):
-    marques = marques_excel(chemins)
+    marques = marques_excel(chemins) or sorted(c.name for c in chemins.values() if _tenu(c))
     if marques:
         raise Erreur("EXCEL_OUVERT", "Un classeur est ouvert dans Excel ou LibreOffice "
                      f"({', '.join(marques)}). Fermez-le puis recommencez.", marques)
@@ -371,6 +388,10 @@ def _rotation_sauvegardes(historique, parametres):
             os.fsync(fichier.fileno())
     except OSError:
         return ["Rotation des sauvegardes suspendue : impossible d'écrire historique/rotations.csv."]
+    try:
+        _mettre_a_l_abri(historique.parent, a_supprimer)
+    except (OSError, ValueError, Erreur):
+        return ["Rotation des sauvegardes suspendue : une sauvegarde à garder n'a pas pu être complétée."]
 
     for dossier in a_supprimer:
         try:
@@ -407,35 +428,81 @@ def exiger_aucune_transaction(dossier, patience=5):
                      "Rouvrez Cryothèque pour l'achever.")
 
 
-def publier(lot, nouveaux, reference, journal, operation, verrou):
-    """Remplace les trois classeurs après sauvegarde et applique la politique de rotation."""
+MANIFESTE_SAUVEGARDE = "manifeste.json"
+
+
+def _relatif(chemin, dossier):
+    return Path(os.path.relpath(chemin, dossier)).as_posix()
+
+
+def _chemin_permis(relatif):
+    """« Nom.xlsx » ou « pièce/Nom.xlsx », dans le dossier du logiciel ou dans son parent : rien d'autre."""
+    morceaux = relatif.split("/")
+    if morceaux[0] == "..":
+        morceaux = morceaux[1:]
+    return (1 <= len(morceaux) <= 2 and morceaux[-1].endswith(".xlsx") and "\\" not in relatif
+            and all(m not in ("", ".", "..") for m in morceaux))
+
+
+def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
+    """Remplace les classeurs touchés, d'un seul tenant, après avoir sauvegardé leur version actuelle.
+
+    nouveaux : {rôle: (chemin, octets)} ; retraits : {rôle: chemin} des classeurs qui disparaissent (appareil
+    archivé, renommé ou changé de pièce, ancien classeur unique). Les autres classeurs ne sont ni lus ni écrits.
+    """
     dossier = lot.dossier
     historique = dossier / "historique"
     horodatage = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     sauvegarde = historique / "sauvegardes" / f"{horodatage}_{operation}"
     temporaires = historique / "temporaire" / operation
+    anciens = dict(retraits)
+    for role, (chemin, _octets) in nouveaux.items():
+        if lot.empreintes.get(role) and role not in anciens:
+            anciens[role] = lot.chemins[role]
+    exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}})
     sauvegarde.mkdir(parents=True)
     temporaires.mkdir(parents=True)
 
-    fichiers = {}
+    # La sauvegarde garde la version précédente de chaque classeur touché ; son manifeste dit où sont les autres.
+    gardes = {}
     for role, chemin in lot.chemins.items():
-        _ecrire_sur(sauvegarde / chemin.name, lot.octets[role])
-        if empreinte_fichier(sauvegarde / chemin.name) != lot.empreintes[role]:
-            raise Erreur("ERREUR", f"La sauvegarde de {chemin.name} est incorrecte. Rien n'a été modifié.")
-        _ecrire_sur(temporaires / chemin.name, nouveaux[role])
-        # « chemin » est relatif au dossier du logiciel : Cryothèque.xlsx peut être dans le dossier parent.
-        fichiers[role] = dict(nom=chemin.name, chemin=Path(os.path.relpath(chemin, dossier)).as_posix(),
-                              avant=lot.empreintes[role], apres=empreinte(nouveaux[role]))
+        nom, octets = nom_portable(lot, role), octets_sains(lot, role)
+        ici = role in anciens or role in lot.ecarts
+        if octets is None:
+            continue
+        gardes[role] = dict(chemin=nom, empreinte=empreinte(octets), ici=ici)
+        if ici:
+            (sauvegarde / nom).parent.mkdir(exist_ok=True)
+            _ecrire_sur(sauvegarde / nom, octets)
+            if empreinte_fichier(sauvegarde / nom) != gardes[role]["empreinte"]:
+                raise Erreur("ERREUR", f"La sauvegarde de {chemin.name} est incorrecte. Rien n'a été modifié.")
+            if role in lot.ecarts and lot.octets.get(role):      # tel qu'il a été trouvé, pour qui voudrait y regarder
+                _ecrire_sur(sauvegarde / f"{nom[:-5]} (abîmé).xlsx", lot.octets[role])
     ref_actuelle = historique / "reference.json"
     if ref_actuelle.exists():
         shutil.copy2(ref_actuelle, sauvegarde / "reference.json")
+    if not lot.ancien:
+        _remplacer_texte(sauvegarde / MANIFESTE_SAUVEGARDE, json.dumps(
+            dict(format=1, inventaire=lot.inv.id, fichiers=gardes), ensure_ascii=False, indent=1))
+
+    fichiers = {}
+    for role, (chemin, octets) in nouveaux.items():
+        temp = role.replace(":", "-") + ".xlsx"
+        _ecrire_sur(temporaires / temp, octets)
+        remplace = role not in retraits and lot.empreintes.get(role)
+        fichiers[role] = dict(nom=chemin.name, chemin=_relatif(chemin, dossier), temp=temp,
+                              avant=lot.empreintes[role] if remplace else None, apres=empreinte(octets))
+    for role, chemin in retraits.items():
+        if lot.empreintes.get(role):
+            fichiers["retrait:" + role] = dict(nom=chemin.name, chemin=_relatif(chemin, dossier),
+                                               avant=lot.empreintes[role], apres=None)
 
     # Dernier contrôle avant de toucher aux originaux.
     verrou.verifier()
-    exiger_excel_ferme(lot.chemins)
-    for role, chemin in lot.chemins.items():
-        if empreinte_fichier(chemin) != lot.empreintes[role]:
-            raise Erreur("SOURCE_MODIFIEE", f"{chemin.name} a été modifié pendant l'opération. "
+    exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}})
+    for f in fichiers.values():
+        if empreinte_fichier(dossier / f["chemin"]) != f["avant"]:
+            raise Erreur("SOURCE_MODIFIEE", f"{f['nom']} a été modifié pendant l'opération. "
                          "Rien n'a été écrit : relancez la commande.")
 
     manifeste = dict(operation=operation, fichiers=fichiers, reference=reference, journal=journal,
@@ -453,29 +520,119 @@ def _terminer(dossier, manifeste):
     """Achève une publication décrite par son manifeste (rejouable sans effet de bord)."""
     historique = dossier / "historique"
     temporaires = historique / "temporaire" / manifeste["operation"]
-    a_faire = []
-    for f in manifeste["fichiers"].values():
+    poses, effaces = [], []
+    for role, f in manifeste["fichiers"].items():
         relatif = f.get("chemin") or f["nom"]
-        if relatif not in (f["nom"], f"../{f['nom']}"):
+        if not _chemin_permis(relatif) or relatif.split("/")[-1] != f["nom"]:
             raise Erreur("REPRISE_REQUISE", f"Chemin inattendu pour {f['nom']} dans l'enregistrement interrompu.")
-        final, temp = dossier / relatif, temporaires / f["nom"]
+        final, temp = dossier / relatif, temporaires / Path(f.get("temp") or f["nom"]).name
         actuelle = empreinte_fichier(final)
+        if f["apres"] is not None:
+            poses.append((role, temp, final, f["apres"], actuelle == f["apres"]))
         if actuelle == f["apres"]:
             continue
-        if actuelle == f["avant"] and empreinte_fichier(temp) == f["apres"]:
-            a_faire.append((temp, final))
+        if actuelle == f["avant"] and (f["apres"] is None or empreinte_fichier(temp) == f["apres"]):
+            if f["apres"] is None:
+                effaces.append(final)
             continue
         raise Erreur("REPRISE_REQUISE", f"{f['nom']} ne correspond ni à l'ancienne ni à la nouvelle version. "
                      "Rien n'est écrasé. Les originaux sont dans "
                      f"historique/sauvegardes/{manifeste['sauvegarde']}.")
-    for temp, final in a_faire:
-        remplacer(temp, final)
+    # Copie de contrôle d'abord : quoi qu'il arrive ensuite à un classeur, le logiciel sait le refaire.
+    copies = historique / "copies"
+    for role, temp, final, apres, deja in poses:
+        if role in ("plans", "details"):
+            continue
+        copies.mkdir(exist_ok=True)
+        cible = copies / (role.replace(":", "-") + ".xlsx")
+        if empreinte_fichier(cible) != apres:
+            provisoire = cible.with_name(cible.name + ".tmp")
+            shutil.copyfile(final if deja else temp, provisoire)
+            remplacer(provisoire, cible)
+    # Détails en dernier : son registre décrit tous les autres.
+    for role, temp, final, _apres, deja in sorted(poses, key=lambda x: x[0] == "details"):
+        if not deja:
+            final.parent.mkdir(exist_ok=True)
+            remplacer(temp, final)
+    for final in effaces:
+        insister(lambda final=final: final.unlink(missing_ok=True))
+        if final.parent.resolve() not in (dossier.resolve(), dossier.resolve().parent):
+            try:
+                final.parent.rmdir()        # pièce vidée : son dossier part, sauf s'il contient autre chose
+            except OSError:
+                pass
     ajouter_journal(dossier, manifeste["journal"])
     _remplacer_texte(historique / "reference.json",
                      json.dumps(manifeste["reference"], ensure_ascii=False, indent=1))
     _noter_operation_client(dossier, manifeste)
     insister(_manifeste(dossier).unlink)
     shutil.rmtree(temporaires, ignore_errors=True)
+
+
+def lire_manifeste(sauvegarde):
+    """{rôle: {chemin, empreinte, ici}} d'une sauvegarde partielle ; None pour une sauvegarde complète d'avant."""
+    try:
+        lu = json.loads((Path(sauvegarde) / MANIFESTE_SAUVEGARDE).read_text(encoding="utf-8"))
+        fichiers = lu["fichiers"]
+        if all(_chemin_permis(f["chemin"]) and not f["chemin"].startswith("..") for f in fichiers.values()):
+            return fichiers
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {Path(sauvegarde).name} » est illisible.")
+
+
+def _sauvegardes_datees(historique):
+    racine = historique / "sauvegardes"
+    if not racine.is_dir():
+        return []
+    return sorted(d for d in racine.iterdir() if d.is_dir() and not d.is_symlink() and _date_dossier_sauvegarde(d))
+
+
+def retrouver_octets(dossier, role, empreinte_voulue, sans=()):
+    """Octets d'un classeur d'après son empreinte : copie de contrôle, puis sauvegardes, de la plus récente à la
+    plus ancienne. None s'ils n'existent plus nulle part."""
+    historique = Path(dossier) / "historique"
+    candidats = [historique / "copies" / (role.replace(":", "-") + ".xlsx")]
+    for d in reversed(_sauvegardes_datees(historique)):
+        if d.name in sans:
+            continue
+        try:
+            f = (lire_manifeste(d) or {}).get(role)
+        except Erreur:
+            continue
+        if f and f.get("ici") and f["empreinte"] == empreinte_voulue:
+            candidats.append(d / f["chemin"])
+    for chemin in candidats:
+        try:
+            octets = chemin.read_bytes()
+        except OSError:
+            continue
+        if empreinte(octets) == empreinte_voulue:
+            return octets
+    return None
+
+
+def _mettre_a_l_abri(dossier, a_supprimer):
+    """Avant d'effacer des sauvegardes, rend à celles qui restent les classeurs qu'elles seules gardaient encore."""
+    partantes = {d.name for d in a_supprimer}
+    for d in reversed(_sauvegardes_datees(dossier / "historique")):
+        if d.name in partantes:
+            continue
+        fichiers, change = lire_manifeste(d) or {}, False
+        for role, f in fichiers.items():
+            if f.get("ici") or retrouver_octets(dossier, role, f["empreinte"], partantes) is not None:
+                continue
+            octets = retrouver_octets(dossier, role, f["empreinte"])
+            if octets is None:
+                continue
+            (d / f["chemin"]).parent.mkdir(exist_ok=True)
+            _ecrire_sur(d / f["chemin"], octets)
+            f["ici"] = change = True
+        if change:
+            lu = json.loads((d / MANIFESTE_SAUVEGARDE).read_text(encoding="utf-8"))
+            _remplacer_texte(d / MANIFESTE_SAUVEGARDE, json.dumps(dict(lu, fichiers=fichiers), ensure_ascii=False, indent=1))
 
 
 def reprendre(dossier, auteur):
@@ -486,7 +643,8 @@ def reprendre(dossier, auteur):
     with Verrou(dossier, auteur, reprendre=True):
         if not _manifeste(dossier).exists():    # un autre programme l'a achevé entre-temps
             return None
-        exiger_excel_ferme(chemins(dossier))
+        manifeste = json.loads(_manifeste(dossier).read_text(encoding="utf-8"))
+        exiger_excel_ferme({role: dossier / (f.get("chemin") or f["nom"]) for role, f in manifeste["fichiers"].items()})
         return reparer(dossier)
 
 

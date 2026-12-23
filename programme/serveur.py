@@ -514,6 +514,44 @@ def _surveiller(serveur):
             return
 
 
+REPRISE_CONVERSION = 30      # s, quand un classeur à convertir est ouvert dans Excel
+
+
+def preparer_classeurs(dossier, verrou):
+    """Met les classeurs à niveau pendant que la page s'affiche déjà : ses lectures attendent sous le même verrou.
+
+    Répondre d'abord, convertir ensuite : la mise à jour ne remet la version précédente que si celle-ci n'a pas
+    répondu, et l'inventaire est alors encore dans la forme que cette précédente sait lire.
+    """
+    pris = threading.Event()
+
+    def faire():
+        while True:
+            with verrou:
+                pris.set()
+                try:
+                    return mettre_a_niveau(dossier)
+                except Exception as e:      # jamais bloquant : la prochaine écriture les mettra à niveau
+                    print(f"Mise à niveau des classeurs reportée : {e}", flush=True)
+                    if getattr(e, "code", "") != "EXCEL_OUVERT":
+                        return
+            time.sleep(REPRISE_CONVERSION)
+    threading.Thread(target=faire, name="mise-a-niveau", daemon=True).start()
+    pris.wait()
+
+
+def mettre_a_niveau(dossier):
+    """Classeurs d'une version précédente : convertis une fois, après sauvegarde. Refait la page d'entrée au besoin."""
+    from . import accueil_differe
+    from .excel import convertir_ancien, mettre_a_niveau_numerotation
+    inventaire = lecture.dossier_inventaire(dossier)
+    if mettre_a_niveau_numerotation(inventaire):
+        print("Numérotation des niveaux migrée du bas vers le haut (sauvegarde créée).", flush=True)
+    if convertir_ancien(inventaire):
+        print("Classeurs rangés : un dossier par pièce, un Excel par appareil (anciens classeurs sauvegardés).", flush=True)
+    accueil_differe.verifier(inventaire)
+
+
 def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False, essai=False):
     print("Lecture de l'inventaire…", flush=True)
     lire = lambda: api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
@@ -523,32 +561,23 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
             lire_interface(nom)
         print("Cette version sait ouvrir l'inventaire.")
         return
-    try:  # Cryothèque.xlsx d'une version précédente : onglets libérés, titres renommables
-        from .excel import mettre_a_niveau_numerotation, mettre_a_niveau_plans
-        from .lecture import dossier_inventaire
-        inventaire = dossier_inventaire(dossier)
-        if mettre_a_niveau_numerotation(inventaire):
-            print("Numérotation des niveaux migrée du bas vers le haut (sauvegarde créée).", flush=True)
-        if mettre_a_niveau_plans(inventaire):
-            print("Cryothèque.xlsx mis à niveau : onglets déplaçables, noms d'étage et de rack modifiables.",
-                  flush=True)
-    except Exception as e:  # jamais bloquant : le fichier sera mis à niveau à la prochaine écriture
-        print(f"Mise à niveau de Cryothèque.xlsx reportée : {e}", flush=True)
+    verrou = threading.Lock()
     if port:
-        serveur = creer(dossier, auteur, port)
+        serveur = creer(dossier, auteur, port, verrou=verrou)
     else:
         # Une origine stable permet au navigateur de retrouver une écriture
         # mise en attente si le serveur local doit être relancé.
         serveur = None
         for port_local in range(8765, 8800):
             try:
-                serveur = creer(dossier, auteur, port_local)
+                serveur = creer(dossier, auteur, port_local, verrou=verrou)
                 break
             except OSError as e:
                 if e.errno != errno.EADDRINUSE:
                     raise
         if serveur is None:
-            serveur = creer(dossier, auteur, 0)
+            serveur = creer(dossier, auteur, 0, verrou=verrou)
+    preparer_classeurs(dossier, verrou)
     adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
     print(f"Cryothèque est ouverte : {adresse}")
     print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
@@ -581,9 +610,8 @@ def partager(dossier, port=8765, certificat=None, cle_privee=None):
         contexte.load_cert_chain(certfile=certificat, keyfile=cle_privee)
     except (OSError, ssl.SSLError) as e:
         raise Erreur("USAGE", f"Certificat HTTPS invalide : {e}") from e
-    from .excel import mettre_a_niveau_numerotation
     stockage.avec_reprise(dossier, "Cryothèque", lambda: api.etat(dossier))
-    mettre_a_niveau_numerotation(lecture.dossier_inventaire(dossier))
+    mettre_a_niveau(dossier)
     serveur = creer(dossier, "", port, partager=True, securise=True)
     try:
         securiser(serveur, contexte)

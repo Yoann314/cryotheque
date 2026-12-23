@@ -86,10 +86,11 @@ async function lireDossierImport(fileList) {
   const i = ui.importation;
   const tous = [...(fileList || [])];
   const racine = tous[0]?.webkitRelativePath?.split("/")[0] || "";
-  const noms = new Set(["cryothèque.xlsx", "cryotheque.xlsx", "plans.xlsx", "détails.xlsx", "details.xlsx", "configuration.xlsx"]);
+  // Les classeurs des pièces et ceux du logiciel, sans l'historique ni les fichiers cachés.
   const fichiers = tous.filter((f) => {
-    const chemin = f.webkitRelativePath || f.name;
-    return chemin.split("/").length === (racine ? 2 : 1) && noms.has(f.name.toLowerCase());
+    const morceaux = (f.webkitRelativePath || f.name).split("/");
+    return morceaux.length <= 4 && /\.xlsx$/i.test(f.name) && !morceaux.includes("historique")
+      && morceaux.every((m) => !m.startsWith(".") && !m.startsWith("~$"));
   });
   if (!fichiers.length) return;
   invaliderApercuImport(i);
@@ -183,7 +184,7 @@ function rapportImport(r) {
   if (r.mode === "remplacer") return h("section", { class: "bloc rapport-import" },
     h("h3", {}, "Inventaire à remplacer"),
     h("p", {}, `${r.inventaire} · ${r.cree.appareils} appareil(s), ${r.cree.boites} boîte(s), ${r.cree.tubes} tube(s).`),
-    h("p", {}, "Les trois classeurs actuels seront sauvegardés automatiquement. L'action pourra être annulée dans cette session."));
+    h("p", {}, "L'inventaire actuel sera sauvegardé automatiquement. L'action pourra être annulée dans cette session."));
   return h("section", { class: "bloc rapport-import" },
     h("h3", {}, "Rapport d'import"),
     h("p", {}, `${r.cree.length} ligne(s) créée(s), dont ${r.boites_creees} boîte(s) et ${r.tubes_crees} tube(s) · ${r.ignores.length} ignoré(s) · ${r.erreurs.length} en erreur · ${r.a_verifier} À vérifier`),

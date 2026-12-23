@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from modeles.generateur.demos import labo_fictif
-from modeles.generateur.ecriture import construire_classeur_plans
+from modeles.generateur.ecriture import construire_classeur_appareil
 from programme import pdf, pdf_differe
 
 
@@ -11,9 +11,8 @@ class DocumentsRevision(unittest.TestCase):
     def test_plans_et_pdf_portent_la_revision(self):
         inv, _ = labo_fictif()
         inv.revision = 42
-        wb = construire_classeur_plans(inv)
-        from modeles.generateur.ecriture import nom_onglet_plan
-        ws = wb[nom_onglet_plan(inv.appareils[0].nom, inv.langue)]
+        wb = construire_classeur_appareil(inv, inv.appareils[0].id, revision=42)[0]
+        ws = wb["Plan"]
         pied = ws.oddFooter.left.text
         self.assertIn("42", pied)
         self.assertIn("Cryothèque", pied)

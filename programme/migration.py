@@ -1,7 +1,7 @@
 """J8 : reprise d'un ancien classeur de plans (« -80°C PLANS.xlsx », cahier § 22).
 
 Le fichier d'origine n'est jamais modifié : il est lu en mémoire, puis un
-nouvel inventaire (trois classeurs) est écrit dans un dossier vide.
+nouvel inventaire (un classeur par appareil) est écrit dans un dossier vide.
 
 Lecture par repérage des en-têtes, sans dépendre des positions exactes :
 - « Colonne n » ou « Rack métallique n » en ligne d'en-tête → rack n ;

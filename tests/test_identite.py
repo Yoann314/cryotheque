@@ -51,9 +51,10 @@ class CoherenceIdentite(unittest.TestCase):
         self.modifier_meta("details", "langue", "en")
         self.refuser_sans_ecriture("Détails.xlsx")
 
-    def test_refuse_des_revisions_differentes(self):
+    def test_une_configuration_inchangee_garde_sa_revision(self):
+        """Chaque fichier garde la révision de sa dernière écriture ; Détails.xlsx dit laquelle est attendue."""
         self.modifier_meta("details", "revision", 4)
-        self.refuser_sans_ecriture("révision")
+        self.assertEqual(lecture.lire(self.dossier).revision, 4)
 
     def test_refuse_les_versions_fractionnaires(self):
         self.modifier_meta("details", "version_schema", 1.5)

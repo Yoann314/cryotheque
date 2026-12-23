@@ -82,7 +82,7 @@ L'import suit le même circuit que les autres écritures : refaire la commande a
 
 Comme les autres écritures, l'import n'est enregistré qu'avec `--appliquer --apercu <empreinte>`. La grille de l'interface accepte le collage Excel, permet de corriger les colonnes et les lignes, puis affiche les créations, les éléments ignorés et les erreurs. Une boîte peut être identifiée par son nom/ID ou son adresse ; les nouvelles boîtes utilisent l'adresse indiquée, le rack choisi, ou la première place libre de l'appareil sélectionné. Les placements automatiques, erreurs et boîtes créées sont ajoutés à `Détails.xlsx › À vérifier`. Le format de Cryobox Labeler est lu comme un tableur ordinaire, avec correspondance automatique ou manuelle des colonnes ; aucun code de cet outil n'est intégré.
 
-Le mode `remplacer` exige une archive/dossier contenant `Cryothèque.xlsx` (ou l'ancien `Plans.xlsx`), `Détails.xlsx` et `Configuration.xlsx`. Les classeurs en place sont sauvegardés avant publication ; l'interface peut annuler le remplacement pendant la session. L'export `archive` contient seulement ces trois classeurs, sans jeton, session ni historique externe.
+Le mode `remplacer` exige une archive ou un dossier complet : les dossiers des pièces (un Excel par appareil), `Détails.xlsx` et `Configuration.xlsx`. Un ancien inventaire (`Cryothèque.xlsx` ou `Plans.xlsx` avec tous les plans) est aussi accepté. Les classeurs en place sont sauvegardés avant publication ; l'interface peut annuler le remplacement pendant la session. L'export `archive` contient seulement ces classeurs et la page d'entrée, sans jeton, session ni historique externe.
 
 Demandes écrites dans `Détails.xlsx › Mouvements` (téléphone, ordinateur sans le logiciel) et PDF :
 

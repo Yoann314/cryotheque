@@ -2104,8 +2104,11 @@ html.economie .vue3d > .barre3d > * { background: var(--carte) !important; }
 .xl[aria-busy="true"] .xl-cadre { opacity: .55; }
 .xl-ruban { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: #1d6f42; color: #fff; }
 .xl-classeurs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0,0,0,.2); }
-.xl-classeurs button { min-height: 28px; padding: 3px 12px; border: 0; border-radius: 7px; background: none; color: #fff; font-weight: 600; }
+.xl-classeurs button { min-height: 28px; padding: 3px 12px; border: 0; border-radius: 7px; background: none; color: #fff; font-weight: 600; white-space: nowrap; }
 .xl-classeurs button[aria-pressed="true"] { background: #fff; color: #14532d; }
+.xl-classeurs select { min-height: 28px; max-width: 240px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; color: #fff; font: inherit; font-weight: 600; }
+.xl-classeurs select.choisi { background: #fff; color: #14532d; }
+.xl-classeurs option, .xl-classeurs optgroup { background: #fff; color: #17202a; }
 .xl-fichier { font-weight: 600; }
 .xl-lecture { padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.18); font-size: calc(12px * var(--echelle-texte)); }
 .xl-ruban .coche { margin: 0 0 0 auto; color: #fff; font-size: calc(13px * var(--echelle-texte)); }

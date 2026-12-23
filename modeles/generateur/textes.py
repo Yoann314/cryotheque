@@ -10,38 +10,72 @@ TEXTES = {
     "titre_config": ("Cryothèque — Configuration", "Cryothèque — Configuration"),
     "maj": ("Mis à jour le {date} par {auteur}", "Updated on {date} by {auteur}"),
     "regle_plan": (
-        "Niveau 1 en bas ; les numéros augmentent vers le haut. En azote, ce sens s'applique aux niveaux de chaque canne. "
-        "Une case = une boîte. Écrivez, modifiez ou effacez le nom de la boîte dans la grande case ; "
-        "le titre d'un étage ou l'en-tête d'un rack se réécrivent aussi pour les renommer ; le reste est protégé. La petite ligne dessous (tags, ⚠ risque, remplissage) vient du logiciel "
-        "Cryothèque. Fermez le classeur quand vous avez fini : le logiciel ne peut pas enregistrer tant qu'il est ouvert.",
-        "Level 1 is at the bottom; numbers increase upwards. In nitrogen storage, this applies to levels inside each cane. "
-        "One cell = one box. Type, change or clear the box name in the large cell; "
-        "a shelf title or rack header can be retyped to rename it; everything else is protected. The small line below (tags, ⚠ hazard, fill level) comes from the "
-        "Cryothèque software. Close the workbook when done: the software cannot save while it is open."),
-    "regle_sommaire": (
-        "Chaque dessin est un appareil vu de face : niveau 1 en bas, rack 1 à gauche. Boîtes rangées / places. "
-        "Plus c'est bleu, plus c'est rempli ; orange = plein. Cliquez une case pour aller à cet endroit du plan.",
-        "Each drawing is a device seen from the front: level 1 at the bottom, rack 1 on the left. Boxes / slots. "
-        "The bluer, the fuller; orange = full. Click a cell to go to that place on the map."),
-    "lien_trouver": ("🔍 Trouver une boîte", "🔍 Find a box"),
-    "lien_sommaire": ("⌂ Sommaire", "⌂ Overview"),
-    "lien_plan": ("← Plan {nom}", "← Map {nom}"),
-    "compte_boites": ("{n} boîte(s) / {total} places", "{n} box(es) / {total} slots"),
-    "compte_objets": ("{n} objet(s) posé(s)", "{n} placed object(s)"),
+        "Une case = une boîte. Écrivez son nom dans une case vide, corrigez-le ou effacez-le. Sous le nom, choisissez ses tags avec ▾. "
+        "Le nom d'un étage ou d'un rack se réécrit aussi. Le reste est protégé. Le numéro 1 est en bas, le rack 1 à gauche. "
+        "Fermez le fichier quand vous avez fini.",
+        "One cell = one box. Type its name in an empty cell, correct it or clear it. Under the name, pick its tags with ▾. "
+        "The name of a shelf or rack can be retyped too. Everything else is locked. Number 1 is at the bottom, rack 1 on the left. "
+        "Close the file when you are done."),
+    "role_accueil": ("page d'entrée d'une version plus récente : fermez Cryothèque, puis rouvrez-la",
+                     "start page of a newer version: close Cryotheque, then open it again"),
+    "lien_accueil": ("← Chercher · Toutes les pièces", "← Search · All rooms"),
+    "lien_plan": ("← Plan de l'appareil", "← Device map"),
+    "lien_chercher": ("🔍 Chercher", "🔍 Search"),
+    "poses_ici": ("Posé ici : ", "Placed here: "),
+    "compte_objet": ("{n} objet posé", "{n} placed object"),
+    "compte_objets": ("{n} objets posés", "{n} placed objects"),
+    "places_libres": ("{n} places libres", "{n} free slots"),
     "sommaire_vide": ("Aucun appareil pour l'instant.", "No device yet."),
-    "titre_trouver": ("Trouver une boîte", "Find a box"),
-    "regle_trouver": (
-        "Ctrl+F (⌘F sur Mac) ou les flèches ▾ pour filtrer. Cliquez un nom pour voir la boîte sur le plan, un nombre de tubes "
-        "pour ouvrir sa grille. Cette page se remplit seule : pour corriger une boîte, écrivez sur le plan.",
-        "Ctrl+F (⌘F on Mac) or the ▾ arrows to filter. Click a name to see the box on the map, a tube count to open "
-        "its grid. This page fills itself in: to correct a box, type on the map."),
-    "col_quoi": ("Boîte", "Box"),
+    "regle_chercher": (
+        "Écrivez dans la case jaune : un nom de tube ou de boîte, une personne, un projet, une adresse… puis Entrée. "
+        "Cliquez une réponse : le fichier de l'appareil s'ouvre au bon endroit.",
+        "Type in the yellow cell: a tube or box name, a person, a project, an address… then Enter. "
+        "Click an answer: the device's file opens at the right place."),
+    "chercher_exemple": ("← Écrivez ici ce que vous cherchez. Plusieurs mots possibles : plasma mathilde",
+                         "← Type here what you are looking for. Several words are fine: plasma mathilde"),
+    "chercher_rien": ("Rien trouvé. Essayez avec moins de lettres.", "Nothing found. Try fewer letters."),
+    "chercher_nombre": ("réponse(s).", "answer(s)."),
+    "chercher_trop": ("Les premières sont affichées ; ajoutez un mot pour préciser.",
+                      "The first ones are shown; add a word to narrow down."),
+    "titre_pieces": ("Les pièces, appareil par appareil", "Rooms, device by device"),
+    "regle_pieces": (
+        "Chaque appareil est dessiné de face, porte ouverte : étage du haut en haut, rack 1 à gauche. Une case = boîtes rangées / places. "
+        "Plus c'est bleu, plus c'est rempli ; orange = plein. Cliquez une case : le fichier de l'appareil s'ouvre à cet endroit.",
+        "Each device is drawn from the front, door open: top shelf at the top, rack 1 on the left. A cell = boxes / slots. "
+        "The bluer, the fuller; orange = full. Click a cell: the device's file opens at that place."),
+    "titre_appareils": ("Les appareils", "Devices"),
+    "regle_appareils": ("Cliquez un appareil pour ouvrir son fichier. Cette page se met à jour toute seule.",
+                        "Click a device to open its file. This page updates itself."),
+    "regle_toutes_boites": (
+        "Toutes les boîtes de tous les appareils. Filtrez avec ▾, puis cliquez un nom : le plan s'ouvre au bon endroit. "
+        "Pour corriger une boîte, écrivez sur le plan.",
+        "Every box in every device. Filter with ▾, then click a name: the map opens at the right place. "
+        "To correct a box, type on the map."),
+    "regle_tous_tubes": (
+        "Tous les tubes notés un par un. Filtrez avec ▾, puis cliquez un nom : la grille de sa boîte s'ouvre.",
+        "Every tube recorded one by one. Filter with ▾, then click a name: the grid of its box opens."),
+    "nature_boite": ("Boîte", "Box"),
+    "nature_tube": ("Tube", "Tube"),
+    "nature_objet": ("Objet", "Object"),
+    "dans_boite": ("{boite} · position {position}", "{boite} · position {position}"),
+    "col_nature": ("Quoi", "What"),
+    "col_piece": ("Pièce", "Room"),
+    "col_ou": ("Où", "Where"),
+    "col_dans": ("Boîte ou adresse", "Box or address"),
+    "col_type": ("Type", "Type"),
+    "col_temperature": ("Température", "Temperature"),
+    "col_boites": ("Boîtes", "Boxes"),
+    "col_libres": ("Places libres", "Free slots"),
+    "col_remplissage": ("Remplissage", "Fill level"),
+    "col_tubes_notes": ("Tubes notés", "Tubes recorded"),
+    "col_surtout": ("Surtout à", "Mostly"),
+    "col_tube": ("Tube", "Tube"),
+    "col_boite": ("Boîte", "Box"),
+    "col_position": ("Position", "Position"),
+    "col_congele": ("Congelé le", "Frozen on"),
+    "col_quoi": ("Nom", "Name"),
     "col_adresse": ("Adresse", "Address"),
     "col_appareil": ("Appareil", "Device"),
-    "col_etage": ("Niveau", "Level"),
-    "col_rack": ("Rack", "Rack"),
-    "col_tiroir": ("Tiroir", "Drawer"),
-    "col_place": ("Place", "Slot"),
     "col_tubes": ("Tubes", "Tubes"),
     "col_tags": ("Tags", "Tags"),
     "col_alerte": ("Attention", "Warning"),
@@ -51,7 +85,10 @@ TEXTES = {
     "rack_falcon": ("niveaux hauts (Falcon)", "tall levels (Falcon)"),
     "rack_etagere": ("étagère, sortie à gauche", "shelf, opens on the left"),
     "pas_de_rack": ("(pas de rack)", "(no rack)"),
-    "sens_avant_fond": ("Avant -> fond", "Front -> back"),
+    "boite_libre": ("Rangement libre, sans position. Pour ajouter ou sortir un tube, utilisez le logiciel.",
+                    "Free layout, no positions. To add or take out a tube, use the software."),
+    "devant": ("devant", "front"),
+    "au_fond": ("au fond", "back"),
     "regle_tubes": (
         "Une case = un tube. Écrivez le nom d'un nouveau tube dans une case vide, ou corrigez la première ligne "
         "(le nom) d'un tube : le logiciel les reprend. La ligne de détails (passage, date, cellules, initiales) "
@@ -59,7 +96,7 @@ TEXTES = {
         "One cell = one tube. Type a new tube name in an empty cell, or correct the first line (the name) of a "
         "tube: the software picks it up. The details line comes from the software. To take out or move a tube, "
         "use the software. Red = contaminated."),
-    "legende_titre": ("Légende", "Legend"),
+    "aide_titre": ("Aide et couleurs", "Help and colours"),
     "legende_cases": ("Cases du plan", "Map cells"),
     "legende_tags": ("Couleurs des tags (catégorie Personne)", "Tag colours (Person category)"),
     "leg_inexistante": ("Emplacement qui n'existe pas (tiroir plus court, rack absent).",
@@ -80,51 +117,40 @@ def t(cle, langue):
     return fr if langue == "fr" else en
 
 
+def temperature(app, langue):
+    """Ce que l'inventaire note, dit dans la langue de ses classeurs."""
+    texte = str(app.temperature or "")
+    return texte if langue == "fr" else texte.replace("azote", "nitrogen").replace("ambiante", "ambient")
+
+
+AIDE = (
+    ["Chercher une boîte ou un tube : ouvrez Cryothèque.xlsx (lien en haut à gauche du plan) et écrivez un mot dans la case jaune.",
+     "Ranger une boîte : écrivez son nom dans une case blanche. La sortir : effacez son nom. La renommer : corrigez-le. "
+     "Le logiciel relit tout à sa prochaine ouverture et montre ce qui a changé avant de l'accepter.",
+     "Les tags (personne, projet…) se choisissent sous le nom, avec ▾. Pour en mettre plusieurs, séparez-les par « · ».",
+     "Un tube : cliquez le nombre sous une boîte pour ouvrir sa grille, puis écrivez un nom dans une position vide.",
+     "Une case = une boîte : n'en notez pas deux dans la même.",
+     "Tout le reste est protégé : une fausse manœuvre ne peut pas abîmer le fichier. S'il est perdu ou abîmé, le logiciel le refait."],
+    ["Find a box or a tube: open Cryotheque.xlsx (link at the top left of the map) and type a word in the yellow cell.",
+     "Store a box: type its name in a white cell. Take it out: clear the name. Rename it: correct the name. "
+     "The software reads everything the next time it opens and shows what changed before accepting it.",
+     "Tags (person, project…) are picked under the name, with ▾. For several tags, separate them with « · ».",
+     "A tube: click the number under a box to open its grid, then type a name in an empty position.",
+     "One cell = one box: do not write two in the same cell.",
+     "Everything else is locked: a slip cannot damage the file. If it is lost or damaged, the software rebuilds it."])
+
+
+def aide(langue):
+    return AIDE[langue != "fr"]
+
+
 LISEZ_MOI = {
-    "plans": (
-        [
-            "■ À quoi sert ce classeur",
-            "Il montre où se trouve chaque boîte, appareil par appareil. Il suffit pour retrouver et noter une boîte sans le logiciel.",
-            "■ Par où commencer",
-            "Sommaire montre la façade de chaque appareil et son remplissage. Trouver liste toutes les boîtes, avec des filtres. Tout y est cliquable ; on écrit toujours sur le plan.",
-            "■ Lire un plan (onglets « Plan … »)",
-            "Étage 1 et tiroir 1 en bas ; rack 1 à gauche ; place P1 à l'avant, puis vers le fond (repère sur chaque tiroir). Dans une cuve d'azote, le niveau 1 est en bas de chaque canne. Adresse d'une boîte : FIFI-2-3-1-4 = FIFI, étage 2, rack 3, tiroir 1, place 4.",
-            "Case blanche : place libre. Case hachurée grise : l'emplacement n'existe pas. Couleur : tag Personne de la boîte (voir Légende). Bordure rouge : boîte précieuse.",
-            "■ Noter une boîte",
-            "Écrivez son contenu dans la case du plan, ou dans l'onglet Boîtes. Le logiciel relit les deux à l'ouverture et vous montre ce qui a changé ; il ne choisit jamais seul en cas de désaccord.",
-            "Une case = une boîte. N'écrivez pas plusieurs boîtes dans une même case (« RB1 / RB2 ») : ce sera signalé à vérifier.",
-            "Les tags (personne, projet, équipe…) s'écrivent dans la colonne Tags de l'onglet Boîtes, séparés par des virgules : Mathilde, LEC2.",
-            "■ Règle du verrou",
-            "Si le fichier Cryotheque.verrou existe dans ce dossier, quelqu'un modifie l'inventaire avec le logiciel : ouvrez ce classeur en lecture seule.",
-            "■ Ce que le logiciel réécrit",
-            "Les plans, les colonnes grises (calculées) et les mises en forme sont recalculés à chaque enregistrement. Les colonnes que vous ajoutez à droite d'un tableau sont conservées.",
-            "Ne supprimez pas la colonne ID : elle permet de suivre une boîte quand elle change de place.",
-        ],
-        [
-            "■ What this workbook is for",
-            "It shows where every box is, device by device. It is enough to find and record a box without the software.",
-            "■ Where to start",
-            "Overview shows the front of each device and how full it is. Find lists every box, with filters. Everything there is clickable; always type on the map.",
-            "■ Reading a map (« Map … » sheets)",
-            "Shelf 1 and drawer 1 are at the bottom; rack 1 is on the left; slot P1 is at the front, then positions go towards the back (marked on each drawer). In a nitrogen dewar, level 1 is at the bottom of each cane. Box address: FIFI-2-3-1-4 = FIFI, shelf 2, rack 3, drawer 1, slot 4.",
-            "White cell: free slot. Hatched grey cell: the location does not exist. Colour: the box's Person tag (see Legend). Red border: precious box.",
-            "■ Recording a box",
-            "Type its contents in the map cell, or in the Boxes sheet. The software reads both when opened and shows you what changed; it never decides alone when they disagree.",
-            "One cell = one box. Do not write several boxes in one cell (« RB1 / RB2 »): it will be flagged for checking.",
-            "Tags (person, project, team…) go in the Tags column of the Boxes sheet, separated by commas: Mathilde, LEC2.",
-            "■ Lock rule",
-            "If the file Cryotheque.verrou exists in this folder, someone is editing the inventory with the software: open this workbook read-only.",
-            "■ What the software rewrites",
-            "Maps, grey (calculated) columns and formatting are recalculated at each save. Columns you add to the right of a table are kept.",
-            "Do not delete the ID column: it keeps track of a box when it moves.",
-        ],
-    ),
     "details": (
         [
             "■ À quoi sert ce classeur",
             "Le détail des tubes rangés dans les boîtes « détaillées », et le suivi : mouvements demandés, points à vérifier, emprunts, corbeille, journal récent.",
             "■ Tubes",
-            "Une ligne par tube. ID boîte relie le tube à sa boîte (onglet Boîtes de Cryothèque.xlsx). Ligne et Colonne donnent la position (A = 1) ; la colonne Position n'est qu'un affichage.",
+            "Une ligne par tube. ID boîte relie le tube à sa boîte (fichier de l'appareil, dans le dossier de sa pièce). Ligne et Colonne donnent la position (A = 1) ; la colonne Position n'est qu'un affichage.",
             "Les colonnes à droite des champs communs dépendent du type d'échantillon : laissez vides celles qui ne concernent pas le tube.",
             "■ Mouvements",
             "Pour demander un changement sans le logiciel (depuis un téléphone, par exemple) : ajoutez une ligne. Le logiciel l'appliquera à la prochaine ouverture, après confirmation.",
@@ -137,7 +163,7 @@ LISEZ_MOI = {
             "■ What this workbook is for",
             "Details of tubes stored in « detailed » boxes, and tracking: requested movements, items to check, loans, trash, recent log.",
             "■ Tubes",
-            "One row per tube. Box ID links the tube to its box (Boxes sheet of Cryotheque.xlsx). Row and Column give the position (A = 1); the Position column is display only.",
+            "One row per tube. Box ID links the tube to its box (in the device's file, in its room folder). Row and Column give the position (A = 1); the Position column is display only.",
             "Columns to the right of the common fields depend on the sample type: leave blank those that do not apply.",
             "■ Movements",
             "To request a change without the software (from a phone, for instance): add a row. The software applies it at the next opening, after confirmation.",
