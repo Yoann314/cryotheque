@@ -211,6 +211,13 @@ class Protection(Base):
                          ["Chercher", "Pièces", "Appareils", "Toutes les boîtes", "Tous les tubes"])
         ouvertes = [(ws.title, c.coordinate) for ws in wb.worksheets for l in ws.iter_rows() for c in l if not c.protection.locked]
         self.assertEqual(ouvertes, [("Chercher", c + "4") for c in "ABCD"])     # une seule case, fusionnée
+        # Le nom exact passe devant : sa ligne (K6, K7) sert la première réponse et n'est pas recomptée dans les listes.
+        chercher = wb["Chercher"]
+        self.assertIn('MATCH($J$1&" *"', chercher["K6"].value)
+        self.assertIn("$K$6", chercher["J8"].value)
+        self.assertIn("$K$7", chercher["K8"].value)
+        self.assertIn("$K$6", wb["Toutes les boîtes"]["M5"].value)
+        self.assertIn("$K$7", wb["Tous les tubes"]["N5"].value)
 
 
 class PageDEntree(Base):

@@ -195,8 +195,15 @@ class _Page:
             fin = max(liste.max_row, 5)
             plage = lambda lettre, nom=nom, fin=fin: f"{nom}!${lettre}$5:${lettre}${fin}"
             rangs.append(dict(plage=plage, **self.reperes[nature]))
+        # K6 et K7 : la ligne dont le nom est exactement ce qu'on cherche, sinon commence ainsi, sinon contient ces mots de suite.
+        # K2 et K3 : 1 quand c'est bien son nom. J6 et J7 : nombre de réponses. K1 : 1 si un tube passe devant les boîtes.
         for k, r in enumerate(rangs):
-            ws[f"J{6 + k}"] = f"=MAX({r['plage'](r['compte'])})"
+            texte = r["plage"](r["texte"])
+            essais = [f'MATCH({motif},{texte},0)' for motif in ('$J$1&" *"', '$J$1&"*"', '"*"&$J$1&"*"')]
+            ws[f"K{6 + k}"] = f'=IF($A$4="",0,IFERROR({essais[0]},IFERROR({essais[1]},IFERROR({essais[2]},0))))'
+            ws[f"K{2 + k}"] = f'=IF($K${6 + k}>0,IF(LEFT(INDEX({texte},$K${6 + k}),LEN($J$1))=$J$1,1,0),0)'
+            ws[f"J{6 + k}"] = f"=MAX({r['plage'](r['compte'])})+IF($K${6 + k}>0,1,0)"
+        ws["K1"] = "=IF($K$3>$K$2,1,0)"
         ws["E4"] = (f'=IF($A$4="","{self.t("chercher_exemple")}",IF($J$6+$J$7=0,"{self.t("chercher_rien")}",'
                     f'$J$6+$J$7&" {self.t("chercher_nombre")}"&IF($J$6+$J$7>{REPONSES}," {self.t("chercher_trop")}","")))')
         ws["E4"].font = police(size=12, italic=True, color=GRIS)
@@ -204,9 +211,13 @@ class _Page:
         ws.merge_cells("E4:H4")
         for n in range(1, REPONSES + 1):
             r = PREMIERE_REPONSE + n - 1
-            # Numéro de ligne dans la liste des boîtes, sinon dans celle des tubes.
-            ws[f"J{r}"] = f"=IF({n}<=$J$6,MATCH({n},{rangs[0]['plage'](rangs[0]['compte'])},0),0)"
-            ws[f"K{r}"] = (f"=IF(AND({n}>$J$6,{n}<=$J$6+$J$7),MATCH({n}-$J$6,{rangs[1]['plage'](rangs[1]['compte'])},0),0)")
+            # Numéro de ligne dans la liste des boîtes, sinon dans celle des tubes ; le nom exact d'abord.
+            boites, tubes = (rang["plage"](rang["compte"]) for rang in rangs)
+            ws[f"J{r}"] = (f"=IF(OR({n}<=$K$1,{n}>$K$1+$J$6),0,IF(AND($K$6>0,{n}-$K$1=1),$K$6,"
+                           f"MATCH({n}-$K$1-IF($K$6>0,1,0),{boites},0)))")
+            premier = "$K$7" if n == 1 else "0"
+            ws[f"K{r}"] = (f"=IF({n}<=$K$1,{premier},IF(OR({n}<=$K$1+$J$6,{n}>$J$6+$J$7),0,"
+                           f"IF(AND($K$7>0,{n}-$J$6=1),$K$7,MATCH({n}-$J$6-IF($K$7>0,1,0),{tubes},0))))")
             for j, champ in enumerate(("quoi", "nature", "piece", "appareil", "ou", "dans", "tags", "notes"), 1):
                 morceaux = []
                 for lettre, rang in zip("JK", rangs):
@@ -372,7 +383,9 @@ class _Page:
         mots = quote_sheetname(self.nom("chercher"))
         lettre, compte = get_column_letter(n + 1), get_column_letter(n + 2)
         trouve = "*".join(f"SEARCH({mots}!$J${k},{lettre}{r})" for k in range(2, 6))
-        ws.cell(r, n + 2, f"={f'{compte}{r - 1}+' if r > 5 else '0+'}ISNUMBER({trouve})")
+        # La meilleure réponse, déjà placée en tête de la page Chercher, n'est pas comptée une seconde fois.
+        meilleure = f"{mots}!$K${6 if self.boites_ is ws else 7}"
+        ws.cell(r, n + 2, f"={f'{compte}{r - 1}+' if r > 5 else '0+'}ISNUMBER({trouve}/(ROW()-4<>{meilleure}))")
         fichier, feuille, cellule = lien
         ecrire_cellule(ws.cell(r, n + 3), f"{fichier}#{quote_sheetname(feuille)}!{cellule}")
 
@@ -466,9 +479,9 @@ class _Page:
     def octets(self):
         self.reperes = dict(
             boite=dict(quoi="A", nature="K", piece="B", appareil="C", ou="D", dans="E", tags="G", notes="J",
-                       compte="M", lien="N"),
+                       texte="L", compte="M", lien="N"),
             tube=dict(quoi="A", nature="K", piece="D", appareil="E", ou="F", dans="L", tags="H", notes="J",
-                      compte="N", lien="O"))
+                      texte="M", compte="N", lien="O"))
         self.boites()
         self.tubes()
         self.chercher()
