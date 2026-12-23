@@ -91,11 +91,14 @@ Les intitulés et les options visibles peuvent varier selon la version installé
 ## Mettre le logiciel à jour
 
 Dans **☰ › Mise à jour**, recherchez une version, installez-la puis relancez Cryothèque.
-La recherche se fait à l'ouverture puis une fois par jour. Un point rouge sur le menu signale une version disponible.
-Vous pouvez désactiver les recherches et installations automatiques dans cet onglet. Une version installée attend votre relance.
-Vous pouvez revenir à la version précédente.
-L'onglet montre ce qui change dans chaque version.
-Le choix **Versions reçues** décide entre les versions stables (par défaut) et les versions d'essai, plus fréquentes. Il vaut pour toute l'équipe qui partage le dossier.
+**Mises à jour automatiques** propose trois choix, valables pour toute l'équipe qui partage le dossier :
+
+- **Versions stables** (par défaut) : essayées avant d'être publiées ;
+- **Dernières versions** : les nouveautés tout de suite, après les tests automatiques seulement ;
+- **Aucune** : vous cherchez et installez vous-même.
+
+La recherche se fait à l'ouverture puis une fois par jour, et la nouvelle version sert dès l'ouverture suivante. Un point rouge sur le menu signale une version disponible.
+L'onglet montre ce qui change dans chaque version, et permet de revenir à la précédente.
 GitHub reçoit une demande de téléchargement, sans données du laboratoire.
 
 Les anciennes copies doivent être téléchargées une fois à la main pour obtenir cet onglet.

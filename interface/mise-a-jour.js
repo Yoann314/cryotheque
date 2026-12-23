@@ -20,6 +20,21 @@ function listeNouveautes(entrees) {
     h("ul", {}, e.notes.map((n) => h("li", {}, texteBrut(n[langueCryo] || n.en || n.fr))))));
 }
 
+/** Une seule question : quelles versions s'installent toutes seules ? */
+function choixMajAutomatique(s) {
+  const actuel = s.automatique ? s.canal : "non", bloque = demandeMajEnCours || !!s.travail || null;
+  const choix = [
+    ["stable", "Versions stables (conseillé)", "Elles ont été essayées avant d'être publiées."],
+    ["essai", "Dernières versions", "Les nouveautés tout de suite, après les tests automatiques seulement. En revenant aux stables, vous gardez la version actuelle jusqu'à la prochaine stable."],
+    ["non", "Aucune", "Vous cherchez et installez vous-même."]];
+  return h("fieldset", { class: "choix-maj" }, h("legend", {}, "Mises à jour automatiques"),
+    choix.map(([valeur, titre, aide]) => h("label", {},
+      h("input", { type: "radio", name: "maj-automatique", value: valeur, checked: actuel === valeur || null, disabled: bloque,
+        onchange: () => agirMiseAJour("automatique", valeur !== "non", valeur === "non" ? undefined : valeur) }),
+      h("span", {}, h("strong", {}, titre), h("small", {}, aide)))),
+    h("p", { class: "aide" }, "Cryothèque cherche à l'ouverture, puis une fois par jour. La nouvelle version sert dès l'ouverture suivante. Ce choix vaut pour toute l'équipe qui partage ce dossier."));
+}
+
 function remplirMiseAJour(zone) {
   const s = suiviMaj;
   const ligne = (titre, valeur) => h("p", {}, h("strong", {}, titre, " : "), texteBrut(valeur));
@@ -45,16 +60,11 @@ function remplirMiseAJour(zone) {
       ligne("Version publiée", version(s.publiee)),
       s.nouveautes.length ? h("section", { class: "nouveautes-a-venir" },
         h("h3", {}, s.a_relancer ? "Nouveautés après la relance" : "Ce que la mise à jour apporte"), ...listeNouveautes(s.nouveautes)) : null,
-      h("label", { class: "champ" }, h("span", {}, "Versions reçues"),
+      choixMajAutomatique(s),
+      s.automatique ? null : h("label", { class: "champ" }, h("span", {}, "Versions recherchées"),
         h("select", { disabled: demandeMajEnCours || !!s.travail || null, onchange: (e) => agirMiseAJour("canal", undefined, e.target.value) },
-          h("option", { value: "stable", selected: s.canal === "stable" || null }, "Stables (conseillé)"),
-          h("option", { value: "essai", selected: s.canal === "essai" || null }, "D'essai, plus fréquentes"))),
-      h("p", { class: "aide" }, s.canal === "essai"
-        ? "Les versions d'essai arrivent dès qu'elles passent les tests automatiques. En revenant aux stables, vous gardez la version actuelle jusqu'à la prochaine stable. Ce choix vaut pour toute l'équipe qui partage ce dossier."
-        : "Une version stable est publiée quand elle a été essayée. Ce choix vaut pour toute l'équipe qui partage ce dossier."),
-      h("label", { class: "coche" }, h("input", { type: "checkbox", checked: s.automatique || null,
-        onchange: (e) => agirMiseAJour("automatique", e.target.checked) }), " Mise à jour automatique"),
-      h("p", { class: "aide" }, "La recherche et l'installation automatiques ont lieu à l'ouverture puis une fois par jour. Relancez pour utiliser la version installée."),
+          h("option", { value: "stable", selected: s.canal === "stable" || null }, "Versions stables"),
+          h("option", { value: "essai", selected: s.canal === "essai" || null }, "Dernières versions"))),
       h("div", { class: "actions" }, bouton("Rechercher", "rechercher"),
         bouton("Installer", "installer", s.nouvelle && !s.a_relancer),
         bouton("Relancer", "relancer", s.a_relancer),

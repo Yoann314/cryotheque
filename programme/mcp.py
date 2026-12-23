@@ -3,7 +3,7 @@
 import json
 import sys
 
-from . import actions, api, application, labguru, metier, mouvements, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
+from . import actions, api, application, labguru, metier, mise_a_jour, mouvements, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -76,6 +76,8 @@ _TOUS = [
     _outil("cryo_action", "Fait n'importe quelle action de l'interface (liste et paramètres : cryo_actions), y compris annuler et retablir. Écriture protégée par aperçu.",
            {"action": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True},
             **_ECRITURE}, ("action",)),
+    _outil("cryo_mises_a_jour", "Choisit les mises à jour automatiques du logiciel pour toute l'équipe, à la demande de la personne : versions stables, dernières versions (essai) ou aucune. Sans choix, donne le réglage actuel. Écrit tout de suite, sans aperçu.",
+           {"automatique": {"type": "string", "enum": ["stable", "essai", "non"]}}),
     _outil("cryo_tournees", "Tournées sans réseau préparées pour un téléphone : date, mouvements déjà reçus. ", {}, (), True),
     _outil("cryo_tournee_recevoir", "Refait dans l'inventaire les mouvements rapportés par un téléphone parti sans réseau (retour non chiffré). L'aperçu donne l'état de chacun : fait, conflit, impossible, deja. Écriture protégée par aperçu.",
            {"retour": {"type": "string", "description": "Texte du fichier de retour"},
@@ -339,6 +341,14 @@ def _appeler(dossier, auteur, nom, args, session=None):
     if nom == "cryo_attendre":
         params = {"elements": args["elements"], "origine": args.get("origine") or "MCP"}
         return _ecrire(dossier, auteur, "ajouter_attente", params, args, session)
+    if nom == "cryo_mises_a_jour":
+        suivi, choix = mise_a_jour.Suivi(dossier), args.get("automatique")
+        if not suivi.pyz:
+            raise Erreur("USAGE", "Cette copie de Cryothèque ne se met pas à jour depuis cet onglet.")
+        if choix:
+            suivi.choisir(None if choix == "non" else choix)
+        r = suivi.reglages()
+        return {"installee": suivi.installee(), "automatique": r["canal"] if r["automatique"] else "non"}
     if nom == "cryo_tournees":
         return {"tournees": tournee.etat(dossier)["tournees"]}
     if nom == "cryo_tournee_recevoir":

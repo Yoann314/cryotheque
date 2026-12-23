@@ -2564,3 +2564,9 @@ html.telephone #dialogue select { width: 100%; min-height: 44px; }
   html.telephone #fiche.haute { position: static; }
   html.telephone .tel-poignee { display: none; }
 }
+
+.choix-maj { border: 0; padding: 0; margin: 18px 0 14px; max-width: 62ch; }
+.choix-maj legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.choix-maj > label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.choix-maj input { flex: 0 0 auto; width: auto; margin: 4px 0 0; }
+.choix-maj small { display: block; color: var(--gris); font-size: calc(13px * var(--echelle-texte)); }

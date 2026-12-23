@@ -106,8 +106,8 @@ jobs:
       - run: |
           new=$(jq -r .version mise-a-jour.json)
           # The program first, its description last: an installed copy never sees a new description with the old file.
-          gh release view trial || gh release create trial --prerelease --target "$GITHUB_SHA" --title "Trial versions" --notes "Used by the Updates page when Trial is chosen. To install Cryotheque, take the stable download instead."
-          gh release upload trial cryotheque.pyz --clobber
+          gh release view trial || gh release create trial --prerelease --target "$GITHUB_SHA" --title "Trial versions" --notes "Used by the Updates page when Trial is chosen. The full downloads are for people who want to try the newest version; most labs should take the stable one."
+          gh release upload trial Cryotheque-*.zip cryotheque.pyz --clobber
           gh release upload trial mise-a-jour.json --clobber
 
           published=""
@@ -130,7 +130,7 @@ jobs:
 
   demo:
     if: github.event_name != 'pull_request'
-    needs: tests
+    needs: [tests, offline-round]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -3,6 +3,22 @@
   "version": "",
   "notes": [
    {
+    "fr": "Mises à jour automatiques : choisissez les versions stables, les dernières versions ou aucune. Menu ☰ › Mise à jour.",
+    "en": "Automatic updates: choose stable versions, the latest versions or none. ☰ menu › Updates.",
+    "de": "Automatische Updates: Wählen Sie stabile Versionen, die neuesten Versionen oder keine. Menü ☰ › Updates.",
+    "es": "Actualizaciones automáticas: elija las versiones estables, las últimas o ninguna. Menú ☰ › Actualizaciones.",
+    "zh": "自动更新：可选择稳定版、最新版本或不自动更新。菜单 ☰ › 更新。",
+    "ko": "자동 업데이트: 안정 버전, 최신 버전 또는 사용 안 함 중에서 선택합니다. 메뉴 ☰ › 업데이트."
+   },
+   {
+    "fr": "Import : la provenance d'un tube est bien enregistrée. Elle était lue puis perdue.",
+    "en": "Import: a tube's source is now saved. It was read, then lost.",
+    "de": "Import: Die Herkunft eines Röhrchens wird jetzt gespeichert. Sie wurde gelesen und ging dann verloren.",
+    "es": "Importación: la procedencia de un tubo ahora se guarda. Antes se leía y se perdía.",
+    "zh": "导入：样管的来源现在会被保存。此前读取后会丢失。",
+    "ko": "가져오기: 튜브의 출처가 이제 저장됩니다. 이전에는 읽은 뒤 사라졌습니다."
+   },
+   {
     "fr": "Téléphone sans réseau : emportez une copie de l'inventaire devant les congélateurs, puis rapportez vos mouvements. Menu ☰ › Téléphone.",
     "en": "Phone without a network: take a copy of the inventory to the freezers, then bring your movements back. ☰ menu › Phone.",
     "de": "Telefon ohne Netz: Nehmen Sie eine Kopie des Inventars mit zu den Gefrierschränken und bringen Sie Ihre Bewegungen zurück. Menü ☰ › Telefon.",

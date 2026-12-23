@@ -359,10 +359,9 @@ class Suivi:
         elif action == "revenir":
             self._lancer(self.revenir)
         elif action == "automatique":
-            try:
-                self.regler(automatique=bool(demande.get("actif")))
-            except OSError as e:
-                raise Erreur("USAGE", "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour.") from e
+            self.choisir(demande.get("canal") if demande.get("actif") else None)
+            if demande.get("actif"):
+                self._lancer(self.suivre)
         elif action == "canal" and demande.get("canal") in CANAUX:
             try:
                 self.regler(canal=demande["canal"])
@@ -374,22 +373,35 @@ class Suivi:
             raise Erreur("USAGE", "Action de mise à jour inconnue.")
         return self.etat()
 
+    def choisir(self, canal):
+        """Mises à jour automatiques de ce canal, ou aucune (None). Le choix vaut pour tout le dossier partagé."""
+        reglages = self.reglages()
+        if canal and canal not in CANAUX:
+            raise Erreur("USAGE", "Action de mise à jour inconnue.")
+        try:
+            self.regler(automatique=bool(canal), canal=canal or reglages["canal"])
+        except OSError as e:
+            raise Erreur("USAGE", "Le dossier du logiciel est protégé : ce poste ne peut pas le mettre à jour.") from e
+        if canal and canal != reglages["canal"]:
+            self.publiee = None
+
+    def suivre(self):
+        """Installe la dernière version du canal, sauf celle qu'on a quittée ou qui n'a pas démarré."""
+        reglages = self.reglages()
+        if self.rechercher() and self.publiee["commit"] not in (reglages["ignorer"], reglages["echec"]):
+            self.installer()
+
     def au_demarrage(self):
         """Recherche à l'ouverture, puis une fois par jour ; installe si le réglage le permet."""
         if not self.pyz:
             return
-
-        def chercher():
-            reglages = self.reglages()
-            if self.rechercher() and self.publiee["commit"] not in (reglages["ignorer"], reglages["echec"]):
-                self.installer()
 
         def veiller():
             time.sleep(AU_DEMARRAGE)
             self.figer()
             while True:
                 if self.reglages()["automatique"]:
-                    self._lancer(chercher)
+                    self._lancer(self.suivre)
                     # Sans réseau, un poste de labo n'a pas à voir une erreur qu'il n'a pas demandée.
                     while self.travail:
                         time.sleep(0.5)

@@ -66,7 +66,7 @@ There is nothing to install. The download holds the program and the same fiction
 Existing copies must be downloaded again once to get the update tab. After that, open
 **☰ › Updates** to check, install, restart or return to the previous version.
 Automatic checks run on opening and daily; the installed update takes effect after restarting.
-The tab also shows what is new and lets you choose stable (default) or trial versions. It updates the program only. Download a new package to update launchers, portable Python or PDF guides.
+Choose which versions install by themselves: **stable** (default), **latest**, or none. It updates the program only. Download a new package to update launchers, portable Python or PDF guides.
 
 | System | Download | Then double-click |
 | --- | --- | --- |
@@ -77,6 +77,9 @@ The tab also shows what is new and lets you choose stable (default) or trial ver
 
 **Working as a team?** Take the last one and put the unzipped folder on your shared drive. It holds the launchers for
 Mac, Windows and Linux side by side, so everyone opens the same inventory from their own computer.
+
+**Want the newest features?** The same four files exist in their [latest version](https://github.com/Yoann314/cryotheque/releases/tag/trial).
+It has passed the automatic tests but has not been tried out for long.
 
 1. Unzip the **whole** file and keep its contents together.
 2. Open the folder `Cryotheque`, then `Cryothèque (software)`.
@@ -193,6 +196,7 @@ It needs Python 3.9 or later. On Windows, use `.venv\Scripts\python` instead of 
 | Run the tests | `.venv/bin/python -m outils.essais` |
 | Build the three downloads | `.venv/bin/python -m outils.paquets dist` |
 | Build the online demo | `.venv/bin/python -m outils.site_demo.construire site` |
+| Play an offline round in a browser | `.venv/bin/python -m outils.essai_tournee chrome` (or `firefox`, `safari`, `iphone`) |
 
 | Folder | Contents |
 | --- | --- |

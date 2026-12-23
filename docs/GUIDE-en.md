@@ -40,11 +40,14 @@ When a standalone executable is included in `logiciel`, the launcher uses it wit
 ## Update the software
 
 In **☰ › Updates**, check for a version, install it and restart Cryothèque.
-Checks run on opening and daily. A red dot on the menu signals an available update.
-Turn off automatic checks and installation in this tab if desired.
-An installed version waits for you to restart. You can return to the previous version.
-The tab shows what changes in each version. **Versions received** chooses between stable versions (default) and
-more frequent trial versions, for the whole team sharing the folder.
+**Automatic updates** has three choices, which apply to the whole team sharing the folder:
+
+- **Stable versions** (default): tried out before being published;
+- **Latest versions**: new features right away, after automatic tests only;
+- **None**: you check and install yourself.
+
+Checks run on opening and daily, and the new version is used the next time you open Cryothèque. A red dot on the menu
+signals an available update. The tab shows what changes in each version, and lets you return to the previous one.
 GitHub receives a download request without lab data.
 
 Older copies must be downloaded once by hand to get this tab. The tab updates the program

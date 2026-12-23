@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import socket
@@ -170,6 +172,30 @@ class MiseAJour(unittest.TestCase):
         self.assertEqual(self.suivi.reglages()["canal"], "essai")
         self.suivi.regler(canal="stable")  # la stable plus ancienne n'écrase pas la version d'essai
         self.assertFalse(self.suivi.rechercher())
+
+    def test_choisir_les_dernieres_versions_les_installe_aussitot(self):
+        self.publier("2002-01-01T00:00:00Z", canal="essai")
+        self.publier("2001-01-01T00:00:00Z")
+        with patch.object(self.suivi, "_lancer", side_effect=lambda fonction: fonction()):
+            self.suivi.agir(dict(action="automatique", actif=False))
+            self.assertEqual(maj.edition(self.pyz)["date"], "2000-01-01T00:00:00Z")
+            etat = self.suivi.agir(dict(action="automatique", actif=True, canal="essai"))
+            self.assertEqual((etat["automatique"], etat["canal"], etat["a_relancer"]), (True, "essai", True))
+            self.assertEqual(maj.edition(self.pyz)["date"], "2002-01-01T00:00:00Z")
+            etat = self.suivi.agir(dict(action="automatique", actif=False))
+        self.assertEqual((etat["automatique"], etat["canal"]), (False, "essai"))
+        with self.assertRaises(Erreur):
+            self.suivi.agir(dict(action="automatique", actif=True, canal="ailleurs"))
+
+    def test_meme_choix_en_ligne_de_commande_et_par_mcp(self):
+        from programme import cli, mcp
+        self.publier("2002-01-01T00:00:00Z", canal="essai")
+        sortie = io.StringIO()
+        with patch.object(maj, "Suivi", return_value=self.suivi), contextlib.redirect_stdout(sortie):
+            cli.lancer(cli.analyseur().parse_args(["-d", str(self.labo), "--json", "mises-a-jour", "--automatique", "essai", "--installer"]))
+            self.assertTrue(json.loads(sortie.getvalue())["a_relancer"])
+            r = mcp._appeler(self.labo, "ia", "cryo_mises_a_jour", dict(automatique="non"))
+        self.assertEqual((r["automatique"], r["installee"]["date"]), ("non", "2002-01-01T00:00:00Z"))
 
     def test_reseau_absent_et_mode_partage(self):
         with patch.object(maj, "_ouvrir", side_effect=Erreur("MAJ_INJOIGNABLE", "GitHub ne répond pas.")):

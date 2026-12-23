@@ -14,7 +14,7 @@ from pathlib import Path
 
 from modeles.generateur.ecriture import mise_en_page
 
-from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mouvements, mcp, pdf,
+from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mise_a_jour, mouvements, mcp, pdf,
                placement, pont_labguru, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tournee, tri)
 from .erreurs import Erreur
 
@@ -225,6 +225,10 @@ def analyseur():
     c.add_argument("experience")
     c.add_argument("tubes", nargs="+", help="ID des tubes")
     c.add_argument("--langue", choices=("fr", "en"), default="fr")
+    c = lecture("mises-a-jour", "version installée, dernière version publiée et choix des mises à jour automatiques")
+    c.add_argument("--automatique", choices=("stable", "essai", "non"),
+                   help="recevoir seul les versions stables, les dernières versions (essai), ou aucune ; vaut pour tout le dossier")
+    c.add_argument("--installer", action="store_true", help="installer maintenant la dernière version de ce choix")
     lecture("labguru-liens", "liste les boîtes reliées à Labguru et ce qui a changé ici depuis")
     c = ecriture("labguru-synchroniser", "compare une boîte à sa jumelle dans Labguru, puis met les deux d'accord (la crée au besoin)")
     c.add_argument("boite", help="ID ou adresse")
@@ -554,6 +558,23 @@ def lancer(a):
                 [f"{res['titre']} › {res['section']}"] + ["  " + " | ".join(map(str, l)) for l in res["lignes"]]
                 + ["Ajouté à l'expérience." if res["ecrit"] else "Ces tubes y étaient déjà notés aujourd'hui." if res["deja_note"]
                    else f"Rien n'a été envoyé. Pour ajouter : même commande avec --appliquer --apercu {res['empreinte']}"])))
+        return 0
+
+    if a.commande == "mises-a-jour":
+        suivi = mise_a_jour.Suivi(dossier)
+        if not suivi.pyz:
+            raise Erreur("USAGE", "Cette copie de Cryothèque ne se met pas à jour depuis cet onglet.")
+        if a.automatique:
+            suivi.choisir(None if a.automatique == "non" else a.automatique)
+        if suivi.rechercher() and a.installer:
+            suivi.installer()
+        e = suivi.etat()
+        sortir({k: e[k] for k in ("version", "installee", "publiee", "canal", "automatique", "nouvelle", "a_relancer")}, lambda: print(
+            f"Installée : {e['installee']['version']} du {e['installee']['date']}\n"
+            f"Publiée ({e['canal']}) : {e['publiee']['version']} du {e['publiee']['date']}\n"
+            f"Mises à jour automatiques : {e['canal'] if e['automatique'] else 'non'}"
+            + ("\nRelancez Cryothèque pour utiliser la version installée." if e["a_relancer"] else
+               "\nPlus récente que celle installée : ajoutez --installer." if e["nouvelle"] else "")))
         return 0
 
     if a.commande == "mcp":

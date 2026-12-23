@@ -159,6 +159,8 @@ Pour découvrir l'inventaire sans rien connaître du logiciel, dans cet ordre :
 | `cryo_noter` | écrire la note d'une boîte ou d'un tube |
 | `cryo_action` | faire n'importe quelle action, y compris `annuler` et `retablir` pour la session MCP en cours |
 
+`cryo_mises_a_jour` (avec `--autoriser-ecriture`) choisit les mises à jour automatiques du logiciel. En ligne de commande : `mises-a-jour --automatique stable|essai|non`, et `--installer` pour installer tout de suite. Ce choix vaut pour toute l'équipe : ne le changer que sur demande.
+
 Avec `--labguru` en plus, le Labguru relié à cet ordinateur (**☰ › Labguru**) devient accessible. Le jeton n'est jamais montré à l'assistant.
 
 | Outil | Même chose en ligne de commande | À quoi il sert |

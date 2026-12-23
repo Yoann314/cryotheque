@@ -43,7 +43,7 @@ La construction locale ne signe pas les exécutables. Documenter l'autorisation 
 
 `python -m outils.paquets DOSSIER` fabrique `Cryotheque-Mac.zip`, `Cryotheque-Windows.zip`, `Cryotheque-Linux.zip` et `Cryotheque-All-systems.zip` (les trois lanceurs dans un seul dossier, à partager dans une équipe) : le programme, son Python portable (empreinte vérifiée) et le laboratoire fictif. À chaque envoi sur `main`, `.github/workflows/publier.yml` lance les tests sur les trois systèmes, ouvre chaque paquet sur le sien, puis publie les paquets et la démonstration en ligne. Dans les réglages du dépôt, **Pages › Source** doit valoir **GitHub Actions**.
 
-Deux publications contiennent `cryotheque.pyz` et `mise-a-jour.json` : `trial` reçoit chaque envoi qui passe les
+Deux publications contiennent les quatre paquets, `cryotheque.pyz` et `mise-a-jour.json` : `trial` reçoit chaque envoi qui passe les
 tests ; `downloads` (stable, ce que tout le monde télécharge) ne change que si le numéro de version change.
 
 Pour publier une version stable :
