@@ -33,7 +33,7 @@ function choixMajAutomatique(s) {
       h("input", { type: "radio", name: "maj-automatique", value: valeur, checked: actuel === valeur || null, disabled: bloque,
         onchange: () => agirMiseAJour("automatique", valeur !== "non", valeur === "non" ? undefined : valeur) }),
       h("span", {}, h("strong", {}, titre), h("small", {}, aide)))),
-    h("p", { class: "aide" }, "Cryothèque cherche à l'ouverture, puis une fois par jour. La nouvelle version sert dès l'ouverture suivante. Ce choix vaut pour toute l'équipe qui partage ce dossier."));
+    h("p", { class: "aide" }, "Cryothèque se met à jour seule quand vous la fermez : la nouvelle version vous attend à l'ouverture suivante. Ce choix vaut pour toute l'équipe qui partage ce dossier."));
 }
 
 function remplirMiseAJour(zone) {

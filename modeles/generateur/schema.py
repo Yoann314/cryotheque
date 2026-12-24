@@ -34,6 +34,7 @@ ONGLETS = {
     "plan": ("Plan", "Map"),
     "boites": ("Boîtes", "Boxes"),
     "racks": ("Racks", "Racks"),
+    "liste_tubes": ("Liste des tubes", "Tube list"),
     "legende": ("Aide", "Help"),
     # Détails.xlsx
     "tubes": ("Tubes", "Tubes"),
@@ -411,7 +412,8 @@ COLS_TITRES = [
     Col("texte_ecrit", "Texte écrit", "Written text", 30),
 ]
 
-# Grilles de tubes des cuves d'azote (onglets « Tubes … ») : une case = une position de tube.
+# Feuilles de tubes : une ligne par place des grilles, et par tube des boîtes sans positions.
+# « tableau » et « valeurs_tableau » : liste à droite des grilles dans les classeurs d'avant, jamais plus écrits.
 COLS_TUBES_GRILLES = [
     Col("onglet", "Onglet", "Sheet", 16),
     Col("cellule", "Cellule", "Cell", 8),
@@ -422,6 +424,10 @@ COLS_TUBES_GRILLES = [
     Col("texte_ecrit", "Texte écrit", "Written text", 40),
     Col("tableau", "Cellules tableau", "Table cells", 40),
     Col("valeurs_tableau", "Valeurs tableau", "Table values", 40),
+    Col("onglet_liste", "Onglet de la liste", "List sheet", 16),
+    Col("cellules_liste", "Cellules de la liste", "List cells", 40),
+    Col("valeurs_liste", "Valeurs de la liste", "List values", 40),
+    Col("cellules_contenu", "Cellules du contenu", "Contents cells", 40),
 ]
 
 # --- Listes de valeurs (clé interne → libellés) ------------------------------

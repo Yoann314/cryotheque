@@ -17,7 +17,7 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.protection import SheetProtection
 
 from . import catalogue, schema, textes
-from .modele import compter_tubes, etiquette, gabarit_boite, lettre_ligne, rangees_tiroirs
+from .modele import CHAMP_MICROTUBES, compter_tubes, etiquette, gabarit_boite, lettre_ligne, rangees_tiroirs
 from .schema import Col, onglet, valeur, valeurs
 from .texte_securise import ecrire_cellule, proteger_csv, sans_formule
 
@@ -634,10 +634,7 @@ def texte_bas_boite(inv, b, nombre_tubes):
     return " · ".join(morceaux) or None
 
 
-# --- Grilles de tubes des cuves d'azote -----------------------------------------------------
-# Comme les anciens classeurs « Azote storage » : un onglet par canister, chaque boîte en grille,
-# un tube par case. La première ligne d'une case est le nom du tube (modifiable dans Excel) ; la
-# ligne de détails (passage, date, cellules, initiales) vient du logiciel.
+# --- Tubes : ce que les feuilles (tubes.py) et la page d'entrée ont en commun -----------------
 
 STATUTS_DANS_LA_BOITE = ("present", "sorti")
 INTERDITS_ONGLET = re.compile(r"[\[\]:*?/\\]")
@@ -679,11 +676,6 @@ def details_tube(t):
     return " · ".join(morceaux)
 
 
-def texte_tube(t):
-    details = details_tube(t)
-    return f"{t.nom}\n{details}" if details else t.nom
-
-
 def onglets_tubes_prevus(inv, app):
     return tous_onglets_tubes(inv).get(app.id, [])
 
@@ -715,167 +707,6 @@ def tous_onglets_tubes(inv, detaillees_seules=False):
             pris.add(titre.casefold())
             res.setdefault(appareil.id, []).append((n, titre))
     return res
-
-
-def feuilles_tubes(wb, inv, app, prevus=None, detaillees_seules=False, places=None, reperes=None):
-    """Crée en fin de classeur les onglets de tubes d'une cuve ; renvoie (titres, cases techniques).
-
-    places : {boîte: (onglet, cellule)} sur le plan ; le titre de chaque boîte y ramène d'un clic.
-    reperes : reçoit {boîte: (onglet, cellule)}, où chaque boîte commence ici."""
-    places, reperes = places or {}, {} if reperes is None else reperes
-    from programme import metier, variables
-    bibliotheque = variables.bibliotheque(inv)
-    tubes_par_boite = {}
-    for tube in inv.tubes:
-        if tube.statut in STATUTS_DANS_LA_BOITE:
-            tubes_par_boite.setdefault(tube.boite, {})[(tube.ligne, tube.colonne) if tube.ligne else tube.id] = tube
-    L = inv.langue
-    titres, cases, modeles = [], [], {}
-    for numero, titre in (prevus if prevus is not None else tous_onglets_tubes(inv)).get(app.id, []):
-        ws = wb.create_sheet(titre)
-        titres.append(titre)
-        boites = sorted((b for b in inv.boites if b.appareil == app.id
-                         and niveau_grille(app, b) == numero
-                         and ((not detaillees_seules and app.type == "azote" and not app.hierarchie_libre) or b.detaillee)),
-                        key=lambda b: b.chemin if app.hierarchie_libre else
-                        (b.rack or 0, b.tiroir or 0, b.place or 0))
-        largeur = max((inv.g_boite(b.gabarit)["colonnes"] or 1 for b in boites), default=9)
-        ws.column_dimensions["A"].width = 5
-        for j in range(2, largeur + 2):
-            ws.column_dimensions[get_column_letter(j)].width = 17
-        e = inv.etage(app.id, numero) if not app.hierarchie_libre else None
-        niveau_nom = ("Contenant" if L == "fr" else "Container") if app.hierarchie_libre else etiquette(
-            'etage', L, app.type, app.libelles_niveaux)
-        nom_canister = f"{niveau_nom} {numero}"
-        if e and e.nom:
-            nom_canister += f" — {e.nom}"
-        c = ws.cell(row=1, column=1, value=f"{app.nom} · {nom_canister} : " + (
-            "tubes, boîte par boîte" if L == "fr" else "tubes, box by box"))
-        c.font = police(bold=True, size=14)
-        for haut in (1, 3):
-            ws.merge_cells(start_row=haut, start_column=1, end_row=haut, end_column=largeur + 1)
-        c = ws.cell(row=2, column=1, value=textes.t("regle_tubes", L))
-        c.font = police(size=9, color=GRIS)
-        c.alignment = Alignment(wrap_text=True, vertical="top")
-        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=largeur + 1)
-        ws.row_dimensions[2].height = 30
-        r = 4
-        for b in boites:
-            g = inv.g_boite(b.gabarit)
-            adresse = inv.adresse_boite(b)
-            c = ws.cell(row=r, column=1)
-            reperes[b.id] = (titre, c.coordinate)
-            ecrire_cellule(c, f"{b.contenu} — {place_en_clair(app, b, L)}   ({adresse})")
-            c.font = police(bold=True, size=12, color="FFFFFF")
-            if b.id in places:
-                lier(c, *places[b.id], style=False)
-            for j in range(1, largeur + 2):
-                ws.cell(row=r, column=j).fill = remplir(FOND_ENTETE)
-            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=largeur + 1)
-            r += 1
-            if b.remarques:
-                c = ws.cell(row=r, column=1, value=b.remarques)
-                c.font = police(size=8, italic=True, color=GRIS)
-                c.alignment = Alignment(wrap_text=True, vertical="top")
-                ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=largeur + 1)
-                ws.row_dimensions[r].height = 24
-                r += 1
-            if g["genre"] != "grille" or not g["lignes"] or not g["colonnes"]:
-                # Rangement libre (Falcon couchés, sachets…) : les tubes se suivent, sans position à respecter.
-                c = ws.cell(row=r, column=1, value=textes.t("boite_libre", L))
-                c.font = police(size=9, italic=True, color=GRIS)
-                ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=largeur + 1)
-                r += 1
-                dedans = sorted(tubes_par_boite.get(b.id, {}).values(), key=lambda t: t.nom)
-                for debut in range(0, len(dedans), largeur):
-                    for co, t in enumerate(dedans[debut:debut + largeur], 2):
-                        c = ws.cell(row=r, column=co)
-                        ecrire_cellule(c, texte_tube(t))
-                        c.border, c.fill = BORD, remplir("E3F0FA")
-                        c.font, c.alignment = police(size=10), Alignment(wrap_text=True, vertical="top")
-                    ws.row_dimensions[r].height = 42
-                    r += 1
-                r += 1
-                continue
-            appareil = inv.appareil(b.appareil)
-            notation = b.notation_positions or appareil.notation_positions or inv.notation_positions
-            sauter_i = b.sauter_i if b.sauter_i is not None else (
-                appareil.sauter_i if appareil.sauter_i is not None else inv.sauter_i)
-            for k in range(1, g["colonnes"] + 1):
-                c = ws.cell(row=r, column=k + 1, value=k)
-                c.font = police(bold=True)
-                c.alignment = Alignment(horizontal="center")
-                c.fill = remplir(FOND_RACK)
-            ws.cell(row=r, column=1).fill = remplir(FOND_RACK)
-            r += 1
-            par_position = tubes_par_boite.get(b.id, {})
-            cols = list(dict.fromkeys(k for t in par_position.values() for k in [*t.variables_modele, *t.champs]))
-            cols = [k for k in cols if k in bibliotheque]
-            debut_col = largeur + 3
-            entetes_tableau = ["Position", "Nom" if L == "fr" else "Name",
-                               "Propriétaire / Projet" if L == "fr" else "Owner / Project"]
-            entetes_tableau += [bibliotheque[k]["libelle"] + (f" ({bibliotheque[k]['unite']})"
-                                  if bibliotheque[k].get("unite") else "") for k in cols]
-            for j, titre_col in enumerate(entetes_tableau, debut_col):
-                c = ws.cell(row=r-1, column=j, value=titre_col)
-                c.font = police(bold=True)
-                c.fill = remplir(FOND_RACK)
-                ws.column_dimensions[get_column_letter(j)].width = 22
-            debut_tableau = r
-            detaillees = {t.ligne for t in par_position.values() if details_tube(t)}
-            entrees = {}
-            for li in range(1, g["lignes"] + 1):
-                etiquette_ligne = (lettre_ligne(li, sauter_i) if notation != "numerique"
-                                   else (li - 1) * g["colonnes"] + 1)
-                c = ws.cell(row=r, column=1, value=etiquette_ligne)
-                c.font = police(bold=True)
-                c.alignment = Alignment(horizontal="center", vertical="center")
-                c.fill = remplir(FOND_RACK)
-                # Trois lignes quand un tube de la rangée a des détails, sinon une rangée basse : la page se parcourt vite.
-                ws.row_dimensions[r].height = 42 if li in detaillees else 24
-                for co in range(1, g["colonnes"] + 1):
-                    t = par_position.get((li, co))
-                    c = ws.cell(row=r, column=co + 1, value=texte_tube(t) if t else None)
-                    rouge = bool(t) and any(normaliser_simple(x) == "contamine" for x in t.tags)
-                    sorti = bool(t) and t.statut == "sorti"
-                    habiller(c, modeles, ("case", bool(t), rouge, sorti), border=BORD,
-                             alignment=Alignment(wrap_text=True, vertical="top"),
-                             protection=Protection(locked=False), fill=remplir(
-                                 "FFFFFF" if not t else FOND_BOITE_SANS_TAG if sorti else "FBE3E3" if rouge else "E3F0FA"),
-                             font=police(size=10, color="C00000" if rouge else ENCRE, italic=sorti))
-                    entree = dict(onglet=titre, cellule=f"{get_column_letter(co + 1)}{r}", boite=b.id,
-                                  ligne=li, colonne=co, tube=t.id if t else None,
-                                  texte_ecrit=texte_tube(t) if t else None)
-                    cases.append(entree)
-                    entrees[li, co] = entree
-                r += 1
-            r += 1
-            # Le tableau ne liste que les tubes rangés : les boîtes se suivent sans dizaines de lignes vides.
-            # Une place libre se remplit dans la grille, à gauche.
-            occupees = sorted(p for p in par_position if p in entrees)
-            for index, (li, co) in enumerate(occupees):
-                t = par_position[li, co]
-                ligne_tableau = debut_tableau + index
-                ws.cell(row=ligne_tableau, column=debut_col,
-                        value=metier.texte_position(inv, b.gabarit, li, co, b))
-                valeurs = {"nom": t.nom if t else "", "tags": ", ".join(t.tags) if t else ""}
-                valeurs.update({"champ:" + k: t.champs.get(k, "") if t else "" for k in cols})
-                cellules = {}
-                for decalage, (cle, valeur_) in enumerate(valeurs.items(), 1):
-                    c = ws.cell(row=ligne_tableau, column=debut_col + decalage, value=valeur_ or None)
-                    habiller(c, modeles, "tableau", protection=Protection(locked=False), border=BORD)
-                    cellules[cle] = c.coordinate
-                entree = entrees[li, co]
-                entree["tableau"] = json.dumps(cellules, ensure_ascii=False)
-                entree["valeurs_tableau"] = json.dumps(valeurs, ensure_ascii=False)
-            r = max(r, debut_tableau + len(occupees) + 1)
-        ws.freeze_panes = "B4"
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.fitToWidth = 1
-        ws.page_setup.fitToHeight = 0
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.sheet_view.zoomScale = 90
-    return titres, cases
 
 
 def normaliser_simple(txt):
@@ -946,6 +777,7 @@ def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=Non
     Renvoie (classeur, cases du plan, cases de tubes).
     """
     from .edition import marquer_feuille
+    from .tubes import feuilles_tubes
     seul = inv.de_appareil(ident)
     app, L, suivi = seul.appareils[0], inv.langue, suivi or {}
     comptes = compter_tubes(seul)
@@ -956,20 +788,18 @@ def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=Non
     plan = wb.worksheets[0]
     places = {c["boite"]: (plan.title, c["cellule"]) for c in cases if c["boite"]}
     reperes = {}
-    onglets_tubes, grilles = feuilles_tubes(wb, seul, app, tous_onglets_tubes(seul), places=places, reperes=reperes)
+    onglets_tubes, grilles = feuilles_tubes(wb, seul, app, places, reperes)
 
     # Du plan aux tubes d'un clic sur le remplissage, et retour.
-    premieres = {}
-    for g in grilles:
-        premieres.setdefault(g["boite"], (g["onglet"], g["cellule"]))
-    premieres = {**reperes, **premieres}
     detaillees = {b.id for b in seul.boites if b.detaillee}
     for c in cases:
-        if c["boite"] in detaillees and c["boite"] in premieres and c["bas_ecrit"]:
+        if c["boite"] in detaillees and c["boite"] in reperes and c["bas_ecrit"]:
             bas = plan[c["cellule_tags"]]
-            lier(bas, *premieres[c["boite"]], size=8, color=bas.font.color.rgb[-6:])
+            lier(bas, *reperes[c["boite"]], size=8, color=bas.font.color.rgb[-6:])
     for titre in onglets_tubes:
-        lier(wb[titre].cell(row=3, column=1, value=textes.t("lien_plan", L)), plan.title, "A1", size=10)
+        c = wb[titre].cell(row=3, column=1, value=textes.t("lien_plan", L))
+        lier(c, plan.title, "A1", size=11, bold=True)
+        c.alignment = Alignment(vertical="center")
     if accueil:
         lier(plan.cell(row=3, column=1, value=textes.t("lien_accueil", L)), onglet_accueil, "A1", accueil, size=10)
 
@@ -1000,7 +830,7 @@ def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=Non
     for ref in [c[cle] for c in cases for cle in ("cellule", "cellule_tags")] + [t["cellule"] for t in titres]:
         plan[ref].protection = Protection(locked=False)
     for i, ws in enumerate(wb.worksheets):
-        proteger_feuille(ws)
+        proteger_feuille(ws, **({"autoFilter": False} if ws.auto_filter.ref else {}))    # filtrer reste permis
         ws.sheet_state = "visible" if i < visibles else "hidden"
         if i < visibles:
             marquer_feuille(ws, revision)
@@ -1143,8 +973,9 @@ def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbe
     ws_tubes = wb[onglet("tubes", L)]
     ws_tubes.freeze_panes = "G2"   # le nom du tube reste visible quand on va vers la droite
     remplies = {cle for ligne in lignes for cle, v in ligne.items() if v not in (None, "")}
+    # Le détail des petits tubes d'un Falcon est écrit pour le logiciel : il se lit dans la « Liste des tubes ».
     replier_colonnes(ws_tubes, [j for j, col in enumerate(colonnes, 1)
-                                if col.cle not in remplies | COLONNES_TOUJOURS_VISIBLES])
+                                if col.cle == CHAMP_MICROTUBES or col.cle not in remplies | COLONNES_TOUJOURS_VISIBLES])
     from dataclasses import asdict
     objets = [dict(asdict(o), tags=tags_texte(o.tags), champs=json.dumps(o.champs, ensure_ascii=False))
               for o in sorted(inv.objets_poses, key=lambda o: (o.appareil, o.plateau, o.rangee, o.colonne))]

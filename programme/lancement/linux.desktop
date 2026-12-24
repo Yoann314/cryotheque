@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Cryothèque
+Terminal=false
+Exec=sh -c "b=\\$(dirname \\"\\$1\\"); for d in \\"\\$b/../@LOGICIEL@\\" \\"\\$b\\" \\"\\$b\\"/../*; do l=\\"\\$d/logiciel/depannage/Ouvrir Cryothèque (Linux).sh\\"; [ -f \\"\\$l\\" ] && exec sh \\"\\$l\\" --fenetre; done" sh %k

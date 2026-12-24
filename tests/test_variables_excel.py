@@ -19,8 +19,8 @@ class VariablesExcel(Base):
         wb = load_workbook(chemin)
         lignes = list(wb["_Tubes"].iter_rows(min_row=2, values_only=True))
         ligne = next(l for l in lignes if l[5] == tube)
-        cellules = json.loads(ligne[7])
-        wb[ligne[0]][cellules["champ:concentration"]] = "15"
+        cellules = json.loads(ligne[10])
+        wb[ligne[9]][cellules["champ:concentration"]] = "15"
         wb.save(chemin)
         self.assertEqual(api.etat(self.d)["tubes"][tube]["champs"]["concentration"], "15")
         self.agir("synchroniser")

@@ -1472,8 +1472,9 @@ function fermerFalcon() {
 
 function choisirTube(id) {
   if (ui.falcon === id) return fermerFalcon();
-  if (ui.falcon && !etat.tubes[id]) {
-    document.querySelector(`[data-tube="${CSS.escape(ui.falcon + ":" + id)}"] input`)?.focus();
+  if (ui.falcon && !etat.tubes[id]) {     // un petit tube en suspension : il s'allume dans la fiche, prêt à être pris
+    PetitsTubes.choisir(etat.tubes[ui.falcon], id);
+    document.querySelector(".petits-tubes")?.scrollIntoView({ block: "nearest" });
     return;
   }
   ui.tube = ui.tube === id ? null : id;

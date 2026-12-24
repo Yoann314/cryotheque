@@ -172,7 +172,7 @@ class Protection(Base):
 
     def test_cases_ouvertes_d_un_appareil(self):
         wb = load_workbook(aides.plans(self.d, "FIFI"))
-        self.assertEqual([ws.title for ws in wb.worksheets if ws.sheet_state == "visible"], ["Plan", "Tubes étage 1", "Aide"])
+        self.assertEqual([ws.title for ws in wb.worksheets if ws.sheet_state == "visible"], ["Plan", "Tubes étage 1", "Liste des tubes", "Aide"])
         cases = [c for _, c in lecture.lire_tableau(wb["_Cases"], lecture.schema.COLS_CASES)]
         ouvertes = {c[k] for c in cases for k in ("cellule", "cellule_tags")}
         ouvertes |= {t["cellule"] for _, t in lecture.lire_tableau(wb["_Titres"], lecture.schema.COLS_TITRES)}
@@ -200,9 +200,10 @@ class Protection(Base):
         self.assertTrue(any(re.fullmatch(r"Tiroir \d+", t) for t in textes))
         self.assertFalse(any("->" in t for t in textes))
         textes = [str(c.value) for ligne in tubes.iter_rows() for c in ligne if c.value]
-        self.assertTrue(any(re.match(r"Boîte de FIFI — Étage 1 · Rack 1 · Tiroir 1 · Place 1 ", t) for t in textes), textes[:8])
-        self.assertIn("PBS stérile", " ".join(textes))      # sans position : visible, mais modifiable dans le logiciel
-        self.assertNotIn("BX999", {g["boite"] for g in grilles})
+        rang = textes.index("Boîte de FIFI")
+        self.assertRegex(textes[rang + 1], r"^Étage 1 · Rack 1 · Tiroir 1 · Place 1 · FIFI-1-1-1-1 · 1 / \d+ tubes$")
+        self.assertIn("PBS stérile", " ".join(textes))      # sans position : dans sa boîte, et corrigeable dans la liste
+        self.assertEqual({g["onglet"] for g in grilles if g["boite"] == "BX999"}, {"Liste des tubes"})
         self.assertEqual((encre_sur("1E3A8A"), encre_sur("FDE68A")), ("FFFFFF", encre_sur("FFFFFF")))
 
     def test_page_d_entree_en_lecture_seule_sauf_la_recherche(self):

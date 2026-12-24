@@ -660,7 +660,7 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     for grille in lot.grilles:
         for cellule in grille.get("colonnes_inconnues", []):
             ctx.ajouts_a_verifier.append(dict(
-                gravite="info", fichier=lot.chemins[grille["role"]].name, onglet=grille["onglet"],
+                gravite="info", fichier=lot.chemins[grille["role"]].name, onglet=grille["onglet_inconnues"],
                 cellule=cellule["cellule"], objet=cellule.get("objet") or "",
                 probleme="Colonne ajoutée au tableau de tubes", valeur=cellule["valeur"],
                 proposition="Créer une variable dans la bibliothèque et reporter la valeur",
@@ -735,7 +735,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             reponse["etat"] = dict(photographier(replace(lot, corbeille=_corbeille_prevue(ctx, auteur)), r),
                                    changements=[])
         return reponse
-    a_refaire = lot.ancien or lot.ecarts        # classeurs à convertir ou à réparer, même sans rien changer
+    # Classeurs à convertir, à réparer ou à redessiner, même sans rien changer.
+    a_refaire = lot.ancien or lot.ecarts or fichiers.a_redessiner(lot.registre)
     if (not effets and not resolutions and lot.reference and not a_refaire
             and not ctx.mouvements and not ctx.ajouts_mouvements
             and not ctx.ajouts_a_verifier and ctx.remplacer_mouvements is None

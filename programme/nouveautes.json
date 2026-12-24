@@ -3,6 +3,38 @@
   "version": "",
   "notes": [
    {
+    "fr": "Excel : chaque tube est un carré de la couleur de son bouchon. Les petits tubes d'un Falcon se lisent un par un, et une « Liste des tubes » se filtre. Vos classeurs sont refaits à l'ouverture, les anciens sont gardés.",
+    "en": "Excel: each tube is a square in the colour of its cap. The small tubes in a Falcon can be read one by one, and a “Tube list” can be filtered. Your workbooks are redrawn on opening and the former ones are kept.",
+    "de": "Excel: Jedes Röhrchen ist ein Quadrat in der Farbe seines Deckels. Die kleinen Röhrchen eines Falcons sind einzeln lesbar, und eine „Röhrchenliste“ lässt sich filtern. Ihre Arbeitsmappen werden beim Öffnen neu gezeichnet, die alten bleiben erhalten.",
+    "es": "Excel: cada tubo es un cuadrado del color de su tapón. Los tubos pequeños de un Falcon se leen uno a uno y una «Lista de tubos» se puede filtrar. Sus libros se rehacen al abrir y los antiguos se conservan.",
+    "zh": "Excel：每支试管显示为与管盖同色的方块。Falcon 管中的小试管可逐一查看，“试管列表”可筛选。打开时会重绘您的工作簿，原文件会保留。",
+    "ko": "Excel: 각 튜브가 뚜껑 색의 정사각형으로 표시됩니다. 팔콘 안의 작은 튜브를 하나씩 읽을 수 있고 ‘튜브 목록’을 필터링할 수 있습니다. 열 때 통합 문서를 다시 그리며 이전 파일은 보관됩니다."
+   },
+   {
+    "fr": "Étiquettes : un atelier pour choisir les tubes, le format et le contenu, avec la feuille telle qu'elle sera imprimée. Petits tubes d'un Falcon : à prendre et à remettre un par un.",
+    "en": "Labels: a workshop to choose the tubes, the format and the contents, showing the sheet as it will print. Small tubes in a Falcon: take them out and return them one by one.",
+    "de": "Etiketten: eine Werkstatt für Röhrchen, Format und Inhalt, mit dem Blatt, wie es gedruckt wird. Kleine Röhrchen eines Falcons: einzeln entnehmen und zurücklegen.",
+    "es": "Etiquetas: un taller para elegir los tubos, el formato y el contenido, con la hoja tal como se imprimirá. Tubos pequeños de un Falcon: se sacan y se devuelven uno a uno.",
+    "zh": "标签：在标签工坊中选择试管、规格和内容，并预览打印效果。Falcon 管中的小试管可逐支取出和放回。",
+    "ko": "라벨: 튜브, 규격, 내용을 고르고 인쇄될 용지를 그대로 볼 수 있습니다. 팔콘 안의 작은 튜브: 하나씩 꺼내고 돌려놓을 수 있습니다."
+   },
+   {
+    "fr": "Téléphone refait : barre en bas de l'écran, tubes en couleur, choix de plusieurs tubes, scanner pour sortir ou remettre à la chaîne, liste de ce qui est sorti.",
+    "en": "Redesigned phone version: bar at the bottom of the screen, coloured tubes, selection of several tubes, scanner to take out or return one after the other, list of what is out.",
+    "de": "Neue Telefonversion: Leiste unten am Bildschirm, farbige Röhrchen, Auswahl mehrerer Röhrchen, Scanner zum Entnehmen oder Zurücklegen nacheinander, Liste der entnommenen Röhrchen.",
+    "es": "Versión para teléfono renovada: barra en la parte inferior, tubos en color, selección de varios tubos, escáner para sacar o devolver uno tras otro, lista de lo que está fuera.",
+    "zh": "手机版重新设计：底部导航栏、彩色试管、多选、连续扫描取出或放回、已取出清单。",
+    "ko": "새로워진 휴대전화 버전: 화면 아래 메뉴, 색으로 표시된 튜브, 여러 튜브 선택, 연달아 꺼내거나 돌려놓는 스캐너, 꺼낸 튜브 목록."
+   },
+   {
+    "fr": "Les applications à lancer sont seules dans « Ouvrir Cryothèque » ; refaites vos raccourcis. Les mises à jour s'installent à la fermeture. Une idée, un problème : ☰ › Écrire à l'auteur.",
+    "en": "The apps to launch are on their own in “Open Cryothèque”; make your shortcuts again. Updates install on closing. An idea, a problem: ☰ › Write to the author.",
+    "de": "Die Startprogramme liegen allein in „Open Cryothèque“; legen Sie Ihre Verknüpfungen neu an. Updates werden beim Schließen installiert. Idee oder Problem: ☰ › Dem Autor schreiben.",
+    "es": "Las aplicaciones para abrir están solas en «Open Cryothèque»; vuelva a crear sus accesos directos. Las actualizaciones se instalan al cerrar. Una idea o un problema: ☰ › Escribir al autor.",
+    "zh": "启动程序单独放在“Open Cryothèque”文件夹中，请重新创建快捷方式。更新在关闭时安装。有想法或问题：☰ › 给作者留言。",
+    "ko": "실행 파일은 ‘Open Cryothèque’ 폴더에 따로 있습니다. 바로가기를 다시 만드세요. 업데이트는 닫을 때 설치됩니다. 아이디어나 문제: ☰ › 작성자에게 쓰기."
+   },
+   {
     "fr": "Un dossier par pièce, un Excel par appareil. Cryothèque.xlsx trouve une boîte ou un tube : tapez un mot, cliquez. Vos classeurs sont rangés à la première ouverture, les anciens sont gardés.",
     "en": "One folder per room, one Excel file per device. Cryotheque.xlsx finds a box or a tube: type a word, click. Your workbooks are rearranged on first opening and the former ones are kept.",
     "de": "Ein Ordner pro Raum, eine Excel-Datei pro Gerät. Cryothèque.xlsx findet eine Box oder ein Röhrchen: Wort eingeben, klicken. Ihre Arbeitsmappen werden beim ersten Öffnen neu geordnet, die alten bleiben erhalten.",

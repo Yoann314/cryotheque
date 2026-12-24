@@ -30,11 +30,6 @@
     try { const l = JSON.parse(t?.champs?.[CHAMP_MICROTUBES] || "[]"); return Array.isArray(l) ? l.filter((m) => m && typeof m === "object") : []; }
     catch { return []; }
   }
-  function ecrireMicrotubes(t, liste) {
-    return agir("modifier_tubes", { modifications: [{ tube: t.id,
-      champs: { [CHAMP_MICROTUBES]: liste.length ? JSON.stringify(liste) : "" },
-      attendu: { boite: t.boite, statut: t.statut, champs: { [CHAMP_MICROTUBES]: t.champs?.[CHAMP_MICROTUBES] || "" } } }] });
-  }
   const nouvelIdMicro = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   let langueCollateur = "";
   let collateur = null;
@@ -255,6 +250,7 @@
           agir("modifier_tubes", { modifications: choisis.map((t) => ({ tube: t.id,
             tags: [...new Set([...t.tags.filter((x) => !communs.includes(x)), ...tags])].join(", ") })) }));
       }),
+      bouton("🎫", "Étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: choisis.map((t) => t.id) })),
       labguruRelie() ? bouton("📝", "Noter dans Labguru", () => noterDansLabguru(choisis)) : null,
       bouton("🗑", "Corbeille", async () => {
         if (await confirmer("Mettre les tubes sélectionnés à la corbeille ?", choisis.map((t) => `${t.position} — ${t.nom}`),
@@ -289,7 +285,7 @@
     };
     function ouvrir() {
       if (palette) return fermer();
-      const couleurs = [["", "#ffffff"], ...Object.entries(etat.bouchons || {})];
+      const couleurs = [["", "#ffffff"], ...bouchonsProposes()];
       palette = h("div", { class: "palette-bouchon", role: "listbox", "aria-label": traduire(libelle),
         onkeydown: (e) => {
           const items = [...palette.querySelectorAll("button")], i = items.indexOf(document.activeElement);
@@ -606,37 +602,28 @@
         if (source || !estFalcon(tube)) return [];
         const micros = microtubes(tube);
         if (micros.length ? config.replies.includes(tube.id) : config.ajoutMicro !== tube.id) return [];
-        // Toujours à partir de l'état reçu du serveur : deux saisies rapides ne s'écrasent pas.
-        const changer = (modifier) => {
-          const frais = etat.tubes?.[tube.id] || tube;
-          const liste = microtubes(frais).map((m) => ({ ...m, champs: { ...(m.champs || {}) } }));
-          modifier(liste);
-          return ecrireMicrotubes(frais, liste);
-        };
-        const lignesMicro = micros.map((m, i) => h("tr", { class: "tableau-boite-sous-ligne", "data-tube": `${tube.id}:${m.id}` },
+        // Le serveur ne touche qu'à ce tube-là : deux saisies rapides ne s'écrasent pas.
+        const changer = (m, quoi) => PetitsTubes.modifier(tube, [{ microtube: m.id, ...quoi }]);
+        const lignesMicro = micros.map((m, i) => h("tr", { class: `tableau-boite-sous-ligne${m.statut === "sorti" ? " est-sorti" : ""}`, "data-tube": `${tube.id}:${m.id}` },
           h("td", { class: "tableau-boite-commandes" },
             h("span", { class: "tableau-boite-branche", "aria-hidden": "true" }),
-            choixBouchon(m.bouchon || "", (c) => changer((l) => { const x = l.find((y) => y.id === m.id); if (x) x.bouchon = c; }),
+            choixBouchon(m.bouchon || "", (c) => changer(m, { bouchon: c }),
               "Couleur du bouchon du microtube"),
             h("span", { class: "tableau-boite-sous-pos", title: traduire("Microtube dans le Falcon") }, texteBrut(`${tube.position || ""}·${i + 1}`)),
+            h("button", { type: "button", class: `tableau-boite-sortir${m.statut === "sorti" ? " est-sorti" : ""}`,
+              title: traduire(m.statut === "sorti" ? "Remettre" : "Sortir"),
+              "aria-label": `${traduire(m.statut === "sorti" ? "Remettre" : "Sortir")} ${m.nom || ""}`,
+              onclick: () => changer(m, { statut: m.statut === "sorti" ? "present" : "sorti" }) },
+              h("span", {}, m.statut === "sorti" ? "↩ " : "📤 ", traduire(m.statut === "sorti" ? "Remettre" : "Sortir"))),
             h("button", { type: "button", class: "tableau-boite-sous-retirer", title: traduire("Retirer ce microtube du Falcon"),
               "aria-label": `${traduire("Retirer ce microtube du Falcon")} ${m.nom || ""}`, onclick: async () => {
                 if (await confirmer("Retirer ce microtube du Falcon ?", [m.nom || ""], "Retirer")) {
-                  changer((l) => { const k = l.findIndex((y) => y.id === m.id); if (k >= 0) l.splice(k, 1); });
+                  changer(m, { retirer: true });
                 }
-              } }, "✕"), boutonTags(m, (tags) => changer((liste) => {
-                const micro = liste.find((x) => x.id === m.id);
-                if (micro) micro.tags = tags;
-              }))),
+              } }, "✕"), boutonTags(m, (tags) => changer(m, { tags }))),
           colonnesVisibles.map((col) => h("td", { "data-colonne": col.cle, class: col.cle === "nom" ? "tableau-boite-col-nom" : null },
             saisie(col.cle === "nom" ? m.nom || "" : m.champs?.[cleDonnee(col, config)] ?? "", `${tube.id}:${m.id}|${col.cle}`,
-              (v) => changer((l) => {
-                const x = l.find((y) => y.id === m.id);
-                if (!x) return;
-                if (col.cle === "nom") { x.nom = v; return; }
-                const cle = cleDonnee(col, config);
-                if (v) x.champs[cle] = v; else delete x.champs[cle];
-              }),
+              (v) => changer(m, col.cle === "nom" ? { nom: v } : { champs: { [cleDonnee(col, config)]: v } }),
               { "data-colonne": col.cle, "aria-label": `${label(col)} · ${traduire("microtube")} ${i + 1}`, placeholder: "—" })))));
         const ajout = h("tr", { class: "tableau-boite-sous-ligne tableau-boite-sous-nouveau" },
           h("td", { class: "tableau-boite-commandes" },
@@ -659,7 +646,7 @@
                 config.replies = config.replies.filter((x) => x !== tube.id);
                 reprendre(`${tube.id}|microtube`);
                 sauver(b, config);
-                changer((l) => { for (const nom of noms) l.push({ id: nouvelIdMicro(), nom, bouchon, champs: {} }); });
+                PetitsTubes.modifier(tube, [], noms.map((nom) => ({ id: nouvelIdMicro(), nom, bouchon })));
               } })));
         return [ajout, ...lignesMicro];
       }
@@ -886,5 +873,5 @@
     return window.open(url, "_blank", "noopener");
   }
 
-  window.CryoTableauBoite = { selection, estFalcon, microtubes, ecrireMicrotubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse };
+  window.CryoTableauBoite = { selection, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse };
 })();

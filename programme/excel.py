@@ -16,7 +16,7 @@ from modeles.generateur import catalogue, schema, textes
 from modeles.generateur.ecriture import (FORMAT_DATE, ecrire_tableau, feuille_fichiers, ouvrir_mouvements, police,
                                          poser_photos, proteger_classeur, proteger_feuille, remplir, remplir_lisez_moi,
                                          replier_colonnes)
-from modeles.generateur.modele import Contenant, Etage
+from modeles.generateur.modele import CHAMP_MICROTUBES, Contenant, Etage
 from modeles.generateur.texte_securise import ecrire_cellule
 
 from . import classeur_rapide, fichiers, lecture, metier
@@ -262,6 +262,22 @@ def convertir_ancien(dossier, auteur="Cryothèque"):
     return bool(resultat.get("applique"))
 
 
+def redessiner(dossier, auteur="Cryothèque"):
+    """Donne aux classeurs d'une version précédente leur allure d'aujourd'hui. Renvoie vrai si c'est fait.
+
+    Des saisies faites dans Excel attendent encore d'être acceptées : on n'y touche pas, l'enregistrement qui les
+    acceptera redessinera tout."""
+    from . import application
+    from .rapprochement import rapprocher
+    if not fichiers.a_redessiner(fichiers.lire_registre(lecture._chercher(Path(dossier), "details"))):
+        return False
+    r = rapprocher(lecture.lire(dossier))
+    if r.changements or r.conflits:
+        return False
+    return bool(application.executer(dossier, lambda ctx: None, appliquer=True, auteur=auteur, origine="logiciel",
+                                     operation_id=f"OP-DESSIN-{datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:8]}").get("applique"))
+
+
 def mettre_a_niveau_numerotation(dossier):
     """Convertit une seule fois les coordonnées historiques en numérotation bas-vers-haut.
 
@@ -373,11 +389,13 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
         libelle = champs.get(cle, [cle])[0]
         ws.cell(row=1, column=j, value=libelle).font = police(bold=True)
         pos[cle] = j
+    if CHAMP_MICROTUBES in pos:      # lu par le logiciel seulement
+        replier_colonnes(ws, [pos[CHAMP_MICROTUBES]])
     replies = [j for cle, j in pos.items() if ws.column_dimensions[get_column_letter(j)].outlineLevel == 1
                or cle in utilises | COLONNES_FICHE]
     communes = {c for c in COLONNES_FICHE for t in inv.tubes if t.id in modifies
                 and getattr(t, c, None) not in (None, "", False, "aucun")}
-    a_ouvrir = [pos[c] for c in utilises | communes if c in pos and pos[c] in replies]
+    a_ouvrir = [pos[c] for c in (utilises | communes) - {CHAMP_MICROTUBES} if c in pos and pos[c] in replies]
     if a_ouvrir:
         replier_colonnes(ws, a_ouvrir, False)
     tubes = {t.id: t for t in inv.tubes}

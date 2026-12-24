@@ -23,15 +23,16 @@ These actions have different effects: **Back up** by copying the complete invent
 ## Open an inventory
 
 1. Copy the Cryothèque folder supplied by your team to the location where you want to keep the inventory. Do not open the same inventory from multiple copies at once.
-2. Open that folder and double-click the launcher for your system:
-   - Mac: `Cryothèque.app`;
+2. In that folder, open **Open Cryothèque** and double-click the launcher for your system:
+   - Mac: `Cryothèque (Mac).app`;
    - Windows: `Cryothèque (Windows).vbs`;
    - Linux: `Cryothèque (Linux).desktop` (right-click, then **Run as a Program** if double-clicking shows text).
 3. Cryothèque opens in its own window if Edge, Chrome or a similar browser is present, otherwise in a tab of your usual browser. No terminal appears. From a server folder, starting can take a minute. Close the window to stop the program.
+4. To open it from your desktop, create a shortcut (Mac: an alias) of the launcher. The launcher itself stays in its folder.
 
 ### First launch
 
-The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it is not in its folder although it is, move it to another folder in Finder, then move it back: macOS isolates it until it has been moved by hand. Some institutions block `.vbs` files on Windows. In every case, the launchers in `logiciel/depannage` do the same thing with a terminal, where the error can be read.
+The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Open Cryothèque**, move it to another folder in Finder, then move it back: macOS isolates it until it has been moved by hand. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
 
 On first launch, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
 
@@ -46,12 +47,13 @@ In **☰ › Updates**, check for a version, install it and restart Cryothèque.
 - **Latest versions**: new features right away, after automatic tests only;
 - **None**: you check and install yourself.
 
-Checks run on opening and daily, and the new version is used the next time you open Cryothèque. A red dot on the menu
+When you close Cryothèque, it installs the latest version, ready for the next time you open it. It also checks on
+opening and once a day. A red dot on the menu
 signals an available update. The tab shows what changes in each version, and lets you return to the previous one.
 GitHub receives a download request without lab data.
 
-Older copies must be downloaded once by hand to get this tab. The tab updates the program
-and its interface. Download a new package for launchers, portable Python and PDF guides.
+Older copies must be downloaded once by hand to get this tab. An update also refreshes the launchers, the guides
+and the look of the Excel files. Only the portable Python needs a new package.
 In shared mode, update on the computer running Cryothèque.
 
 ## Back up automatically
@@ -90,7 +92,10 @@ the inventory. Each computer has its own setting.
 - In Configuration › Templates, **Export** creates a small JSON file for an empty equipment model, rack or box; **Import** previews new and reused templates before confirmation. An exported equipment model omits tags, room, inventory and maintenance data; its required templates are included.
 - In Configuration › Box formats, create a bilingual template or copy and edit a template that has no boxes in service. Edits to a template already used by a box are blocked; copy it to create a variant.
 - **☰ › Phone** opens the inventory to the lab's phones: see [Use a phone](#use-a-phone). On a computer that stays on, with a certificate from your IT team, `cryotheque partager` does the same without a window: see [Shared mode](partage-reseau.md).
-- **Print label** in a box or tube record creates a QR code containing only the Cryothèque ID. **Scan code** opens the matching record with the live camera or a photo of the label; the ID can also be typed. The print layout is 50 × 30 mm.
+- **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. The QR code holds the inventory ID and the item ID, never the contents.
+- **Scan** opens the record of a label, with the live camera or a photo. **Take out** and **Return** save each scanned tube, one after the other. The ID can also be typed.
+- **Small tubes in a Falcon:** the Falcon's record shows them as squares in the colour of their cap. Tap one or more, then **Take out**, **Return** or **Labels**. Search finds them by name.
+- **☰ › Write to the author** prepares a message to report a problem or suggest an idea. It opens in GitHub, where you submit it; nothing from your inventory is sent.
 - The **spreadsheet view** lets you edit several rows and review changes before saving.
 - **Consultation PDF** creates a printable plan that can also be opened on a phone.
 - The **Biological hazards** filter shows flagged boxes and tubes. **Biosafety register** exports their locations, quantities, and responsible people as CSV.
@@ -184,7 +189,15 @@ Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is 
 3. The first time, the phone shows a warning: the certificate comes from your computer, not from an authority. Choose to continue.
 4. Type your name. It signs your actions in the history.
 
-The phone shows the essentials: equipment in 3D, box contents, search and the tubes that are out. You can take out, return, move, add and aliquot a tube, write a note and scan a label. The phone's ☰ menu also offers the full version.
+The pages are at the bottom of the screen, around the **Scan** button:
+
+- **Equipment:** your recent boxes, then each appliance, in 3D or as a list by shelf;
+- **Out:** everything waiting to be returned, box by box;
+- **Scan:** open a label, or take out and return tubes one after the other;
+- **Add:** store a new tube;
+- **More:** labels, language, theme, and the full version.
+
+In a box, each tube is a square in the colour of its cap. To take several, tap **Choose** or hold your finger on a tube; the name of a row or column selects all of it. Every removal can be undone right away.
 
 - Wired computer, eduroam or guest Wi-Fi: the phone usually cannot see the computer. Go [offline](#at-the-freezer-without-a-network) instead.
 - Access lasts as long as Cryothèque stays open on the computer, or until **Close access**. The code changes each time.

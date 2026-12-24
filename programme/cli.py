@@ -202,6 +202,8 @@ def analyseur():
     c.add_argument("--arret-auto", action="store_true", help="s'arrêter quand l'onglet est fermé")
     c.add_argument("--fenetre", action="store_true",
                    help="s'ouvrir comme une application : fenêtre sans barre d'adresse, erreurs dans une boîte de dialogue")
+    c.add_argument("--entretien", action="store_true",
+                   help="met classeurs, lanceurs et guides à niveau, sans ouvrir l'application (après une mise à jour)")
     c.add_argument("--essai", action="store_true",
                    help="vérifier seulement que cette version sait ouvrir l'inventaire (utilisé par la mise à jour)")
     c = lecture("partager", "servir l'interface aux appareils d'un réseau privé")
@@ -506,6 +508,9 @@ def lancer(a):
         return 0
 
     if a.commande == "ouvrir":
+        if a.entretien:
+            serveur.entretenir(dossier, a.auteur)
+            return 0
         serveur.ouvrir(dossier, a.auteur, a.port, not a.sans_navigateur, a.arret_auto, a.fenetre, a.essai)
         return 0
 

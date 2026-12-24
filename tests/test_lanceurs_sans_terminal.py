@@ -1,4 +1,4 @@
-"""Les lanceurs sans terminal démarrent le bon programme, avec les bons arguments."""
+"""Les lanceurs sans terminal, seuls dans leur dossier, démarrent le bon programme avec les bons arguments."""
 
 import os
 import shutil
@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from outils import construire
-from programme import cli, fenetre
+from programme import cli, fenetre, initialisation, installation
 from programme.erreurs import Erreur
 
 FAUX_PYTHON = '#!/bin/sh\nprintf "%s\\n" "$@" > "$TRACE_LANCEUR.tmp"\nmv "$TRACE_LANCEUR.tmp" "$TRACE_LANCEUR"\n'
@@ -23,7 +23,8 @@ class Lanceurs(unittest.TestCase):
         self.addCleanup(self.temporaire.cleanup)
         # Un espace et un accent dans le chemin, comme sur un vrai poste.
         self.vers = Path(self.temporaire.name).resolve() / "Équipe n° 1" / "Cryothèque (logiciel)"
-        construire.lanceurs(self.vers, "fr")
+        construire.depannage(self.vers)
+        self.dossier = installation.poser_lanceurs(self.vers.parent, self.vers, "fr")
         (self.vers / "logiciel" / "cryotheque.pyz").write_bytes(b"")
         self.trace = Path(self.temporaire.name).resolve() / "trace"
         self.env = dict(os.environ, TRACE_LANCEUR=str(self.trace), TMPDIR=self.temporaire.name)
@@ -46,15 +47,29 @@ class Lanceurs(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "macOS requis")
     def test_application_mac(self):
         self.faux_python("mac")
-        app = self.vers / "Cryothèque.app"
+        app = self.dossier / "Cryothèque (Mac).app"
         subprocess.run(["/usr/bin/plutil", "-lint", str(app / "Contents" / "Info.plist")], check=True, capture_output=True)
         subprocess.run([str(app / "Contents" / "MacOS" / "Cryotheque")], env=self.env, check=True, timeout=20)
         self.attendu()
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS requis")
+    def test_dossier_du_logiciel_renomme(self):
+        nouveau = self.vers.with_name("Le logiciel")
+        self.vers.rename(nouveau)
+        self.vers = nouveau
+        self.faux_python("mac")
+        subprocess.run([str(self.dossier / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque")],
+                       env=self.env, check=True, timeout=20)
+        self.attendu()
+
+    def test_seuls_dans_leur_dossier(self):
+        self.assertEqual(self.dossier, self.vers.parent / "Ouvrir Cryothèque")
+        self.assertEqual({x.name for x in self.dossier.iterdir()}, set(installation.LANCEURS.values()))
+
     @unittest.skipUnless(os.name == "posix", "Interpréteur POSIX requis")
     def test_raccourci_linux(self):
         self.faux_python("linux")
-        fichier = self.vers / "Cryothèque (Linux).desktop"
+        fichier = self.dossier / "Cryothèque (Linux).desktop"
         lignes = dict(x.split("=", 1) for x in fichier.read_text(encoding="utf-8").splitlines() if "=" in x)
         self.assertEqual(lignes["Terminal"], "false")
         # Règles du format : « \\ » d'abord, puis les guillemets, lus comme ceux du shell ; %k = ce fichier.
@@ -64,13 +79,64 @@ class Lanceurs(unittest.TestCase):
         self.attendu()
 
     def test_windows_sans_fenetre_noire(self):
-        octets = (self.vers / "Cryothèque (Windows).vbs").read_bytes()
+        octets = (self.dossier / "Cryothèque (Windows).vbs").read_bytes()
         self.assertIn(octets[:2], (b"\xff\xfe", b"\xfe\xff"))
         texte = octets.decode("utf-16")
         self.assertIn("pythonw.exe", texte)
         self.assertIn("ouvrir --arret-auto --fenetre", texte)
         self.assertNotRegex(texte, r"@[A-Z]+@")
         self.assertTrue((self.vers / "logiciel" / "depannage" / "Ouvrir Cryothèque (Windows).bat").exists())
+
+
+class InstallationExistante(unittest.TestCase):
+    """La mise à jour ne pose que cryotheque.pyz : c'est lui qui range le reste, à l'ouverture."""
+
+    def installer(self, langue):
+        temporaire = tempfile.TemporaryDirectory()
+        self.addCleanup(temporaire.cleanup)
+        self.equipe = Path(temporaire.name).resolve() / "Serveur" / "Cryothèque"
+        self.logiciel = self.equipe / construire.SOUS_DOSSIER[langue]
+        self.equipe.mkdir(parents=True)
+        initialisation.creer(self.logiciel, langue)
+        for role, chemin in installation.lecture.chemins(self.logiciel).items():    # comme un vrai paquet
+            if role.startswith("appareil:"):
+                (self.equipe / chemin.parent.name).mkdir(exist_ok=True)
+                chemin.rename(self.equipe / chemin.parent.name / chemin.name)
+        page = next(self.logiciel.glob("Cryoth*.xlsx"))
+        page.rename(self.equipe / page.name)
+        (self.logiciel / "logiciel").mkdir()
+        self.pyz = self.logiciel / "logiciel" / "cryotheque.pyz"
+        self.pyz.write_bytes(b"")
+        ancien = self.logiciel / "Cryothèque.app" / "Contents" / "MacOS" / "Cryotheque"
+        ancien.parent.mkdir(parents=True)
+        ancien.write_text("#!/bin/sh\n", encoding="utf-8")
+        (self.logiciel / "Cryothèque (Windows).vbs").write_text("x", encoding="utf-8")
+        (self.logiciel / "LISEZ-MOI.pdf").write_bytes(b"ancien guide")
+        os.utime(self.logiciel / "LISEZ-MOI.pdf", (1, 1))
+
+    def test_lanceurs_ranges_et_guides_a_jour(self):
+        for langue, attendu in installation.DOSSIER.items():
+            with self.subTest(langue=langue):
+                self.installer(langue)
+                installation.entretenir(self.pyz)
+                self.assertEqual({x.name for x in (self.equipe / attendu).iterdir()},
+                                 {"Cryothèque (Mac).app", "Cryothèque (Windows).vbs"})     # celui de Linux n'y était pas
+                self.assertFalse((self.logiciel / "Cryothèque.app").exists())
+                self.assertFalse((self.logiciel / "Cryothèque (Windows).vbs").exists())
+                self.assertTrue((self.logiciel / "LISEZ-MOI.pdf").read_bytes().startswith(b"%PDF"))
+                self.assertIn(construire.SOUS_DOSSIER[langue],
+                              (self.equipe / attendu / "Cryothèque (Windows).vbs").read_text(encoding="utf-16"))
+                avant = {p: p.stat().st_mtime_ns for p in self.equipe.rglob("*") if p.is_file()}
+                with mock.patch.object(installation, "guide_pdf", side_effect=AssertionError("guide refait pour rien")):
+                    installation.entretenir(self.pyz)
+                self.assertEqual({p: p.stat().st_mtime_ns for p in self.equipe.rglob("*") if p.is_file()}, avant)
+
+    def test_sans_lanceur_rien_n_est_ajoute(self):
+        self.installer("fr")
+        installation.shutil.rmtree(self.logiciel / "Cryothèque.app")
+        (self.logiciel / "Cryothèque (Windows).vbs").unlink()
+        installation.entretenir(self.pyz)
+        self.assertFalse((self.equipe / "Ouvrir Cryothèque").exists())
 
 
 class Fenetre(unittest.TestCase):

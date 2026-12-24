@@ -86,7 +86,7 @@ def construire(vers):
         with zipfile.ZipFile(complet) as source, zipfile.ZipFile(vers / "programme.zip", "w", zipfile.ZIP_DEFLATED) as z:
             for nom in source.namelist():
                 # Les pages sont déjà dans le site : le programme n'a besoin que du catalogue d'objets.
-                if not nom.startswith("interface/") or nom == "interface/3d/catalogue.json":
+                if not nom.startswith(("interface/", "programme/lancement/", "docs/")) or nom == "interface/3d/catalogue.json":
                     z.writestr(nom, source.read(nom))
     for nom in ("demo.js", "demo-moteur.js", "demo.py"):
         shutil.copy(ICI / nom, vers / nom)

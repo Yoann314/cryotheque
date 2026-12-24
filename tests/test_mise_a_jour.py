@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -200,6 +201,42 @@ class MiseAJour(unittest.TestCase):
                 self.suivi.pyz = self.pyz
                 self.suivi.en_marche = maj.edition(self.pyz)
                 self.suivi.regler(echec="")
+
+    def test_a_la_fermeture_la_derniere_version_est_posee_puis_prepare_les_fichiers(self):
+        self.publier()
+        avec = []
+        with patch.object(maj.subprocess, "Popen", side_effect=lambda c, **k: avec.append(c)):
+            with patch.object(maj, "essayer"):
+                self.suivi.a_la_fermeture()
+            self.assertEqual(maj.edition(self.pyz)["date"], "2001-01-01T00:00:00Z")
+            self.assertEqual(avec, [maj.commande(self.pyz, self.labo, "--entretien")])
+            self.assertFalse((self.logiciel / maj.VERROU).exists())
+
+            # Réglage « aucune » : rien n'est cherché ni installé.
+            self.lectures.clear(); avec.clear()
+            version(self.original, self.pyz, "2000-01-01T00:00:00Z")
+            self.suivi.regler(automatique=False)
+            self.suivi.a_la_fermeture()
+            self.assertEqual((self.lectures, avec), ([], []))
+
+            # Sans réseau, le programme s'arrête sans rien dire de grave et sans rien changer.
+            self.suivi.regler(automatique=True)
+            with patch.object(maj, "_ouvrir", side_effect=Erreur("MAJ_INJOIGNABLE", "GitHub ne répond pas.")):
+                self.suivi.a_la_fermeture()
+            self.assertEqual((maj.edition(self.pyz)["date"], avec), ("2000-01-01T00:00:00Z", []))
+
+    def test_entretien_sans_ouvrir_l_application(self):
+        copie = self.logiciel / "labo"
+        shutil.copytree(self.labo, copie)
+        (copie / "logiciel").mkdir()
+        shutil.copy2(self.original, copie / "logiciel" / maj.PROGRAMME)
+        (copie / "Cryothèque (Windows).vbs").write_text("ancien", encoding="utf-8")
+        fait = subprocess.run(maj.commande(copie / "logiciel" / maj.PROGRAMME, copie, "--entretien"),
+                              capture_output=True, timeout=120)
+        self.assertEqual(fait.returncode, 0, fait.stdout + fait.stderr)
+        self.assertTrue((copie / "Open Cryothèque" / "Cryothèque (Windows).vbs").exists())
+        self.assertFalse((copie / "Cryothèque (Windows).vbs").exists())
+        self.assertTrue((copie / "READ-ME.pdf").read_bytes().startswith(b"%PDF"))
 
     def test_chacun_ne_recoit_que_son_canal(self):
         self.publier("2000-01-01T00:00:00Z")

@@ -5,6 +5,8 @@ import fnmatch
 import re
 from datetime import date, timedelta
 
+from modeles.generateur.modele import CHAMP_MICROTUBES, microtubes
+
 from . import metier
 from .erreurs import Erreur
 from .lecture import normaliser
@@ -163,13 +165,16 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
         herites = inv._herites(chaines[t.boite], t.tags, t.heriter_tags)
         if motif and not fnmatch.fnmatchcase(normaliser(adr.split(":")[0]), motif):
             continue
+        petits = microtubes(t)
         champs = [t.id, adr, t.nom, t.type_echantillon, t.notes, t.provenance, t.risque, t.cycles,
-                  t.issu_de, t.groupe] + list(t.champs.values())
+                  t.issu_de, t.groupe] + [v for k, v in t.champs.items() if k != CHAMP_MICROTUBES]
+        for m in petits:
+            champs += [m.nom, *m.tags, *m.champs.values()]
         if any(terme not in normaliser(t.type_echantillon) for terme in types_demandes):
             continue
         if any(not _date_correspond(t.date_congelation, expression) for expression in dates_demandees):
             continue
-        if tags_ok(t.tags + herites) and _correspond(clauses, champs + t.tags + herites):
+        if tags_ok(t.tags + herites + [x for m in petits for x in m.tags]) and _correspond(clauses, champs + t.tags + herites):
             correspondances.add(normaliser(t.id))
             if t.id in visibles:
                 trouves[t.id] = (t, adr, herites, False)
@@ -201,7 +206,10 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
             trouves[ident] = (t, photo["tubes"][ident]["adresse"], inv.tags_herites_tube(t), True)
 
     for t, adr, herites, genealogie in trouves.values():
-        tubes.append(dict(id=t.id, adresse=adr, nom=t.nom, type=t.type_echantillon,
+        # Le petit tube cherché, quand c'est lui et non le Falcon qui porte ce nom.
+        petits = [dict(id=m.id, nom=m.nom, statut=m.statut) for m in microtubes(t)
+                  if clauses and not _correspond(clauses, [t.nom]) and _correspond(clauses, [m.nom, *m.tags, *m.champs.values()])]
+        tubes.append(dict(({"microtubes": petits} if petits else {}),id=t.id, adresse=adr, nom=t.nom, type=t.type_echantillon,
                           statut=t.statut, risque=t.risque, tags=t.tags, tags_herites=herites,
                           issu_de=t.issu_de, genealogie=genealogie))
     if types_demandes or dates_demandees:
@@ -210,7 +218,8 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
     if mots:
         phrase = " ".join(mots)
         boites.sort(key=lambda b: _rang(phrase, b["contenu"], b["id"], b["adresse"]))
-        tubes.sort(key=lambda t: _rang(phrase, t["nom"], t["id"], t["adresse"]))
+        tubes.sort(key=lambda t: min(_rang(phrase, t["nom"], t["id"], t["adresse"]),
+                                     *(_rang(phrase, m["nom"]) for m in t.get("microtubes", ())), 4))
     return boites, tubes
 
 

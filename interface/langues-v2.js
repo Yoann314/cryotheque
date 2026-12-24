@@ -383,7 +383,7 @@
     "Remove": ["Entfernen", "Quitar", "移除", "제거"],
     "Consultation PDF": ["PDF zur Ansicht", "PDF de consulta", "查阅 PDF", "열람용 PDF"],
     "Present": ["Vorhanden", "Presente", "在库", "보관 중"],
-    "Removed": ["Ausgelagert", "Retirado", "已取出", "반출됨"],
+    "Taken out": ["Entnommen", "Retirado", "已取出", "반출됨"],
     "Depleted": ["Aufgebraucht", "Agotado", "已耗尽", "소진됨"],
     "Discarded": ["Entsorgt", "Desechado", "已丢弃", "폐기됨"],
     "Lost": ["Verloren", "Perdido", "已遗失", "분실됨"],

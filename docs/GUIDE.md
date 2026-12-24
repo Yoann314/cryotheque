@@ -25,15 +25,16 @@ Ces actions ont des effets différents : **Sauvegarder** copie le dossier d'inve
 ## Ouvrir un inventaire
 
 1. Copiez le dossier Cryothèque livré par l'équipe vers l'emplacement où vous souhaitez conserver votre inventaire. Ne lancez pas plusieurs copies du même inventaire en même temps.
-2. Ouvrez ce dossier et double-cliquez sur le lanceur de votre système :
-   - Mac : `Cryothèque.app` ;
+2. Dans ce dossier, ouvrez **Ouvrir Cryothèque** et double-cliquez sur le lanceur de votre système :
+   - Mac : `Cryothèque (Mac).app` ;
    - Windows : `Cryothèque (Windows).vbs` ;
    - Linux : `Cryothèque (Linux).desktop` (clic droit, puis **Exécuter comme un programme** si le double-clic affiche du texte).
 3. Cryothèque s'ouvre dans sa propre fenêtre si Edge, Chrome ou un navigateur proche est présent, sinon dans un onglet du navigateur habituel. Aucun terminal n'apparaît. Depuis un dossier du serveur, le démarrage peut prendre une minute. Fermez la fenêtre pour arrêter le programme.
+4. Pour l'ouvrir depuis le bureau, créez un raccourci (Mac : un alias) du lanceur. Le lanceur lui-même reste dans son dossier.
 
 ### Premier lancement
 
-Le logiciel n'est pas signé. Si le Mac refuse de l'ouvrir après un téléchargement, allez dans **Réglages Système › Confidentialité et sécurité** et choisissez **Ouvrir quand même**. Si l'application dit qu'elle n'est pas dans son dossier alors qu'elle y est, déplacez-la dans le Finder vers un autre dossier, puis remettez-la à sa place : macOS l'isole tant qu'elle n'a pas été déplacée à la main. Certains établissements bloquent les fichiers `.vbs` sous Windows. Dans tous les cas, les lanceurs de `logiciel/depannage` font la même chose avec un terminal, où l'erreur se lit.
+Le logiciel n'est pas signé. Si le Mac refuse de l'ouvrir après un téléchargement, allez dans **Réglages Système › Confidentialité et sécurité** et choisissez **Ouvrir quand même**. Si l'application dit qu'elle ne trouve pas le logiciel alors qu'elle est dans **Ouvrir Cryothèque**, déplacez-la dans le Finder vers un autre dossier, puis remettez-la à sa place : macOS l'isole tant qu'elle n'a pas été déplacée à la main. Certains établissements bloquent les fichiers `.vbs` sous Windows. Dans tous les cas, les lanceurs de `Cryothèque (logiciel)/logiciel/depannage` font la même chose avec un terminal, où l'erreur se lit.
 
 Cryothèque s'ouvre sur la vue 3D de la salle (le bouton 2D donne le plan à plat ; le choix est mémorisé). À la première ouverture, une courte visite guidée montre les gestes de base (choisir un appareil, ouvrir une boîte, chercher, ajouter, annuler). On peut la relancer à tout moment depuis le menu ☰ › **Visite guidée**.
 
@@ -69,7 +70,10 @@ Quand un exécutable autonome est présent dans `logiciel`, le lanceur l'utilise
 - Dans Configuration › Gabarits, **Exporter** crée un petit fichier JSON pour un appareil vide, un rack ou une boîte ; **Importer** montre les créations et les modèles réutilisés avant confirmation. L'appareil exporté ne contient ni tags, ni pièce, ni données d'inventaire ou de maintenance ; les gabarits dont il dépend sont inclus.
 - Dans Configuration › Formats de boîtes, vous pouvez créer un gabarit bilingue ou copier et modifier un modèle sans boîte en service. Les modifications d'un format déjà utilisé sont bloquées ; copiez-le pour créer une variante.
 - **☰ › Téléphone** ouvre l'inventaire aux téléphones du labo : voir [Utiliser un téléphone](#utiliser-un-téléphone). Pour un ordinateur qui reste allumé, avec un certificat du service informatique, `cryotheque partager` fait la même chose sans fenêtre : voir [Mode partagé](partage-reseau.md).
-- Dans une fiche boîte ou tube, **Imprimer l'étiquette** crée un code QR qui contient uniquement l'ID Cryothèque. **Scanner** ouvre la fiche correspondante, avec la caméra en direct ou une photo de l'étiquette ; l'ID reste saisissable au clavier. Le modèle d'impression est une étiquette 50 × 30 mm.
+- **Étiquettes** (menu ☰, fiche d'une boîte ou d'un tube, sélection de tubes) ouvre l'atelier : choisissez les tubes, le format et ce qui est écrit dessus ; la feuille est montrée telle qu'elle sortira. Formats prêts : cryotube 25,4 × 10 mm (planche L4731), tube 38,1 × 21,2 mm (L7651), Falcon ou boîte 63,5 × 38,1 mm (L7160), et sur mesure, rond compris pour les bouchons. Imprimez à l'échelle 100 %, sans marges, sur une planche autocollante, sur du papier à découper ou sur une imprimante à étiquettes. Si la planche est déjà entamée, touchez la première place libre. Le code QR contient l'identifiant de l'inventaire et celui de l'objet, jamais le contenu.
+- **Scanner** ouvre la fiche de l'étiquette, avec la caméra en direct ou une photo. **Sortir** et **Remettre** enregistrent chaque tube scanné, l'un après l'autre. L'ID reste saisissable au clavier.
+- **Petits tubes d'un Falcon** : la fiche du Falcon les montre en carrés de la couleur de leur bouchon. Touchez-en un ou plusieurs, puis **Sortir**, **Remettre** ou **Étiquettes**. La recherche les trouve par leur nom.
+- **☰ › Écrire à l'auteur** prépare un message pour signaler un problème ou proposer une idée. Il s'ouvre dans GitHub, où vous le validez ; rien de votre inventaire n'est envoyé.
 - La **vue tableur** permet de modifier plusieurs lignes et de vérifier les changements avant de les enregistrer.
 - **PDF de consultation** produit un plan imprimable et consultable depuis un téléphone.
 - Le filtre **Risques biologiques** affiche les boîtes et les tubes signalés ; **Registre biosécurité** exporte leurs localisations, quantités et responsables en CSV.
@@ -97,13 +101,14 @@ Dans **☰ › Mise à jour**, recherchez une version, installez-la puis relance
 - **Dernières versions** : les nouveautés tout de suite, après les tests automatiques seulement ;
 - **Aucune** : vous cherchez et installez vous-même.
 
-La recherche se fait à l'ouverture puis une fois par jour, et la nouvelle version sert dès l'ouverture suivante. Un point rouge sur le menu signale une version disponible.
+Quand vous fermez Cryothèque, elle installe la dernière version : elle vous attend à l'ouverture suivante. La recherche
+se fait aussi à l'ouverture, puis une fois par jour. Un point rouge sur le menu signale une version disponible.
 L'onglet montre ce qui change dans chaque version, et permet de revenir à la précédente.
 GitHub reçoit une demande de téléchargement, sans données du laboratoire.
 
 Les anciennes copies doivent être téléchargées une fois à la main pour obtenir cet onglet.
-Il met à jour le programme et son interface ; pour les lanceurs, Python portable et les guides PDF,
-téléchargez un nouveau paquet. En mode partagé, effectuez la mise à jour sur l'ordinateur qui lance Cryothèque.
+Une mise à jour refait aussi les lanceurs, les guides et l'allure des fichiers Excel ; seul le Python portable demande
+un nouveau paquet. En mode partagé, effectuez la mise à jour sur l'ordinateur qui lance Cryothèque.
 
 ## Enregistrer sans perdre de données
 
@@ -184,7 +189,15 @@ Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox�
 3. Le premier jour, le téléphone affiche un avertissement : le certificat vient de votre ordinateur, pas d'un organisme. Choisissez de continuer.
 4. Écrivez votre nom. Il signe vos actions dans l'historique.
 
-Le téléphone montre l'essentiel : les appareils en 3D, le contenu des boîtes, la recherche, les tubes sortis. On peut sortir, remettre, déplacer, ajouter et aliquoter un tube, écrire une note et scanner une étiquette. Le menu ☰ du téléphone propose aussi la version complète.
+Les pages sont en bas de l'écran, autour du bouton **Scanner** :
+
+- **Appareils** : vos boîtes récentes, puis chaque appareil, en 3D ou en liste par étage ;
+- **Sortis** : tout ce qui attend d'être remis, boîte par boîte ;
+- **Scanner** : ouvrir une étiquette, ou sortir et remettre des tubes à la chaîne ;
+- **Ajouter** : ranger un nouveau tube ;
+- **Plus** : étiquettes, langue, thème, et la version complète.
+
+Dans une boîte, chaque tube est un carré de la couleur de son bouchon. Pour en prendre plusieurs, touchez **Choisir** ou gardez le doigt sur un tube ; le nom d'une ligne ou d'une colonne la prend en entier. Chaque sortie peut être annulée aussitôt.
 
 - Ordinateur câblé, eduroam ou Wi-Fi d'invités : le téléphone ne voit en général pas l'ordinateur. Partez plutôt [sans réseau](#au-congélateur-sans-réseau).
 - L'accès dure tant que Cryothèque reste ouverte sur l'ordinateur, ou jusqu'à **Fermer l'accès**. Le code change à chaque ouverture.

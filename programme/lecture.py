@@ -24,11 +24,13 @@ from modeles.generateur.ecriture import NOMS_ANCIENS, NOMS_FICHIERS
 from modeles.generateur.modele import (Appareil, Boite, Contenant, Etage, Inventaire, ObjetPose, Rack, Tag, Tiroir,
                                        Tube)
 
+from modeles.generateur.tubes import LIGNE_ENTETE_LISTE
+
 from . import classeur_rapide, fichiers
 from .erreurs import Erreur
 
 ROLES = ("plans", "details", "configuration")     # inventaires d'avant : trois classeurs
-SOUS_DOSSIERS = ("Cryothèque (logiciel)", "Cryotheque (software)")
+SOUS_DOSSIERS = ("Cryothèque (logiciel)", "Cryothèque (software)", "Cryotheque (software)")
 
 
 def normaliser(texte):
@@ -405,7 +407,14 @@ def _extraire(plans, prefixe="", appareils=None):
             raise Erreur("FICHIERS_INVALIDES", f"Repère de tube invalide : {onglet}.")
         g["valeur"] = texte(plans[onglet][cellule].value)
         g["saisies_tableau"] = {}
-        if g["onglet_present"] and texte(g.get("tableau")):
+        # Les autres colonnes d'un tube : dans « Liste des tubes », ou à droite de sa grille dans un classeur d'avant.
+        liste = texte(g.get("onglet_liste"))
+        if liste and liste not in plans.sheetnames:
+            raise Erreur("FICHIERS_INVALIDES", f"Onglet de tubes absent : {repere(liste)}. Restaurez son nom avant de continuer.")
+        g["feuille_tableau"] = liste or onglet
+        if liste:
+            g["tableau"], g["valeurs_tableau"] = g.get("cellules_liste"), g.get("valeurs_liste")
+        if texte(g.get("tableau")):
             try:
                 refs = json.loads(texte(g["tableau"]))
                 if not isinstance(refs, dict) or any(
@@ -413,12 +422,13 @@ def _extraire(plans, prefixe="", appareils=None):
                         or not isinstance(ref, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", ref)
                         for k, ref in refs.items()):
                     raise ValueError("Repères invalides")
-                g["saisies_tableau"] = {k: texte(plans[onglet][ref].value) for k, ref in refs.items()}
+                ws = plans[g["feuille_tableau"]]
+                g["saisies_tableau"] = {k: texte(ws[ref].value) for k, ref in refs.items()}
                 if refs:
-                    cle_tableau = (onglet, texte(g.get("boite")))
-                    tableau = tableaux_grilles.setdefault(cle_tableau, dict(colonnes=0, lignes=[]))
-                    tableau["colonnes"] = max(tableau["colonnes"], *(plans[onglet][ref].column for ref in refs.values()))
-                    tableau["lignes"].append((g, plans[onglet][next(iter(refs.values()))].row))
+                    cle_tableau = (g["feuille_tableau"], "" if liste else texte(g.get("boite")))
+                    tableau = tableaux_grilles.setdefault(cle_tableau, dict(colonnes=0, lignes=[], liste=bool(liste)))
+                    tableau["colonnes"] = max(tableau["colonnes"], *(ws[ref].column for ref in refs.values()))
+                    tableau["lignes"].append((g, ws[next(iter(refs.values()))].row))
             except (ValueError, TypeError, KeyError) as e:
                 raise Erreur("FICHIERS_INVALIDES", f"Repères de tableau invalides : {onglet}.") from e
         grilles.append(g)
@@ -427,7 +437,7 @@ def _extraire(plans, prefixe="", appareils=None):
     largeurs = {onglet: plans[onglet].max_column for onglet in {cle[0] for cle in tableaux_grilles}}
     for (onglet, _), tableau in tableaux_grilles.items():
         ws = plans[onglet]
-        entete = min(rang for _, rang in tableau["lignes"]) - 1
+        entete = LIGNE_ENTETE_LISTE if tableau["liste"] else min(rang for _, rang in tableau["lignes"]) - 1
         colonne = tableau["colonnes"] + 1
         trouves = []
         while colonne <= largeurs[onglet] and texte(ws.cell(entete, colonne).value):
@@ -439,7 +449,7 @@ def _extraire(plans, prefixe="", appareils=None):
                 trouves.append(dict(cellule=ws.cell(entete, colonne).coordinate, valeur=nom))
             colonne += 1
         if trouves:
-            tableau["lignes"][0][0]["colonnes_inconnues"] = trouves
+            tableau["lignes"][0][0].update(colonnes_inconnues=trouves, onglet_inconnues=repere(onglet))
 
     titres = []
     for t in lignes_titres:
@@ -551,9 +561,10 @@ def _lire_appareil(dossier, role, chemin, fiche, inv_id):
         ouvertes = {}
         for liste in (ecrit[3]["cases"], ecrit[3]["grilles"], ecrit[3]["titres"]):
             for x in liste:
-                refs = [texte(x.get("cellule")), texte(x.get("cellule_tags"))]
-                refs += json.loads(texte(x.get("tableau")) or "{}").values() if x.get("tableau") else ()
-                ouvertes.setdefault(x.get("feuille") or texte(x.get("onglet")), set()).update(refs)
+                propre = x.get("feuille") or texte(x.get("onglet"))
+                ouvertes.setdefault(propre, set()).update((texte(x.get("cellule")), texte(x.get("cellule_tags"))))
+                if x.get("tableau"):
+                    ouvertes.setdefault(x.get("feuille_tableau") or propre, set()).update(json.loads(texte(x["tableau"])).values())
         manquants = attendus = 0
         prefixe = texte(lu[2].get("fichier")) or Path(nom).stem
         textes_actuels = _textes(lu[0])

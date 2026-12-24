@@ -137,7 +137,7 @@ class TableauBoite(Base):
         app = (racine / "interface" / "app.js").read_text(encoding="utf-8")
         index = (racine / "interface" / "index.html").read_text(encoding="utf-8")
         self.assertIn("/tableau-boite.js", FICHIERS)
-        self.assertIn('window.CryoTableauBoite = { selection, estFalcon, microtubes, ecrireMicrotubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse }', source)
+        self.assertIn('window.CryoTableauBoite = { selection, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse }', source)
         self.assertIn("/api/plan-boite-a4?id=", source)
         # Contrôle Luna (point 14) : le tableau des tubes s'affiche aussi en 2D, comme sur les photos ;
         # il n'est donc plus conditionné à ui.en3d.

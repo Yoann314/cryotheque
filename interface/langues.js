@@ -266,7 +266,7 @@ const TEXTES = {
     "Où suis-je": "Where am I?",
     "Remettre dans la boîte": "Put back in box",
     "Présent": "Present",
-    "Sorti": "Removed",
+    "Sorti": "Taken out",
     "Jeté": "Discarded",
     "Perdu": "Lost",
   },

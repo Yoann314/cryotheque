@@ -2,7 +2,8 @@ import unittest
 from openpyxl import Workbook
 
 from modeles.generateur.demos import Fabrique, inventaire_vide
-from modeles.generateur.ecriture import feuilles_tubes, onglets_tubes_prevus, tous_onglets_tubes
+from modeles.generateur.ecriture import onglets_tubes_prevus, tous_onglets_tubes
+from modeles.generateur.tubes import feuilles_tubes
 from programme import metier, recherche
 
 
@@ -57,7 +58,7 @@ class AdressesRapides(unittest.TestCase):
         tube = fab.tube(boite, 1, 1, "Tube", "Fictif")
         self.assertEqual(len(onglets_tubes_prevus(inv, appareil)), 1)
         titres, cases = feuilles_tubes(Workbook(), inv, appareil)
-        self.assertEqual(len(titres), 1)
+        self.assertEqual(titres, ["Tubes tiroir 1", "Liste des tubes"])
         self.assertIn(tube.id, {c["tube"] for c in cases})
 
     def test_numerotation_numerique_dans_tous_les_ordres(self):

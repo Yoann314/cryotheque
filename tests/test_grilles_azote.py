@@ -105,12 +105,11 @@ class GrillesAzote(Base):
         lot, _ = application.consulter(self.d)
         grille = next(g for g in lot.grilles if g.get("tube") and g["boite"] == self.boite.id)
         wb = load_workbook(aides.plans(self.d, "CUVE T"))
-        ws = wb[grille["feuille"]]
+        ws = wb["Liste des tubes"]
         refs = json.loads(grille["tableau"])
         colonne = max(ws[ref].column for ref in refs.values()) + 1
         ligne = ws[refs["nom"]].row
-        entete = min(ws[json.loads(g["tableau"])["nom"]].row for g in lot.grilles
-                     if g["onglet"] == grille["onglet"] and g["boite"] == grille["boite"] and g.get("tableau")) - 1
+        entete = 4
         ws.cell(entete, colonne, "Dilution libre")
         ws.cell(ligne, colonne, "1/20")
         wb.save(aides.plans(self.d, "CUVE T"))

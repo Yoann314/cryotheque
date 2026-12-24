@@ -16,7 +16,7 @@ const ECHELLE = 3;
 
 /** Étiquette plate (toujours face à l'écran, taille fixe) : nom en gras, contenu en dessous. */
 function etiquetteTube(t) {
-  const lignes = [t.nom || "", [t.position, t.echantillon || t.type_echantillon].filter(Boolean).join(" · ")];
+  const lignes = [t.nom || "", [t.position, t.statut === "sorti" ? traduire("Sorti") : t.echantillon || t.type_echantillon].filter(Boolean).join(" · ")];
   const carte = toile(`falcon-etiquette|${lignes.join("|")}|${t.couleur_vue || t.bouchon || ""}`, 384, 112, (g) => {
     g.clearRect(0, 0, 384, 112);
     g.fillStyle = "rgba(255,255,255,0.96)";
@@ -78,7 +78,7 @@ export function fabriquerFalconContenant(b, tubes) {
     const penche = new THREE.Euler(0.18 * Math.sin(angle), 0, -0.18 * Math.cos(angle));
     const g = new THREE.Group();
     groupe.add(g);
-    const corps = construireTube({ ...t, statut: "present" }, 1, false, formes);
+    const corps = construireTube({ ...t, statut: t.statut || "present" }, 1, false, formes);
     corps.scale.setScalar(ECHELLE * 0.50);
     const cible = { type: b.parent ? "microtube" : "tube", id: t.id, texte: `${t.nom}` };
     corps.traverse((o) => { if (o.isMesh && !o.userData.inerte) cliquable(o, cible); });

@@ -390,7 +390,7 @@ def _reprendre_grilles(lot, inv, avert, conflit, resolutions):
         if not g.get("onglet_present"):
             continue
         if g.get("colonnes_inconnues"):
-            avert.append(f"{g.get('onglet')} : colonne ajoutée dans le tableau de tubes. "
+            avert.append(f"{g['onglet_inconnues']} : colonne ajoutée dans le tableau de tubes. "
                          "Les valeurs seront conservées dans « À vérifier » à la synchronisation.")
         ecrit = texte(g.get("texte_ecrit")).replace("\r\n", "\n")
         saisi = texte(g.get("valeur")).replace("\r\n", "\n")
@@ -495,7 +495,7 @@ def _verifier_zones_calculees(lot, resolutions, conflit):
         cases.setdefault(texte(c.get("onglet")), set()).update(
             texte(c.get(cle)) for cle in ("cellule", "cellule_tags") if texte(c.get(cle)))
     # Une colonne ajoutée à un tableau de tubes a déjà sa place : l'onglet « À vérifier ».
-    ajoutees = {(texte(g.get("onglet")), c["cellule"].rstrip("0123456789"))
+    ajoutees = {(g["onglet_inconnues"], c["cellule"].rstrip("0123456789"))
                 for g in lot.grilles for c in g.get("colonnes_inconnues", ())}
     for onglet, cellules in publiees.items():
         if onglet not in textes_plans:

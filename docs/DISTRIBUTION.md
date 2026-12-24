@@ -25,7 +25,7 @@ Pour que les postes n'aient rien à installer, `--pythons DOSSIER` embarque dans
 
 ## Lancement sans terminal (22/12/2026)
 
-`Cryothèque.app`, `Cryothèque (Windows).vbs` et `Cryothèque (Linux).desktop` viennent des modèles de `outils/lancement/`. Ils démarrent le programme avec `ouvrir --arret-auto --fenetre` : fenêtre sans barre d'adresse si un navigateur de la famille Chrome ou Edge est présent, onglet du navigateur habituel sinon, erreurs dans une boîte de dialogue. Les anciens lanceurs avec terminal sont dans `logiciel/depannage/`. Les lanceurs Windows et Linux sont vérifiés par les tests sur leur contenu et leurs arguments ; il reste à les essayer sur de vrais postes.
+`Cryothèque (Mac).app`, `Cryothèque (Windows).vbs` et `Cryothèque (Linux).desktop` sont seuls dans le dossier `Ouvrir Cryothèque` (`Open Cryothèque`), à côté de celui du logiciel. Ils viennent des modèles de `programme/lancement/` et sont écrits par `programme/installation.py`, qui range aussi ceux des installations d'avant. Ils démarrent le programme avec `ouvrir --arret-auto --fenetre` : fenêtre sans barre d'adresse si un navigateur de la famille Chrome ou Edge est présent, onglet du navigateur habituel sinon, erreurs dans une boîte de dialogue. Les anciens lanceurs avec terminal sont dans `logiciel/depannage/`. Les lanceurs Windows et Linux sont vérifiés par les tests sur leur contenu et leurs arguments ; il reste à les essayer sur de vrais postes.
 
 ## Exécutable natif
 
@@ -55,4 +55,5 @@ La fiche indique la date du commit, la taille et l'empreinte SHA-256 du programm
 L'onglet de mise à jour vérifie le téléchargement et ouvre l'inventaire à l'essai avant de remplacer
 le programme ; il garde la version précédente dans `logiciel/`. Les classeurs restent en place.
 Les installations antérieures à cet onglet doivent être téléchargées une fois à la main.
-Les lanceurs, Python portable et guides PDF se mettent à jour en téléchargeant un nouveau paquet.
+À l'ouverture qui suit une mise à jour, le programme refait lui-même les lanceurs, les guides et l'allure des classeurs
+(`programme/installation.py`, `programme/excel.py`). Seul le Python portable demande un nouveau paquet.

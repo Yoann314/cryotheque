@@ -65,12 +65,12 @@ There is nothing to install. The download holds the program and the same fiction
 
 Existing copies must be downloaded again once to get the update tab. After that, open
 **☰ › Updates** to check, install, restart or return to the previous version.
-Automatic checks run on opening and daily; the installed update takes effect after restarting.
-Choose which versions install by themselves: **stable** (default), **latest**, or none. It updates the program only. Download a new package to update launchers, portable Python or PDF guides.
+When you close the app, it installs the latest version by itself, ready for the next time you open it.
+Choose which versions install by themselves: **stable** (default), **latest**, or none. An update also refreshes the launchers, the guides and the look of the Excel files.
 
 | System | Download | Then double-click |
 | --- | --- | --- |
-| **Mac** (Apple chip or Intel) | [Cryotheque-Mac.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Mac.zip) | `Cryothèque.app` |
+| **Mac** (Apple chip or Intel) | [Cryotheque-Mac.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Mac.zip) | `Cryothèque (Mac).app` |
 | **Windows** (Intel, AMD or ARM) | [Cryotheque-Windows.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Windows.zip) | `Cryothèque (Windows).vbs` |
 | **Linux** (x86-64) | [Cryotheque-Linux.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-Linux.zip) | `Cryothèque (Linux).desktop` |
 | **All three, for a team** | [Cryotheque-All-systems.zip](https://github.com/Yoann314/cryotheque/releases/latest/download/Cryotheque-All-systems.zip) | the file for your computer |
@@ -82,7 +82,7 @@ Mac, Windows and Linux side by side, so everyone opens the same inventory from t
 It has passed the automatic tests but has not been tried out for long.
 
 1. Unzip the **whole** file and keep its contents together.
-2. Open the folder `Cryotheque`, then `Cryothèque (software)`.
+2. Open the folder `Cryotheque`, then `Open Cryothèque`. It holds the launchers and nothing else.
 3. Double-click the file shown in the table. Close the window to stop the program.
 
 <details>
@@ -92,11 +92,11 @@ It has passed the automatic tests but has not been tried out for long.
 
 The program is not signed yet, so your system does not know its author.
 
-- **Mac:** open **System Settings › Privacy & Security** and choose **Open Anyway**. If the app then says it is not in
-  its folder, move it to another folder in Finder and move it back.
+- **Mac:** open **System Settings › Privacy & Security** and choose **Open Anyway**. If the app then says it cannot
+  find the software, move it to another folder in Finder and move it back.
 - **Windows:** if a security warning appears, choose to open the file. Some institutions block `.vbs` files.
 - **Linux:** right-click the file and choose **Run as a Program** or **Allow Launching**.
-- **Still stuck?** The folder `logiciel/depannage` holds launchers that show the error message. Copy it into an
+- **Still stuck?** The folder `Cryothèque (software)/logiciel/depannage` holds launchers that show the error message. Copy it into an
   [issue](https://github.com/Yoann314/cryotheque/issues).
 
 </details>

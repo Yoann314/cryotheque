@@ -10,6 +10,7 @@ from zipfile import ZipFile
 from datetime import date, datetime
 
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 
@@ -36,7 +37,7 @@ def _classeur(chemin):
     connu = _memoire.get(chemin)
     if not connu or connu[0] != marque:
         try:
-            connu = (marque, load_workbook(chemin, data_only=True), {})
+            connu = (marque, load_workbook(chemin, data_only=True, rich_text=True), {})
         except Exception as e:
             raise Erreur("FICHIERS_INVALIDES", f"« {chemin.name} » ne peut pas être lu.") from e
         _memoire[chemin] = connu
@@ -118,6 +119,8 @@ def _style(cellule):
     style = {}
     if fond and fond.fill_type == "solid" and _couleur(fond.fgColor):
         style["fond"] = _couleur(fond.fgColor)
+    elif fond and fond.fill_type == "lightUp":
+        style["hachures"] = _couleur(fond.fgColor)
     if police:
         if _couleur(police.color) not in ("", "#000000"):
             style["encre"] = _couleur(police.color)
@@ -129,6 +132,10 @@ def _style(cellule):
             style["taille"] = police.sz
     if any(getattr(cadre, cote) and getattr(cadre, cote).style for cote in ("left", "right", "top", "bottom")):
         style["cadre"] = True
+        cotes = {(c.style, _couleur(c.color)) for c in (cadre.left, cadre.right, cadre.top, cadre.bottom) if c}
+        if len(cotes) == 1 and next(iter(cotes))[0] in ("medium", "thick"):
+            trait, couleur = next(iter(cotes))
+            style["anneau"] = [2 if trait == "medium" else 3, couleur or "#000000"]
     if place:
         if place.horizontal in ("center", "right", "left"):
             style["align"] = place.horizontal
@@ -207,8 +214,11 @@ def feuille(dossier, classeur_id, nom, debut=1):
                 styles.append(style)
             fiche = [c.column, "" if valeur is None else _valeur(valeur), rangs[cle]]
             lien = _lien(getattr(c, "hyperlink", None), chemin, tous)
-            if lien:
+            if lien or isinstance(valeur, CellRichText):
                 fiche.append(lien)
+            if isinstance(valeur, CellRichText):    # morceaux de tailles différentes : [longueur, taille, gras]
+                fiche.append([[len(str(m)), getattr(getattr(m, "font", None), "sz", None),
+                               bool(getattr(getattr(m, "font", None), "b", None))] for m in valeur])
             cellules.append(fiche)
         numero = rangee[0].row
         dimension = f.row_dimensions[numero] if numero in f.row_dimensions else None
@@ -222,4 +232,4 @@ def feuille(dossier, classeur_id, nom, debut=1):
                 figees=[figees.row - 1, figees.column - 1] if figees else [0, 0],
                 fusions=[[x.min_row, x.min_col, x.max_row, x.max_col] for x in f.merged_cells.ranges
                          if x.max_row >= debut and x.min_row <= fin],
-                styles=styles, lignes=lignes)
+                styles=styles, lignes=lignes, quadrillage=f.sheet_view.showGridLines is not False)

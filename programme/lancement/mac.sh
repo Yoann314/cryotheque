@@ -1,12 +1,16 @@
 #!/bin/sh
-# Cryothèque.app : ouvre l'inventaire du dossier voisin, sans terminal. Rien à installer.
+# Ouvre l'inventaire du dossier voisin, sans terminal. Rien à installer.
 # Le programme part en arrière-plan ; il montre lui-même ses erreurs dans une boîte de dialogue.
-ICI=$(cd "$(dirname "$0")/../../.." && pwd)
+BASE=$(cd "$(dirname "$0")/../../.." && pwd)
+ICI=
+for D in "$BASE/../@LOGICIEL@" "$BASE" "$BASE/.." "$BASE"/../*; do
+    [ -f "$D/logiciel/cryotheque.pyz" ] && ICI=$(cd "$D" && pwd) && break
+done
 PYZ="$ICI/logiciel/cryotheque.pyz"
 dire() {
     /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {"OK"} default button 1' -e 'end run' "$1" >/dev/null 2>&1
 }
-if [ ! -f "$PYZ" ]; then
+if [ -z "$ICI" ]; then
     dire "@SEPARE@"
     exit 1
 fi

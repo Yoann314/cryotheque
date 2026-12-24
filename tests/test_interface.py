@@ -358,7 +358,8 @@ class EtatComplet(Base):
         palettes = {p["nom"]: p["couleurs"] for p in e["configuration"]["palettes"]}
         self.assertIn("Okabe-Ito", palettes)
         self.assertEqual(len(palettes["Okabe-Ito"]), 8)
-        self.assertEqual(len(e["bouchons"]), 12)
+        self.assertEqual(len(e["bouchons_proposes"]), 12)
+        self.assertLessEqual(set(e["bouchons_proposes"]), set(e["bouchons"]))    # les autres : mêmes teintes, noms anglais
         placees = {p["boite"] for a in e["appareils"] for bloc in a["blocs"] for l in bloc["lignes"]
                    for g in l["groupes"] for p in g if p and p["boite"]}
         self.assertEqual(placees, set(e["boites"]))

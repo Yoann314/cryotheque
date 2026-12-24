@@ -137,10 +137,9 @@
     return matrice;
   }
 
-  function svg(identifiant) {
+  function svg(identifiant, marge = 4) {
     const matrice = creerMatrice(identifiant);
     const namespace = "http://www.w3.org/2000/svg";
-    const marge = 4;
     const taille = matrice.length + marge * 2;
     const element = document.createElementNS(namespace, "svg");
     element.setAttribute("viewBox", `0 0 ${taille} ${taille}`);

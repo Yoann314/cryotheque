@@ -109,7 +109,7 @@ const MARQUE_TEXTE_BRUT = Symbol("texte issu des données");
 const texteBrut = (valeur) => ({ [MARQUE_TEXTE_BRUT]: true, valeur: String(valeur ?? "") });
 /** Mot du vocabulaire fourni, traduit ; un mot ajouté par l'équipe s'affiche tel quel. */
 const terme = (valeur) => texteBrut(termeFourni(valeur));
-const PAGES_A_PART = ["miseajour", "sauvegarde", "labguru", "telephones"];   // ouvertes depuis le menu, hors des onglets de Configuration
+const PAGES_A_PART = ["miseajour", "sauvegarde", "labguru", "telephones", "etiquettes"];   // ouvertes depuis le menu, hors des onglets de Configuration
 
 let etat = null;
 const photosBoitesCache = new Map();
@@ -182,6 +182,9 @@ const TRACES_ICONES = {
   "📍": "M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21zM12 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5",
   "📝": "M4 4h16v11l-5 5H4zM15 20v-5h5M8 9h8M8 13h4",
   "🏷": "M3 4h9l9 9-8 8-10-10zm5 4h.1",
+  "🎫": "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM6.500 9H10v3.500H6.500zM6.500 15.500H10M13 9.500h4.500M13 12.500h4.500M13 15.500h2.500",
+  "💡": "M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z",
+  "🗄": "M5 3h14v18H5zM5 10h14M8.500 6v1.500M8.500 13v3",
   "📐": "M4 20 20 4v16zm7-3h6v-6z",
   "📏": "M3 7h18v10H3zm4 0v4m4-4v3m4-3v4m4-4v3",
   "📦": "m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
@@ -257,13 +260,15 @@ function h(balise, attributs = {}, ...enfants) {
   return el;
 }
 
-function message(texte, erreur = false) {
+/** Message bref en bas de l'écran ; `action` = [libellé, geste] y ajoute un bouton, et il reste plus longtemps. */
+function message(texte, erreur = false, action = null) {
   const m = $("message");
   m.textContent = traduire(texte);
+  if (action) m.append(h("button", { type: "button", onclick: () => { m.hidden = true; action[1](); } }, action[0]));
   m.className = erreur ? "erreur" : "";
   m.hidden = false;
   clearTimeout(message.minuteur);
-  message.minuteur = setTimeout(() => (m.hidden = true), erreur ? 7000 : 3000);
+  message.minuteur = setTimeout(() => (m.hidden = true), action ? 7000 : erreur ? 7000 : 3000);
 }
 
 function enregistrerFileEnAttente() {
@@ -815,6 +820,7 @@ async function chercher(texte, redessiner = true) {
       ui.recherche = r;
     } catch (e) { if (generation === generationRecherche) message(e.message, true); }
   }
+  PetitsTubes.retenir(ui.recherche?.tubes || []);
   if (texte.trim()) ui.revele = null;
   if (texte.trim() && enTelephone()) fermerFiche();    // les résultats prennent tout l'écran
   if (redessiner) dessiner();
@@ -868,158 +874,12 @@ function ouvrirBoite(id, tube = null) {
   dessiner();
 }
 
-function imprimerEtiquettes(elements) {
-  if (!elements?.length) return message("Aucune étiquette à imprimer.", true);
-  if (elements.length > 400) return message("Imprimez au plus 400 étiquettes par lot.", true);
-  let page;
-  try {
-    page = h("main", { id: "impression-etiquettes" }, elements.map((element) =>
-      h("article", { class: "etiquette" }, window.CryoCodes.svg(window.CryoCodes.encoder(
-        document.querySelector('meta[name="inventaire"]')?.content, element.type, element.id)),
-        h("div", { class: "etiquette-texte" },
-          h("strong", {}, texteBrut(element.nom || element.id)),
-          h("span", {}, texteBrut(element.id)),
-          h("small", {}, texteBrut(element.adresse || ""))))));
-  } catch (e) {
-    return message(e.message || "Impossible de créer le code QR.", true);
-  }
-  const nettoyer = () => {
-    document.body.classList.remove("impression-etiquettes-active");
-    page?.remove();
-  };
-  document.body.append(page);
-  document.body.classList.add("impression-etiquettes-active");
-  window.addEventListener("afterprint", nettoyer, { once: true });
-  window.setTimeout(nettoyer, 60_000);
-  window.requestAnimationFrame(() => window.print());
-}
-
-function imprimerEtiquettesBoite(boite, tubes) {
-  if (tubes.length > 399) return message("Cette boîte contient trop de tubes pour un seul lot. Imprimez les étiquettes depuis les fiches tube.", true);
-  const elements = [{ type: "boite", id: boite.id, nom: boite.contenu, adresse: boite.adresse }];
-  for (const tube of tubes) elements.push({ type: "tube", id: tube.id, nom: tube.nom,
-    adresse: `${boite.adresse}${tube.position ? ` · ${tube.position}` : ""}` });
-  imprimerEtiquettes(elements);
-}
-
 function contrasteCouleur(hex) {
   if (!/^#[\da-f]{6}$/i.test(hex || "")) return "#111827";
   const canaux = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
   const l = 0.2126 * canaux[0] + 0.7152 * canaux[1] + 0.0722 * canaux[2];
   return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? "#111827" : "#ffffff";
-}
-
-async function ouvrirCodeScanne(valeur) {
-  let identifiant = String(valeur || "").trim();
-  if (await recevoirCleTournee(identifiant)) return;
-  try {
-    const url = new URL(identifiant);
-    if (url.origin === location.origin) identifiant = url.searchParams.get("id") || url.searchParams.get("q") || identifiant;
-  } catch { /* l'étiquette Cryothèque contient directement son ID */ }
-  let code;
-  try { code = window.CryoCodes.decoder(identifiant); }
-  catch { return message("Code QR invalide.", true); }
-  if (code) {
-    if (code.inventaire !== document.querySelector('meta[name="inventaire"]')?.content)
-      return message("Ce code QR appartient à un autre inventaire.", true);
-    if (code.type === "boite" && etat.boites[code.id]) return ouvrirBoite(code.id);
-    const tube = code.type === "tube" && etat.tubes[code.id];
-    if (tube && etat.boites[tube.boite]) return ouvrirBoite(tube.boite, tube.id);
-    return message("Objet introuvable dans cet inventaire.", true);
-  }
-  const boite = etat.boites[identifiant] || Object.values(etat.boites).find((x) => x.id.toLocaleLowerCase() === identifiant.toLocaleLowerCase());
-  const tube = etat.tubes[identifiant]
-    || Object.values(etat.tubes).find((x) => x.id.toLocaleLowerCase() === identifiant.toLocaleLowerCase());
-  if ((boite || tube) && !(await confirmer("Ancien code sans inventaire", [
-    texteBrut(identifiant), "Vérifiez que l’étiquette appartient à cet inventaire avant de continuer."
-  ], "Ouvrir l'objet"))) return;
-  if (boite) return ouvrirBoite(boite.id);
-  if (tube && etat.boites[tube.boite]) return ouvrirBoite(tube.boite, tube.id);
-  $("recherche").value = identifiant;
-  chercher(identifiant);
-}
-
-/** Lit une étiquette dans une image : le lecteur du navigateur s'il en a un, sinon le nôtre (iPhone). */
-let detecteurQR;
-async function lireEtiquette(source, cote) {
-  if (detecteurQR === undefined) detecteurQR = window.BarcodeDetector
-    ? await window.BarcodeDetector.getSupportedFormats().then((f) => f.includes("qr_code")
-      ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null).catch(() => null) : null;
-  const vu = detecteurQR && await detecteurQR.detect(source).catch(() => []);
-  return vu?.[0]?.rawValue || CryoLecteurQR.lireImage(source, cote);
-}
-
-async function ouvrirScanner() {
-  const dialogue = $("dialogue");
-  if (dialogue.open) return;
-  const video = h("video", { class: "scanner-video", autoplay: true, muted: true, playsinline: true });
-  const statut = h("p", { class: "aide", role: "status", "aria-live": "polite" },
-    "Saisissez un ID ci-dessous si la webcam n'est pas disponible.");
-  // Sans caméra en direct (HTTP, autorisation refusée), une photo de l'étiquette suffit.
-  const photo = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: async (e) => {
-    const fichier = e.target.files?.[0];
-    e.target.value = "";
-    if (!fichier) return;
-    try {
-      const image = await createImageBitmap(fichier);
-      const code = await lireEtiquette(image, 1400) || CryoLecteurQR.lireImage(image, 700);
-      if (!code) { statut.textContent = traduire("Aucun code QR lisible sur cette photo. Rapprochez-vous et recommencez."); return; }
-      dialogue.close();
-      ouvrirCodeScanne(code);
-    } catch { statut.textContent = traduire("Cette image n'a pas pu être lue."); }
-  } });
-  const champId = h("input", { name: "id", required: true, autocomplete: "off", placeholder: "BX17 ou TU42" });
-  let flux = null;
-  let termine = false;
-  const arreter = () => {
-    termine = true;
-    flux?.getTracks().forEach((piste) => piste.stop());
-    flux = null;
-  };
-  dialogue.addEventListener("close", arreter, { once: true });
-  dialogue.replaceChildren(
-    h("h3", {}, "Scanner un code QR"), video,
-    h("div", { class: "actions" }, photo, h("button", { type: "button", onclick: () => photo.click() }, iconeInterface("📷"), " ",
-      h("span", {}, "Prendre une photo de l'étiquette"))),
-    formulaire((v) => { dialogue.close(); ouvrirCodeScanne(v.id); },
-      champ("ID de boîte ou de tube", champId),
-      h("div", { class: "actions" }, h("button", { class: "principal" }, "Ouvrir l'objet"),
-        h("button", { type: "button", onclick: () => dialogue.close() }, "Fermer"))),
-    statut);
-  dialogue.showModal();
-  if (!enTelephone()) champId.focus();   // sur téléphone, le clavier cacherait l'image
-
-  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    video.hidden = true;
-    statut.textContent = traduire("La caméra en direct n'est pas disponible ici. Prenez une photo de l'étiquette ou saisissez l'ID.");
-    return;
-  }
-  try {
-    flux = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-    if (termine || !dialogue.open) { arreter(); return; }
-    video.srcObject = flux;
-    await video.play();
-    statut.textContent = traduire("Pointez la caméra vers une étiquette Cryothèque.");
-    const lire = async () => {
-      if (termine || !dialogue.open || !flux) return;
-      try {
-        const code = await lireEtiquette(video);
-        if (code && !termine) {
-          dialogue.close();
-          ouvrirCodeScanne(code);
-          return;
-        }
-      } catch { /* l'image peut être temporairement illisible pendant le mouvement */ }
-      window.setTimeout(lire, 150);
-    };
-    lire();
-  } catch (e) {
-    video.hidden = true;
-    statut.textContent = traduire("La caméra en direct n'est pas disponible ici. Prenez une photo de l'étiquette ou saisissez l'ID.");
-    arreter();
-  }
 }
 
 function formatsPlace(adresse) {
@@ -1261,7 +1121,7 @@ function tubeDeplaceLocalement(e, id, boite, position) {
 function libelleAction(description) {
   const action = String(description || "").split(" — ")[0].replaceAll(" ", "_");
   const noms = [[/^(ajouter_tubes|placer_tubes|coller_tubes|creer_aliquots)$/, "Ajout de tubes"],
-    [/^(ranger|dupliquer_boites)$/, "Nouvelle boîte"], [/^deplacer$/, "Déplacement d'une boîte"], [/^deplacer_tube$/, "Déplacement d'un tube"],
+    [/^(ranger|dupliquer_boites)$/, "Nouvelle boîte"], [/^deplacer$/, "Déplacement d'une boîte"], [/^deplacer_tubes?$/, "Déplacement d'un tube"],
     [/^(retirer|retirer_objet_pose|archiver_appareil)$/, "Mise à la corbeille"], [/^(creer|dupliquer)_appareil$/, "Nouvel appareil"],
     [/objet_pose$/, "Modification d'un objet posé"], [/(tube|tubes|consommer)$/, "Modification d'un tube"],
     [/(appareil|etage|rack|tiroir|tiroirs|places|salle)$/, "Modification d'un appareil"],
@@ -1323,7 +1183,7 @@ function dessiner() {
   document.title = `${etat.nom} — Cryothèque`;
   dessinerEntete();
   const enPause = Boolean(ui.historique || ui.importation);
-  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "labguru", "telephones", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
+  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "labguru", "telephones", "etiquettes", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
     $(id).hidden = enPause;
   $("importer").hidden = Boolean(ui.historique);
   document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
@@ -1352,6 +1212,7 @@ function dessiner() {
   $("sauvegarde").setAttribute("aria-pressed", String(ui.config === "sauvegarde"));
   $("labguru").setAttribute("aria-pressed", String(ui.config === "labguru"));
   $("telephones").setAttribute("aria-pressed", String(ui.config === "telephones"));
+  $("etiquettes").setAttribute("aria-pressed", String(ui.config === "etiquettes"));
   $("version-telephone").textContent = traduire(telephone ? "Version complète" : "Version téléphone");
   if (ui.config) dessinerConfiguration();
   else if (ui.rapportPersonne) dessinerRapportPersonne();
@@ -1904,6 +1765,7 @@ function aller(appareil) {
   }
   ui.historique = null;
   ui.importation = null;
+  ui.telSortis = false;
   ui.appareil = appareil;
   ui.salleAttente = false;
   ui.urgence = null;
@@ -2812,9 +2674,16 @@ function dessinerListe(titre, boites, tubes, portee = null) {
         boutonReveler(b.id))),
       tubes.map((t) => h("li", { class: "resultat" }, h("button", { title: t.notes ? texteBrut(t.notes) : null, onclick: () => ouvrirBoite(t.boite, t.id) },
         h("span", { class: "adresse" }, texteBrut(t.adresse)), texteBrut(` ${t.nom} (${t.type ? termeFourni(t.type) : traduire("tube")})`),
+        petitsTrouves(t),
         t.notes ? iconeInterface("📝") : null,
         t.genealogie ? h("span", { class: "badge-genealogie" }, " ↳ descendant de la correspondance") : null),
         etat.boites[t.boite] ? boutonReveler(t.boite, t.id) : null)))));
+}
+
+/** « › ALQ-01.07 » : le petit tube du Falcon qui porte le nom cherché. */
+function petitsTrouves(t) {
+  const petits = ui.recherche?.tubes.find((x) => x.id === t.id)?.microtubes;
+  return petits?.length ? h("b", { class: "petit-trouve" }, texteBrut(` › ${petits.slice(0, 3).map((m) => m.nom).join(", ")}${petits.length > 3 ? "…" : ""}`)) : null;
 }
 
 function boutonReveler(boite, tube = null) {
@@ -4991,6 +4860,7 @@ function ficheBoite(b) {
       }, enDuplication ? "actif" : ""),
       outil("🏷", "Tags", () => modifierTags(b.contenu, b.tags, (tags) => agir("modifier", { boite: b.id, tags: tags.join(", ") }))),
       window.CryoTableauBoite ? outil("🖨", "Plan", () => window.CryoTableauBoite.ouvrirPlanA4(b.id)) : null,
+      b.plaque ? null : outil("🎫", "Étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id })),
       emprunt ? null : outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre la boîte à la corbeille ?", [`${b.adresse} — ${b.contenu}`], "Mettre à la corbeille"))
           await agir("retirer", { boite: b.id });
@@ -5291,10 +5161,8 @@ function ajoutTubes(b) {
       ev.preventDefault();
       const liste = noms.value.split(/[\n;]+/).map(x => x.trim()).filter(Boolean);
       if (!liste.length) return;
-      const T = CryoTableauBoite, micros = T.microtubes(parent);
-      const bouchon = micros.at(-1)?.bouchon || parent.bouchon || "";
-      const r = await T.ecrireMicrotubes(parent, micros.concat(liste.map(nom =>
-        ({ id:T.nouvelIdMicro(), nom, bouchon, champs:{} }))));
+      const T = CryoTableauBoite, bouchon = T.microtubes(parent).at(-1)?.bouchon || parent.bouchon || "";
+      const r = await PetitsTubes.modifier(parent, [], liste.map(nom => ({ id:T.nouvelIdMicro(), nom, bouchon })));
       if (r?.applique) { ui.ongletBoite = "tubes"; ui.tube = parent.id; ui.falcon = parent.id; dessiner(); }
     } }, h("strong", {}, "Microtubes dans ", texteBrut(parent.nom)), noms,
       h("button", {class:"principal"}, "Ranger dans le Falcon"));
@@ -5314,6 +5182,9 @@ function ajoutTubes(b) {
     const r = await agir("ajouter_tubes", { ...v, boite: b.id, position, exiger_tag: true });
     // Les tubes rangés s'affichent aussitôt dans l'onglet « Tubes ».
     if (r) { ui.position = null; ui.ongletBoite = "tubes"; dessiner(); }
+    const nouveaux = Array.isArray(r?.resultat) ? r.resultat.filter((id) => etat.tubes[id]) : [];
+    if (nouveaux.length) message(nouveaux.length > 1 ? `${nouveaux.length} ${traduire("tubes rangés.")}` : "Tube rangé.", false,
+      ["Imprimer les étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: nouveaux })]);
   },
     champ(ui.position ? `Noms des tubes, rangés à partir de ${ui.position}`
                       : "Noms des tubes, rangés dans les premières places libres", noms),
@@ -5341,10 +5212,10 @@ function nuancierBouchon(nom, valeur, speciaux = []) {
       h("input", { type: "radio", name: nom, value: v, checked: valeur === v || null, disabled: inactif || null,
         "aria-label": traduire(libelle) }),
       h("span", { "aria-hidden": "true" }, symbole))),
-    Object.entries(etat.bouchons || {}).map(([c, hex]) => h("label", { class: "nuance", title: nomCouleur(c) },
+    bouchonsProposes().map(([c, hex]) => h("label", { class: "nuance", title: nomCouleur(c) },
       h("input", { type: "radio", name: nom, value: c, checked: valeur === c || null, "aria-label": nomCouleur(c) }),
       h("span", { style: `--nuance:${hex}` }))),
-    couleurLibre(nom, valeur, Object.keys(etat.bouchons || {})));
+    couleurLibre(nom, valeur, bouchonsProposes().map(([c]) => c)));
 }
 
 /** Couleurs proposées pour une boîte : celles du thème d'abord, puis les classiques, adoucies pour s'y accorder. */
@@ -5517,12 +5388,14 @@ function ficheTube(t) {
     alerteCycles ? h("p", { class: "alerte-urgence" },
       `⚠ ${t.cycles} cycles — seuil d'alerte : ${seuilCycles}`) : null,
     t.precieux ? h("strong", {}, traduire("Précieux")) : null,
+    window.CryoTableauBoite?.estFalcon(t) ? PetitsTubes.panneau(t) : null,
     blocNote(`tube:${t.id}`, t.notes, (notes) => agir("modifier_tube", { tube: t.id, notes })),
     rubrique("Détails et actions", false,
       emprunt ? h("div", { class: "actions" },
         h("button", { class: "principal", onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour"))
         : h("div", { class: "barre-fiche" },
           outilTube("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); }),
+          outilTube("🎫", "Étiquette", () => CryoEtiquettes.ouvrir({ boite: t.boite, tubes: [t.id] })),
           outilTube("⌛", "Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })),
           labguruRelie() ? outilTube("📝", "Noter dans Labguru", () => noterDansLabguru([t])) : null,
           outilTube("🗑", "Retirer", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), "danger")),
@@ -5803,7 +5676,6 @@ $("historique").addEventListener("click", () => {
 });
 $("importer").addEventListener("click", () => window.CryoImport?.ouvrir());
 $("scanner").addEventListener("click", ouvrirScanner);
-$("scanner-direct").addEventListener("click", ouvrirScanner);
 $("telephones").addEventListener("click", () => (ui.config === "telephones" ? aller(ui.appareil) : ouvrirConfiguration("telephones")));
 $("version-telephone").addEventListener("click", ModeTelephone.basculer);
 $("annuler").addEventListener("click", () => agir("annuler"));

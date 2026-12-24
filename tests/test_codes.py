@@ -7,7 +7,7 @@ from pathlib import Path
 
 class Codes(unittest.TestCase):
     def test_scan_verifie_inventaire_et_code_historique(self):
-        source = (Path(__file__).resolve().parents[1] / "interface/app.js").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[1] / "interface/scanner.js").read_text(encoding="utf-8")
         self.assertIn("code.inventaire !== document.querySelector", source)
         self.assertIn('confirmer("Ancien code sans inventaire"', source)
 

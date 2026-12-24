@@ -6,6 +6,11 @@ function teinteBouchon(nom) {
   return (typeof etat !== "undefined" && etat?.bouchons?.[nom]) || (HEXA.test(nom || "") ? nom : "");
 }
 
+/** Couleurs à proposer : [nom, code], dans la langue des classeurs. */
+function bouchonsProposes() {
+  return (etat?.bouchons_proposes || Object.keys(etat?.bouchons || {})).map((nom) => [nom, etat.bouchons[nom]]);
+}
+
 /** Nom d'une couleur de bouchon de la palette d'après son code ; à défaut, le code lui-même. */
 function nomBouchon(hex) {
   if (!hex) return "";

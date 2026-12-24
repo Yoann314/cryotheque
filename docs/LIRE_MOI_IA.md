@@ -109,6 +109,9 @@ Ranger plusieurs tubes, suggestions, exports :
 ./cryotheque plan-tri --boite BX17 --critere souche --resserrer
 ./cryotheque trier-boite --boite BX17 --critere souche --resserrer   # essai à blanc, puis après les mouvements physiques : --appliquer --apercu <empreinte>
 ./cryotheque action modifier_tubes --parametres '{"modifications": [{"tube": "TU4", "notes": "ok", "position": "B2"}]}'
+./cryotheque action deplacer_tubes --parametres '{"tubes": ["TU4", "TU5"], "boite": "BX17"}'   # aux premières places libres
+# Petits tubes rangés dans un Falcon : par nom ou ID ; « sorti » = pris, « present » = remis
+./cryotheque action modifier_microtubes --parametres '{"tube": "TU9", "modifications": [{"microtube": "ALQ-01.02", "statut": "sorti"}], "noms": "ALQ-01.15\nALQ-01.16", "bouchon": "bleu"}'
 ```
 
 Configuration (appareils, racks, tiroirs, gabarits, tags, types d'échantillons) : `configuration --json` décrit tout, et `action NOM --parametres '{…}'` exécute n'importe quelle action de l'interface, avec le même essai à blanc :

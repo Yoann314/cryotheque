@@ -6,6 +6,7 @@ positions et remplissage, à partir d'objets identifiés par un ID stable.
 
 from __future__ import annotations  # « X | None » avec Python 3.9
 
+import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -242,6 +243,47 @@ class Tube:
     date_ajout: date | None = None
     champs: dict = field(default_factory=dict)
     variables_modele: list = field(default_factory=list)
+
+
+CHAMP_MICROTUBES = "personnel_microtubes"
+
+
+@dataclass
+class Microtube:
+    """Petit tube rangé dans un Falcon : une fiche de la liste gardée dans le champ du Falcon."""
+    id: str
+    nom: str
+    bouchon: str = ""
+    statut: str = "present"
+    tags: list = field(default_factory=list)
+    champs: dict = field(default_factory=dict)
+    # Ce qu'une fiche de tube complète porte en plus.
+    notes: str = ""
+    provenance: str = ""
+    date_congelation: date | None = None
+
+
+def fiches_microtubes(tube):
+    """Les fiches telles qu'elles sont gardées dans le champ du Falcon ; None si la liste ne se lit pas."""
+    brut = tube.champs.get(CHAMP_MICROTUBES)
+    if not brut:
+        return []
+    try:
+        liste = json.loads(brut)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(liste, list):
+        return None
+    return [{**m, "id": str(m.get("id") or i)} for i, m in enumerate(liste, 1) if isinstance(m, dict)]
+
+
+def microtubes(tube):
+    """Les petits tubes d'un Falcon, dans l'ordre ; une liste abîmée ne montre rien plutôt que d'arrêter le logiciel."""
+    return [Microtube(id=m["id"], nom=str(m.get("nom") or ""), bouchon=str(m.get("bouchon") or ""),
+                      statut="sorti" if m.get("statut") == "sorti" else "present",
+                      tags=[str(x) for x in m["tags"]] if isinstance(m.get("tags"), list) else [],
+                      champs=m["champs"] if isinstance(m.get("champs"), dict) else {})
+            for m in fiches_microtubes(tube) or []]
 
 
 @dataclass

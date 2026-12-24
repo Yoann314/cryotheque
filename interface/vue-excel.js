@@ -39,7 +39,7 @@
 
   /** cible : cellule visée par un lien ; la vue s'y rend et l'allume. */
   function choisirFeuille(nom, id = ui.excel.classeur, cible = null) {
-    Object.assign(ui.excel, { classeur: id, feuille: nom, cellule: null, cible: cible && cible !== "A1" ? cible : null });
+    Object.assign(ui.excel, { classeur: id, feuille: nom, cellule: null, cible: cible && cible !== "A1" ? cible.split(":")[0] : null });
     const ligne = Number(cible?.match(/\d+$/)?.[0] || 1);
     charger(ligne > 250 ? ligne - 20 : 1);
   }
@@ -63,17 +63,28 @@
   const texteCellule = (v) => typeof v === "number" ? String(v).replace(".", document.documentElement.lang === "en" ? "." : ",")
     : /^\d{4}-\d{2}-\d{2}$/.test(v) ? window.formaterDateLocale(v) : v;
 
+  /** Texte en plusieurs tailles dans une case : le nom d'un tube en gras, ses détails en petit. */
+  function enMorceaux(texte, morceaux) {
+    let debut = 0;
+    return morceaux.map(([n, taille, gras]) => {
+      const bout = texte.slice(debut, debut += n);
+      return h("span", { style: `font-size:${(taille || 11) * 1.2}px;font-weight:${gras ? 700 : 400}` }, texteBrut(bout));
+    });
+  }
+
   function cssStyle(s) {
-    return [s.fond && `background:${s.fond}`, s.encre && `color:${s.encre}`, s.gras && "font-weight:700", s.italique && "font-style:italic",
+    return [s.fond && `background:${s.fond}`,
+      s.hachures && `background:repeating-linear-gradient(135deg, #fff 0 5px, color-mix(in srgb, ${s.hachures} 45%, #fff) 5px 8px)`,
+      s.anneau && `box-shadow:inset 0 0 0 ${s.anneau[0]}px ${s.anneau[1]};border-color:${s.anneau[1]}`, s.encre && `color:${s.encre}`, s.gras && "font-weight:700", s.italique && "font-style:italic",
       s.taille && `font-size:${Math.min(20, s.taille) * 1.2}px`, s.align && `text-align:${s.align}`,
-      s.vertical && `vertical-align:${s.vertical === "center" ? "middle" : "top"}`, s.retour && "white-space:pre-wrap", s.cadre && "border-color:#b6bec6"].filter(Boolean).join(";");
+      s.vertical && `vertical-align:${s.vertical === "center" ? "middle" : "top"}`, s.retour && "white-space:pre-wrap", s.cadre && !s.anneau && "border-color:#b6bec6"].filter(Boolean).join(";");
   }
 
   function grilleFeuille() {
     const ENTETE = 24, NUMEROS = 46;
     const styles = page.styles.map(cssStyle);
     const rang = new Map(page.colonnes.map((c, i) => [c.n, i]));
-    const largeurs = page.colonnes.map((c) => Math.max(18, Math.round(c.largeur * 7 + 5)));
+    const largeurs = page.colonnes.map((c) => Math.max(18, Math.round(c.largeur * 7)));
     const [lignesFigees, colonnesFigees] = page.figees;
     const gauche = [];
     largeurs.reduce((x, l, i) => { gauche[i] = x; return x + l; }, NUMEROS);
@@ -109,7 +120,7 @@
         page.colonnes.map((c, i) => {
           const cle = `${ligne.n}:${c.n}`;
           if (couvertes.has(cle)) return null;
-          const [, valeur = "", style, lien] = parColonne.get(c.n) || [];
+          const [, valeur = "", style, lien, morceaux] = parColonne.get(c.n) || [];
           const texte = texteCellule(valeur), fixe = c.n <= colonnesFigees;
           const [rowspan, colspan] = etendues.get(cle) || [1, deborder(ligne, parColonne, i, texte, page.styles[style])];
           if (!etendues.has(cle)) for (let k = 1; k < colspan; k++) couvertes.add(`${ligne.n}:${page.colonnes[i + k].n}`);
@@ -120,10 +131,11 @@
             onclick: (e) => choisirCellule(e.currentTarget, c.lettre, ligne.n, texte) },
             lien?.feuille && (lien.classeur ? liste.find((x) => x.id === lien.classeur) : classeur())?.feuilles.some((f) => f.nom === lien.feuille)
               ? h("button", { type: "button", class: "xl-lien", onclick: (e) => { e.stopPropagation(); choisirFeuille(lien.feuille, lien.classeur, lien.cellule); } }, texteBrut(texte))
-              : lien?.url ? h("a", { href: lien.url, target: "_blank", rel: "noopener noreferrer" }, texteBrut(texte)) : texteBrut(texte));
+              : lien?.url ? h("a", { href: lien.url, target: "_blank", rel: "noopener noreferrer" }, texteBrut(texte))
+                : morceaux ? enMorceaux(texte, morceaux) : texteBrut(texte));
         }));
     });
-    return h("table", { class: "xl-grille", style: `width:${NUMEROS + largeurs.reduce((a, b) => a + b, 0)}px` },
+    return h("table", { class: `xl-grille${page.quadrillage === false ? " sans-quadrillage" : ""}`, style: `width:${NUMEROS + largeurs.reduce((a, b) => a + b, 0)}px` },
       h("colgroup", {}, h("col", { style: `width:${NUMEROS}px` }), largeurs.map((l) => h("col", { style: `width:${l}px` }))),
       h("thead", {}, h("tr", { style: `height:${ENTETE}px` }, h("th", { class: "xl-coin" }), page.colonnes.map((c, i) =>
         h("th", { scope: "col", class: c.n <= colonnesFigees ? "fixe" : null, style: c.n <= colonnesFigees ? `left:${gauche[i]}px` : null }, texteBrut(c.lettre))))),

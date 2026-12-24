@@ -41,6 +41,7 @@ VERROU_PERIME = 15 * 60      # s : une installation interrompue ne bloque pas le
 ESSAI_MAX = 180              # s : ouverture à l'essai, lente depuis un dossier du serveur
 AU_DEMARRAGE = 4             # s : laisse d'abord la page s'afficher
 ENTRE_RECHERCHES = 24 * 3600
+FERMETURE_MAX = 10 * 60      # s : une mise à jour en cours se termine avant l'arrêt, sans le retenir pour toujours
 CERTIFICATS = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt")
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -195,6 +196,7 @@ class Suivi:
         self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
         self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")
         self.verrou = threading.Lock()
+        self.fil = None
         self.travail = None         # « recherche », « telechargement », « essai », « pose »
         self.part = 0
         self.publiee = None
@@ -362,9 +364,9 @@ class Suivi:
                 print(f"Mise à jour : {e}", flush=True)
             finally:
                 self.travail = None
-        fil = threading.Thread(target=faire, daemon=True)
-        fil.start()
-        return fil
+        self.fil = threading.Thread(target=faire, daemon=True)
+        self.fil.start()
+        return self.fil
 
     def agir(self, demande):
         if not self.pyz:
@@ -426,6 +428,25 @@ class Suivi:
                     self.erreur = None
                 time.sleep(ENTRE_RECHERCHES)
         threading.Thread(target=veiller, daemon=True).start()
+
+    def a_la_fermeture(self):
+        """La fenêtre est fermée : la dernière version est posée, et prépare l'ouverture suivante en arrière-plan.
+
+        Un poste sans réseau s'arrête aussitôt ; rien ne s'affiche, l'onglet des mises à jour dit où l'on en est."""
+        if not self.pyz:
+            return
+        try:
+            if self.fil:
+                self.fil.join(FERMETURE_MAX)
+            if self.reglages()["automatique"] and self._lancer(self.suivre):
+                self.fil.join(FERMETURE_MAX)
+            posee = self.installee()
+            if posee and posee["date"] > self.en_marche["date"]:
+                subprocess.Popen(commande(self.pyz, self.dossier, "--entretien"), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SANS_FENETRE,
+                                 start_new_session=True)
+        except Exception as e:      # le programme doit s'arrêter dans tous les cas
+            print(f"Mise à jour à la fermeture : {e}", flush=True)
 
     # --- Relance
 

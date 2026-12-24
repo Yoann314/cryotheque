@@ -20,7 +20,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, copies, labguru, lecture, mise_a_jour, ressources, stockage, telephone, tournee
+from . import api, application, avis, copies, installation, labguru, lecture, mise_a_jour, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -31,6 +31,7 @@ FICHIERS = {
     "/telephone.js": ("telephone.js", "text/javascript"),
     "/preferences.js": ("preferences.js", "text/javascript"),
     "/importation.js": ("importation.js", "text/javascript"),
+    "/scanner.js": ("scanner.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
     "/plan-a4.js": ("plan-a4.js", "text/javascript"),
     "/configuration.js": ("configuration.js", "text/javascript"),
@@ -41,6 +42,9 @@ FICHIERS = {
     "/modeles-tubes.js": ("modeles-tubes.js", "text/javascript"),
     "/couleurs.js": ("couleurs.js", "text/javascript"),
     "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
+    "/petits-tubes.js": ("petits-tubes.js", "text/javascript"),
+    "/avis.js": ("avis.js", "text/javascript"),
+    "/etiquettes.js": ("etiquettes.js", "text/javascript"),
     "/mise-a-jour.js": ("mise-a-jour.js", "text/javascript"),
     "/sauvegarde.js": ("sauvegarde.js", "text/javascript"),
     "/labguru.js": ("labguru.js", "text/javascript"),
@@ -325,6 +329,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._exporter(parametres, lambda: api.consultation(dossier, unite=unite))
             if url.path == "/api/mise-a-jour":
                 return self._api(lambda: maj.etat() if maj else dict(possible=False, raison="partage"), attendre=False)
+            if url.path == "/api/avis":
+                return self._api(lambda: avis.etat(maj.en_marche if maj else None), attendre=False)
             if url.path == "/api/sauvegarde":
                 return self._api(copie.etat, attendre=False)
             if url.path == "/api/labguru":
@@ -517,7 +523,7 @@ def _surveiller(serveur):
 REPRISE_CONVERSION = 30      # s, quand un classeur à convertir est ouvert dans Excel
 
 
-def preparer_classeurs(dossier, verrou):
+def preparer_classeurs(dossier, verrou, pyz=None):
     """Met les classeurs à niveau pendant que la page s'affiche déjà : ses lectures attendent sous le même verrou.
 
     Répondre d'abord, convertir ensuite : la mise à jour ne remet la version précédente que si celle-ci n'a pas
@@ -530,12 +536,18 @@ def preparer_classeurs(dossier, verrou):
             with verrou:
                 pris.set()
                 try:
-                    return mettre_a_niveau(dossier)
+                    mettre_a_niveau(dossier)
+                    break
                 except Exception as e:      # jamais bloquant : la prochaine écriture les mettra à niveau
                     print(f"Mise à niveau des classeurs reportée : {e}", flush=True)
                     if getattr(e, "code", "") != "EXCEL_OUVERT":
-                        return
+                        break
             time.sleep(REPRISE_CONVERSION)
+        if pyz:
+            try:
+                installation.entretenir(pyz)
+            except Exception as e:          # un lanceur ou un guide tenu ouvert : la prochaine fois
+                print(f"Rangement des lanceurs reporté : {e}", flush=True)
     threading.Thread(target=faire, name="mise-a-niveau", daemon=True).start()
     pris.wait()
 
@@ -543,13 +555,24 @@ def preparer_classeurs(dossier, verrou):
 def mettre_a_niveau(dossier):
     """Classeurs d'une version précédente : convertis une fois, après sauvegarde. Refait la page d'entrée au besoin."""
     from . import accueil_differe
-    from .excel import convertir_ancien, mettre_a_niveau_numerotation
+    from .excel import convertir_ancien, mettre_a_niveau_numerotation, redessiner
     inventaire = lecture.dossier_inventaire(dossier)
     if mettre_a_niveau_numerotation(inventaire):
         print("Numérotation des niveaux migrée du bas vers le haut (sauvegarde créée).", flush=True)
     if convertir_ancien(inventaire):
         print("Classeurs rangés : un dossier par pièce, un Excel par appareil (anciens classeurs sauvegardés).", flush=True)
+    if redessiner(inventaire):
+        print("Classeurs refaits avec l'allure de cette version (anciens classeurs sauvegardés).", flush=True)
     accueil_differe.verifier(inventaire)
+
+
+def entretenir(dossier, auteur):
+    """Une version posée à la fermeture prépare classeurs, lanceurs et guides : l'ouverture suivante n'attend rien."""
+    stockage.avec_reprise(dossier, auteur, lambda: api.etat(dossier))
+    mettre_a_niveau(dossier)
+    pyz = mise_a_jour.Suivi(dossier).pyz
+    if pyz:
+        installation.entretenir(pyz)
 
 
 def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False, essai=False):
@@ -577,7 +600,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
                     raise
         if serveur is None:
             serveur = creer(dossier, auteur, 0, verrou=verrou)
-    preparer_classeurs(dossier, verrou)
+    preparer_classeurs(dossier, verrou, serveur.maj.pyz)
     adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
     print(f"Cryothèque est ouverte : {adresse}")
     print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
@@ -597,6 +620,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         serveur.server_close()
     if not serveur.relance:
         serveur.copie.a_la_fermeture()
+        serveur.maj.a_la_fermeture()
     if serveur.relance and not serveur.maj.relancer(serveur.server_address[1], arret_auto):
         raise Erreur("ERREUR", "Cryothèque n'a pas pu se relancer. Rouvrez-la par son icône.")
 

@@ -72,7 +72,7 @@ SIMPLES_20 = (("Oligo plate", "GB23"), ("Gels", "GB12"), ("Western blots", "GB12
 def remplir(ctx, dossier):
     alea = random.Random(12)
     inv = ctx.inv
-    palette = [c[0] for c in catalogue.PALETTES["Bouchons"]][:8]
+    palette = [c[1] for c in catalogue.PALETTES["Bouchons"]][:8]
 
     def agir(action, **parametres):
         return api._operation(action, parametres, dossier=dossier)(ctx)

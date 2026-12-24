@@ -7,8 +7,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from modeles.generateur.modele import microtubes
 from programme import api, application, lecture_rapide, metier, sauvegarde, tournee
 from programme.erreurs import Erreur
+from tests import aides
 from tests.test_labguru import AvecLabguru
 from tests.test_socle import Base
 
@@ -16,6 +18,11 @@ from tests.test_socle import Base
 class Tournee(Base):
     def setUp(self):
         super().setUp()
+        self.partir()
+        presents = [t for t in self.etat().apres.tubes if t.statut == "present" and t.ligne]
+        self.a, self.b, self.c = (t.id for t in presents[:3])
+
+    def partir(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.poche = Path(temp.name) / "poche"
@@ -25,8 +32,6 @@ class Tournee(Base):
             z.extractall(self.poche)
         self.fiche = self.depart
         self.journal, self.session = tournee.Journal(self.poche), application.SessionAnnulation()
-        presents = [t for t in self.etat().apres.tubes if t.statut == "present" and t.ligne]
-        self.a, self.b, self.c = (t.id for t in presents[:3])
 
     def la(self, action, **parametres):
         """Un geste sur le téléphone, noté comme le fait la page."""
@@ -83,6 +88,23 @@ class Tournee(Base):
         self.la("modifier_tube", tube=nouveau, notes="Encore")
         self.recevoir()
         self.assertEqual(self.tube(reel)["notes"], "Encore")
+
+    def test_plusieurs_tubes_et_petits_tubes_d_un_falcon(self):
+        self.d = self.poche / "autre inventaire"
+        with zipfile.ZipFile(aides.DONNEES / "feuilles-v1.zip") as z:
+            z.extractall(self.d)
+        self.partir()
+        inv = lecture_rapide.consulter(self.d)[1].apres
+        falcon = next(t for t in inv.tubes if t.nom == "ALQ-01")
+        depart = next(b for b in inv.boites if b.id == next(t.boite for t in inv.tubes if t.nom == "Souris 12"))
+        vers = next(b.id for b in inv.boites if b.id != depart.id and b.gabarit == depart.gabarit)
+        choisis = [t.id for t in inv.tubes if t.boite == depart.id][:3]
+        self.la("modifier_microtubes", tube=falcon.id, modifications=[dict(microtube="ALQ-01.02", statut="sorti")])
+        self.la("deplacer_tubes", tubes=choisis, boite=vers)
+        self.assertEqual(self.etats(self.recevoir()), ["fait", "fait"])
+        self.assertEqual({self.tube(t)["boite"] for t in choisis}, {vers})
+        recu = next(t for t in lecture_rapide.consulter(self.d)[1].apres.tubes if t.id == falcon.id)
+        self.assertEqual([m.nom for m in microtubes(recu) if m.statut == "sorti"], ["ALQ-01.02"])
 
     def test_change_entre_temps_a_decider(self):
         self.la("modifier_tube", tube=self.a, notes="du congélateur")

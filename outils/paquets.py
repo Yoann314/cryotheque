@@ -19,6 +19,7 @@ from pathlib import Path
 from outils import construire as distribution
 from outils.site_demo import inventaire
 from programme import mise_a_jour as maj
+from programme.installation import LANCEURS
 
 VERSION, EDITION = "3.14.11", "20261215"
 WINDOWS = f"https://www.python.org/ftp/python/{VERSION}/python-{VERSION}-embeddable-"
@@ -38,7 +39,6 @@ PYTHONS = {
         (AUTRES + "x86_64-unknown-linux-gnu" + FIN, "x86_64-unknown-linux-gnu" + FIN,
          "af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19")],
 }
-LANCEURS = {"Mac": "Cryothèque.app", "Windows": "Cryothèque (Windows).vbs", "Linux": "Cryothèque (Linux).desktop"}
 TOUS = "All-systems"   # un seul dossier à partager : chacun ouvre le lanceur de son ordinateur
 
 
@@ -65,11 +65,8 @@ def archiver(dossier, cible):
 def paquet(systeme, labo, pythons, vers):
     """Cryotheque-<système>.zip : un dossier « Cryotheque » prêt à ouvrir, avec les seuls lanceurs utiles."""
     with tempfile.TemporaryDirectory() as provisoire:
-        logiciel = distribution.construire(labo, Path(provisoire) / "Cryotheque", pythons=pythons)
-        for autre, lanceur in LANCEURS.items():
-            if systeme not in (autre, TOUS):
-                chemin = logiciel / lanceur
-                shutil.rmtree(chemin) if chemin.is_dir() else chemin.unlink()
+        distribution.construire(labo, Path(provisoire) / "Cryotheque", pythons=pythons,
+                                systemes=tuple(LANCEURS) if systeme == TOUS else (systeme,))
         return archiver(Path(provisoire) / "Cryotheque", Path(vers) / f"Cryotheque-{systeme}.zip")
 
 

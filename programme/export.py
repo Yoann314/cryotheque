@@ -8,6 +8,7 @@ import zipfile
 from datetime import date
 
 from modeles.generateur import catalogue, schema
+from modeles.generateur.modele import CHAMP_MICROTUBES, microtubes
 from modeles.generateur.texte_securise import ecrire_cellule, proteger_csv
 
 from . import fichiers, lecture, metier, recherche, revue, temperature as affichage_temperature
@@ -58,6 +59,12 @@ def lignes(inv, tubes, unite="C"):
         for c in ty["champs"]:
             libelles[c["cle"]] = c["libelle"]
     champs = [k for k in dict.fromkeys(k for t in tubes for k in t.champs)]
+    libelles[CHAMP_MICROTUBES] = "Microtubes"
+
+    def montrer(t, cle):
+        if cle != CHAMP_MICROTUBES:
+            return t.champs.get(cle, "")
+        return " · ".join(m.nom + (f" ({STATUTS['sorti']})" if m.statut == "sorti" else "") for m in microtubes(t))
     entetes = ["Adresse", "Appareil", "Température" if inv.langue == "fr" else "Temperature",
                "Boîte", "ID boîte", "Position", "Nom", "ID", "Type d'échantillon", "Tags",
                "Tags hérités", "Statut", "Congelé le", "Cycles", "Bouchon", "Quantité restante", "Précieux", "Notes"]
@@ -75,7 +82,7 @@ def lignes(inv, tubes, unite="C"):
                     ", ".join(inv.tags_herites_tube(t)), STATUTS.get(t.statut, t.statut),
                     t.date_congelation.isoformat() if isinstance(t.date_congelation, date) else (t.date_congelation or ""),
                     t.cycles or 0, t.bouchon, t.quantite, "oui" if t.precieux else "", t.notes]
-                   + [t.champs.get(k, "") for k in champs])
+                   + [montrer(t, k) for k in champs])
     return entetes, res
 
 
@@ -125,9 +132,7 @@ def en_excel(inv, tubes, titre="Inventaire", unite="C"):
     # Une feuille par boîte : le plan vu de dessus, comme sur le couvercle.
     trait = Side(style="thin", color="999999")
     bord = Border(left=trait, right=trait, top=trait, bottom=trait)
-    bouchons = (inv.palettes or catalogue.PALETTES)["Bouchons"]
-    couleurs = {c[0]: c[2] for c in bouchons}
-    couleurs.update({c[1]: c[2] for c in bouchons})
+    couleurs = catalogue.teintes_bouchons(inv.palettes)
     pris = {ws.title.lower()}
     par_boite = {}
     for t in tubes:

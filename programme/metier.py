@@ -6,13 +6,15 @@ import fnmatch
 import hashlib
 import json
 import re
+import secrets
 from copy import deepcopy
 from datetime import date
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from modeles.generateur import catalogue
 from modeles.generateur.ecriture import mise_en_page
-from modeles.generateur.modele import Boite, Tag, Tube
+from modeles.generateur.modele import CHAMP_MICROTUBES, Boite, Tag, Tube, fiches_microtubes, microtubes
 
 from .erreurs import Erreur
 from .lecture import normaliser
@@ -981,15 +983,7 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
     if heriter_tags is not None:
         t.heriter_tags = _booleen(heriter_tags, "hériter les tags")
     if champs is not None:
-        for k, v in champs.items():
-            v = str(v if v is not None else "").strip()
-            if v:
-                if inv.bibliotheque_variables.get(k, {}).get("genre") == "nombre" and not re.fullmatch(
-                        r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", v):
-                    raise Erreur("USAGE", f"{k} attend un nombre entier ou décimal.")
-                t.champs[k] = v
-            else:
-                t.champs.pop(k, None)
+        _ecrire_champs(inv, t.champs, champs)
     if bouchon is not None:
         t.bouchon = bouchon.strip()
     if congele is not None:
@@ -1055,6 +1049,78 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
             if emprunt:
                 emprunt["rendu_le"] = date.today()
         t.statut = statut
+    return t
+
+
+def _ecrire_champs(inv, porteur, champs):
+    """Variables d'un tube : une valeur vide efface la variable."""
+    for k, v in champs.items():
+        v = str(v if v is not None else "").strip()
+        if v:
+            if inv.bibliotheque_variables.get(k, {}).get("genre") == "nombre" and not re.fullmatch(
+                    r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)", v):
+                raise Erreur("USAGE", f"{k} attend un nombre entier ou décimal.")
+            porteur[k] = v
+        else:
+            porteur.pop(k, None)
+
+
+def modifier_microtubes(inv, ref, modifications=(), ajouts=()):
+    """Petits tubes rangés dans un Falcon : les sortir, les remettre, les corriger, en ajouter ou en retirer.
+
+    modifications : [{microtube: ID ou nom, statut, nom, bouchon, tags, champs, retirer}] ; ajouts : [{nom, bouchon, tags, champs, id}].
+    """
+    t = trouver_tube(inv, ref)
+    fiches = fiches_microtubes(t)
+    if ajouts and not fiches and ident_type_tube(inv, t.type_tube) not in ("TT04", "TT05"):
+        raise Erreur("USAGE", f"« {t.nom} » n'est pas un Falcon : de petits tubes ne s'y rangent pas.")
+    if fiches is None:
+        raise Erreur("USAGE", f"La liste des petits tubes de « {t.nom} » est illisible.")
+
+    def ecrire(fiche, m):
+        if "nom" in m:
+            fiche["nom"] = str(m["nom"] or "").strip()
+            if not fiche["nom"]:
+                raise Erreur("USAGE", "Le nom du tube ne peut pas être vide.")
+        if "bouchon" in m:
+            fiche["bouchon"] = str(m["bouchon"] or "").strip()
+        if "statut" in m:
+            if m["statut"] not in ("present", "sorti"):
+                raise Erreur("USAGE", f"Statut inconnu : {m['statut']}.")
+            fiche.pop("statut", None)
+            if m["statut"] == "sorti":
+                fiche["statut"] = "sorti"
+        if "tags" in m:
+            fiche["tags"], _ = resoudre_tags(inv, m["tags"] if isinstance(m["tags"], list) else str(m["tags"] or "").split(","))
+        if isinstance(m.get("champs"), dict):
+            fiche["champs"] = dict(fiche["champs"]) if isinstance(fiche.get("champs"), dict) else {}
+            _ecrire_champs(inv, fiche["champs"], m["champs"])
+        return fiche
+
+    for m in modifications:
+        cherche = str(m.get("microtube") or "")
+        trouves = [f for f in fiches if f["id"] == cherche] or \
+                  [f for f in fiches if cherche and normaliser(f.get("nom")) == normaliser(cherche)]
+        if len(trouves) != 1:
+            raise Erreur("INTROUVABLE", f"Plusieurs petits tubes portent le nom « {cherche} » dans « {t.nom} »." if trouves
+                         else f"Aucun petit tube ne porte le nom « {cherche} » dans « {t.nom} ».")
+        if m.get("retirer") is True:
+            fiches.remove(trouves[0])
+        else:
+            ecrire(trouves[0], m)
+    pris = {f["id"] for f in fiches}
+    for m in ajouts:
+        ident = str(m.get("id") or "")
+        while not ident or ident in pris:
+            ident = f"m{secrets.token_hex(4)}"
+        pris.add(ident)
+        fiches.append(ecrire(dict(id=ident, bouchon="", champs={}), {**m, "nom": m.get("nom")}))
+    if len(fiches) > MAX_MICROTUBES:
+        raise Erreur("USAGE", f"Un Falcon contient {MAX_MICROTUBES} petits tubes au plus.")
+    if fiches:
+        t.champs[CHAMP_MICROTUBES] = json.dumps(fiches, ensure_ascii=False)
+    else:
+        t.champs.pop(CHAMP_MICROTUBES, None)
     return t
 
 
@@ -1243,9 +1309,10 @@ def boite_depuis_photo(p):
     return Boite(p["id"], **d)
 
 
+MAX_MICROTUBES = 200
 CHAMPS_TUBE = ("adresse", "statut", "nom", "notes", "tags", "heriter_tags", "type", "bouchon", "congele", "quantite",
                "type_tube", "cycles", "precieux", "risque", "issu_de", "provenance", "lien", "lien_b414",
-               "lien_cle", "champs", "variables_modele")
+               "lien_cle", "champs", "microtubes", "variables_modele")
 
 
 def photo(inv):
@@ -1267,7 +1334,8 @@ def photo(inv):
                            precieux=bool(t.precieux), risque=t.risque,
                            issu_de=t.issu_de, provenance=t.provenance, lien=t.lien,
                            lien_b414=t.lien_b414, lien_cle=t.lien_cle,
-                           champs=", ".join(f"{k}={v}" for k, v in sorted(t.champs.items())),
+                           champs=", ".join(f"{k}={v}" for k, v in sorted(t.champs.items()) if k != CHAMP_MICROTUBES),
+                           microtubes=t.champs.get(CHAMP_MICROTUBES) or "",
                            variables_modele=list(t.variables_modele))
     emprunts = {e["id"]: {k: e.get(k) for k in ("objet", "nom", "emprunteur", "sorti_le", "retour_prevu",
                                                      "rendu_le", "remarques", "adresse_origine",
@@ -1370,6 +1438,21 @@ def _texte(v):
     return "" if v is None else str(v)
 
 
+def _differences_microtubes(avant, apres):
+    """Ce qui a changé dans un Falcon, tube par tube, en clair : (champ, avant, après)."""
+    if avant == apres:
+        return
+    a, b = ({m.id: m for m in microtubes(SimpleNamespace(champs={CHAMP_MICROTUBES: x}))} for x in (avant, apres))
+    for i in [*a, *(i for i in b if i not in a)]:
+        x, y = a.get(i), b.get(i)
+        if x is None or y is None:
+            yield ("petit tube ajouté", None, y.nom) if y else ("petit tube retiré", x.nom, None)
+            continue
+        for k in ("nom", "statut", "bouchon", "tags", "champs"):
+            if getattr(x, k) != getattr(y, k):
+                yield (k if k == "nom" else f"{k} · {y.nom}", getattr(x, k), getattr(y, k))
+
+
 def differences(avant, apres):
     """Liste des effets (objet, adresse, champ, avant, apres) entre deux photos."""
     effets = []
@@ -1417,7 +1500,10 @@ def differences(avant, apres):
             effet(i, x["adresse"], "nouveau tube", None, x["nom"])
             continue
         for k in CHAMPS_TUBE:
-            if y.get(k) != x.get(k) and not (k == "adresse" and not x[k]):
+            if k == "microtubes":
+                for effet_ in _differences_microtubes(y.get(k), x.get(k)):
+                    effet(i, x["adresse"] or y["adresse"], *effet_)
+            elif y.get(k) != x.get(k) and not (k == "adresse" and not x[k]):
                 effet(i, x["adresse"] or y["adresse"], k, y.get(k), x.get(k))
     for i, y in avant["tubes"].items():
         if i not in apres["tubes"]:

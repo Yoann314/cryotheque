@@ -2,6 +2,7 @@
 
     Cryothèque/
     ├── Cryothèque.xlsx              page d'entrée, calculée (voir accueil.py) ; jamais relue
+    ├── Ouvrir Cryothèque/           les lanceurs, seuls (voir installation.py)
     ├── <pièce>/<APPAREIL>.xlsx      là où l'équipe écrit ; chaque fichier se suffit à lui-même
     └── Cryothèque (logiciel)/       Détails.xlsx, Configuration.xlsx, historique/, programme
 
@@ -26,8 +27,8 @@ from .erreurs import Erreur
 
 APPAREIL = "appareil:"
 SANS_PIECE = ("Sans pièce", "No room")
-RESERVES = {"historique", "logiciel", "cryotheque (logiciel)", "cryotheque (software)"}
-DESSIN = 1             # à augmenter quand un classeur d'appareil change d'allure : tous seront refaits
+RESERVES = {"historique", "logiciel", "cryotheque (logiciel)", "cryotheque (software)", "ouvrir cryotheque", "open cryotheque"}
+DESSIN = 2             # à augmenter quand un classeur d'appareil change d'allure : tous sont refaits à l'ouverture
 LONGUEUR = 60          # Excel refuse un chemin de plus de 218 caractères, dossiers du serveur compris
 _registres = {}        # chemin de Détails.xlsx → (repère du fichier, registre)
 _identites = {}        # chemin d'un classeur égaré → (repère, (inventaire, appareil))
@@ -175,7 +176,7 @@ def contenu_configuration(inv, parametres):
 
 def contenus(inv):
     """{identifiant d'appareil: empreinte de tout ce que montre son classeur}."""
-    communs = [DESSIN, inv.id, inv.nom, inv.langue, inv.notation_positions, inv.ordre_remplissage, inv.sauter_i,
+    communs = [inv.palettes, inv.id, inv.nom, inv.langue, inv.notation_positions, inv.ordre_remplissage, inv.sauter_i,
                inv.bibliotheque_variables]
     tags = {t.nom: (t.categorie, t.couleur) for t in inv.tags}
     hotes = {b.id: b.appareil for b in inv.boites}
@@ -195,8 +196,13 @@ def contenus(inv):
         reglages = [inv.gabarits_racks.get(g) or inv.gabarits_boites.get(g) for g in sorted(gabarits[ident_app])]
         texte = json.dumps([communs, morceaux, reglages, [(n, tags.get(n)) for n in sorted(utiles[ident_app])]],
                            ensure_ascii=False, sort_keys=True, default=str)
-        res[ident_app] = hashlib.sha256(texte.encode("utf-8")).hexdigest()[:32]
+        res[ident_app] = f"{DESSIN}-" + hashlib.sha256(texte.encode("utf-8")).hexdigest()[:32]
     return res
+
+
+def a_redessiner(registre):
+    """Un classeur d'appareil a encore l'allure d'une version précédente."""
+    return any(est_appareil(r) and not f["contenu"].startswith(f"{DESSIN}-") for r, f in (registre or {}).items())
 
 
 def fiche(chemin, revision, octets, contenu):

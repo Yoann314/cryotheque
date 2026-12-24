@@ -6,6 +6,8 @@ de l'appareil au bon endroit ; on n'écrit que là-bas.
 """
 
 import io
+import json
+import re
 import unicodedata
 from datetime import date
 
@@ -18,7 +20,7 @@ from . import textes
 from .ecriture import (BLEU, BORD, ENCRE, FIN, FOND_BOITE_SANS_TAG, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GRIS, HACHURE,
                        STATUTS_DANS_LA_BOITE, compter_tubes, encre_sur, feuille_technique, lier, mise_en_page, nom_de_tiroir,
                        place_en_clair, police, proteger_classeur, proteger_feuille, remplir)
-from .modele import etiquette
+from .modele import CHAMP_MICROTUBES, etiquette, microtubes
 from .schema import onglet, valeur
 from .texte_securise import ecrire_cellule
 
@@ -93,11 +95,21 @@ class _Page:
         self.places, self.tubes_ou, self.position_ou = {}, {}, {}
         for c in cases:
             self.places[c["appareil"]] = self.places.get(c["appareil"], 0) + 1
+        hauteurs = {}
         for g in grilles:
-            lieu = (g.get("feuille") or g["onglet"], g["cellule"])
-            self.tubes_ou.setdefault(str(g["boite"]), lieu)
+            lieu, boite = (g.get("feuille") or g["onglet"], g["cellule"]), str(g["boite"])
+            self.tubes_ou.setdefault(boite, lieu)
+            if g.get("ligne"):
+                rang = int(re.sub(r"\D", "", g["cellule"]))
+                haut, bas = hauteurs.get(boite, (rang, rang))
+                hauteurs[boite] = min(haut, rang), max(bas, rang)
             if g.get("tube"):
                 self.position_ou[str(g["tube"])] = lieu
+                for m, cellule in json.loads(g.get("cellules_contenu") or "{}").items():
+                    self.position_ou[str(g["tube"]), m] = (lieu[0], cellule)
+        # Une boîte s'ouvre depuis son titre, trois lignes au-dessus de sa première rangée (voir tubes.py).
+        for boite, (haut, bas) in hauteurs.items():
+            self.tubes_ou[boite] = (self.tubes_ou[boite][0], f"A{haut - 3}:A{bas}")
         self.comptes = compter_tubes(inv)
         self.par_app = {}
         for b in inv.boites:
@@ -470,9 +482,20 @@ class _Page:
                                 t.date_congelation, note or None, self.t("nature_tube"), dans],
                         (self.chemins[a.id], *lieu),
                         (t.nom, b.contenu, adresse, piece, a.nom, t.type_echantillon, *tags, t.notes,
-                         *map(str, t.champs.values())))
+                         *(str(v) for k, v in t.champs.items() if k != CHAMP_MICROTUBES)))
             lier(ws.cell(r, 1), *lieu, self.chemins[a.id], bold=True, size=10, color=ENCRE)
             r += 1
+            for i, m in enumerate(microtubes(t), 1):    # rangés dans ce Falcon : ils se cherchent comme les autres
+                vise = self.position_ou.get((t.id, m.id), lieu)
+                rang, dedans = f"{position or t.nom} · {i}", self.t("liste_dans").format(nom=t.nom, boite=b.contenu)
+                self._ligne(ws, r, [m.nom, dedans, rang, piece, a.nom, ou, self.t("liste_microtube"),
+                                    ", ".join(dict.fromkeys([*m.tags, *tags])) or None, None,
+                                    valeur("statut_tube", "sorti", L) if m.statut == "sorti" else None, self.t("nature_tube"),
+                                    self.t("dans_boite").format(boite=dedans, position=rang)],
+                            (self.chemins[a.id], *vise),
+                            (m.nom, t.nom, b.contenu, adresse, piece, a.nom, *m.tags, *tags, *map(str, m.champs.values())))
+                lier(ws.cell(r, 1), *vise, self.chemins[a.id], bold=True, size=10, color=ENCRE)
+                r += 1
         self._finir(ws, r)
         ws.column_dimensions["K"].hidden = ws.column_dimensions["L"].hidden = True
 

@@ -89,13 +89,38 @@ TEXTES = {
                     "Free layout, no positions. To add or take out a tube, use the software."),
     "devant": ("devant", "front"),
     "au_fond": ("au fond", "back"),
+    "titre_tubes": ("les boîtes vues de dessus", "boxes seen from above"),
     "regle_tubes": (
-        "Une case = un tube. Écrivez le nom d'un nouveau tube dans une case vide, ou corrigez la première ligne "
-        "(le nom) d'un tube : le logiciel les reprend. La ligne de détails (passage, date, cellules, initiales) "
-        "vient du logiciel. Pour sortir ou déplacer un tube, utilisez le logiciel. Rouge = contaminé.",
-        "One cell = one tube. Type a new tube name in an empty cell, or correct the first line (the name) of a "
-        "tube: the software picks it up. The details line comes from the software. To take out or move a tube, "
-        "use the software. Red = contaminated."),
+        "Un carré = une place, à la couleur du bouchon du tube. Écrivez un nom dans une place libre pour ajouter un tube ; "
+        "corrigez la première ligne pour le renommer. Pour sortir ou déplacer un tube, utilisez le logiciel.",
+        "One square = one position, in the colour of the tube's cap. Type a name in a free position to add a tube; "
+        "correct the first line to rename it. To take out or move a tube, use the software."),
+    "leg_bouchon": ("couleur du bouchon", "cap colour"),
+    "leg_sans_bouchon": ("bouchon non noté", "cap not recorded"),
+    "leg_place_libre": ("place libre", "free position"),
+    "leg_sorti": ("tube sorti", "taken out"),
+    "leg_contamine": ("contaminé", "contaminated"),
+    "sommaire_boites": ("{n} boîtes sur cette page. Cliquez un nom pour y descendre.",
+                        "{n} boxes on this page. Click a name to jump to it."),
+    "tubes_ranges": ("{n} tubes", "{n} tubes"),
+    "falcon_dedans": ("▼ {n} tubes dedans", "▼ {n} tubes inside"),
+    "dans_falcon": ("Dans {nom}{position} : {n} tubes", "Inside {nom}{position}: {n} tubes"),
+    "titre_liste_tubes": ("tous les tubes, un par ligne", "all tubes, one per line"),
+    "regle_liste_tubes": (
+        "Filtrez avec ▾. Les cases blanches se corrigent ici : nom, tags, variables. Cliquez une position pour voir le tube dans sa boîte.",
+        "Filter with ▾. White cells can be corrected here: name, tags, variables. Click a position to see the tube in its box."),
+    "liste_couleur": ("", ""),
+    "liste_nom": ("Nom", "Name"),
+    "liste_boite": ("Boîte", "Box"),
+    "liste_position": ("Position", "Position"),
+    "liste_emplacement": ("Où", "Where"),
+    "liste_type": ("Type", "Type"),
+    "liste_congele": ("Congelé le", "Frozen on"),
+    "liste_statut": ("État", "Status"),
+    "liste_tags_boite": ("Tags de la boîte", "Box tags"),
+    "liste_tags": ("Tags du tube", "Tube tags"),
+    "liste_dans": ("{nom}, dans {boite}", "{nom}, in {boite}"),
+    "liste_microtube": ("tube dans un Falcon", "tube inside a Falcon"),
     "aide_titre": ("Aide et couleurs", "Help and colours"),
     "legende_cases": ("Cases du plan", "Map cells"),
     "legende_tags": ("Couleurs des tags (catégorie Personne)", "Tag colours (Person category)"),
@@ -128,14 +153,20 @@ AIDE = (
      "Ranger une boîte : écrivez son nom dans une case blanche. La sortir : effacez son nom. La renommer : corrigez-le. "
      "Le logiciel relit tout à sa prochaine ouverture et montre ce qui a changé avant de l'accepter.",
      "Les tags (personne, projet…) se choisissent sous le nom, avec ▾. Pour en mettre plusieurs, séparez-les par « · ».",
-     "Un tube : cliquez le nombre sous une boîte pour ouvrir sa grille, puis écrivez un nom dans une position vide.",
+     "Un tube : cliquez le nombre sous une boîte pour ouvrir sa grille. Chaque carré est une position, à la couleur du bouchon ; "
+     "écrivez un nom dans un carré vide pour ajouter un tube.",
+     "Un Falcon qui contient de petits tubes les montre juste sous sa boîte, un carré par tube.",
+     "Liste des tubes : un tube par ligne, à trier et à filtrer. Les cellules blanches s'y corrigent : nom, tags, variables.",
      "Une case = une boîte : n'en notez pas deux dans la même.",
      "Tout le reste est protégé : une fausse manœuvre ne peut pas abîmer le fichier. S'il est perdu ou abîmé, le logiciel le refait."],
     ["Find a box or a tube: open Cryotheque.xlsx (link at the top left of the map) and type a word in the yellow cell.",
      "Store a box: type its name in a white cell. Take it out: clear the name. Rename it: correct the name. "
      "The software reads everything the next time it opens and shows what changed before accepting it.",
      "Tags (person, project…) are picked under the name, with ▾. For several tags, separate them with « · ».",
-     "A tube: click the number under a box to open its grid, then type a name in an empty position.",
+     "A tube: click the number under a box to open its grid. Each square is a position, in the colour of the cap; "
+     "type a name in an empty square to add a tube.",
+     "A Falcon that holds small tubes shows them right under its box, one square per tube.",
+     "Tube list: one tube per line, to sort and filter. White cells can be corrected there: name, tags, variables.",
      "One cell = one box: do not write two in the same cell.",
      "Everything else is locked: a slip cannot damage the file. If it is lost or damaged, the software rebuilds it."])
 

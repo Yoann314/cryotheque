@@ -67,26 +67,57 @@
     ui.en3d = ui.boite ? !boiteAPlat() : !ui.liste;
     ui.duplicationBoites = null;
     ui.panneauFiltres = false;
-    if (ui.config) ui.config = null;
+    if (ui.config !== "etiquettes") ui.config = null;
+    if (choix && choix.boite !== ui.boite) choix = null;
+    navigation();
+  }
+
+  /* La barre du bas, sous le pouce. Elle s'efface dans une boîte, où tout l'écran sert aux tubes. */
+  function navigation() {
+    let barre = $("tel-nav");
+    if (!barre) document.body.append(barre = h("nav", { id: "tel-nav", "aria-label": "Navigation" }));
+    barre.hidden = Boolean(ui.boite);
+    const sortis = tousSortis().length, page = ui.config || ui.recherche ? "" : ui.telSortis ? "sortis" : "appareils";
+    const bouton = (cle, symbole, nom, onclick, nombre = 0) => h("button", { type: "button", class: `tel-nav-${cle}`, "aria-current": page === cle ? "page" : null, onclick },
+      icone(symbole), h("span", {}, nom), nombre ? h("b", {}, String(nombre)) : null);
+    barre.replaceChildren(
+      bouton("appareils", "🗄", "Appareils", () => { fermerFiche(); ui.liste = sans3d(); aller(null); }),
+      bouton("sortis", "🧺", "Sortis", () => { fermerFiche(); aller(null); ui.telSortis = true; dessiner(); }, sortis),
+      bouton("scanner", "📷", "Scanner", ouvrirScanner),
+      bouton("ajouter", "➕", "Ajouter", () => choisirPlace()),
+      bouton("plus", "☰", "Plus", () => { if (performance.now() - (ui.clicFermeture || 0) > 400) $("menu-principal").open = true; }));
   }
 
   const icone = (symbole) => iconeInterface(symbole);
   const pastille = (t) => h("i", { class: "tel-pastille", "aria-hidden": "true",
     style: couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : null });
   const carre = (b) => h("i", { class: "tel-pastille boite", "aria-hidden": "true", style: b.couleur ? `--couleur-tube:${b.couleur}` : null });
-  const poser = (t, statut) => agir("modifier_tube", { tube: t.id, statut });
+  /** Un geste enregistré se dit, et se défait d'un doigt. */
+  const dit = (r, texte) => {
+    if (!r?.applique) return r;
+    navigator.vibrate?.(12);
+    message(texte, false, ["Annuler ce geste", () => agir("annuler")]);
+    return r;
+  };
+  const motStatut = (statut) => traduire(statut === "sorti" ? "sorti" : statut === "present" ? "remis à sa place" : statut === "epuise" ? "Épuisé" : "Dans la corbeille");
+  const poser = async (t, statut) => dit(await agir("modifier_tube", { tube: t.id, statut }), `${t.nom} · ${motStatut(statut)}`);
+  const microtubes = (t) => (window.CryoTableauBoite?.estFalcon(t) ? CryoTableauBoite.microtubes(t) : []);
+  const poserPetit = async (t, m, statut) => dit(await PetitsTubes.poser(t, [m.id], statut), `${m.nom} · ${motStatut(statut)}`);
+  /** Tout ce qui est sorti : { t } pour un tube, { t, m } pour un petit tube pris dans un Falcon. */
+  const tousSortis = () => Object.values(etat.tubes).filter((t) => etat.boites[t.boite] && ["present", "sorti"].includes(t.statut))
+    .flatMap((t) => [...(t.statut === "sorti" ? [{ t }] : []), ...microtubes(t).filter((m) => m.statut === "sorti").map((m) => ({ t, m }))]);
   /** Le tube quitte la boîte : sa fiche se referme aussitôt. */
   const retirer = (t, statut) => { ui.tube = null; ui.position = null; return poser(t, statut); };
-  const boutonStatut = (t, classe = "") => {
-    const sorti = t.statut === "sorti";
+  const boutonStatut = (t, classe = "", m = null) => {
+    const sorti = (m || t).statut === "sorti", statut = sorti ? "present" : "sorti";
     return h("button", { type: "button", class: `tel-statut${sorti ? " est-sorti" : ""} ${classe}`,
-      onclick: (e) => { e.stopPropagation(); poser(t, sorti ? "present" : "sorti"); } },
+      onclick: (e) => { e.stopPropagation(); if (m) poserPetit(t, m, statut); else poser(t, statut); } },
       icone(sorti ? "📥" : "📤"), h("span", {}, sorti ? "Remettre" : "Sortir"));
   };
   /** Une ligne à toucher, avec son geste à droite. */
   const ligne = (ouvrir, avant, titre, detail, geste = null) => h("li", { class: "tel-ligne" },
     h("button", { type: "button", class: "tel-ouvrir", onclick: ouvrir }, avant,
-      h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(titre)), detail ? h("small", {}, texteBrut(detail)) : null)),
+      h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(titre)), [detail].flat().filter(Boolean).map((x) => h("small", {}, texteBrut(x))))),
     geste);
   const occupants = (b) => Object.values(etat.tubes).filter((t) => t.boite === b.id && ["present", "sorti"].includes(t.statut));
   /** L'adresse sans le nom de l'appareil, déjà écrit au-dessus. */
@@ -106,8 +137,41 @@
     return zone;
   }
 
+  /** Les dernières boîtes ouvertes sur ce téléphone : on y revient sans cesse. */
+  const RECENTES = "cryotheque-boites-recentes";      // propre à l'inventaire ouvert : preferences.js s'en charge
+  const recentes = () => { try { return JSON.parse(localStorage.getItem(RECENTES) || "[]").filter((id) => etat.boites[id]); } catch { return []; } };
+  const noterRecente = (b) => localStorage.setItem(RECENTES, JSON.stringify([b.id, ...recentes().filter((id) => id !== b.id)].slice(0, 8)));
+  const compter = (n, un, plusieurs) => `${n.toLocaleString(langueCryo)} ${traduire(n > 1 ? plusieurs : un)}`;
+
+  /** Ce qui attend d'être remis, boîte par boîte. */
+  function pageSortis() {
+    const groupes = new Map();
+    for (const x of tousSortis()) groupes.set(x.t.boite, [...(groupes.get(x.t.boite) || []), x]);
+    const ouvrir = (x) => { if (x.m) PetitsTubes.retenir([{ id: x.t.id, microtubes: [{ id: x.m.id }] }]); ouvrirBoite(x.t.boite, x.t.id);
+      ui.telRetour = { tube: x.t.id, revenir: () => { aller(null); ui.telSortis = true; dessiner(); } }; };
+    const toutRemettre = async (b, siens) => {
+      const tubes = siens.filter((x) => !x.m).map((x) => ({ tube: x.t.id, statut: "present" })), petits = new Map();
+      for (const x of siens) if (x.m) petits.set(x.t, [...(petits.get(x.t) || []), x.m.id]);
+      if (tubes.length) await agir("modifier_tubes", { modifications: tubes });
+      for (const [t, ids] of petits) await PetitsTubes.poser(t, ids, "present");
+    };
+    $("vue").className = "tel-boites";
+    $("vue").replaceChildren(
+      h("div", { class: "tel-titre" }, h("h1", {}, "Sortis en ce moment"), h("p", {}, "Leur place reste réservée jusqu'à ce qu'ils reviennent.")),
+      ...(groupes.size ? [...groupes].sort(([x], [y]) => etat.boites[x].adresse.localeCompare(etat.boites[y].adresse, undefined, { numeric: true })).map(([id, siens]) => {
+        const b = etat.boites[id];
+        return h("section", { class: "tel-groupe" },
+          h("div", { class: "tel-groupe-titre" }, carre(b), h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse))),
+            siens.length > 1 ? h("button", { type: "button", onclick: () => toutRemettre(b, siens) }, "Tout remettre") : null),
+          h("ul", { class: "tel-liste" }, siens.sort((x, y) => (x.m || x.t).nom.localeCompare((y.m || y.t).nom, undefined, { numeric: true })).map((x) => ligne(() => ouvrir(x),
+            x.m ? tuile("", teinteBouchon(x.m.bouchon)) : tuile(x.t.position, couleurTube(x.t)), (x.m || x.t).nom,
+            x.m ? `${x.t.nom} · ${x.t.position || ""}` : termeFourni(x.t.type), boutonStatut(x.t, "", x.m)))));
+      }) : [h("div", { class: "tel-vide" }, icone("🧺"), h("p", {}, "Tout est rangé."))]));
+  }
+
   function accueil() {
-    ui.retourRecherche = null;
+    ui.telRetour = null;
+    if (ui.telSortis) return pageSortis();
     const boites = {}, tubes = {};
     for (const b of Object.values(etat.boites)) boites[b.appareil] = (boites[b.appareil] || 0) + 1;
     for (const t of Object.values(etat.tubes)) {
@@ -116,26 +180,22 @@
     }
     const salles = listeSalles();
     const visibles = etat.appareils.filter(dansSalleCourante);
-    const sortis = Object.values(etat.tubes).filter((t) => t.statut === "sorti" && etat.boites[t.boite])
-      .sort((a, b) => a.nom.localeCompare(b.nom));
+    const vues = recentes().map((id) => etat.boites[id]);
     $("vue").className = "tel-accueil";
     $("vue").replaceChildren(...[
       sans3d() ? h("div", { class: "tel-pause" }, h("p", {}, "La page s'était fermée toute seule. La 3D est en pause sur ce téléphone."),
         h("button", { type: "button", onclick: reprendre3d }, "Réactiver la 3D")) : null,
-      salles.length > 1 ? h("label", { class: "tel-salle" }, "Salle",
-        h("select", { onchange: (e) => choisirSalle(e.target.value === "*" ? null : e.target.value) },
-          h("option", { value: "*" }, texteBrut(nomSalle(null))),
-          salles.map((s) => h("option", { value: s, selected: ui.salle === s || null }, texteBrut(nomSalle(s)))))) : null,
+      vues.length ? h("section", { class: "tel-recentes" }, h("h2", {}, "Vues récemment"), h("div", { class: "tel-defile" }, vues.map((b) =>
+        h("button", { type: "button", class: "tel-recente", style: b.couleur ? `--couleur-tube:${b.couleur}` : null, onclick: () => ouvrirBoite(b.id) },
+          h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse)))))) : null,
+      salles.length > 1 ? h("div", { class: "tel-defile tel-salles", role: "group", "aria-label": "Salle" }, [null, ...salles].map((s) =>
+        h("button", { type: "button", "aria-pressed": String((ui.salle ?? null) === s), onclick: () => choisirSalle(s) }, texteBrut(nomSalle(s))))) : null,
       visibles.length ? h("div", { class: "tel-appareils" }, visibles.map((a) =>
         h("button", { type: "button", class: "tel-appareil", onclick: () => aller(a.id) }, vignetteAppareil(a),
           h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(a.nom)),
-            h("small", {}, texteBrut([a.temperature ? afficherTemperature(a.temperature).replace(/\s*\(.*\)/, "") : "",
-              `${boites[a.id] || 0} ${traduire("boîte(s)")}`, `${tubes[a.id] || 0} ${traduire("tube(s)")}`].filter(Boolean).join(" · ")))))))
+            h("small", {}, texteBrut(`${compter(boites[a.id] || 0, "boîte", "boîtes")} · ${compter(tubes[a.id] || 0, "tube", "tubes")}`))),
+          a.temperature ? h("span", { class: "tel-degres" }, texteBrut(afficherTemperature(a.temperature).replace(/\s*\(.*\)/, ""))) : null)))
         : h("p", { class: "aide" }, "Aucun appareil pour l'instant. Ajoutez-les depuis l'ordinateur."),
-      sortis.length ? h("section", { class: "tel-sortis" },
-        h("h2", {}, `${traduire("Sortis en ce moment")} (${sortis.length})`),
-        h("ul", { class: "tel-liste" }, sortis.slice(0, 60).map((t) => ligne(() => ouvrirBoite(t.boite, t.id), pastille(t), t.nom,
-          [etat.boites[t.boite].adresse, t.position].filter(Boolean).join(" · "), boutonStatut(t))))) : null,
     ].filter(Boolean));
   }
 
@@ -154,30 +214,35 @@
       ui.recherche = null;
       ui.liste = false;
       ouvrirBoite(boite, tube);
-      ui.retourRecherche = { texte, tube };
+      ui.telRetour = { tube, revenir: () => { $("recherche").value = texte; chercher(texte); } };
     };
     const onglet = (cle, libelle, nombre) => h("button", { type: "button", "aria-pressed": String(choix.onglet === cle),
       onclick: () => { choix.onglet = cle; resultats(); } }, texteBrut(`${traduire(libelle)} (${nombre})`));
-    const MAX = 80, trouves = choix.onglet === "tubes" ? tubes : boites;
+    // Un petit tube trouvé dans un Falcon a sa propre ligne, avec son propre geste.
+    const lignesTubes = tubes.flatMap((t) => {
+      const petits = new Set((ui.recherche.tubes.find((y) => y.id === t.id)?.microtubes || []).map((m) => m.id)), siens = microtubes(t).filter((m) => petits.has(m.id));
+      return [...(!siens.length || t.nom.toLocaleLowerCase().includes(cherche) ? [{ t }] : []), ...siens.map((m) => ({ t, m }))];
+    });
+    const MAX = 80, trouves = choix.onglet === "tubes" ? lignesTubes : boites;
     $("vue").className = "tel-boites";
     $("vue").replaceChildren(...[
-      h("div", { class: "segments tel-onglets", role: "group" }, onglet("tubes", "Tubes", tubes.length), onglet("boites", "Boîtes", boites.length)),
+      h("div", { class: "segments tel-onglets", role: "group" }, onglet("tubes", "Tubes", lignesTubes.length), onglet("boites", "Boîtes", boites.length)),
       trouves.length ? h("ul", { class: "tel-liste" }, trouves.slice(0, MAX).map((x) => choix.onglet === "tubes"
-        ? ligne(() => ouvrir(x.boite, x.id), pastille(x), x.nom, [etat.boites[x.boite].contenu, x.adresse].join(" · "), boutonStatut(x, "discret"))
+        ? ligne(() => { if (x.m) PetitsTubes.retenir([{ id: x.t.id, microtubes: [{ id: x.m.id }] }]); ouvrir(x.t.boite, x.t.id); },
+          x.m ? tuile("", teinteBouchon(x.m.bouchon)) : tuile(x.t.position, couleurTube(x.t)), (x.m || x.t).nom,
+          [[x.m ? x.t.nom : "", etat.boites[x.t.boite].contenu].filter(Boolean).join(" · "), etat.boites[x.t.boite].adresse], boutonStatut(x.t, "discret", x.m))
         : ligne(() => ouvrir(x.id), carre(x), x.contenu, x.adresse)))
         : h("p", { class: "aide" }, "Rien trouvé."),
       trouves.length > MAX ? h("p", { class: "aide" }, "Précisez la recherche pour voir les suivants.") : null,
     ].filter(Boolean));
   }
 
-  /** Referme la fiche ; si elle venait d'une recherche, ses résultats reviennent. */
+  /** Referme la fiche ; si elle venait d'une recherche ou de la page « Sortis », on y revient. */
   function refermer() {
-    const retour = ui.retourRecherche;
-    ui.retourRecherche = null;
+    const retour = ui.telRetour;
+    ui.telRetour = null;
     fermerFiche();
-    if (!retour) return dessiner();
-    $("recherche").value = retour.texte;
-    chercher(retour.texte);
+    if (retour) retour.revenir(); else dessiner();
   }
 
   // --- Liste des boîtes d'un appareil ------------------------------------------------------------
@@ -193,34 +258,101 @@
         h("button", { type: "button", onclick: () => { ui.liste = false; aller(null); } }, "◀ ", traduire("Retour")),
         h("strong", {}, texteBrut(a.nom)),
         choixVue()),
-      boites.length ? h("ul", { class: "tel-liste" }, boites.map((b) => ligne(() => ouvrirBoite(b.id),
-        carre(b), b.contenu, adresseCourte(b),
-        h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0))))))
-        : h("p", { class: "aide" }, "Aucune boîte dans cet appareil."));
+      ...(boites.length ? [...parEtage(a, boites)].map(([titre, siennes]) => h("section", { class: "tel-groupe" },
+        titre ? h("h2", {}, texteBrut(titre)) : null,
+        h("ul", { class: "tel-liste" }, siennes.map((b) => ligne(() => ouvrirBoite(b.id), carre(b), b.contenu, adresseCourte(b),
+          h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0)),
+            b.capacite ? h("i", { style: `--taux:${Math.min(100, Math.round(100 * (compte[b.id] || 0) / b.capacite))}%` }) : null))))))
+        : [h("div", { class: "tel-vide" }, icone("📦"), h("p", {}, "Aucune boîte dans cet appareil."))]));
   }
 
-  // --- Plan à plat d'une boîte : un rond par place ------------------------------------------------
+  /** Les boîtes sous le nom de leur étagère (ou canister), dans l'ordre de l'appareil. */
+  function parEtage(a, boites) {
+    const etage = new Map();
+    for (const bloc of a.blocs) for (const l of bloc.lignes) for (const g of l.groupes) for (const p of g)
+      if (p?.adresse) etage.set(p.adresse, [bloc.titre].flat().filter(Boolean).join(" · "));
+    const groupes = new Map();
+    for (const b of boites) { const nom = etage.get(b.adresse) || ""; groupes.set(nom, [...(groupes.get(nom) || []), b]); }
+    return groupes;
+  }
+
+  // --- Choisir plusieurs tubes d'une boîte ---------------------------------------------------------
+
+  let choix = null;      // { boite, ids } pendant le choix
+  function choisir(b, tubes) {
+    choix ||= { boite: b.id, ids: new Set() };
+    ui.tube = ui.position = null;
+    const tous = tubes.every((t) => choix.ids.has(t.id));      // une ligne déjà choisie en entier se retire
+    for (const t of tubes) if (tous) choix.ids.delete(t.id); else choix.ids.add(t.id);
+    dessiner();
+  }
+  const finirChoix = () => { choix = null; dessiner(); };
+
+  function ficheChoix(b) {
+    const choisis = occupants(b).filter((t) => choix.ids.has(t.id)), dedans = choisis.filter((t) => t.statut === "present"), dehors = choisis.filter((t) => t.statut === "sorti");
+    const poserTous = async (tubes, statut) => {
+      const r = await agir("modifier_tubes", { modifications: tubes.map((t) => ({ tube: t.id, statut, attendu: { boite: t.boite, statut: t.statut } })) });
+      if (r?.applique) { choix = null; dessiner(); dit(r, `${compter(tubes.length, "tube", "tubes")} · ${traduire(statut === "sorti" ? "sortis" : "remis à leur place")}`); }
+    };
+    const geste = (symbole, nom, n, onclick, classe = "") => h("button", { type: "button", class: `tel-grand ${classe}`, onclick }, icone(symbole), h("span", {}, `${traduire(nom)}${n > 1 ? ` (${n})` : ""}`));
+    return h("div", { class: "tel-fiche" },
+      entete(finirChoix, "Fermer", h("h2", {}, choisis.length ? compter(choisis.length, "tube choisi", "tubes choisis") : "Choisir des tubes"),
+        h("small", {}, "Touchez les tubes, ou le nom d'une ligne ou d'une colonne.")),
+      choisis.length ? h("div", { class: "tel-gestes" },
+        dedans.length ? geste("📤", "Sortir", dedans.length, () => poserTous(dedans, "sorti"), "tel-statut") : null,
+        dehors.length ? geste("📥", "Remettre", dehors.length, () => poserTous(dehors, "present"), "tel-statut est-sorti") : null,
+        geste("📦", "Déplacer", choisis.length, () => choisirPlace(choisis)),
+        geste("🎫", "Étiquettes", choisis.length, () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: choisis.map((t) => t.id) }))) : null,
+      choisis.length ? h("div", { class: "tel-choisis" }, choisis.map((t) => h("span", { style: couleurTube(t) ? `--teinte:${couleurTube(t)};--encre-teinte:${contrasteCouleur(couleurTube(t))}` : null },
+        texteBrut(t.nom)))) : null);
+  }
+
+  // --- Plan à plat d'une boîte : un carré par place, à la couleur du bouchon, comme dans Excel --------
+
+  /** Ce qui distingue les noms d'une même boîte (« M12-01, M12-02 » : « 01, 02 »), s'il tient dans un carré. */
+  function abreges(tubes) {
+    const noms = tubes.map((t) => t.nom);
+    let n = 0;
+    if (noms.length > 1) while (noms.every((x) => x[n] && x[n] === noms[0][n])) n++;
+    while (n && /\d/.test(noms[0][n - 1])) n--;
+    const courts = noms.map((x) => { const reste = x.slice(n).trim() || x; return reste.length <= 4 ? reste : x.match(/\d[\d.]*[a-z]?$/i)?.[0] || ""; });
+    const compte = (liste) => liste.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+    // Deux séries aux mêmes numéros : tous prennent leur première lettre, pas seulement ceux qui se répètent.
+    const melange = [...compte(courts.filter(Boolean)).values()].some((v) => v > 1);
+    const precis = courts.map((x, i) => (melange && x && x !== noms[i] ? noms[i][0] + x : x)), restes = compte(precis);
+    return new Map(tubes.map((t, i) => [t.id, courts[i] && precis[i].length <= 4 && restes.get(precis[i]) === 1 ? precis[i] : ""]));
+  }
+  const tuile = (texte, teinte) => h("i", { class: "tel-tuile", style: teinte ? `--teinte:${teinte};--encre-teinte:${contrasteCouleur(teinte)}` : null }, texteBrut(texte || ""));
 
   function plan(b) {
     const parPlace = new Map(occupants(b).map((t) => [t.position, t]));
     const places = b.positions || [];
     const enGrille = places.length && b.colonnes > 2 && places.every((p) => p.ligne && p.colonne);
+    const courts = b.colonnes <= 12 ? abreges([...parPlace.values()]) : new Map();
     const rond = (p) => {
-      const t = parPlace.get(p.texte), choisi = t ? ui.tube === t.id : ui.position === p.texte;
-      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${t?.statut === "sorti" ? " sorti" : ""}`,
+      const t = parPlace.get(p.texte), choisi = choix ? Boolean(t && choix.ids.has(t.id)) : t ? ui.tube === t.id : ui.position === p.texte;
+      let appui = null;
+      const lacher = () => clearTimeout(appui);
+      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${t?.statut === "sorti" ? " sorti" : ""}`, disabled: choix && !t || null,
         "aria-pressed": String(choisi), "aria-label": t ? `${p.texte} — ${t.nom}` : `${p.texte} — ${traduire("place libre")}`,
-        style: [enGrille ? `grid-area:${p.ligne + 1}/${p.colonne + 1}` : "", t && couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : ""].filter(Boolean).join(";") || null,
-        onclick: () => { ui.tube = t ? t.id : null; ui.position = t ? null : p.texte; dessiner(); } },
-        enGrille ? null : texteBrut(p.texte));
+        style: [enGrille ? `grid-area:${p.ligne + 1}/${p.colonne + 1}` : "", t && couleurTube(t) ? `--couleur-tube:${couleurTube(t)};--encre-teinte:${contrasteCouleur(couleurTube(t))}` : ""].filter(Boolean).join(";") || null,
+        // Un appui long commence un choix de plusieurs tubes.
+        onpointerdown: t && !choix ? () => { appui = setTimeout(() => { navigator.vibrate?.(20); choisir(b, [t]); }, 480); } : null,
+        onpointerup: lacher, onpointerleave: lacher, onpointercancel: lacher, oncontextmenu: (e) => e.preventDefault(),
+        onclick: () => { if (choix) return choisir(b, [t]); ui.tube = t ? t.id : null; ui.position = t ? null : p.texte; dessiner(); } },
+        enGrille ? t ? texteBrut(courts.get(t.id) || "") : null : texteBrut(p.texte));
     };
-    const repere = (texte, zone) => h("span", { "aria-hidden": "true", style: `grid-area:${zone}` }, texteBrut(texte));
+    const repere = (texte, zone, tubes) => h("button", { type: "button", style: `grid-area:${zone}`, disabled: !tubes.length || null,
+      "aria-label": `${traduire("Choisir")} ${texte}`, onclick: () => choisir(b, tubes) }, texteBrut(texte));
+    const rangee = (cle, n) => places.filter((p) => p[cle] === n).map((p) => parPlace.get(p.texte)).filter(Boolean);
     const reperes = enGrille ? reperesGrille(b) : null;
     $("vue").className = "tel-plan";
     $("vue").replaceChildren(...[
-      h("div", { class: "tel-barre" }, h("button", { type: "button", onclick: refermer }, "◀ ", traduire("Retour")), h("strong", {}), choixVue()),
+      h("div", { class: "tel-barre" }, h("button", { type: "button", onclick: choix ? finirChoix : refermer }, "◀ ", traduire("Retour")), h("strong", {}),
+        parPlace.size > 1 ? h("button", { type: "button", class: "tel-choisir", "aria-pressed": String(Boolean(choix)), onclick: () => (choix ? finirChoix() : choisir(b, [])) }, "Choisir") : null, choixVue()),
       !places.length ? null : h("div", { class: `tel-grille${enGrille ? "" : " en-file"}`, role: "group", "aria-label": "Plan de la boîte",
         style: `--colonnes:${b.colonnes || 1};--lignes:${b.lignes || 1}` },
-        reperes ? [reperes.colonnes.map((c, i) => repere(c, `1/${i + 2}`)), reperes.lignes.map((l, i) => repere(l, `${i + 2}/1`))].flat() : [],
+        reperes ? [reperes.colonnes.map((c, i) => repere(c, `1/${i + 2}`, rangee("colonne", i + 1))), reperes.lignes.map((l, i) => repere(l, `${i + 2}/1`, rangee("ligne", i + 1)))].flat() : [],
         places.map(rond)),
     ].filter(Boolean));
   }
@@ -245,7 +377,8 @@
     if (!b) return null;
     $("fiche").classList.toggle("haute", Boolean(ui.ficheHaute));
     const t = ui.tube && etat.tubes[ui.tube]?.boite === b.id ? etat.tubes[ui.tube] : null;
-    return [poignee(), t ? ficheTube(t, b) : ficheBoite(b)];
+    noterRecente(b);
+    return [poignee(), choix ? ficheChoix(b) : t ? ficheTube(t, b) : ficheBoite(b)];
   }
 
   function entete(retour, libelleRetour, ...contenu) {
@@ -268,7 +401,7 @@
         h("button", { type: "button", onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")) : null,
       ajout(b, tubes),
       tubes.length ? h("ul", { class: "tel-liste" }, tubes.map((t) => ligne(() => { ui.tube = t.id; ui.position = null; dessiner(); },
-        h("span", { class: "tel-position" }, pastille(t), texteBrut(t.position || "")), t.nom,
+        tuile(t.position, couleurTube(t)), t.nom,
         [termeFourni(t.type), t.quantite].filter(Boolean).join(" · "), boutonStatut(t, "discret"))))
         : h("p", { class: "aide" }, "Cette boîte est vide."),
       blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques })));
@@ -290,7 +423,7 @@
         const nom = String(v.nom || "").trim();
         if (!nom) return;
         const r = await agir("ajouter_tubes", { boite: b.id, noms: nom, position: v.position || null });
-        if (r) { ui.position = null; dessiner(); }
+        if (r) { ui.position = null; dessiner(); dit(r, `${nom} · ${traduire("rangé")}`); }
       },
       h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200, placeholder: b.plaque ? "Contenu du puits" : "Nom du nouveau tube",
         "aria-label": b.plaque ? "Contenu du puits" : "Nom du nouveau tube" }),
@@ -313,14 +446,13 @@
       });
     if (t.congele) details.unshift([traduire("Congelé le"), window.formaterDateLocale(t.congele)]);
     if (Number(t.cycles)) details.push([traduire("Cycles congélation / décongélation"), t.cycles]);
-    const falcon = window.CryoTableauBoite?.estFalcon(t) ? CryoTableauBoite.microtubes(t) : [];
     const utilisable = ["present", "sorti"].includes(t.statut) && !emprunt;
     return h("div", { class: "tel-fiche" },
-      entete(() => { if (ui.retourRecherche?.tube === t.id) return refermer(); ui.tube = null; dessiner(); }, "Retour",
-        h("h2", {}, pastille(t), texteBrut(t.nom)),
+      entete(() => { if (ui.telRetour?.tube === t.id) return refermer(); ui.tube = null; dessiner(); }, "Retour",
+        h("h2", {}, texteBrut(t.nom)),
         h("small", {}, texteBrut([termeFourni(t.type_tube), termeFourni(t.type), t.quantite && window.formaterQuantiteLocale(t.quantite)]
           .filter(Boolean).join(" · ")))),
-      h("p", { class: "tel-place" }, t.position ? h("b", {}, texteBrut(t.position)) : null,
+      h("p", { class: "tel-place" }, t.position ? tuile(t.position, couleurTube(t)) : pastille(t),
         h("span", {}, h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse)))),
       t.risque ? h("p", { class: "alerte-urgence" }, "☣ ", texteBrut(t.risque)) : null,
       emprunt ? h("p", { class: "alerte-urgence" }, `Prêté à ${emprunt.emprunteur}`,
@@ -333,69 +465,81 @@
         onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")
         : !utilisable ? h("p", { class: "alerte-urgence" }, t.statut === "corbeille" ? "Dans la corbeille" : "Épuisé")
         : h("div", { class: "tel-gestes" }, boutonStatut(t, "principal tel-grand"),
-          h("button", { type: "button", class: "tel-grand", onclick: () => deplacer(t) }, icone("📦"), h("span", {}, "Déplacer"))),
+          h("button", { type: "button", class: "tel-grand", onclick: () => choisirPlace([t]) }, icone("📦"), h("span", {}, "Déplacer"))),
+      window.CryoTableauBoite?.estFalcon(t) ? PetitsTubes.panneau(t) : null,
       t.precieux ? h("strong", {}, "Précieux") : null,
       blocNote(`tube:${t.id}`, t.notes, (notes) => agir("modifier_tube", { tube: t.id, notes })),
       t.tags.length ? h("div", { class: "tags-tube" }, t.tags.map((nom) => puce(nom))) : null,
       details.length ? h("dl", { class: "tel-details" }, details.flatMap(([nom, valeur]) =>
         [h("dt", {}, texteBrut(nom)), h("dd", {}, texteBrut(String(valeur)))])) : null,
-      falcon.length ? rubrique("Microtubes du Falcon", false, h("ul", { class: "tel-liste" },
-        falcon.map((m) => h("li", { class: "tel-ligne" }, h("span", { class: "tel-ouvrir" }, texteBrut(m.nom)))))) : null,
       [...new Set([t.lien, t.lien_b414, t.lien_cle])].map((lien) => lienExterneTube("Lien", "Ouvrir le lien", lien)),
       utilisable ? rubrique("Utiliser ou aliquoter", false, panneauUsage(t)) : null,
       utilisable ? rubrique("Plus", false, h("div", { class: "tel-gestes" },
+        h("button", { type: "button", onclick: () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: [t.id] }) }, icone("🎫"), h("span", {}, "Étiquette")),
         h("button", { type: "button", onclick: () => retirer(t, "epuise") }, "Épuisé"),
         h("button", { type: "button", class: "danger", onclick: async () => {
           if (await confirmerCorbeille("Mettre le tube à la corbeille ?", [`${t.position || ""} — ${t.nom}`], "Mettre à la corbeille")) retirer(t, "corbeille");
         } }, "Mettre à la corbeille"))) : null);
   }
 
-  /** Déplacer un tube sans viser dans la 3D : la boîte, puis la place. */
-  function deplacer(t) {
+  /** Une boîte, puis une place, sans viser dans la 3D : pour déplacer des tubes, ou en ranger un nouveau (sans tubes). */
+  function choisirPlace(tubes = []) {
     const d = $("dialogue");
     if (d.open) return;
-    const boites = Object.values(etat.boites).sort((x, y) => x.adresse.localeCompare(y.adresse, undefined, { numeric: true }));
+    const nouveau = !tubes.length, dabord = recentes();
+    // Plusieurs tubes : seulement les boîtes où ils tiennent tous, sans celle d'où ils partent.
+    const convient = (b) => (nouveau ? !b.plaque : tubes.length === 1
+      || tubes.some((t) => t.boite !== b.id) && (!b.positions?.length || placesLibres(b).length >= tubes.length));
+    const boites = Object.values(etat.boites).filter(convient).sort((x, y) => x.adresse.localeCompare(y.adresse, undefined, { numeric: true }));
     const choixBoite = h("select", { name: "boite", required: true });
     const choixPlace = h("select", { name: "position" });
     const zonePlace = champ("Position", choixPlace);
     const remplirPlaces = () => {
-      const b = etat.boites[choixBoite.value], libres = b ? placesLibres(b, t.id).filter((p) => b.id !== t.boite || p !== t.position) : [];
+      const b = etat.boites[choixBoite.value], t = tubes.length === 1 && tubes[0];
+      const libres = b ? placesLibres(b, t?.id).filter((p) => !t || b.id !== t.boite || p !== t.position) : [];
       choixPlace.replaceChildren(...libres.map((p) => h("option", { value: p }, texteBrut(p))));
-      zonePlace.hidden = !b?.positions?.length;
-      valider.disabled = !b || Boolean(b.positions?.length && !libres.length);
-      pleine.hidden = !(b?.positions?.length && !libres.length);
+      zonePlace.hidden = !b?.positions?.length || tubes.length > 1;
+      const manque = Boolean(b?.positions?.length && libres.length < Math.max(1, tubes.length));
+      valider.disabled = !b || manque;
+      pleine.hidden = !manque;
     };
     const remplirBoites = (filtre = "") => {
       const mots = filtre.toLocaleLowerCase().split(/\s+/).filter(Boolean), groupes = new Map();
+      const ranger = (nom, b) => groupes.set(nom, [...(groupes.get(nom) || []), b]);
+      if (!mots.length) for (const id of dabord) { const b = boites.find((x) => x.id === id); if (b) ranger(traduire("Vues récemment"), b); }
       for (const b of boites) {
         const texte = `${b.contenu} ${b.adresse}`.toLocaleLowerCase();
-        if (mots.some((m) => !texte.includes(m))) continue;
-        if (!groupes.has(b.appareil)) groupes.set(b.appareil, []);
-        groupes.get(b.appareil).push(b);
+        if (mots.every((m) => texte.includes(m)) && (mots.length || !dabord.includes(b.id))) ranger(etat.appareils.find((a) => a.id === b.appareil)?.nom || "", b);
       }
-      const garde = choixBoite.value || t.boite;
-      choixBoite.replaceChildren(...[...groupes].map(([id, siennes]) => h("optgroup",
-        { label: etat.appareils.find((a) => a.id === id)?.nom || "" }, siennes.map((b) => h("option",
-          { value: b.id, selected: b.id === garde || null }, texteBrut(`${b.contenu} — ${adresseCourte(b)}`))))));
+      const garde = choixBoite.value || tubes.length === 1 && tubes[0].boite;
+      choixBoite.replaceChildren(...[...groupes].map(([nom, siennes]) => h("optgroup", { label: texteBrut(nom) }, siennes.map((b) => h("option",
+        { value: b.id, selected: b.id === garde || null }, texteBrut(`${b.contenu} — ${b.adresse}`))))));
       remplirPlaces();
     };
-    const valider = h("button", { class: "principal" }, "Déplacer");
-    const pleine = h("p", { class: "aide", hidden: true }, "Cette boîte est pleine.");
+    const valider = h("button", { class: "principal" }, nouveau ? "Ranger" : "Déplacer");
+    const pleine = h("p", { class: "aide", hidden: true }, tubes.length > 1 ? "Pas assez de places libres dans cette boîte." : "Cette boîte est pleine.");
     choixBoite.addEventListener("change", remplirPlaces);
     remplirBoites();
     d.replaceChildren(...[
-      h("h3", {}, "Déplacer", " ", texteBrut(t.nom)),
+      nouveau ? h("h3", {}, "Ranger un nouveau tube") : h("h3", {}, "Déplacer", " ", texteBrut(tubes.length > 1 ? compter(tubes.length, "tube", "tubes") : tubes[0].nom)),
       formulaire(async (v) => {
+        const nom = String(v.nom || "").trim(), b = etat.boites[v.boite];
+        if (!b || nouveau && !nom) return;
         d.close();
-        const r = await agir("deplacer_tube", { tube: t.id, boite: v.boite, position: v.position || null });
-        if (r?.applique !== false && r && ui.boite !== v.boite) ouvrirBoite(v.boite, t.id);
+        const r = nouveau ? await agir("ajouter_tubes", { boite: b.id, noms: nom, position: v.position || null })
+          : tubes.length > 1 ? await agir("deplacer_tubes", { tubes: tubes.map((t) => t.id), boite: b.id })
+          : await agir("deplacer_tube", { tube: tubes[0].id, boite: b.id, position: v.position || null });
+        if (!r?.applique) return;
+        choix = null;
+        if (nouveau || ui.boite !== b.id) ouvrirBoite(b.id, nouveau ? r.resultat?.[0] : tubes.length === 1 ? tubes[0].id : null); else dessiner();
+        dit(r, `${nouveau ? nom : tubes.length > 1 ? compter(tubes.length, "tube", "tubes") : tubes[0].nom} → ${b.contenu}`);
       },
+      nouveau ? champ("Nom du tube", h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200 })) : null,
       boites.length > 12 ? champ("Chercher une boîte", h("input", { type: "search", autocomplete: "off", oninput: (e) => remplirBoites(e.target.value) })) : null,
       champ("Boîte", choixBoite), zonePlace, pleine,
       h("div", { class: "actions" }, valider, h("button", { type: "button", onclick: () => d.close() }, "Annuler"))),
     ].filter(Boolean));
     d.showModal();
   }
-
   window.ModeTelephone = Object.freeze({ preparer, accueil, resultats, liste, plan, fiche, basculer, choixVue });
 })();

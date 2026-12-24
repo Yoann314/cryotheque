@@ -8,6 +8,7 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 from collections import Counter
 from copy import deepcopy
 from datetime import date
@@ -367,6 +368,14 @@ def _lignes(p):
     return placement.tableau(str(p.get("texte") or ""))
 
 
+def _fiches(p, cle):
+    """Une liste d'objets JSON ; toute autre forme est refusée."""
+    liste = p.get(cle) or []
+    if not isinstance(liste, list) or not all(isinstance(x, dict) for x in liste):
+        raise Erreur("USAGE", f"« {cle} » doit être une liste d'objets.")
+    return liste
+
+
 def consultation(dossier, unite="C"):
     """Le PDF de consultation, recréé à la demande (sans rien écrire dans le dossier)."""
     _lot, r = lecture_rapide.consulter(dossier)
@@ -528,6 +537,8 @@ def _photographie(lot, r):
     demandes = mouvements.en_attente(lot)
     config = configuration(inv)
     compteurs_tags = {t["nom"]: t["compteurs"] for t in config["tags"]}
+    proposes = {**{c[i]: c[2] for c in (r.apres.palettes or catalogue.PALETTES)["Bouchons"]},
+                **{t["bouchon"]: t["bouchon"] for t in tubes.values() if catalogue.couleur_libre(t["bouchon"])}}
     return dict(
         nom=inv.nom, revision=lot.revision, appareils=appareils, boites=boites, tubes=tubes,
         objets_poses=objets_poses.photo(inv), catalogue_objets=objets_poses.catalogue(inv),
@@ -538,10 +549,10 @@ def _photographie(lot, r):
         configuration=config,
         alertes=alertes,
         emprunts=emprunts,
+        # Une couleur se reconnaît dans les deux langues, mais ne se propose que dans celle des classeurs.
         # Les couleurs libres déjà employées rejoignent la palette : elles s'affichent et se reproposent.
-        bouchons={**{c[i]: c[2] for c in (r.apres.palettes or catalogue.PALETTES)["Bouchons"]},
-                  **{t["bouchon"]: t["bouchon"] for t in tubes.values()
-                     if catalogue.couleur_libre(t["bouchon"])}},
+        bouchons={**proposes, **{n: c for n, c in catalogue.teintes_bouchons(r.apres.palettes).items() if n not in proposes}},
+        bouchons_proposes=list(proposes),
         corbeille=list(corbeille.values()),
         mouvements=[m for m in demandes if m["action"] != "ranger"],
         salle_attente=[m for m in demandes if m["action"] == "ranger"],
@@ -1124,6 +1135,10 @@ def _operation(nom, p, dossier=None):
             p.get("communs") or {})]
     if nom == "modifier_tubes":
         return lambda c: metier.modifier_tubes(c.inv, p.get("modifications") or [])
+    if nom == "modifier_microtubes":
+        ajouts = _fiches(p, "ajouts") + [dict(nom=n.strip(), bouchon=str(p.get("bouchon") or ""))
+                                         for n in re.split(r"[\n;]", str(p.get("noms") or "")) if n.strip()]
+        return lambda c: metier.modifier_microtubes(c.inv, exiger("tube"), _fiches(p, "modifications"), ajouts).id
     if nom == "recevoir_tournee":
         from . import tournee
         return lambda c: tournee.rejouer(c, dossier, p)
@@ -1132,6 +1147,16 @@ def _operation(nom, p, dossier=None):
     if nom == "deplacer_tube":
         return lambda c: metier.deplacer_tube(c.inv, exiger("tube"), exiger("boite"),
                                               p.get("position") or None).id
+
+    if nom == "deplacer_tubes":      # plusieurs tubes d'un coup : les premières places libres, dans l'ordre donné
+        tubes = p.get("tubes")
+        if not isinstance(tubes, list) or not tubes:
+            raise Erreur("USAGE", "Donnez la liste des tubes à déplacer.")
+        def deplacer_tubes(c):
+            boite = metier.trouver_boite(c.inv, exiger("boite")).id
+            choisis = [metier.trouver_tube(c.inv, t) for t in tubes]
+            return [t.id if t.boite == boite else metier.deplacer_tube(c.inv, t.id, boite).id for t in choisis]
+        return deplacer_tubes
 
     # --- Configuration (J4) ---
     s = structure

@@ -54,7 +54,7 @@ function colonnesTableur(tubes) {
   for (const t of tubes) {
     const type = etat.configuration?.types.find((ty) => ty.nom === t.type);
     for (const c of type?.champs || []) if (c.visible || t.champs[c.cle]) champs.set(c.cle, c.libelle);
-    for (const k of Object.keys(t.champs)) if (!champs.has(k)) champs.set(k, k);
+    for (const k of Object.keys(t.champs)) if (!champs.has(k) && k !== "personnel_microtubes") champs.set(k, k);
   }
   let cols = [...COLONNES_FIXES, ...[...champs].map(([cle, titre]) => ({ cle: `champ:${cle}`, titre }))];
   const T = ui.tableur;

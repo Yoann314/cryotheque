@@ -134,6 +134,12 @@ def couleur_libre(code):
     return len(code) == 7 and code[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in code[1:])
 
 
+def teintes_bouchons(palettes=None):
+    """{nom français ou anglais d'une couleur de bouchon: code} de la palette du classeur."""
+    bouchons = (palettes or PALETTES)["Bouchons"]
+    return {**{c[0]: c[2] for c in bouchons}, **{c[1]: c[2] for c in bouchons}}
+
+
 # Palettes : nom → liste de (nom de couleur fr, en, code)
 PALETTES = {
     "Cryotech": [

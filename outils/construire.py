@@ -5,11 +5,11 @@
 Produit :
     Cryothèque/
     ├── Cryothèque.xlsx                 (page d'entrée : chercher, pièces, appareils)
+    ├── Ouvrir Cryothèque/              (les lanceurs sans terminal, seuls : Mac, Windows, Linux)
     ├── Salle 204/FIFI.xlsx, …          (un dossier par pièce, un classeur par appareil)
     └── Cryothèque (logiciel)/          (« Cryothèque (software) » en anglais)
         ├── Détails.xlsx, Configuration.xlsx, historique/   (copie de --inventaire)
         ├── Plans (consultation).pdf
-        ├── Cryothèque.app, Cryothèque (Windows).vbs, Cryothèque (Linux).desktop   (sans terminal)
         ├── LISEZ-MOI.pdf, READ-ME.pdf  (docs/GUIDE.md, docs/GUIDE-en.md)
         ├── LIRE_MOI_IA.md
         └── logiciel/
@@ -127,46 +127,17 @@ def lanceur(modele, systeme=None, remonte=""):
     return texte.replace("@SYSTEME@", systeme) if systeme else texte
 
 
-LANCEMENT = RACINE / "outils" / "lancement"
-MESSAGES = {
-    "fr": dict(DEMARRE="Démarrage… Depuis un dossier du serveur, cela peut prendre une minute.",
-               ABSENT="Aucun Python utilisable sur cet ordinateur. Voir LISEZ-MOI.pdf.",
-               SEPARE="Cryothèque.app doit rester dans son dossier, à côté du dossier « logiciel ». "
-                      "Si elle y est déjà, voir « Premier lancement » dans LISEZ-MOI.pdf."),
-    "en": dict(DEMARRE="Starting… From a server folder, this can take a minute.",
-               ABSENT="No usable Python on this computer. See READ-ME.pdf.",
-               SEPARE="Cryothèque.app must stay in its folder, next to the « logiciel » folder. "
-                      "If it is already there, see First launch in READ-ME.pdf."),
-}
-
-
-def lanceurs(vers, langue):
-    """Pose les lanceurs sans terminal, et ceux de dépannage dans logiciel/depannage/."""
-    from programme import __version__
-
-    def modele(nom):
-        texte = (LANCEMENT / nom).read_text(encoding="utf-8").replace("@VERSION@", __version__)
-        for cle, message in MESSAGES[langue].items():
-            texte = texte.replace(f"@{cle}@", message)
-        return texte
-
-    def poser(chemin, octets, mode=0o755):
-        chemin.parent.mkdir(parents=True, exist_ok=True)
-        chemin.write_bytes(octets)
-        chemin.chmod(mode)
-
-    contenu = vers / "Cryothèque.app" / "Contents"
-    poser(contenu / "MacOS" / "Cryotheque", modele("mac.sh").encode("utf-8"))
-    poser(contenu / "Info.plist", modele("Info.plist").encode("utf-8"), 0o644)
-    poser(contenu / "Resources" / "Cryotheque.icns", (LANCEMENT / "Cryotheque.icns").read_bytes(), 0o644)
-    # Windows Script Host ne lit les accents que dans un fichier UTF-16 avec sa marque d'ordre.
-    poser(vers / "Cryothèque (Windows).vbs", modele("windows.vbs").replace("\n", "\r\n").encode("utf-16"))
-    poser(vers / "Cryothèque (Linux).desktop", modele("linux.desktop").encode("utf-8"))
-    depannage = vers / "logiciel" / "depannage"
-    poser(depannage / "Ouvrir Cryothèque (Mac).command", lanceur(UNIX, "mac", "/../..").encode("utf-8"))
-    poser(depannage / "Ouvrir Cryothèque (Linux).sh", lanceur(UNIX, "linux", "/../..").encode("utf-8"))
-    poser(depannage / "Ouvrir Cryothèque (Windows).bat",
-          lanceur(WINDOWS, remonte="..\\..").replace("\n", "\r\n").encode("utf-8"))
+def depannage(vers):
+    """Les mêmes lanceurs avec un terminal, pour lire une erreur : dans logiciel/depannage/."""
+    dossier = vers / "logiciel" / "depannage"
+    dossier.mkdir(parents=True, exist_ok=True)
+    for nom, octets in {
+            "Ouvrir Cryothèque (Mac).command": lanceur(UNIX, "mac", "/../..").encode("utf-8"),
+            "Ouvrir Cryothèque (Linux).sh": lanceur(UNIX, "linux", "/../..").encode("utf-8"),
+            "Ouvrir Cryothèque (Windows).bat":
+                lanceur(WINDOWS, remonte="..\\..").replace("\n", "\r\n").encode("utf-8")}.items():
+        (dossier / nom).write_bytes(octets)
+        (dossier / nom).chmod(0o755)
 
 
 NOMS_SYSTEME = {"Darwin": "mac", "Windows": "windows", "Linux": "linux"}
@@ -201,12 +172,14 @@ def construire_pyz(cible, compiles=True):
     """
     import et_xmlfile
     import openpyxl
+    from programme import installation
     cible.parent.mkdir(parents=True, exist_ok=True)
     sources = [(RACINE / "modeles" / "__init__.py", "modeles/__init__.py")]
     with zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("__main__.py", PRINCIPAL)
         for dossier in ("programme", "modeles/generateur", "interface"):
             sources += _fichiers(RACINE / dossier, RACINE)
+        sources += [(RACINE / nom, nom) for nom, _titre in installation.GUIDES.values()]
         z.writestr("programme/edition.json", json.dumps(edition()))
         for mod in (openpyxl, et_xmlfile):
             base = Path(mod.__file__).parent
@@ -233,63 +206,6 @@ def licences(cible):
         corps = "\n\n".join(Path(dist.locate_file(f)).read_text(encoding="utf-8", errors="replace") for f in textes)
         (cible / f"{paquet}.txt").write_text(f"{paquet} {dist.version}\n\n{corps or dist.metadata.get('License', '')}",
                                              encoding="utf-8")
-
-
-def guide_pdf(source, cible, titre):
-    """Petit rendu Markdown → PDF (titres, paragraphes, listes, code) avec le générateur maison."""
-    from programme import pdf
-    doc = pdf.Document(titre)
-    y = None
-    marge, largeur = pdf.MARGE, pdf.LARGEUR - 2 * pdf.MARGE
-
-    def nouvelle_page():
-        doc.page()
-        doc.rect(0, 0, pdf.LARGEUR, 46, fond="#1f5f99", trait=None)
-        doc.texte(marge, 28, titre, 15, gras=True, couleur="#ffffff")
-        return 66
-
-    # Créer la première page avant de traiter les titres et les lignes vides.
-    # Sans cela, un guide qui commence par un titre Markdown appelle doc.texte
-    # avec une coordonnée définie mais sans page PDF ouverte.
-    y = nouvelle_page()
-
-    def ecrire(texte, taille=9, gras=False, retrait=0, couleur="#1c2430", interligne=1.35, marque=""):
-        nonlocal y
-        for i, ligne in enumerate(pdf.couper(texte, taille, largeur - retrait - (8 if gras else 0), 999)):
-            if y is None or y > pdf.HAUTEUR - 30:
-                y = nouvelle_page()
-            if i == 0 and marque:
-                doc.texte(marge + 2, y, marque, taille)
-            doc.texte(marge + retrait, y, ligne, taille, gras=gras, couleur=couleur)
-            y += taille * interligne
-
-    code = False
-    for brut in source.read_text(encoding="utf-8").splitlines():
-        ligne = brut.rstrip()
-        if ligne.startswith("```"):
-            code = not code
-            continue
-        if code:
-            ecrire(ligne or " ", 8, retrait=10, couleur="#444444")
-            continue
-        texte = re.sub(r"\*\*(.+?)\*\*|`(.+?)`|\[(.+?)\]\(.+?\)", lambda m: next(g for g in m.groups() if g), ligne)
-        if not texte.strip():
-            y = (y or 66) + 4
-        elif texte.startswith("# "):
-            continue  # le titre est dans le bandeau
-        elif texte.startswith("## "):
-            y = (y or 66) + 6
-            if y > pdf.HAUTEUR - 70:
-                y = None
-            ecrire(texte[3:], 11.5, gras=True, couleur="#1f5f99")
-        elif texte.startswith("### "):
-            ecrire(texte[4:], 10, gras=True)
-        elif re.match(r"^\s*([-*]|\d+\.)\s", texte):
-            puce = re.match(r"^\s*([-*]|\d+\.)\s+", texte)
-            ecrire(texte[puce.end():], retrait=14, marque="•" if puce.group(1) in "-*" else puce.group(1))
-        else:
-            ecrire(texte)
-    cible.write_bytes(doc.octets())
 
 
 def construire_executable(pyz, cible):
@@ -392,9 +308,9 @@ def embarquer_pythons(archives, logiciel):
     return faits
 
 
-def construire(inventaire, vers, executable=False, pythons=None):
+def construire(inventaire, vers, executable=False, pythons=None, systemes=("Mac", "Windows", "Linux")):
     """La page d'entrée et un dossier par pièce à la racine ; tout le reste dans le sous-dossier du logiciel."""
-    from programme import excel, fichiers, lecture, pdf
+    from programme import excel, fichiers, installation, lecture, pdf
     from programme.application import consulter
     racine = Path(vers)
     if racine.exists() and any(racine.iterdir()):
@@ -416,10 +332,9 @@ def construire(inventaire, vers, executable=False, pythons=None):
     _lot, r = consulter(vers)
     pyz = construire_pyz(vers / "logiciel" / "cryotheque.pyz")
     licences(vers / "logiciel" / "LICENCES")
-    lanceurs(vers, langue)
-    guide_pdf(RACINE / "docs" / "GUIDE.md", vers / "LISEZ-MOI.pdf", "Cryothèque — mode d'emploi")
-    guide_pdf(RACINE / "docs" / "GUIDE-en.md", vers / "READ-ME.pdf", "Cryothèque — user guide")
-    shutil.copy(RACINE / "docs" / "LIRE_MOI_IA.md", vers / "LIRE_MOI_IA.md")
+    depannage(vers)
+    installation.poser_lanceurs(racine, vers, langue, systemes)
+    installation.poser_guides(vers)
     pdf.ecrire(vers, r.apres)
     if pythons:
         embarquer_pythons(pythons, vers / "logiciel")

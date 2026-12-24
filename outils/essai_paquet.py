@@ -23,10 +23,11 @@ def extraire(archive, vers):
 
 
 def commande(logiciel):
+    lanceurs = next(logiciel.parent.glob("Open Cryoth*"))
     if sys.platform == "win32":
-        return ["cscript", "//Nologo", str(logiciel / "Cryothèque (Windows).vbs")]
+        return ["cscript", "//Nologo", str(lanceurs / "Cryothèque (Windows).vbs")]
     if sys.platform == "darwin":
-        return [str(logiciel / "Cryothèque.app" / "Contents" / "MacOS" / "Cryotheque")]
+        return [str(lanceurs / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque")]
     return ["sh", str(logiciel / "logiciel" / "depannage" / "Ouvrir Cryothèque (Linux).sh"), "--fenetre"]
 
 
