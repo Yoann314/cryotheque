@@ -14,7 +14,7 @@ from pathlib import Path
 
 from modeles.generateur.ecriture import mise_en_page
 
-from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mise_a_jour, mouvements, mcp, pdf,
+from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mise_a_jour, mouvements, noms_reseau, mcp, pdf,
                placement, pont_labguru, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tournee, tri)
 from .erreurs import Erreur
 
@@ -837,6 +837,10 @@ def main(argv=None):
             # Windows écrit sinon les accents dans un autre codage quand un script ou une IA lit la sortie.
             getattr(sys, flux).reconfigure(encoding="utf-8")
     a = analyseur().parse_args(argv)
+    if hasattr(a, "dossier"):
+        a.dossier = noms_reseau.preparer(a.dossier, sys.argv[0])
+    else:
+        noms_reseau.preparer(os.environ.get("CRYOTHEQUE_DOSSIER") or ".", sys.argv[0])
     try:
         return lancer(a)
     except Exception as e:

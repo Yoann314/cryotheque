@@ -93,7 +93,7 @@ It has passed the automatic tests but has not been tried out for long.
 The program is not signed yet, so your system does not know its author.
 
 - **Mac:** open **System Settings › Privacy & Security** and choose **Open Anyway**. If the app then says it cannot
-  find the software, move it to another folder in Finder and move it back.
+  find the software, or that “python3.14” was not opened, see **First launch** in `READ-ME.pdf`: one command, once per folder.
 - **Windows:** if a security warning appears, choose to open the file. Some institutions block `.vbs` files.
 - **Linux:** right-click the file and choose **Run as a Program** or **Allow Launching**.
 - **Still stuck?** The folder `Cryothèque (software)/logiciel/depannage` holds launchers that show the error message. Copy it into an

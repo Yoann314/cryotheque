@@ -16,11 +16,12 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import lecture, sauvegarde, stockage
+from . import lecture, noms_reseau, sauvegarde, stockage
 from .erreurs import Erreur
 
 DOSSIER_PERSONNEL = ".cryotheque"   # dans le dossier de la personne : chaque ordinateur a ses propres chemins
@@ -92,6 +93,7 @@ class Copies:
     def __init__(self, dossier, seul=None, partage=False):
         self.racine = Path(dossier).resolve()
         self.source = lecture.dossier_inventaire(self.racine)
+        noms_reseau.preparer(self.reglages().get("dossier"))
         self.seul = seul or contextlib.nullcontext()    # passe après les demandes en cours de l'interface
         self.raison = "demo" if sys.platform == "emscripten" else "partage" if partage else None
         self.verrou = threading.Lock()
@@ -109,20 +111,26 @@ class Copies:
             return {}
         return lus if isinstance(lus, dict) else {}
 
+    @property
+    def cle(self):
+        """Le chemin de l'inventaire, écrit comme la première fois : un accent codé autrement ne perd pas les réglages."""
+        ancienne = unicodedata.normalize("NFD", str(self.source))
+        return ancienne if ancienne in self._tous() else str(self.source)
+
     def reglages(self):
-        lus = self._tous().get(str(self.source))
+        lus = self._tous().get(self.cle)
         return lus if isinstance(lus, dict) else {}
 
     def regler(self, **changements):
         base = dossier_personnel()
         temporaire = base / f".{REGLAGES}.{os.getpid()}.tmp"
-        temporaire.write_text(json.dumps({**self._tous(), str(self.source): {**self.reglages(), **changements}},
+        temporaire.write_text(json.dumps({**self._tous(), self.cle: {**self.reglages(), **changements}},
                                          ensure_ascii=False, indent=1), encoding="utf-8")
         stockage.remplacer(temporaire, base / REGLAGES)
 
     def rangement(self, dossier=None):
         """Un sous-dossier par inventaire : deux copies du même labo ne se mélangent jamais."""
-        marque = hashlib.sha256(str(self.source).encode()).hexdigest()[:6]
+        marque = hashlib.sha256(self.cle.encode()).hexdigest()[:6]
         return Path(dossier or self.reglages()["dossier"]) / f"Cryotheque {marque}"
 
     def archives(self):
@@ -202,7 +210,7 @@ class Copies:
         return arrivee
 
     def choisir(self, dossier):
-        dossier = Path(str(dossier).strip().strip('"')).expanduser()
+        dossier = noms_reseau.preparer(Path(str(dossier).strip().strip('"')).expanduser())
         if not dossier.is_absolute() or not dossier.is_dir():
             raise Erreur("INTROUVABLE", "Ce dossier n'existe pas sur cet ordinateur.")
         dossier = dossier.resolve()

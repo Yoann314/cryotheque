@@ -32,7 +32,7 @@ These actions have different effects: **Back up** by copying the complete invent
 
 ### First launch
 
-The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Open Cryothèque**, move it to another folder in Finder, then move it back: macOS isolates it until it has been moved by hand. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
+The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Open Cryothèque**, or if macOS says “python3.14” was not opened, the whole folder carries the download mark. If you trust this folder, remove the mark once for the whole team: open Terminal, type `xattr -dr com.apple.quarantine ` (with a trailing space), drag the Cryothèque folder into the window, then press Return. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
 
 On first launch, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
 

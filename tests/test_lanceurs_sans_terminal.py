@@ -62,6 +62,24 @@ class Lanceurs(unittest.TestCase):
                        env=self.env, check=True, timeout=20)
         self.attendu()
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS requis")
+    def test_python_garde_sur_ce_mac(self):
+        """Le Python du serveur n'est plus lancé dès que sa copie locale est complète."""
+        self.faux_python("mac")
+        for source in (self.vers / "logiciel" / "python").iterdir():
+            python = source / "bin" / "python3.14"
+            etat = python.stat()
+            local = Path(self.temporaire.name).resolve() / "Library" / "Caches" / "Cryotheque" / \
+                f"python-{int(etat.st_mtime)}-{etat.st_size}"
+            shutil.copytree(source, local, dirs_exist_ok=True)
+            (local / "complet").write_text("1", encoding="utf-8")
+            python.write_text("#!/bin/sh\nexit 9\n" + "#" * (etat.st_size - 17), encoding="utf-8")
+            os.utime(python, (etat.st_mtime, etat.st_mtime))
+        self.env["HOME"] = str(Path(self.temporaire.name).resolve())
+        subprocess.run([str(self.dossier / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque")],
+                       env=self.env, check=True, timeout=20)
+        self.attendu()
+
     def test_seuls_dans_leur_dossier(self):
         self.assertEqual(self.dossier, self.vers.parent / "Ouvrir Cryothèque")
         self.assertEqual({x.name for x in self.dossier.iterdir()}, set(installation.LANCEURS.values()))

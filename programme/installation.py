@@ -22,11 +22,17 @@ MESSAGES = {
     "fr": dict(DEMARRE="Démarrage… Depuis un dossier du serveur, cela peut prendre une minute.",
                ABSENT="Aucun Python utilisable sur cet ordinateur. Voir LISEZ-MOI.pdf.",
                SEPARE="Laissez ce lanceur dans son dossier « Ouvrir Cryothèque » : il ne trouve plus le logiciel. Pour "
-                      "l'ouvrir d'ailleurs, créez un raccourci. S'il y est déjà, voir « Premier lancement » dans LISEZ-MOI.pdf."),
+                      "l'ouvrir d'ailleurs, créez un raccourci. S'il y est déjà, voir « Premier lancement » dans LISEZ-MOI.pdf.",
+               QUARANTAINE="Ce logiciel vient d'internet : macOS bloque le Python livré avec lui. Il n'est pas signé par Apple. "
+                           "L'autoriser, si vous faites confiance à ce dossier ? Seul ce logiciel est concerné.",
+               AUTORISER="Autoriser", ANNULER="Annuler"),
     "en": dict(DEMARRE="Starting… From a server folder, this can take a minute.",
                ABSENT="No usable Python on this computer. See READ-ME.pdf.",
                SEPARE="Keep this launcher in its “Open Cryothèque” folder: it cannot find the software. To open it from "
-                      "elsewhere, create a shortcut. If it is already there, see First launch in READ-ME.pdf."),
+                      "elsewhere, create a shortcut. If it is already there, see First launch in READ-ME.pdf.",
+               QUARANTAINE="This software came from the internet: macOS blocks the Python supplied with it. It is not signed by Apple. "
+                           "Allow it, if you trust this folder? Only this software is affected.",
+               AUTORISER="Allow", ANNULER="Cancel"),
 }
 GUIDES = {"LISEZ-MOI.pdf": ("docs/GUIDE.md", "Cryothèque — mode d'emploi"),
           "READ-ME.pdf": ("docs/GUIDE-en.md", "Cryothèque — user guide"),

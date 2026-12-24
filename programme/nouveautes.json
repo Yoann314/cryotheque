@@ -3,6 +3,14 @@
   "version": "",
   "notes": [
    {
+    "fr": "Mac et serveur : Cryothèque s'ouvre même si macOS l'a isolée, et propose d'autoriser le Python livré. Les noms accentués du serveur sont retrouvés, et les ouvertures suivantes sont plus rapides.",
+    "en": "Mac and server: Cryothèque opens even when macOS has isolated it, and offers to allow the supplied Python. Accented names on the server are found, and later openings are faster.",
+    "de": "Mac und Server: Cryothèque öffnet sich auch, wenn macOS es isoliert hat, und bietet an, das mitgelieferte Python zuzulassen. Namen mit Akzenten auf dem Server werden gefunden, spätere Starts sind schneller.",
+    "es": "Mac y servidor: Cryothèque se abre aunque macOS la haya aislado y propone autorizar el Python incluido. Se encuentran los nombres con acentos del servidor y las siguientes aperturas son más rápidas.",
+    "zh": "Mac 与服务器：即使被 macOS 隔离，Cryothèque 也能打开，并会询问是否允许随附的 Python。可正确找到服务器上带重音符号的名称，之后的启动更快。",
+    "ko": "Mac 및 서버: macOS가 격리해도 Cryothèque가 열리며, 함께 제공된 Python을 허용할지 묻습니다. 서버의 악센트가 있는 이름을 찾고, 이후 실행이 더 빨라집니다."
+   },
+   {
     "fr": "Excel : chaque tube est un carré de la couleur de son bouchon. Les petits tubes d'un Falcon se lisent un par un, et une « Liste des tubes » se filtre. Vos classeurs sont refaits à l'ouverture, les anciens sont gardés.",
     "en": "Excel: each tube is a square in the colour of its cap. The small tubes in a Falcon can be read one by one, and a “Tube list” can be filtered. Your workbooks are redrawn on opening and the former ones are kept.",
     "de": "Excel: Jedes Röhrchen ist ein Quadrat in der Farbe seines Deckels. Die kleinen Röhrchen eines Falcons sind einzeln lesbar, und eine „Röhrchenliste“ lässt sich filtern. Ihre Arbeitsmappen werden beim Öffnen neu gezeichnet, die alten bleiben erhalten.",
@@ -121,14 +129,6 @@
     "es": "Más ligero: la vista 3D no calcula nada cuando nadie la toca.",
     "zh": "更省资源：无人操作时，3D 视图不再进行计算。",
     "ko": "더 가벼움: 아무도 조작하지 않으면 3D 화면은 계산을 멈춥니다."
-   },
-   {
-    "fr": "Le laboratoire d'essai a une cuve d'azote avec six canisters.",
-    "en": "The trial lab has a nitrogen tank with six canisters.",
-    "de": "Das Testlabor hat einen Stickstofftank mit sechs Kanistern.",
-    "es": "El laboratorio de prueba tiene un tanque de nitrógeno con seis canastillas.",
-    "zh": "试用实验室包含一个装有六个提筒的液氮罐。",
-    "ko": "시험용 실험실에 캐니스터 6개가 든 질소 탱크가 있습니다."
    },
    {
     "fr": "Téléphone : la 3D prend dix fois moins de mémoire, la page ne se ferme plus toute seule.",

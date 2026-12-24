@@ -20,7 +20,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, avis, copies, installation, labguru, lecture, mise_a_jour, ressources, stockage, telephone, tournee
+from . import api, application, avis, copies, installation, labguru, lecture, mise_a_jour, noms_reseau, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -612,6 +612,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
     serveur.maj.au_demarrage()
     serveur.copie.au_demarrage()
+    noms_reseau.garder_python_ensuite()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:

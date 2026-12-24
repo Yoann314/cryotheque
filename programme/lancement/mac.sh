@@ -3,9 +3,18 @@
 # Le programme part en arrière-plan ; il montre lui-même ses erreurs dans une boîte de dialogue.
 BASE=$(cd "$(dirname "$0")/../../.." && pwd)
 ICI=
-for D in "$BASE/../@LOGICIEL@" "$BASE" "$BASE/.." "$BASE"/../*; do
-    [ -f "$D/logiciel/cryotheque.pyz" ] && ICI=$(cd "$D" && pwd) && break
-done
+chercher() {
+    for D in "$1/../@LOGICIEL@" "$1" "$1/.." "$1"/../*; do
+        [ -f "$D/logiciel/cryotheque.pyz" ] && ICI=$(cd "$D" && pwd) && return
+    done
+}
+chercher "$BASE"
+# Après un téléchargement, macOS ouvre l'application depuis une copie isolée, sans ses voisins : mount dit d'où elle vient.
+case "$ICI$BASE" in */AppTranslocation/*)
+    VRAI=$(/sbin/mount | /usr/bin/sed -n 's#^\(/.*\) on [^ ]*/AppTranslocation/'"$(echo "$BASE" | /usr/bin/sed 's#.*/AppTranslocation/\([^/]*\).*#\1#')"'.*#\1#p' | /usr/bin/head -1)
+    case "$VRAI" in *.app) VRAI=$(dirname "$VRAI") ;; esac
+    [ -n "$VRAI" ] && chercher "$VRAI" ;;
+esac
 PYZ="$ICI/logiciel/cryotheque.pyz"
 dire() {
     /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {"OK"} default button 1' -e 'end run' "$1" >/dev/null 2>&1
@@ -23,6 +32,15 @@ lancer() {
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; *) ARCH=x86_64 ;; esac
 PY="$ICI/logiciel/python/mac-$ARCH/bin/python3.14"
 if [ -f "$PY" ]; then
+    # Python déjà copié sur ce Mac par le programme : bien plus rapide qu'à travers le réseau.
+    LOCAL="$HOME/Library/Caches/Cryotheque/python-$(/usr/bin/stat -f '%m-%z' "$PY")"
+    [ -f "$LOCAL/complet" ] && [ -x "$LOCAL/bin/python3.14" ] && lancer "$LOCAL/bin/python3.14" -I "$PYZ"
+    # Téléchargé par un navigateur, il serait refusé sans explication : on demande, une fois pour toute l'équipe.
+    if /usr/bin/xattr -p com.apple.quarantine "$PY" "${PY%/bin/*}"/lib/python3.14/lib-dynload/zlib*.so 2>/dev/null | /usr/bin/grep -q .; then
+        /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {item 2 of a, item 3 of a} default button 2 cancel button 1' -e 'end run' "@QUARANTAINE@" "@ANNULER@" "@AUTORISER@" >/dev/null 2>&1 || exit 0
+        /usr/bin/find "$ICI/logiciel/python/mac-$ARCH" -type f \( -path '*/bin/*' -o -name '*.dylib' -o -name '*.so' \) -exec /usr/bin/xattr -d com.apple.quarantine {} + 2>/dev/null
+        /usr/bin/xattr -dr com.apple.quarantine "${VRAI:-$BASE}"/Cryoth*.app 2>/dev/null
+    fi
     [ -x "$PY" ] || chmod +x "$PY" 2>/dev/null
     lancer "$PY" -I "$PYZ"
 fi

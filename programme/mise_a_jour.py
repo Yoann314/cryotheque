@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import __version__, ressources, stockage
+from . import __version__, noms_reseau, ressources, stockage
 from .erreurs import Erreur
 
 DEPOT = "https://github.com/Yoann314/cryotheque/releases/download/"
@@ -164,7 +164,7 @@ def telecharger(fiche, cible, avancer=lambda part: None):
 
 
 def commande(pyz, dossier, *suite):
-    return [sys.executable, "-I", str(pyz), "-d", str(dossier), "ouvrir", *suite]
+    return [sys.executable, "-I", str(noms_reseau.natif(pyz)), "-d", str(noms_reseau.natif(dossier)), "ouvrir", *suite]
 
 
 def essayer(pyz, dossier, refus="La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée."):
@@ -192,7 +192,7 @@ class Suivi:
     def __init__(self, dossier, auteur=""):
         archive = ressources.archive()
         self.dossier, self.auteur = Path(dossier), auteur
-        self.pyz = Path(archive).resolve() if archive and Path(archive).name == PROGRAMME else None
+        self.pyz = noms_reseau.lisible(Path(archive).resolve()) if archive and Path(archive).name == PROGRAMME else None
         self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
         self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")
         self.verrou = threading.Lock()
