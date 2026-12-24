@@ -27,7 +27,7 @@ These actions have different effects: **Back up** by copying the complete invent
    - Mac: `Cryothèque (Mac).app`;
    - Windows: `Cryothèque (Windows).vbs`;
    - Linux: `Cryothèque (Linux).desktop` (right-click, then **Run as a Program** if double-clicking shows text).
-3. Cryothèque opens in its own window if Edge, Chrome or a similar browser is present, otherwise in a tab of your usual browser. No terminal appears. From a server folder, starting can take a minute. Close the window to stop the program.
+3. Cryothèque opens in its own window if Edge, Chrome or a similar browser is present, otherwise in a tab of your usual browser. No terminal appears. The very first opening from a server can take a few minutes: a message says so. Later openings, and those of colleagues, are much faster. Close the window to stop the program.
 4. To open it from your desktop, create a shortcut (Mac: an alias) of the launcher. The launcher itself stays in its folder.
 
 ### First launch

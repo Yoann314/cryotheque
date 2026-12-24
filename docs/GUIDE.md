@@ -29,7 +29,7 @@ Ces actions ont des effets différents : **Sauvegarder** copie le dossier d'inve
    - Mac : `Cryothèque (Mac).app` ;
    - Windows : `Cryothèque (Windows).vbs` ;
    - Linux : `Cryothèque (Linux).desktop` (clic droit, puis **Exécuter comme un programme** si le double-clic affiche du texte).
-3. Cryothèque s'ouvre dans sa propre fenêtre si Edge, Chrome ou un navigateur proche est présent, sinon dans un onglet du navigateur habituel. Aucun terminal n'apparaît. Depuis un dossier du serveur, le démarrage peut prendre une minute. Fermez la fenêtre pour arrêter le programme.
+3. Cryothèque s'ouvre dans sa propre fenêtre si Edge, Chrome ou un navigateur proche est présent, sinon dans un onglet du navigateur habituel. Aucun terminal n'apparaît. La toute première ouverture depuis un serveur peut prendre quelques minutes : un message l'indique. Les suivantes, et celles des collègues, sont bien plus rapides. Fermez la fenêtre pour arrêter le programme.
 4. Pour l'ouvrir depuis le bureau, créez un raccourci (Mac : un alias) du lanceur. Le lanceur lui-même reste dans son dossier.
 
 ### Premier lancement

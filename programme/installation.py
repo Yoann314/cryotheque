@@ -19,14 +19,18 @@ DOSSIER = {"fr": "Ouvrir Cryothèque", "en": "Open Cryothèque"}
 LANCEURS = {"Mac": "Cryothèque (Mac).app", "Windows": "Cryothèque (Windows).vbs", "Linux": "Cryothèque (Linux).desktop"}
 ANCIENS = dict(LANCEURS, Mac="Cryothèque.app")      # posés à côté des classeurs jusqu'à la version 0.4
 MESSAGES = {
-    "fr": dict(DEMARRE="Démarrage… Depuis un dossier du serveur, cela peut prendre une minute.",
+    "fr": dict(DEMARRE="Cryothèque démarre… La première fois, depuis un serveur, cela peut prendre quelques minutes. "
+                       "Elle s'ouvrira dans votre navigateur ; ce message disparaîtra tout seul.",
+               ECHEC="Cryothèque ne s'est pas ouverte. Montrez ce message à la personne qui l'a installée :",
                ABSENT="Aucun Python utilisable sur cet ordinateur. Voir LISEZ-MOI.pdf.",
                SEPARE="Laissez ce lanceur dans son dossier « Ouvrir Cryothèque » : il ne trouve plus le logiciel. Pour "
                       "l'ouvrir d'ailleurs, créez un raccourci. S'il y est déjà, voir « Premier lancement » dans LISEZ-MOI.pdf.",
                QUARANTAINE="Ce logiciel vient d'internet : macOS bloque le Python livré avec lui. Il n'est pas signé par Apple. "
                            "L'autoriser, si vous faites confiance à ce dossier ? Seul ce logiciel est concerné.",
                AUTORISER="Autoriser", ANNULER="Annuler"),
-    "en": dict(DEMARRE="Starting… From a server folder, this can take a minute.",
+    "en": dict(DEMARRE="Cryothèque is starting… The first time, from a server, this can take a few minutes. "
+                       "It will open in your browser; this message goes away by itself.",
+               ECHEC="Cryothèque did not open. Show this message to the person who installed it:",
                ABSENT="No usable Python on this computer. See READ-ME.pdf.",
                SEPARE="Keep this launcher in its “Open Cryothèque” folder: it cannot find the software. To open it from "
                       "elsewhere, create a shortcut. If it is already there, see First launch in READ-ME.pdf.",

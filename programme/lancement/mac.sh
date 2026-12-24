@@ -24,16 +24,42 @@ if [ -z "$ICI" ]; then
     exit 1
 fi
 lancer() {
-    /usr/bin/osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Cryothèque"' -e 'end run' "@DEMARRE@" >/dev/null 2>&1 &
+    JOURNAL="${TMPDIR:-/tmp}/cryotheque.log"
     # Pas de nohup : sans terminal, celui du Mac refuse de démarrer.
-    (trap '' HUP; exec "$@" -d "$ICI" ouvrir --arret-auto --fenetre) </dev/null >"${TMPDIR:-/tmp}/cryotheque.log" 2>&1 &
+    (trap '' HUP; exec "$@" -d "$ICI" ouvrir --arret-auto --fenetre) </dev/null >"$JOURNAL" 2>&1 &
+    PROGRAMME=$!
+    # On reste là jusqu'à l'ouverture : un message le dit si c'est long, et un second double-clic ne relance rien.
+    TOURS=0; MESSAGE=
+    while ! /usr/bin/grep -q 'http://127' "$JOURNAL" && kill -0 "$PROGRAMME" 2>/dev/null; do
+        TOURS=$((TOURS + 1))
+        if [ "$TOURS" = 10 ]; then
+            /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {"OK"} default button 1 giving up after 900' -e 'end run' "@DEMARRE@" >/dev/null 2>&1 &
+            MESSAGE=$!
+        fi
+        sleep 0.3
+    done
+    [ -n "$MESSAGE" ] && kill "$MESSAGE" 2>/dev/null
+    # Arrêt avant l'ouverture : le programme montre ses propres erreurs, pas celles de Python lui-même.
+    if ! /usr/bin/grep -qE 'http://127|^Erreur |programme/cli' "$JOURNAL"; then
+        dire "@ECHEC@
+
+$(/usr/bin/tail -3 "$JOURNAL" | /usr/bin/cut -c1-400)"
+    fi
     exit 0
 }
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; *) ARCH=x86_64 ;; esac
 PY="$ICI/logiciel/python/mac-$ARCH/bin/python3.14"
 if [ -f "$PY" ]; then
     # Python déjà copié sur ce Mac par le programme : bien plus rapide qu'à travers le réseau.
-    LOCAL="$HOME/Library/Caches/Cryotheque/python-$(/usr/bin/stat -f '%m-%z' "$PY")"
+    CLE=$(/usr/bin/stat -f '%m-%z' "$PY")
+    LOCAL="$HOME/Library/Caches/Cryotheque/python-$CLE"
+    # Un collègue l'a déjà ouvert : tout Python tient dans un seul fichier, copié en quelques secondes.
+    ARCHIVE="$ICI/logiciel/python/mac-$ARCH-$CLE.tgz"
+    if [ ! -f "$LOCAL/complet" ] && [ -f "$ARCHIVE" ]; then
+        mkdir -p "$LOCAL.$$.tmp" && /usr/bin/tar -xzf "$ARCHIVE" -C "$LOCAL.$$.tmp" 2>/dev/null &&
+            rm -rf "$LOCAL" && mv "$LOCAL.$$.tmp" "$LOCAL"
+        rm -rf "$LOCAL.$$.tmp"
+    fi
     [ -f "$LOCAL/complet" ] && [ -x "$LOCAL/bin/python3.14" ] && lancer "$LOCAL/bin/python3.14" -I "$PYZ"
     # Téléchargé par un navigateur, il serait refusé sans explication : on demande, une fois pour toute l'équipe.
     if /usr/bin/xattr -p com.apple.quarantine "$PY" "${PY%/bin/*}"/lib/python3.14/lib-dynload/zlib*.so 2>/dev/null | /usr/bin/grep -q .; then

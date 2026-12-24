@@ -15,7 +15,9 @@ import socket
 import ssl
 import threading
 import time
+import urllib.request
 import webbrowser
+from pathlib import Path
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -573,9 +575,51 @@ def entretenir(dossier, auteur):
     pyz = mise_a_jour.Suivi(dossier).pyz
     if pyz:
         installation.entretenir(pyz)
+    noms_reseau.garder_python_ensuite(attendre=True)
+
+
+def _ouvertes():
+    return copies.dossier_personnel() / "ouvertes.json"
+
+
+def deja_ouverte(dossier):
+    """Adresse de Cryothèque si elle est déjà ouverte sur cet inventaire et cet ordinateur, sinon None."""
+    try:
+        adresse = json.loads(_ouvertes().read_text(encoding="utf-8")).get(str(Path(dossier).resolve()))
+        if not re.fullmatch(r"http://127\.0\.0\.1:\d+/", adresse or ""):
+            return None
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with direct.open(adresse, timeout=5) as r:
+            return adresse if b"Cryoth" in r.read() else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def noter_ouverte(dossier, adresse):
+    try:
+        try:
+            lues = json.loads(_ouvertes().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lues = {}
+        lues = {d: a for d, a in (lues.items() if isinstance(lues, dict) else ()) if a != adresse}
+        _ouvertes().write_text(json.dumps({**lues, str(Path(dossier).resolve()): adresse}, ensure_ascii=False),
+                               encoding="utf-8")
+    except OSError:
+        pass            # sans cette note, un second double-clic ouvre un second programme, comme avant
+
+
+def _montrer(adresse, fenetre):
+    if not (fenetre and fenetre_application(adresse)):
+        webbrowser.open(adresse)
 
 
 def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=False, essai=False):
+    if fenetre and navigateur and not (port or essai):
+        adresse = deja_ouverte(dossier)
+        if adresse:
+            print(f"Cryothèque est déjà ouverte : {adresse}", flush=True)
+            _montrer(adresse, fenetre)
+            return
     print("Lecture de l'inventaire…", flush=True)
     lire = lambda: api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
     lire() if essai else stockage.avec_reprise(dossier, auteur, lire)
@@ -606,8 +650,8 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
     print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
           else "Laissez cette fenêtre ouverte. Pour quitter : Ctrl + C.", flush=True)
     if navigateur:
-        if not (fenetre and fenetre_application(adresse)):
-            webbrowser.open(adresse)
+        _montrer(adresse, fenetre)
+    noter_ouverte(dossier, adresse)
     if arret_auto:
         threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
     serveur.maj.au_demarrage()

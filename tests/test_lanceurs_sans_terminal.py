@@ -11,10 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 from outils import construire
-from programme import cli, fenetre, initialisation, installation
+from programme import cli, fenetre, initialisation, installation, noms_reseau, serveur
 from programme.erreurs import Erreur
 
-FAUX_PYTHON = '#!/bin/sh\nprintf "%s\\n" "$@" > "$TRACE_LANCEUR.tmp"\nmv "$TRACE_LANCEUR.tmp" "$TRACE_LANCEUR"\n'
+FAUX_PYTHON = '#!/bin/sh\nprintf "%s\\n" "$@" > "$TRACE_LANCEUR.tmp"\nmv "$TRACE_LANCEUR.tmp" "$TRACE_LANCEUR"\necho http://127.0.0.1:1/\n'
 
 
 class Lanceurs(unittest.TestCase):
@@ -71,8 +71,11 @@ class Lanceurs(unittest.TestCase):
             etat = python.stat()
             local = Path(self.temporaire.name).resolve() / "Library" / "Caches" / "Cryotheque" / \
                 f"python-{int(etat.st_mtime)}-{etat.st_size}"
-            shutil.copytree(source, local, dirs_exist_ok=True)
-            (local / "complet").write_text("1", encoding="utf-8")
+            # Archive posée sur le serveur par le premier collègue ; ce Mac n'a encore rien.
+            copie = Path(self.temporaire.name) / f"copie-{source.name}"
+            shutil.copytree(source, copie)
+            (copie / "complet").write_text("1", encoding="utf-8")
+            noms_reseau.partager_python(source, local.name.removeprefix("python-"), copie)
             python.write_text("#!/bin/sh\nexit 9\n" + "#" * (etat.st_size - 17), encoding="utf-8")
             os.utime(python, (etat.st_mtime, etat.st_mtime))
         self.env["HOME"] = str(Path(self.temporaire.name).resolve())
@@ -155,6 +158,23 @@ class InstallationExistante(unittest.TestCase):
         (self.logiciel / "Cryothèque (Windows).vbs").unlink()
         installation.entretenir(self.pyz)
         self.assertFalse((self.equipe / "Ouvrir Cryothèque").exists())
+
+
+class DejaOuverte(unittest.TestCase):
+    def test_second_double_clic(self):
+        """Le second double-clic montre la fenêtre déjà ouverte, sans démarrer un second programme."""
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(serveur, "_ouvertes", return_value=Path(t) / "o.json"):
+            self.assertIsNone(serveur.deja_ouverte(t))
+            serveur.noter_ouverte(Path(t) / "autre", "http://127.0.0.1:8765/")
+            serveur.noter_ouverte(t, "http://127.0.0.1:8765/")
+            self.assertIsNone(serveur.deja_ouverte(Path(t) / "autre"))      # ce port sert maintenant un autre inventaire
+            reponse = mock.MagicMock()
+            reponse.__enter__.return_value.read.return_value = "<title>Cryothèque".encode()
+            with mock.patch.object(serveur.urllib.request.OpenerDirector, "open", return_value=reponse), \
+                    mock.patch.object(serveur, "_montrer") as montrer, mock.patch.object(serveur, "creer") as creer:
+                serveur.ouvrir(t, "a", arret_auto=True, fenetre=True)
+                montrer.assert_called_once_with("http://127.0.0.1:8765/", True)
+                creer.assert_not_called()
 
 
 class Fenetre(unittest.TestCase):

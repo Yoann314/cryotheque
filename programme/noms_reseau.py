@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -196,8 +197,10 @@ def garder_python(executable=None, cache=None):
     if _bloque(source) or any(_bloque(f) for f in base.glob("lib/python3*/lib-dynload/zlib*.so")):
         return None         # la copie garderait la marque : macOS refuserait ses modules un par un
     etat = source.stat()
-    cible = cache / f"python-{int(etat.st_mtime)}-{etat.st_size}"
+    cle = f"{int(etat.st_mtime)}-{etat.st_size}"
+    cible = cache / f"python-{cle}"
     if (cible / "complet").exists():
+        partager_python(base, cle, cible)
         return cible
     cache.mkdir(parents=True, exist_ok=True)
     provisoire = cache / f"{cible.name}.{os.getpid()}.tmp"
@@ -221,12 +224,33 @@ def garder_python(executable=None, cache=None):
         for vieux in cache.glob("python-*"):
             if vieux != cible and not vieux.name.endswith(".tmp"):
                 shutil.rmtree(vieux, ignore_errors=True)
+        partager_python(base, cle, cible)
         return cible
     finally:
         shutil.rmtree(provisoire, ignore_errors=True)
 
 
-def garder_python_ensuite(delai=15):
+def partager_python(base, cle, local):
+    """Pose à côté du Python du serveur une archive de la copie : la première ouverture d'un collègue lit un seul
+    fichier au lieu de centaines."""
+    archive = base.with_name(f"{base.name}-{cle}.tgz")
+    if archive.exists():
+        return
+    provisoire = archive.with_name(f".{archive.name}.{os.getpid()}.tmp")
+    try:
+        with open(provisoire, "wb") as sortie, tarfile.open(fileobj=sortie, mode="w:gz", compresslevel=3) as t:
+            t.add(local, arcname=".")
+        os.replace(provisoire, archive)
+        for vieille in base.parent.glob(f"{base.name}-*.tgz"):
+            if vieille != archive:
+                vieille.unlink(missing_ok=True)
+    except OSError:
+        pass        # serveur plein ou en lecture seule : chacun lira les fichiers un par un, la première fois
+    finally:
+        provisoire.unlink(missing_ok=True)
+
+
+def garder_python_ensuite(delai=5, attendre=False):
     """En arrière-plan, une fois l'inventaire affiché. Sans effet hors d'un serveur ouvert depuis un Mac."""
     if sys.platform != "darwin" or not _racines:
         return
@@ -236,6 +260,8 @@ def garder_python_ensuite(delai=15):
             garder_python()
         except (OSError, subprocess.SubprocessError):
             pass            # disque plein, serveur coupé : on lira encore sur le serveur
+    if attendre:
+        return faire()
     minuteur = threading.Timer(delai, faire)
     minuteur.daemon = True
     minuteur.start()

@@ -7,6 +7,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
 _memoire = None
+_archive_lue = None
 _verrou = threading.Lock()
 
 
@@ -25,8 +26,18 @@ def lire(nom):
     except (FileNotFoundError, NotADirectoryError):
         if not archive():
             raise
-        with zipfile.ZipFile(archive()) as z:
+        z = _lue()
+        with _verrou:
             return z.read(nom)
+
+
+def _lue():
+    """L'archive, lue une seule fois : sur un serveur, la rouvrir pour chaque fichier de la page se voit."""
+    global _archive_lue
+    with _verrou:
+        if _archive_lue is None:
+            _archive_lue = zipfile.ZipFile(io.BytesIO(Path(archive()).read_bytes()))
+    return _archive_lue
 
 
 def figer():
