@@ -125,6 +125,7 @@ class PythonLocal(unittest.TestCase):
         self.assertIsNone(noms_reseau.garder_python("/usr/bin/env" if os.name == "posix" else sys.executable))
 
 
+@unittest.skipIf(os.name == "nt", "Chemins d'un Mac")
 class Montages(unittest.TestCase):
     def test_partage_reconnu(self):
         sortie = ("/dev/disk3s1 on / (apfs, local, journaled)\n"
