@@ -61,6 +61,8 @@ let sceneSalle, sceneBoite, sceneCourante;
 let boitePortee = null, idBoitePortee = null;   // copie 3D de la boîte que l'on porte, dans la scène même
 const copiesEnAttente = new Set();   // copies d'objets lâchés, en attente du serveur
 let objetOriginal = null;             // objets posés d'origine (la pile), cachés pendant qu'on porte leur copie
+let piecePortee = null, pieceVisee = null;   // rack, tiroir, étage ou appareil que l'on porte, et celui qu'il remplacerait
+const piecesCachees = new Set();      // leurs groupes 3D, cachés jusqu'au redessin
 let tubeSurligne = null;                         // Y09 : tube de la ligne choisie dans le mini-tableur
 let idBoiteEnVol = null;                         // boîte restaurée, cachée à sa place tant qu'elle vole
 
@@ -72,11 +74,12 @@ let idBoiteEnVol = null;                         // boîte restaurée, cachée �
 function butBoitePortee() {
   const u = boitePortee.userData;
   const sur = u.sur;
-  if (u.objet && sur?.isObject3D && sur.userData.cible?.type === "plateau_case") {
-    // Objet posé : il flotte au-dessus de son emprise (plusieurs cases pour un gros objet).
-    const dx = (u.objet.largeur - 1) / 2 * PAS_PLACE, dy = (u.objet.profondeur - 1) / 2 * PAS_PLACE;
-    const but = sur.localToWorld(new THREE.Vector3(dx, dy, 0));
-    but.y += 0.18;
+  if (u.vise) return u.vise;         // pièce entière : juste devant celle qu'elle remplacerait
+  if (sur?.isObject3D && sur.userData.cible?.type === "plateau_case") {
+    // Sur une étagère : il flotte au-dessus de son emprise (plusieurs cases pour un gros objet).
+    const { largeur = 1, profondeur = 1 } = u.objet || {};
+    const but = sur.localToWorld(new THREE.Vector3((largeur - 1) / 2 * PAS_PLACE, (profondeur - 1) / 2 * PAS_PLACE, 0));
+    but.y += 0.18 + (u.pied ?? (u.objet ? 0 : u.hauteur / 2));
     return but;
   }
   if (sur?.isObject3D && ["place", "boite"].includes(sur.userData.cible?.type)) {
@@ -107,6 +110,8 @@ const tiroirsSortis = new Set();      // clés des tiroirs ouverts
 let tiroirActuel = null;              // tiroir cadré en gros plan
 let survol = null;
 let objetPosePorte = null;
+let port = null;                      // ce que l'on porte, ou vient de lâcher : {id, avecDessus}
+let portees = new Set();              // boîtes et objets qui voyagent avec lui
 let objetExterne = null;
 let curseur = null;                   // position choisie au clavier dans la boîte
 let vueDessus = false;
@@ -119,6 +124,121 @@ let transitPorte = null;              // objet de l'étagère que l'on porte
 let annulerPort = () => false;        // remplacée par brancher() : lâche l'objet porté sans rien faire
 let horloge = performance.now();
 let enMouvement = false;
+
+// --- Piles : soulever ce qui est dessus -----------------------------------------------------------
+// Un clic sur une boîte ou un objet qui en porte d'autres fait sortir ceux du dessus, en lévitation les uns
+// au-dessus des autres ; un clic sur celui du bas sort toute la pile. On choisit ensuite lequel ouvrir ou bouger.
+
+let levee = null;                     // {rack, base, ids} : la pile soulevée
+const butsLevee = new Map();          // id → {y, z, rang} : où flotte chaque élément, dans le repère de son étagère
+const ESPACE_LEVEE = 0.34;
+
+/** Le corps 3D d'une boîte ou d'un objet posé sur une étagère, avec son appareil. */
+function corpsDe(id) {
+  for (const d of appareils3d.values()) for (const e of d.etages) for (const r of e.racks)
+    if (r.ouvert) { const x = r.tiroirs[0].elements?.get(id); if (x) return { d, e, r, t: r.tiroirs[0], x }; }
+  return null;
+}
+
+function calculerLevee(ici, ids) {
+  const { d, r, t, x: base } = ici, sorti = rackSorti === r.cle, devant = -(r.zBase || 0) / d.k + 0.34;
+  let y = base.niveau || !ids.includes(levee.base) ? base.y + base.hauteur + 0.5 : base.y + 0.3;
+  const niveaux = new Map();   // deux boîtes côte à côte sur un carton restent côte à côte
+  for (const id of ids) { const x = t.elements.get(id); niveaux.set(x.niveau, [...(niveaux.get(x.niveau) || []), id]); }
+  let rang = 0;
+  for (const groupe of niveaux.values()) {
+    for (const id of groupe) {
+      const x = t.elements.get(id);
+      butsLevee.set(id, { y, z: sorti ? x.z : Math.max(x.z, devant + base.profondeur / 2 + (x.z - base.z)), rang });
+    }
+    y += Math.max(...groupe.map((id) => t.elements.get(id).hauteur)) + ESPACE_LEVEE;
+    rang++;
+  }
+  levee.haut = y;
+}
+
+/** Soulève ce qui repose sur `id` (toute la pile s'il est tout en bas). Faux s'il n'y a rien à soulever. */
+function lever(id) {
+  const ici = corpsDe(id);
+  if (!ici || ui.deplacement || aPoser) return false;
+  // Pile déjà soulevée : celui que l'on choisit s'ouvre.
+  if (levee && (levee.base === id || levee.ids.includes(id))) return false;
+  const dessus = Piles.dessus(etat, id).map((x) => x.id).filter((x) => ici.t.elements.has(x));
+  baisser(true);
+  if (!dessus.length) return false;
+  const ids = ici.x.niveau ? dessus : [id, ...dessus];
+  // Quelque chose devant : l'étagère sort d'abord, sinon la pile traverserait ses voisines.
+  const { element } = Piles.trouver(etat, id);
+  const gene = ici.r.reglette && rackSorti !== ici.r.cle && Piles.elements(etat, `${ici.d.id}:${ici.r.plateau}`)
+    .some((x) => x.rangee < element.rangee && x.colonne < element.colonne + element.largeur && element.colonne < x.colonne + x.largeur);
+  if (gene) tirerRack(ici.r.cle);
+  levee = { rack: ici.r.cle, base: id, ids };
+  calculerLevee(ici, ids);
+  const monter = () => {
+    if (levee?.base !== id) return;
+    ids.forEach((x) => viser(`levee:${x}`, 1, 0.7 + 0.07 * butsLevee.get(x).rang));
+  };
+  if (gene && !mouvementReduit()) setTimeout(monter, DUREE_RACK * 700); else monter();
+  survol = null; bulle.hidden = true;
+  appliquerNiveau(); mettreEnEvidence(); boutons(); reveiller();
+  return true;
+}
+
+/** Repose la pile soulevée. */
+function baisser(sansVue = false) {
+  if (!levee) return false;
+  for (const id of levee.ids) viser(`levee:${id}`, 0, 0.5);
+  levee = null;
+  if (!sansVue) { appliquerNiveau(); mettreEnEvidence(); boutons(); reveiller(); }
+  return true;
+}
+
+/** Après un changement de l'inventaire : la pile soulevée n'est gardée que si elle est restée la même. */
+function verifierLevee() {
+  if (!levee) return;
+  const ici = corpsDe(levee.base), dessus = ici ? Piles.dessus(etat, levee.base).map((x) => x.id) : [];
+  const ids = ici?.x.niveau ? dessus : [levee.base, ...dessus];
+  if (!ici || !dessus.length || ids.join() !== levee.ids.join()) return void baisser(true);
+  calculerLevee(ici, ids);
+}
+
+/** Place les éléments soulevés d'une étagère ; vrai tant qu'ils flottent. */
+function appliquerLevee(t, temps) {
+  let flotte = false;
+  const calme = modeEconomie || mouvementReduit() || performance.now() - dernierGeste > REPOS_FUMEE;
+  for (const [id, x] of t.elements || []) {
+    const v = valeurs.get(`levee:${id}`)?.v || 0, but = butsLevee.get(id);
+    let { y, z } = x, penche = 0;
+    if (v > 0 && but) {
+      z += (but.z - x.z) * Math.min(1, v * 1.8);
+      y += (but.y - x.y) * Math.max(0, (v - 0.32) / 0.68);
+      if (!calme) { y += 0.03 * v * Math.sin(temps * 0.0017 + but.rang * 0.9); penche = 0.012 * v * Math.sin(temps * 0.0013 + but.rang * 1.7); flotte = true; }
+    }
+    x.objet.position.z = z;
+    x.objet.position.y = y + x.pied + 0.07 * (valeurs.get(`survol:${id}`)?.v || 0);
+    x.objet.rotation.z = penche;
+  }
+  return flotte;
+}
+
+/** Cadre la pile soulevée, avec ce qui l'entoure. */
+function cadrerLevee() {
+  const { d, e, r, t } = corpsDe(levee.base), base = t.elements.get(levee.base), k = d.k;
+  const b = new THREE.Box3();
+  for (const id of new Set([levee.base, ...levee.ids])) {
+    const x = t.elements.get(id), but = levee.ids.includes(id) ? butsLevee.get(id) : x;
+    b.expandByPoint(new THREE.Vector3(x.x - 0.6, but.y - 0.1, but.z - x.profondeur / 2)).expandByPoint(new THREE.Vector3(x.x + 0.6, but.y + x.hauteur + 0.1, but.z + x.profondeur / 2));
+  }
+  const manque = Math.max(0, 3.4 - (b.max.x - b.min.x)) / 2;
+  b.min.x -= manque; b.max.x += manque; b.min.y = Math.min(b.min.y, base.y - 0.2);
+  const course = rackSorti === r.cle ? -(r.zBase || 0) / k + r.profondeur + 0.15 : 0;
+  b.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).setPosition(d.x + r.groupe.position.x, e.y + (r.y || 0) * k + d.rehausse, (d.z || 0) + (r.zBase || 0) + k * course));
+  cadrer(b, -0.3, 0.24, 1.2);
+}
+
+/** Ce que l'on porte tient-il au-dessus de cette case d'étagère ? */
+const tientIci = (c) => c?.type === "plateau_case"
+  && Boolean(Piles.essayer(etat, c, objetExterne ? { type: objetExterne } : port || {}));
 
 /** Valeurs animées : clé → {v, but}. Survivent aux reconstructions de la scène. */
 const valeurs = new Map();
@@ -206,6 +326,7 @@ function construireSalle() {
   // pose le vrai objet à sa place : la copie s'en va, sans libérer les matières qu'elle partage.
   for (const copie of copiesEnAttente) copie.removeFromParent();
   copiesEnAttente.clear();
+  piecesCachees.clear();
   vider(sceneSalle);
   cibles = ciblesSalle = [];
   appareils3d = new Map();
@@ -554,6 +675,9 @@ function tiroirDe(cle) {
   return null;
 }
 
+const ECLAT_PILE = 0.22;   // jour entre deux boîtes d'une pile libre sortie de l'appareil
+const hauteurPile = (r) => Math.max(1.2, (r.tiroirs[0].sommet || 0) + ECLAT_PILE * Math.max(1, ...r.tiroirs[0].places.map((p) => (p.place.boite ? p.couche + 2 : 1))) + 0.3);
+
 /** Course d'un tiroir ouvert : il sort entièrement du rack, rien au-dessus ne cache ses boîtes. */
 function sortieTiroir(r, d) {
   if (r.ouvert) return 0;
@@ -617,6 +741,7 @@ function cadrer(boite, lacet, tangage, marge = 1.15) {
 
 /** Place les buts d'animation (portes, racks, tiroirs) et la caméra selon le niveau. */
 function appliquerNiveau(force = false) {
+  if (levee && rackDe(levee.rack)?.d.id !== ui.appareil) baisser(true);
   const n = niveau();
   const tiroirSelectionne = n === "tiroir" ? tiroirDe(tiroirActuel) : null;
   sceneCourante = n === "boite" || n === "objet" ? sceneBoite : sceneSalle;
@@ -636,12 +761,13 @@ function appliquerNiveau(force = false) {
         tiroirsSortis.has(t.cle) && (r.fixe || r.cle === rackSorti) ? 1 : 0, DUREE_TIROIR);
     }
   }
-  const signature = [n,boite3d?.sommet,boite3d?.falconContenant ? boite3d.hauteur : "",ui.appareil,rackSorti,tiroirActuel||"",n==="boite"?ui.boite:"",n==="objet"?ui.objetPose:"",vueDessus,vueCouvercle,
+  const signature = [n,levee?.base||"",boite3d?.sommet,boite3d?.falconContenant ? boite3d.hauteur : "",ui.appareil,rackSorti,tiroirActuel||"",n==="boite"?ui.boite:"",n==="objet"?ui.objetPose:"",vueDessus,vueCouvercle,
     ...Array.from(appareils3d.values(),d=>[d.largeur,d.hauteur,d.profondeur].join("/"))].join("|");
   if (!force && signature === derniereVue) return;
   derniereVue = signature;
 
-  if (n === "salle") {
+  if (levee && (n === "appareil" || n === "rack")) cadrerLevee();
+  else if (n === "salle") {
     const tout = new THREE.Box3();
     for (const d of appareils3d.values()) tout.union(boiteMonde(d.groupe));
     if (emplacementAjout) tout.union(boiteMonde(emplacementAjout));
@@ -666,9 +792,10 @@ function appliquerNiveau(force = false) {
     const x = d.x + r.groupe.position.x;
     const avance = r.profondeur + 0.4;
     // Étage ouvert sorti : on le regarde un peu de dessus, avec tout ce qui y est posé.
-    const largeurVue = r.ouvert ? r.largeur : LARGEUR_RACK, hauteurVue = r.ouvert ? Math.max(1.2, e.hauteur || 1.2) : r.hauteur;
+    const largeurVue = r.ouvert ? r.largeur : LARGEUR_RACK, hauteurVue = r.ouvert ? Math.max(1.2, (r.deTiroir ? r.hauteur : e.hauteur) || 1.2)
+      : r.pile ? hauteurPile(r) : r.hauteur;
     const b = new THREE.Box3(new THREE.Vector3(-0.2,-0.1,r.ouvert ? 0 : 0.2),new THREE.Vector3(largeurVue+0.2,hauteurVue+0.3,avance+0.6))
-      .applyMatrix4(new THREE.Matrix4().makeScale(d.k,d.k,d.k).setPosition(x,e.y+d.rehausse,d.z || 0));
+      .applyMatrix4(new THREE.Matrix4().makeScale(d.k,d.k,d.k).setPosition(x,e.y+(r.y||0)*d.k+d.rehausse,d.z || 0));
     // Étagère à boîtes : on se place à sa gauche, le côté par où les boîtes entrent et sortent.
     if (r.lateral) cadrer(b, -1.22, 0.42, 1.05);
     else cadrer(b, -0.4, 0.42, 0.95);
@@ -765,8 +892,8 @@ function mettreEnEvidence() {
     }
     for (const e of d.etages) for (const r of e.racks) {
       const devant = r.cle === rackSorti || r.cle === tiroirSelectionne?.r.cle;
-      if (r.groupe) r.groupe.visible = true;
-      const rackOuvert = r.ouvert || r.fixe || (ici && devant);
+      if (r.groupe) r.groupe.visible = !piecesCachees.has(r.groupe);
+      const rackOuvert = r.ouvert || r.fixe || r.pile || (ici && devant);
       if (r.coqueFermee) r.coqueFermee.visible = !rackOuvert;
       const vise = survol?.userData.cible;
       const rackVise = vise?.type === "rack" && vise.cle === r.cle && r.cle !== rackSorti;
@@ -776,7 +903,7 @@ function mettreEnEvidence() {
       for (const t of r.tiroirs) {
         // Paillasses et étagères (sans porte) : ce qui est posé dessus se voit dès la vue d'ensemble.
         const tiroirVisible = rackOuvert && (ici || r.ouvert || !d.porte);
-        if (t.groupe) t.groupe.visible = rackOuvert;
+        if (t.groupe) t.groupe.visible = rackOuvert && !piecesCachees.has(t.groupe);
         const tiroirVise = vise?.type === "tiroir" && vise.cle === t.cle && t.cle !== tiroirActuel;
         viser(`survolTiroir:${t.cle}`, tiroirVise ? 1 : 0, 0.2);
         if (t.contour) t.contour.visible = tiroirVise;
@@ -794,21 +921,19 @@ function mettreEnEvidence() {
             // Quadrillage invisible : pendant un dépôt, seule l'emprise de l'objet sous le pointeur
             // s'éclaire (verte si elle est libre, rouge sinon) ; les autres cases restent à peine visibles.
             const typeDepot = objetPosePorte ? etat.objets_poses[objetPosePorte]?.type : objetExterne;
-            if (cible?.type === "plateau_case" && (objetPosePorte || objetExterne)) {
+            if (cible?.type === "plateau_case" && (portees.size || objetExterne)) {
               const vise = survol?.userData.cible;
               const e = etat.catalogue_objets?.[typeDepot]?.encombrement || { largeur: 1, profondeur: 1 };
               const dedans = vise?.type === "plateau_case" && vise.appareil === cible.appareil && vise.plateau === cible.plateau
-                && (vise.niveau || 0) === (cible.niveau || 0)
                 && cible.colonne >= vise.colonne && cible.colonne < vise.colonne + e.largeur
                 && cible.rangee >= vise.rangee && cible.rangee < vise.rangee + e.profondeur;
-              const valide = dedans && window.placeObjetPossible(vise, typeDepot, objetPosePorte);
-              mesh.material.color.set(dedans ? (valide ? "#22c55e" : "#ef4444") : "#ffffff");
-              mesh.material.opacity = dedans ? 0.85 : 0.08;
+              mesh.material.color.set(dedans ? (tientIci(vise) ? "#22c55e" : "#ef4444") : "#ffffff");
+              mesh.material.opacity = portees.has(cible.porteur) ? 0 : dedans ? 0.85 : 0.08;
             }
             mesh.visible = visible;
             continue;
           }
-          mesh.visible = tiroirVisible && b.id !== idBoitePortee && b.id !== idBoiteEnVol;
+          mesh.visible = tiroirVisible && b.id !== idBoitePortee && !portees.has(b.id) && b.id !== idBoiteEnVol;
           if (!tiroirVisible) continue;
           const enDepot = enAttente("boite", b.id);
           translucide(mesh, enDepot);
@@ -1067,8 +1192,8 @@ function appliquerValeurs(temps=performance.now()) {
         const course = -base / d.k + r.profondeur + (r.ouvert ? 0.15 : 0.4);
         r.groupe.position.z = base + d.k * (sortie * course + (r.ouvert ? 0.12 : 0.3) * animee(`survolRack:${r.cle}`).v);
         if (r.plateauSortie) {
-          r.plateauSortie.visible = sortie > 0.02;
-          if (e.plateauFixe) e.plateauFixe.visible = sortie <= 0.02;
+          r.plateauSortie.visible = sortie > 0.02 || Boolean(r.deTiroir);
+          if (e.plateauFixe && !r.deTiroir) e.plateauFixe.visible = sortie <= 0.02;
         }
         // Au survol, la prise de main de la réglette s'éclaire : on comprend que l'étage se tire.
         if (r.regletteLumiere) r.regletteLumiere.emissiveIntensity = 0.35 + 2 * animee(`survolRack:${r.cle}`).v;
@@ -1077,7 +1202,7 @@ function appliquerValeurs(temps=performance.now()) {
         const ouvert = animee(`tiroir:${t.cle}`).v;
         t.groupe.position.z = ouvert * sortieTiroir(r, d) + 0.22 * animee(`survolTiroir:${t.cle}`).v;
         // Tiroir de frigo sorti : les couches s'écartent en éventail pour que chaque boîte reste cliquable.
-        const eclat = ecartCouches(ouvert, r, t.couches || 1, d);
+        const eclat = r.pile ? ECLAT_PILE * sortie : ecartCouches(ouvert, r, t.couches || 1, d);
         // Vers la gauche : à droite, il y a la porte ouverte et ses balconnets.
         const ecartement = r.fixe ? -(r.largeur + 0.25) * eclat / ECLAT_COUCHE : 0;
         for (const p of t.plateaux || []) {
@@ -1089,7 +1214,16 @@ function appliquerValeurs(temps=performance.now()) {
           // Étagère : la boîte visée glisse vers la gauche, la boîte cliquée sort tout entière par là.
           mesh.position.x = mesh.userData.x + ecartement * (couche || 0)
             - (b && r.lateral ? Math.max(0.16 * animee(`survol:${b.id}`).v, (r.largeur + 0.25) * animee(`cote:${b.id}`).v) : 0);
+          // Pile libre sortie : ses étiquettes se tournent vers nous, et ses boîtes flottent un peu.
+          if (r.pile && b) {
+            mesh.rotation.y = -Math.PI / 2 * sortie;
+            if (sortie > 0.5 && !modeEconomie && !mouvementReduit() && performance.now() - dernierGeste < REPOS_FUMEE) {
+              mesh.position.y += 0.018 * sortie * Math.sin(temps * 0.0017 + couche * 0.9);
+              buéeAnimee = true;
+            }
+          }
         }
+        if (r.ouvert && appliquerLevee(t, temps)) buéeAnimee = true;
       }
     }
   }
@@ -1186,6 +1320,21 @@ function rendre() {
 const pointeur = new THREE.Vector2();
 const lanceur = new THREE.Raycaster();
 
+/** Appareil touché ailleurs que sur sa porte (socle, côté, dessus) : le rayon vient d'être tracé. */
+function corpsVise() {
+  let choix = null, pres = Infinity;
+  const point = new THREE.Vector3();
+  for (const d of appareils3d.values()) {
+    const z = d.z || 0;
+    d.volume ||= new THREE.Box3(new THREE.Vector3(d.x - d.ep, -0.36, z - d.profondeur - d.ep),
+      new THREE.Vector3(d.x + d.largeur + d.ep, d.rehausse + d.hauteur + d.ep, z + d.ep));
+    if (!lanceur.ray.intersectBox(d.volume, point)) continue;
+    const loin = point.distanceTo(lanceur.ray.origin);
+    if (loin < pres) { pres = loin; choix = d.id; }
+  }
+  return choix;
+}
+const porteDe = (id) => (id ? ciblesSalle.find((o) => o.userData.cible?.type === "porte_appareil" && o.userData.cible.id === id) || null : null);
 function viseEn(x, y, ignorer = null, brut = false) {
   const r = canvas.getBoundingClientRect();
   pointeur.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
@@ -1195,16 +1344,15 @@ function viseEn(x, y, ignorer = null, brut = false) {
   const retenues = [];
   // Cases « poser dessus » : seulement pendant qu'on porte un objet (sinon elles volaient le clic
   // destiné à l'objet), et jamais sur l'objet porté lui-même ni sur ce qu'il porte.
-  const enPort = Boolean(ignorer) || Boolean(objetExterne) || aPoser?.type === "objet_pose";
-  const pilePortee = ignorer?.type === "objet_pose" ? new Set(window.pileObjet?.(ignorer.id) || [ignorer.id]) : null;
+  const enPort = (Boolean(ignorer) && ["boite", "objet_pose"].includes(ignorer.type)) || Boolean(objetExterne) || aPoser?.type === "objet_pose";
   for (const t of touches) {
     const c = t.object.userData.cible;
     if (!t.object.visible || !c) continue;
     if (c.type === "rack_ajout" && (enPort || ui.deplacement || aPoser)) continue;
-    if (c.type === "plateau_case" && c.niveau && (!enPort || pilePortee?.has(c.porteur))) continue;
-    if (c.type === "objet_pose" && pilePortee?.has(c.id)) continue;
+    if (c.type === "plateau_case" && c.niveau && (!enPort || portees.has(c.porteur))) continue;
+    if (ignorer && ["boite", "objet_pose"].includes(c.type) && portees.has(c.id)) continue;
     // Pendant un glisser, l'objet porté ne doit pas se cacher à lui-même ce qu'il survole.
-    if (ignorer && c.type === ignorer.type && c.id === ignorer.id) continue;
+    if (ignorer && c.type === ignorer.type && (c.cle ?? c.id) === (ignorer.cle ?? ignorer.id)) continue;
     // Volumes invisibles d'un rack ou d'un tiroir : seulement tant qu'il est fermé, et jamais pendant un port.
     if (c.volume) {
       if (n === "salle" || ui.deplacement || aPoser) continue;
@@ -1222,19 +1370,24 @@ function viseEn(x, y, ignorer = null, brut = false) {
     // Ailleurs dans l'appareil ouvert, tout reste cliquable : un clic sur un autre rack le tire.
     retenues.push(t);
   }
-  if (!retenues.length) return null;
+  if (!retenues.length) return n === "salle" ? porteDe(corpsVise()) : null;
   const [premiere] = retenues;
   let objet = premiere.object;
-  // Le dessus d'un objet posé est une case où empiler : elle passe avant l'objet qui la porte.
-  if (enPort && premiere.object.userData.cible.type === "objet_pose") {
-    // Pendant un port, viser un objet (même par son flanc) vise la case posée sur son dessus,
-    // celle qui est la plus proche du point touché.
-    const id = premiere.object.userData.cible.id;
+  // Le dessus d'une boîte ou d'un objet posé est une case où empiler : elle passe avant ce qui la porte.
+  const dessous = enPort && ["objet_pose", "boite"].includes(premiere.object.userData.cible.type) ? premiere.object.userData.cible : null;
+  const ici = dessous && Piles.trouver(etat, dessous.id);
+  const colonnePile = dessous && !ici && rackDe(dessous.rack)?.r.pile ? dessous : null;
+  if (ici || colonnePile) {
+    // Pendant un port, viser un élément (même par son flanc, même au milieu d'une pile) vise la case
+    // libre au sommet de sa colonne, celle qui est la plus proche du point touché.
     let meilleure = null, ecart = Infinity;
-    const point = premiere.point, w = new THREE.Vector3();
+    const point = premiere.point, w = new THREE.Vector3(), z = premiere.object.userData.z ?? premiere.object.parent?.userData.z;
     for (const o of ciblesSalle) {
       const x = o.userData.cible;
-      if (x?.type !== "plateau_case" || x.porteur !== id) continue;
+      if (ici ? x?.type !== "plateau_case" || `${x.appareil}:${x.plateau}` !== ici.cle || portees.has(x.porteur)
+          || x.colonne < ici.element.colonne || x.colonne >= ici.element.colonne + ici.element.largeur
+          || x.rangee < ici.element.rangee || x.rangee >= ici.element.rangee + ici.element.profondeur
+        : x?.type !== "place" || x.rack !== colonnePile.rack || o.userData.z !== z) continue;
       o.getWorldPosition(w);
       const d = Math.hypot(w.x - point.x, w.z - point.z);
       if (d < ecart) { ecart = d; meilleure = o; }
@@ -1249,6 +1402,54 @@ function viseEn(x, y, ignorer = null, brut = false) {
   // Pendant un port, on vise ce qui est vraiment sous le pointeur (place, boîte) ; sinon, le niveau suivant.
   return ignorer || brut ? objet : promouvoir(objet);
 }
+
+/** Pièce que désigne une cible : ce qu'on prend en main ou, si `genre` est donné, la pièce de ce genre sous le pointeur. */
+function pieceDe(c, genre = null) {
+  if (!c) return null;
+  const app = (id) => etat.appareils.find((a) => a.id === id);
+  const tiroirOuEtage = (id, n) => (app(id)?.genre === "tiroirs" ? { piece: "tiroir", appareil: id, tiroir: n } : { piece: "etage", appareil: id, etage: n });
+  if (c.type === "renommer_etage" && (!genre || genre === "etage")) return { piece: "etage", appareil: c.id, etage: c.numero };
+  if (c.type === "renommer_tiroir") return { piece: "tiroir", appareil: c.id, tiroir: c.numero };
+  if (c.type === "plateau_case") return genre ? tiroirOuEtage(c.appareil, c.plateau) : null;
+  if (c.type === "rack_ajout") return genre === "rack" ? { piece: "rack", appareil: c.appareil, etage: c.etage, position: c.position }
+    : genre ? { piece: "etage", appareil: c.appareil, etage: c.etage } : null;
+  if (!genre && ["appareil", "porte_appareil"].includes(c.type)) return { piece: "appareil", appareil: c.id };
+  const cle = c.rack || (c.type === "rack" ? c.cle : null) || (c.tiroir && tiroirDe(c.tiroir)?.r.cle);
+  const trouve = cle && rackDe(cle);
+  if (!trouve || trouve.d.a.description?.hierarchie_libre) return null;
+  const { d, e, r } = trouve;
+  const etage = { piece: "etage", appareil: d.id, etage: e.numero };
+  if (d.fixe) return { piece: "tiroir", appareil: d.id, tiroir: r.numero ?? r.tiroirs[0].numero ?? tiroirDe(c.tiroir || c.cle)?.r.tiroirs.findIndex((t) => t.cle === (c.tiroir || c.cle)) + 1 };
+  const rack = r.id ? { piece: "rack", id: r.id, appareil: d.id, etage: e.numero, position: Number(r.cle.split(":").at(-1)) + 1 } : null;
+  const cleTiroir = c.type === "tiroir" ? c.cle : c.tiroir;
+  const tiroir = rack && !r.fixe && !r.pile && cleTiroir ? { piece: "tiroir", appareil: d.id, etage: e.numero, rack: rack.position,
+    tiroir: Number(cleTiroir.split(":").at(-1)) + 1 } : null;
+  if (genre) return { etage, rack, tiroir }[genre] || null;
+  // Un canister d'une seule canne se prend en entier ; plusieurs cannes : chacune se déplace seule.
+  if (d.azote && e.racks.length === 1 && !e.vides?.length) return etage;
+  return c.type === "tiroir" ? tiroir || rack : c.type === "rack" ? rack : null;
+}
+
+/** Groupes 3D d'une pièce. */
+function groupesDe(p) {
+  const d = appareils3d.get(p.appareil);
+  if (!d) return [];
+  if (p.piece === "appareil") return [d.groupe];
+  const e = d.etages.find((x) => x.numero === (d.fixe ? 1 : p.etage));
+  if (p.piece === "tiroir" && d.fixe) {
+    const r = e.racks.find((x) => (x.numero ?? x.tiroirs[0].numero) === p.tiroir);
+    return r ? [r.groupe] : e.racks.flatMap((x) => x.tiroirs).slice(p.tiroir - 1, p.tiroir).map((t) => t.groupe);
+  }
+  if (p.piece === "etage") return [...e.racks, ...(e.vides || [])].map((r) => r.groupe).filter(Boolean);
+  const cle = `${p.appareil}:${p.etage}:${(p.piece === "rack" ? p.position : p.rack) - 1}`;
+  const r = e?.racks.find((x) => x.cle === cle);
+  if (p.piece === "tiroir") return r?.tiroirs.filter((t) => t.cle === `${cle}:${p.tiroir - 1}`).map((t) => t.groupe) || [];
+  if (r) return [r.groupe];
+  const vide = e?.vides?.find((v) => v.position === p.position);
+  return vide ? [vide.groupe] : [];
+}
+
+const boiteDe = (groupes) => groupes.reduce((b, g) => b.union(new THREE.Box3().setFromObject(g)), new THREE.Box3());
 
 // Objets stables qui représentent un rack ou un tiroir entier, pour le survol et le clic.
 const mandataires = new Map();
@@ -1304,6 +1505,7 @@ function dansLeVide(x, y) {
 function toutRefermer() {
   const n = niveau();
   if (n === "salle") return;
+  if (n !== "boite" && n !== "objet" && baisser()) return;
   if (n === "boite" && ui.falcon) return fermerFalcon();
   if (n === "boite" && ui.tube) { ui.tube = null; return dessiner(); }
   // Objet ouvert : on le repose et l'on revient à l'appareil (ou à la salle) où il se trouve.
@@ -1325,7 +1527,7 @@ function toutRefermer() {
 }
 
 /** Repères 3D qui servent à modifier l'appareil : sans effet sur téléphone. */
-const GESTES_ORDINATEUR = ["editer_appareil", "renommer_etage", "ajout_appareil", "rack_corbeille", "rack_ajout", "plateau_case"];
+const GESTES_ORDINATEUR = ["editer_appareil", "renommer_etage", "renommer_tiroir", "ajout_appareil", "rack_corbeille", "rack_ajout", "plateau_case"];
 
 function cliquer(objet) {
   const c = objet?.userData.cible;
@@ -1338,6 +1540,7 @@ function cliquer(objet) {
     return;
   }
   if (c.type === "renommer_etage") return window.renommerEtage?.(c.id, c.numero);
+  if (c.type === "renommer_tiroir") return window.renommerTiroir?.(c.id, c.numero);
   if (c.type === "vitre_incubateur" && ui.appareil === c.id) {
     const cle = `vitre:${c.id}`;
     const but = 1 - animee(cle).but;
@@ -1364,6 +1567,8 @@ function cliquer(objet) {
     return void poserTransit(aPoser, c);
   if (c.type === "plateau_case" && ui.deplacement && c.place) return cliquerPlace(c.place);
   if (c.type === "plateau_case") return window.ouvrirAjoutObjet(c);
+  // Dans une pile, le premier clic soulève ce qui est dessus ; le suivant ouvre.
+  if (["objet_pose", "boite"].includes(c.type) && lever(c.id)) return;
   if (c.type === "objet_pose") return window.ouvrirObjetPose(c.id);
   if (c.type === "boite" || c.type === "place") {
     const r = rackDe(c.rack)?.r;
@@ -1421,6 +1626,7 @@ function cliquer(objet) {
 }
 
 function tirerRack(cle) {
+  baisser(true);
   // Le rack précédent rentre avec ses tiroirs : un seul rack et un seul tiroir sortis à la fois.
   tiroirsSortis.clear();
   tiroirActuel = null;
@@ -1435,6 +1641,7 @@ function tirerTiroir(cle) {
   if (tiroirActuel === cle) return rentrerTiroir();
   const cible = tiroirDe(cle);
   if (!cible || cible.r.azote || cible.r.lateral) return;
+  baisser(true);
   if (rackSorti && rackSorti !== cible.r.cle) for (const t of rackDe(rackSorti)?.r.tiroirs || []) tiroirsSortis.delete(t.cle);
   rackSorti = !cible.r.ouvert && !cible.r.fixe ? cible.r.cle : null;
   // Un seul tiroir ouvert à la fois : le précédent rentre.
@@ -1457,6 +1664,7 @@ function rentrerTiroir() {
 }
 
 function rentrerRack() {
+  baisser(true);
   if (rackSorti) for (const t of rackDe(rackSorti)?.r.tiroirs || []) tiroirsSortis.delete(t.cle);
   rackSorti = null;
   tiroirActuel = null;
@@ -1492,6 +1700,7 @@ function choisirPosition(texte) {
 /** Remonte d'un niveau : tube → boîte → tiroir → rack → appareil → salle. */
 function remonter() {
   const n = niveau();
+  if (["appareil", "rack"].includes(n) && baisser()) return;
   if (n === "objet") { fermerFiche(); return dessiner(); }
   if (n === "boite") {
     if (ui.tube) { ui.tube = null; return dessiner(); }
@@ -1519,6 +1728,8 @@ function reveler(id) {
   setTimeout(() => {
     if (!encore()) return;
     if (place.rack && rackSorti !== place.rack) tirerRack(place.rack);
+    // Sous d'autres boîtes : on soulève ce qui la cache.
+    if (r.ouvert) lever(id);
     if (r.ouvert || r.azote || r.lateral || uneProfondeur) return;
     setTimeout(() => { if (encore() && tiroirActuel !== t.cle) tirerTiroir(t.cle); }, place.rack ? 800 * pause : 0);
   }, 900 * pause);
@@ -1603,8 +1814,108 @@ function brancher() {
     bulle.textContent = texte;
     bulle.hidden = !texte;
   };
+  /** S'arrêter 0,7 s sur un appareil (même son onglet), un rack ou un tiroir pendant un port l'ouvre. */
+  const ouvrirApres = (cle, action) => {
+    if (cle === cibleSurvol) return;
+    clearTimeout(minuteurSurvol); cibleSurvol = cle;
+    if (action) minuteurSurvol = setTimeout(() => { cibleSurvol = ""; action(); }, 700);
+  };
+  const ongletSous = (x, y) => {
+    const id = document.elementFromPoint(x, y)?.closest?.("#appareils [data-appareil]")?.dataset.appareil;
+    return id && id !== ui.appareil ? id : null;
+  };
+  /** Appareil de la rangée sous le pointeur, quel que soit ce qui le cache. */
+  const appareilSous = (x, y) => {
+    const u = boitePortee.userData, point = new THREE.Vector3(), r = canvas.getBoundingClientRect();
+    pointeur.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    lanceur.setFromCamera(pointeur, camera);
+    if (!lanceur.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -u.base.z), point)) return null;
+    u.vise = new THREE.Vector3(point.x, u.base.y + u.hauteur * 0.06, u.base.z + u.profondeur * 0.35);
+    const ecart = (d) => Math.max(d.x - d.ep - point.x, point.x - d.x - d.largeur - d.ep, 0);
+    const proche = [...appareils3d.values()].sort((a, b) => ecart(a) - ecart(b))[0];
+    return proche && proche.id !== piecePortee.appareil ? { piece: "appareil", appareil: proche.id } : null;
+  };
+  /** Rack, tiroir, étage, canister ou appareil porté : il se présente devant celui avec qui il s'échangerait. */
+  const suivrePiece = (x, y) => {
+    const u = boitePortee.userData, dedans = dansCorbeille(x, y), genre = piecePortee.piece;
+    boitePortee.visible = !dedans;
+    corbeille3d.classList.toggle("active", dedans);
+    u.xy = [x, y];
+    const sur = dedans || genre === "appareil" ? null : viseEn(x, y, objetDepart.userData.cible), c = sur?.userData.cible;
+    let cible = genre === "appareil" ? appareilSous(x, y) : pieceDe(c, genre);
+    const effet = Pieces.essayer(piecePortee, cible);
+    if (!effet) cible = null;
+    const cle = cible && JSON.stringify(cible);
+    if (genre !== "appareil" && cle !== u.cle) {
+      u.cle = cle;
+      u.vise = null;
+      if (cible) {
+        const b = boiteDe(groupesDe(cible)), centre = b.getCenter(new THREE.Vector3());
+        u.vise = appareils3d.get(cible.appareil)?.azote ? centre.setY(b.max.y + u.hauteur * 0.62)
+          : centre.set(centre.x, centre.y + 0.12, b.max.z + u.profondeur / 2 + 0.3);
+      }
+    }
+    pieceVisee = cible;
+    // Un tiroir se vise dans un rack sorti : le rack survolé sort, l'appareil survolé s'ouvre.
+    const onglet = genre !== "appareil" && !dedans && (ongletSous(x, y)
+      || (niveau() === "salle" ? (c?.type === "appareil" ? c.id : c?.rack && rackDe(c.rack)?.d.id) : null));
+    const rack = genre === "tiroir" && c?.rack && rackDe(c.rack);
+    if (onglet) ouvrirApres(`appareil:${onglet}`, () => aller(onglet));
+    else if (rack && rack.d.id === ui.appareil && !rack.r.ouvert && !rack.r.fixe && rack.r.cle !== rackSorti)
+      ouvrirApres(`rack:${rack.r.cle}`, () => tirerRack(rack.r.cle));
+    else ouvrirApres("", null);
+    survol = !cible ? null : c?.type === "rack_ajout" ? sur
+      : c?.rack && genre === "rack" ? mandataire(`port:rack:${c.rack}`, { type: "rack", cle: c.rack })
+      : genre === "tiroir" && (c?.tiroir || c?.type === "tiroir") ? mandataire(`port:tiroir:${c.tiroir || c.cle}`, { type: "tiroir", cle: c.tiroir || c.cle }) : null;
+    mettreEnEvidence();
+    placerBulle(x, y, dedans ? traduire("Mettre à la corbeille") : effet?.texte || "");
+    reveiller();
+  };
+  const prendrePiece = (x, y) => {
+    const groupes = groupesDe(piecePortee), b = boiteDe(groupes), taille = b.getSize(new THREE.Vector3());
+    boitePortee = new THREE.Group();
+    b.getCenter(boitePortee.position);
+    for (const g of groupes) {
+      g.updateWorldMatrix(true, true);
+      const copie = g.clone(true);
+      g.matrixWorld.decompose(copie.position, copie.quaternion, copie.scale);
+      copie.position.sub(boitePortee.position);
+      boitePortee.add(copie);
+      piecesCachees.add(g);
+      g.visible = false;
+    }
+    boitePortee.traverse((o) => { o.raycast = () => {}; if (o.userData.enseigne) o.visible = false; });
+    boitePortee.userData = { orientation: new THREE.Quaternion(), hauteur: taille.y || 0.5, profondeur: taille.z || 0.5,
+      base: boitePortee.position.clone(), piece: true, sur: null, xy: [x, y] };
+    sceneSalle.add(boitePortee);
+    // La vue recule jusqu'à l'appareil : on voit toutes les places où le poser.
+    if (piecePortee.piece !== "appareil" && !(piecePortee.piece === "tiroir" && piecePortee.rack)) { rackSorti = null; tiroirsSortis.clear(); }
+    if (tiroirActuel) { tiroirsSortis.delete(tiroirActuel); tiroirActuel = null; }
+    appliquerNiveau(); boutons();
+    corbeille3d.classList.toggle("depot", objetDepart.userData.cible.type === "rack" && objetRetirable(objetDepart));
+    canvas.style.cursor = "grabbing";
+    canvas.classList.add("porte");
+    suivrePiece(x, y);
+  };
+  const relacherPiece = (objet, x, y) => {
+    const source = piecePortee, cible = pieceVisee, dedans = dansCorbeille(x, y) && objetRetirable(objet);
+    const copie = cible ? boitePortee : null, groupes = [...piecesCachees];
+    if (copie) { copiesEnAttente.add(copie); boitePortee = null; }   // elle tient la place jusqu'au redessin
+    poser();
+    if (dedans) return void deposerDansCorbeille(objet);
+    if (!cible) return;
+    for (const g of groupes) { piecesCachees.add(g); g.visible = false; }
+    Promise.resolve(Pieces.deposer(source, cible)).finally(() => {
+      copiesEnAttente.delete(copie);
+      copie.removeFromParent();
+      for (const g of groupes) if (piecesCachees.delete(g)) g.visible = true;   // refusé : elle revient à sa place
+      mettreEnEvidence();
+      prolongerRendu();
+    });
+  };
   /** Suit le pointeur pendant le port : bulle, corbeille et tube porté au-dessus de la boîte. */
   const suivre = (x, y) => {
+    if (piecePortee) return suivrePiece(x, y);
     const c = objetDepart.userData.cible;
     const dedans = dansCorbeille(x, y);
     etagere.classList.toggle("active", surEtagere(x,y));
@@ -1620,7 +1931,8 @@ function brancher() {
       const rack = cible?.rack && rackDe(cible.rack)?.r;
       let action = null, cle = "", vise = null;
       // Depuis la vue d'ensemble, s'arrêter sur un appareil l'ouvre.
-      const appareil = niveau() === "salle" && (cible?.type === "appareil" ? cible.id : cible?.rack && rackDe(cible.rack)?.d.id);
+      const appareil = ongletSous(x, y)
+        || (niveau() === "salle" && (cible?.type === "appareil" ? cible.id : cible?.rack && rackDe(cible.rack)?.d.id));
       if (appareil) {
         cle = `appareil:${appareil}`; action = () => aller(appareil);
       } else if (rack && !rack.ouvert && !rack.fixe && rack.cle !== rackSorti) {
@@ -1634,12 +1946,9 @@ function brancher() {
         }
       }
       // Le rack ou le tiroir que l'on survole s'éclaire et avance : il va s'ouvrir.
-      const nouveauSurvol = vise ? mandataire(`port:${cle}`, vise) : null;
+      const nouveauSurvol = vise ? mandataire(`port:${cle}`, vise) : cible?.type === "plateau_case" ? sur : null;
       if (nouveauSurvol !== survol) { survol = nouveauSurvol; mettreEnEvidence(); }
-      if (cle !== cibleSurvol) {
-        clearTimeout(minuteurSurvol); cibleSurvol = cle;
-        if (action) minuteurSurvol = setTimeout(() => { cibleSurvol = ""; action(); }, 700);
-      }
+      ouvrirApres(cle, action);
       // Bords de l'image : on recule d'un niveau pour voir les autres racks. Jamais tant qu'un
       // rack ou un tiroir est sous le pointeur (en vue tiroir, les autres sont justement en haut).
       const rect = canvas.getBoundingClientRect();
@@ -1714,18 +2023,19 @@ function brancher() {
     porte = true; glisse = true;
     arreterVoyage();
     const c = objetDepart.userData.cible;
-    if (c.type === "objet_pose") {
-      objetPosePorte = c.id;
-      // Comme une boîte : une vraie copie de l'objet suit le pointeur, l'original se cache.
-      const original = objetDepart.parent;
+    piecePortee = pieceDe(c);
+    if (piecePortee) return prendrePiece(x, y);
+    const surEtage = ["objet_pose", "boite"].includes(c.type) ? corpsDe(c.id) : null;
+    // Au repos, la pile part ensemble : l'élément et ce qui repose dessus. Pris dans une pile soulevée, il part
+    // seul, et ce qui était au-dessus descend à sa place.
+    port = { id: c.id, avecDessus: Boolean(surEtage) && !levee };
+    portees = new Set(["objet_pose", "boite"].includes(c.type) ? [c.id, ...(port.avecDessus ? Piles.dessus(etat, c.id).map((x) => x.id) : [])] : []);
+    if (surEtage) {
+      if (c.type === "objet_pose") objetPosePorte = c.id;
+      // Une vraie copie de l'objet suit le pointeur, l'original se cache.
+      const original = surEtage.x.objet;
       if (original) {
-        // Toute la pile part ensemble : l'objet et ce qui repose dessus.
-        const ids = new Set(window.pileObjet?.(c.id) || [c.id]);
-        const racines = [original];
-        original.parent?.traverse((o) => {
-          const x = o.userData.cible;
-          if (x?.type === "objet_pose" && x.id !== c.id && ids.has(x.id) && o.parent) racines.push(o.parent);
-        });
+        const racines = [...portees].map((id) => surEtage.t.elements.get(id)?.objet).filter(Boolean);
         original.updateWorldMatrix(true, true);
         boitePortee = new THREE.Group();
         original.matrixWorld.decompose(boitePortee.position, boitePortee.quaternion, new THREE.Vector3());
@@ -1741,14 +2051,15 @@ function brancher() {
         boitePortee.traverse((o) => { o.raycast = () => {}; });
         const taille = new THREE.Box3().setFromObject(original).getSize(new THREE.Vector3());
         boitePortee.userData = { orientation: boitePortee.quaternion.clone(), hauteur: taille.y || 0.5, sur: null, xy: null,
-          objet: etat.objets_poses[c.id] || { largeur: 1, profondeur: 1 } };
+          pied: c.type === "boite" ? taille.y / 2 : 0, objet: etat.objets_poses[c.id] || null };
         sceneSalle.add(boitePortee);
         objetOriginal = racines;
       }
+      baisser();
     }
     corbeille3d.classList.toggle("depot",objetRetirable(objetDepart));
     if (c.type === "boite") {
-      const original = trouverPlace(c.id)?.t.boites.find((x) => x.b?.id === c.id)?.mesh;
+      const original = !surEtage && trouverPlace(c.id)?.t.boites.find((x) => x.b?.id === c.id)?.mesh;
       if (original) {
         // Une vraie copie de la boîte, à sa place, à sa taille et dans sa lumière : on la soulève.
         original.updateWorldMatrix(true, false);
@@ -1790,6 +2101,8 @@ function brancher() {
     if (n === "objet" || (n === "boite" && source.type !== "tube")) { fermerFiche(); dessiner(); }
     else terminerVoyage();
     objetDepart = { userData: { cible: { type: source.type, id: source.id } } };
+    port = { id: source.id, avecDessus: false };
+    portees = new Set(source.type === "tube" ? [] : [source.id]);
     porte = glisse = true;
     if (source.type === "objet_pose") objetPosePorte = source.id;
     if (source.type === "tube" && niveau() === "boite" && boite3d) {
@@ -1858,10 +2171,14 @@ function brancher() {
     survol = null;
     if (boitePortee) { boitePortee.parent?.remove(boitePortee); boitePortee = null; }
     idBoitePortee = null;
+    piecePortee = pieceVisee = null;
+    for (const g of piecesCachees) g.visible = true;
+    piecesCachees.clear();
     if (objetOriginal) { for (const o of objetOriginal) o.visible = true; objetOriginal = null; }
     if (porte3d?.entree.transit) porte3d.entree.corps.removeFromParent();
     porte3d = null;
     objetPosePorte = null;
+    portees = new Set();
     porte = false;
     if (transitPorte) {
       transitPorte = null;
@@ -1885,7 +2202,7 @@ function brancher() {
     // Boîte sans positions numérotées : le tube y entre, sans choisir de case.
     const vrac = c.type === "tube" && d?.type === "position" && d.libre && boite3d && etat.tubes[c.id].boite !== boite3d.b.id;
     const possible = vrac || (sur && texteDepot(objet, sur)
-      && (c.type !== "objet_pose" || window.placeObjetPossible(d, etat.objets_poses[c.id].type, c.id)));
+      && (c.type !== "objet_pose" || tientIci(d)));
     // La copie portée tient la place jusqu'à la réponse du serveur, et l'étagère se libère aussitôt.
     const copie = possible && c.type === "objet_pose" ? boitePortee : null;
     if (copie) { copiesEnAttente.add(copie); boitePortee = null; }
@@ -1908,6 +2225,7 @@ function brancher() {
   const relacher = (x, y) => {
     const objet = objetDepart, c = objet.userData.cible;
     if (transitPorte) return relacherTransit(objet, x, y);
+    if (piecePortee) return relacherPiece(objet, x, y);
     if (surEtagere(x,y) && ["boite","tube","objet_pose"].includes(c.type)) {
       poser(); mettreDeCote(c.type, c.id); return;
     }
@@ -1923,8 +2241,7 @@ function brancher() {
     // Un objet posé lâché sur une place valable y reste tout de suite : la copie portée tient sa
     // place jusqu'au redessin, au lieu de revenir à l'ancienne puis de sauter à la nouvelle.
     const d = sur?.userData?.cible;
-    const garder = c.type === "objet_pose" && boitePortee && objetOriginal && d?.type === "plateau_case"
-      && window.placeObjetPossible(d, etat.objets_poses[c.id]?.type, c.id);
+    const garder = boitePortee && objetOriginal && tientIci(d);
     const copie = garder ? boitePortee : null, original = garder ? objetOriginal : null;
     if (garder) { copiesEnAttente.add(boitePortee); boitePortee = null; objetOriginal = null; }
     poser();
@@ -1963,7 +2280,9 @@ function brancher() {
         if (entree?.tube && entree.corps) objetDepart = entree.corps;
       }
       const c = objetDepart?.userData.cible;
-      if (c?.type === "boite" && niveau() !== "salle" && !ui.deplacement && !enTelephone()) {
+      // Appui long : une boîte ou un tiroir dans l'appareil ouvert, un appareil entier dans la salle.
+      const long = niveau() === "salle" ? pieceDe(c)?.piece === "appareil" : c?.type === "boite" || (c?.type === "tiroir" && pieceDe(c));
+      if (long && !ui.deplacement && !aPoser && !enTelephone()) {
         attente = setTimeout(() => { if (depart && !glisse && objetDepart) prendre(depart[0], depart[1]); }, 380);
       }
     } else {
@@ -2012,7 +2331,7 @@ function brancher() {
     if (!glisse && Math.hypot(p[0] - depart[0], p[1] - depart[1]) < 6) return;
     // Dans une boîte ouverte, glisser un tube le porte ; partout ailleurs, glisser tourne la vue.
     // Sur téléphone, le doigt ne fait que tourner la vue : rien ne se déplace par mégarde.
-    if (!glisse && !enTelephone() && (["tube", "boite", "rack", "objet_pose"].includes(objetDepart?.userData.cible.type)
+    if (!glisse && !enTelephone() && (["tube", "boite", "rack", "objet_pose", "renommer_etage", "renommer_tiroir"].includes(objetDepart?.userData.cible.type)
         || (objetDepart?.userData.cible.type === "puits" && objetDepart.userData.cible.plein))
         && e.buttons === 1 && !e.shiftKey) {
       doigts.set(e.pointerId, p);
@@ -2073,10 +2392,8 @@ function brancher() {
 function texteDepot(objet, sur) {
   const c = objet?.userData?.cible, d = sur?.userData?.cible;
   if (!c || !d) return "";
-  if (c.type === "objet_pose" && d.type === "plateau_case") {
-    const o = etat.objets_poses[c.id];
-    return o && window.placeObjetPossible(d, o.type, c.id) ? traduire("Place disponible") : traduire("Position occupée");
-  }
+  if (["objet_pose", "boite"].includes(c.type) && d.type === "plateau_case")
+    return !tientIci(d) ? c.type === "objet_pose" ? traduire("Position occupée") : "" : traduire(d.niveau ? "Poser dessus" : "Place disponible");
   if (c.type === "tube") {
     // Boîte sans positions (Falcon couchés) : l'ordre des tubes n'est pas enregistré.
     if (d.type === "position" && d.libre) return "";
@@ -2094,11 +2411,10 @@ function texteDepot(objet, sur) {
 async function deposer3d(objet, sur) {
   const c = objet?.userData?.cible, d = sur?.userData?.cible;
   if (!c || !d || sur === objet || !texteDepot(objet, sur)) return;
-  if (c.type === "objet_pose" && d.type === "plateau_case") {
-    const o = etat.objets_poses[c.id];
-    if (!o || !window.placeObjetPossible(d, o.type, c.id)) return message(traduire("Position occupée"), true);
-    return agir("deplacer_objet_pose", { id: c.id, appareil: d.appareil, plateau: d.plateau,
-      colonne: d.colonne, rangee: d.rangee, niveau: d.niveau || 0 });
+  if (["objet_pose", "boite"].includes(c.type) && d.type === "plateau_case") {
+    if (!tientIci(d)) return message(traduire("Position occupée"), true);
+    valeurs.delete(`levee:${c.id}`);
+    return c.type === "boite" ? empilerBoite(c.id, d, port.avecDessus) : poserObjet(c.id, d, port.avecDessus);
   }
   if (c.type === "tube") {
     if (d.type === "position" && !d.tube && boite3d) return deposerTube(c.id, boite3d.b.id, d.texte);
@@ -2519,6 +2835,9 @@ function afficherTransit() {
 }
 
 /** `envol` : seulement avec le bouton « Déplacer ». Déposé à la main, l'objet est déjà arrivé : il se pose sans animation. */
+/** « Étage 2 · Rack 3 » ; un étage ouvert ne porte que son nom, une fois. */
+const nomDuRack = (rack) => [...new Set([rack.d.a?.genre === "tiroirs" ? "" : termeFourni(`Étage ${rack.e.numero}`), termeFourni(rack.r.nom)])].filter(Boolean).join(" · ");
+
 function mettreDeCote(type, id, envol = false) {
   const cle = type + ":" + id;
   const c = enTransit.get(cle) || { type, id };
@@ -2602,7 +2921,7 @@ function boutonsTelephone() {
   const rack = rackSorti && rackDe(rackSorti), tiroir = tiroirActuel && tiroirDe(tiroirActuel);
   const titre = n === "boite" ? "" : n === "objet" ? etat.objets_poses[ui.objetPose].nom    // la boîte a son nom dans le panneau
     : n === "tiroir" && tiroir ? `${traduire("Tiroir")} ${terme(tiroir.t.libelle)}`
-      : n === "rack" && rack ? [termeFourni(`Étage ${rack.e.numero}`), termeFourni(rack.r.nom)].filter(Boolean).join(" · ") : app?.nom || "";
+      : n === "rack" && rack ? nomDuRack(rack) : app?.nom || "";
   barre.replaceChildren(
     h("div", { class: "chemin" }, h("button", { onclick: remonter }, "◀ ", traduire("Retour")), titre ? h("strong", {}, texteBrut(titre)) : null),
     h("div", { class: "outils" },
@@ -2627,14 +2946,14 @@ function boutons() {
   } }, texteBrut(app.nom)));
   if (app && n !== "boite" && n !== "objet") chemin.push(h("button", {class:"modifier-direct", onclick:()=>editerAppareil(app)}, "✎ Modifier ", texteBrut(app.nom)));
   const rack = (rackSorti && rackDe(rackSorti)) || (n === "tiroir" && tiroirDe(tiroirActuel));
-  if (rack && app && (n === "rack" || n === "tiroir" || n === "boite")) chemin.push(h("button", { "aria-current": String(n === "rack"), onclick: () => {
+  if (rack && app && nomDuRack(rack) && (n === "rack" || n === "tiroir" || n === "boite")) chemin.push(h("button", { "aria-current": String(n === "rack"), onclick: () => {
     if (n === "boite") fermerFiche();
     // Revenir au rack referme le tiroir qui était sorti.
     tiroirsSortis.clear();
     if (rack.r.cle !== rackSorti && !rack.r.fixe) rackSorti = rack.r.cle;
     tiroirActuel = null;
     dessiner();
-  } }, texteBrut([termeFourni(`Étage ${rack.e.numero}`), termeFourni(rack.r.nom)].filter(Boolean).join(" · "))));
+  } }, texteBrut(nomDuRack(rack))));
   const tiroir = tiroirActuel && tiroirDe(tiroirActuel);
   if (n === "tiroir" && tiroir) chemin.push(h("button", { "aria-current": "true" },
     "Tiroir ", terme(tiroir.t.libelle)));
@@ -2786,6 +3105,7 @@ function afficher() {
   // La salle est invisible dans la boîte. La reconstruire au retour, une seule fois.
   if (neuf && (!etatConstruit || niveau() !== "boite" || !boite3d || boite3d.b.id !== ui.boite)) {
     construireSalle();
+    verifierLevee();
     prolongerRendu();
     if (rackSorti && !rackDe(rackSorti)) rackSorti = null;
   }
@@ -2832,6 +3152,7 @@ function afficher() {
     boite3d.texturePlan?.dispose();
     boite3d = null;
     boiteConstruite = null;
+    infobulle.textContent = ""; bulle.hidden = true;      // la case survolée n'est plus là
     viderBoite();
   }
   if (n === "objet") {

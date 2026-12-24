@@ -4,6 +4,7 @@
 
 N'utilise que la bibliothèque standard : le programme doit marcher avec le Python du paquet.
 """
+import os
 import subprocess
 import sys
 import time
@@ -23,11 +24,10 @@ def extraire(archive, vers):
 
 
 def commande(logiciel):
-    lanceurs = next(logiciel.parent.glob("Open Cryoth*"))
     if sys.platform == "win32":
-        return ["cscript", "//Nologo", str(lanceurs / "Cryothèque (Windows).vbs")]
+        return ["cscript", "//Nologo", str(logiciel / "Cryothèque (Windows).vbs")]
     if sys.platform == "darwin":
-        return [str(lanceurs / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque")]
+        return [str(logiciel / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque")]
     return ["sh", str(logiciel / "logiciel" / "depannage" / "Ouvrir Cryothèque (Linux).sh"), "--fenetre"]
 
 
@@ -41,6 +41,17 @@ def python_portable(logiciel):
     return base / f"{systeme}-{arch}" / "bin" / "python3.14"
 
 
+def fenetre_du_mac(fin):
+    """Le repère disparaît quand la page s'affiche dans la fenêtre de Cryothèque, sans navigateur."""
+    repere, journal = Path.home() / ".cryotheque" / "fenetre-en-essai", Path(os.environ.get("TMPDIR", "/tmp")) / "cryotheque.log"
+    while repere.exists() and time.monotonic() < fin:
+        time.sleep(0.5)
+    texte = journal.read_text(encoding="utf-8", errors="replace")
+    affichee = not repere.exists() and "Fenêtre affichée" in texte
+    print("La page s'affiche dans sa fenêtre." if affichee else f"La page ne s'est pas affichée dans sa fenêtre :\n{texte}")
+    return 0 if affichee else 1
+
+
 def main(archive, vers):
     logiciel = extraire(archive, vers)
     subprocess.run([str(python_portable(logiciel)), "-I", str(Path(__file__).with_name("essai_mise_a_jour.py")),
@@ -52,7 +63,7 @@ def main(archive, vers):
             page = urllib.request.urlopen("http://127.0.0.1:8765/", timeout=5).read().decode("utf-8")
             if "Cryoth" in page:
                 print("La page répond.")
-                return 0
+                return fenetre_du_mac(fin) if sys.platform == "darwin" else 0
         except OSError:
             pass
         time.sleep(1)

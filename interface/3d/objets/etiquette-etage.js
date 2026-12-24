@@ -41,6 +41,15 @@ function nomSansNumero(titre, numero) {
   return m ? m[2] || direTerme(m[1]) : direTerme(String(titre || "").trim() || "Étage");
 }
 
+/** Étiquette d'une étagère de congélateur à tiroirs : son numéro et son nom ; un clic la renomme. */
+export function etiquetteTiroir(d, r) {
+  const { l, h } = ETIQUETTE_ETAGE;
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(l, h),
+    new THREE.MeshBasicMaterial({ map: plaqueEtage(r.numero, r.nom || direTerme("Étagère")), transparent: true, toneMapped: false }));
+  plaque.name = "Étiquette d'étagère";
+  return cliquable(plaque, { type: "renommer_tiroir", id: d.id, numero: r.numero, texte: "Renommer cette étagère" });
+}
+
 /** Étiquette de l'étage `e` ; un clic la renomme. */
 export function etiquetteEtage(d, e) {
   const { l, h } = ETIQUETTE_ETAGE;

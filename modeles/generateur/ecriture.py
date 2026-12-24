@@ -16,7 +16,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.protection import SheetProtection
 
-from . import catalogue, schema, textes
+from . import catalogue, schema, supports, textes
 from .modele import CHAMP_MICROTUBES, compter_tubes, etiquette, gabarit_boite, lettre_ligne, rangees_tiroirs
 from .schema import Col, onglet, valeur, valeurs
 from .texte_securise import ecrire_cellule, proteger_csv, sans_formule
@@ -113,24 +113,51 @@ def nom_onglet_plan(nom_appareil, langue):
     return re.sub(r"[\[\]:*?/\\]", "-", brut)[:31]
 
 
-def place_en_clair(app, b, langue):
-    """« Étage 2 · Rack 3 · Tiroir 1 · Place 4 » : ce que l'on fait devant l'appareil, dans l'ordre."""
+def place_en_clair(app, b, langue, support=None):
+    """« Étage 2 · Rack 3 · Tiroir 1 · Place 4 » : ce que l'on fait devant l'appareil, dans l'ordre.
+
+    support : (support, couche, case) quand la boîte est sur une étagère ou dans une pile libre."""
     if b.chemin:
         noms = [app.libelles_niveaux[i] if i < len(app.libelles_niveaux) and app.libelles_niveaux[i] else
                 ("Contenant" if langue == "fr" else "Container") for i in range(len(b.chemin) - 1)]
         noms.append(etiquette("place", langue))
         return " · ".join(f"{nom} {n}" for nom, n in zip(noms, b.chemin))
     niveau = "etagere" if app.type == "paillasse" else "etage"
-    return " · ".join(f"{etiquette(cle, langue, app.type, app.libelles_niveaux)} {n}"
-                      for cle, n in ((niveau, b.etage), ("rack", b.rack), ("tiroir", b.tiroir), ("place", b.place))
-                      if n is not None)
+    tiroir, place, couche = ("tiroir", b.tiroir), b.place, None
+    if support:
+        couche, place = support[1] + 1, support[2]
+        tiroir = ("etagere", b.tiroir) if support[0].genre == "tiroir" else ("tiroir", None)
+    morceaux = [f"{etiquette(cle, langue, app.type, app.libelles_niveaux)} {n}"
+                for cle, n in ((niveau, b.etage), ("rack", b.rack), tiroir, ("place", place)) if n is not None]
+    if couche and couche > 1:
+        morceaux.append(textes.t("couche", langue).format(n=couche))
+    return " · ".join(morceaux)
 
 
-def nom_de_tiroir(libelle, app, langue):
-    """« T4 » se dit « Tiroir 4 » ; les autres niveaux sont déjà nommés en entier."""
+def nom_de_tiroir(libelle, app, langue, tiroirs=()):
+    """« T4 » se dit « Tiroir 4 » ; les autres niveaux sont déjà nommés en entier.
+
+    tiroirs : ceux de l'appareil, pour ajouter le nom que l'équipe leur donne."""
     if not re.fullmatch(r"T\d+(–T\d+)?", libelle):
         return libelle
-    return f"{etiquette('tiroir', langue, app.type, app.libelles_niveaux)} {libelle.replace('T', '')}"
+    bornes = [int(n) for n in re.findall(r"\d+", libelle)]
+    ceux = [t for t in tiroirs if bornes[0] <= t.numero <= bornes[-1]] if app.type == "tiroirs" else []
+    quoi = "etagere" if ceux and all(t.etagere for t in ceux) else "tiroir"
+    noms = " · ".join(t.nom for t in ceux if t.nom)
+    return (f"{etiquette(quoi, langue, app.type, app.libelles_niveaux)} {libelle.replace('T', '')}"
+            + (f"\n{noms}" if noms else ""))
+
+
+def lignes_fondues(bloc):
+    """Lignes d'un bloc où ce qui est empilé rejoint la ligne de son étagère : [(libellé, rangée)]."""
+    couches = bloc.get("couches")
+    if not couches:
+        return bloc["lignes"]
+    res = {i: (lib, [list(c) for c in rangee]) for i, (lib, rangee) in enumerate(bloc["lignes"]) if i not in couches}
+    for i, (base, _couche) in sorted(couches.items(), key=lambda x: x[1][1]):
+        for g, cases in enumerate(bloc["lignes"][i][1]):
+            res[base][1][g].extend(c for c in cases if c.existe)
+    return [res[i] for i in sorted(res)]
 
 
 def tags_texte(tags):
@@ -316,20 +343,25 @@ def mise_en_page(inv, app):
             return [Case(p <= t.places, (None, None, t.numero, p),
                          boites.get((None, None, t.numero, p))) for p in range(1, n + 1)]
 
-        rangees = [[t for t, _, _ in r] for r in rangees_tiroirs(app, tiroirs)]
-        colonnes = max((len(r) for r in rangees), default=1)
-        if colonnes == 1:
-            lignes = [(f"T{r[0].numero}", [cases_de(r[0])]) for r in rangees]
-            return [(None, n)], [dict(titre="", entetes={}, lignes=lignes)]
+        facade = rangees_tiroirs(app, tiroirs)
+        colonnes = max((len(r) for r in facade), default=1)
         # Façade de tiroirs : rangées de haut en bas, tiroirs de gauche à droite.
-        lignes = []
-        for rangee in rangees:
-            rangee = rangee + [None] * (colonnes - len(rangee))
+        lignes, couches = [], {}
+        for r in facade:
+            rangee = [t for t, _, _ in r] + [None] * (colonnes - len(r))
             presents = [t for t in rangee if t]
             libelle = (f"T{presents[0].numero}" if len(presents) == 1 else
                        f"T{presents[0].numero}–T{presents[-1].numero}")
+            etageres = {t.numero: supports.etagere_tiroir(app, t, l) for t, l, _ in r if t.etagere}
+            piles = _couches_empilees([s for s in etageres.values() if s], boites)
+            # Ce qui est empilé se lit au-dessus de l'étagère, couche par couche.
+            base = len(lignes) + len(piles)
+            for couche in reversed(piles):
+                couches[len(lignes)] = (base, couche)
+                lignes.append((textes.t("couche", L).format(n=couche + 1), [
+                    _cases_couche(etageres.get(t.numero) if t else None, couche, n, boites) for t in rangee]))
             lignes.append((libelle, [cases_de(t) for t in rangee]))
-        return [(None, n)] * colonnes, [dict(titre="", entetes={}, lignes=lignes)]
+        return [(None, n)] * colonnes, [dict(titre="", entetes={}, lignes=lignes, couches=couches)]
 
     positions = sorted({r.position for r in racks} |
                        {p for e in etages if e.disposition == "racks"
@@ -398,9 +430,31 @@ def mise_en_page(inv, app):
                 plat.append(cases)
             lib = valeur("disposition", e.disposition, L)
             entetes = {0: lib} if positions else {}
-            blocs.append(dict(titre=titre, entetes=entetes, lignes=[("", plat)], etage=e.numero, racks={}))
+            lignes, couches = [("", plat)], {}
+            etagere = supports.etagere(app, e)
+            for couche in _couches_empilees([etagere] if etagere else [], boites):
+                cases = iter(_cases_couche(etagere, couche, total, boites))
+                couches[len(lignes)] = (0, couche)
+                lignes.append((textes.t("couche", L).format(n=couche + 1), [[next(cases) for _ in range(n)]
+                                                                             for _pos, n in groupes]))
+            blocs.append(dict(titre=titre, entetes=entetes, lignes=lignes, etage=e.numero, racks={}, couches=couches))
     assert total >= 1
     return groupes, blocs
+
+
+def _couches_empilees(etageres, boites):
+    """Couches occupées au-dessus du sol d'une rangée d'étagères : [1, 2…]."""
+    return [k for k in range(1, max((s.niveaux for s in etageres), default=1))
+            if any(s.cle(k, p) in boites for s in etageres for p in range(1, s.places + 1))]
+
+
+def _cases_couche(etagere, couche, n, boites):
+    """Cases d'une couche : seules celles qui portent une boîte existent, le reste est vide au-dessus du sol."""
+    cases = []
+    for p in range(1, n + 1):
+        cle = etagere.cle(couche, p) if etagere and couche < etagere.niveaux and p <= etagere.places else None
+        cases.append(Case(cle in boites, cle, boites.get(cle)) if cle else Case(False, (None, None, None, p), None))
+    return cases
 
 
 def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None):
@@ -480,6 +534,16 @@ def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None)
     for o in inv.objets_poses:
         if o.appareil == app.id:
             poses.setdefault(o.plateau, []).append(o.nom + (f" × {o.quantite}" if (o.quantite or 1) > 1 else ""))
+    tiroirs = inv.tiroirs_de(app.id) if app.type == "tiroirs" else []
+
+    def ecrire_poses(r, noms):
+        c = ws.cell(row=r, column=2, value=textes.t("poses_ici", L) + " · ".join(noms))
+        c.font = police(size=9, italic=True, color="374151")
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=derniere_col)
+        ws.row_dimensions[r].height = 17 * (1 + len(str(c.value)) // max(20, 12 * derniere_col))
+        return r + 1
+
     r = 5
     # La feuille se lit comme l'appareil : les niveaux hauts sont en haut,
     # donc l'étage 1 est dessiné en dernier, en bas de la feuille.
@@ -515,7 +579,7 @@ def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None)
             any(c.existe for c in rangee[gi]) for _l, rangee in lignes)}
         for rang, (libelle, rangee) in enumerate(lignes):
             numero = len(lignes) - rang
-            ws.cell(row=r, column=2, value=nom_de_tiroir(libelle, app, L) or None).font = police(bold=True, size=10)
+            ws.cell(row=r, column=2, value=nom_de_tiroir(libelle, app, L, tiroirs) or None).font = police(bold=True, size=10)
             ws.cell(row=r, column=2).alignment = Alignment(
                 vertical="center", horizontal="center", wrap_text=True)
             # Un tiroir vide reste modifiable mais tient en une ligne fine : une boîte seule dans un
@@ -558,14 +622,14 @@ def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None)
                             contenu_ecrit=case.boite.contenu if case.boite else None,
                             bas_ecrit=ws.cell(row=bas, column=col).value))
             r += 2
+            # Étagères d'un congélateur à tiroirs : leurs objets se lisent juste en dessous.
+            ici = [n for case in rangee if tiroirs and case and rang not in (bloc.get("couches") or {})
+                   for n in poses.pop(case[0].cle[2], ())]
+            if ici:
+                r = ecrire_poses(r, ici)
         # Ce qui est posé sur l'étage sans être une boîte rangée : bouteilles, portoirs, cartons…
         if poses.get(bloc.get("etage")):
-            c = ws.cell(row=r, column=2, value=textes.t("poses_ici", L) + " · ".join(poses.pop(bloc["etage"])))
-            c.font = police(size=9, italic=True, color="374151")
-            c.alignment = Alignment(vertical="center", wrap_text=True)
-            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=derniere_col)
-            ws.row_dimensions[r].height = 17 * (1 + len(str(c.value)) // max(20, 12 * derniere_col))
-            r += 1
+            r = ecrire_poses(r, poses.pop(bloc["etage"]))
         # Titre de l'étage (fusion verticale : zone de titre, pas de données).
         if bloc["titre"]:
             c = ws.cell(row=debut, column=1, value=bloc["titre"])
@@ -1044,7 +1108,7 @@ def ecrire_configuration(inv, chemin):
             contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
             prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
             emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-            archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
+            ordre=a.ordre or None, archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
     ecrire_tableau(wb.create_sheet(onglet("appareils", L)), schema.COLS_APPAREILS, lignes, L,
                    listes={"type": listes["type_appareil"], "archive": listes["oui_non"],
                            "heriter_tags": listes["oui_non"], "sauter_i": listes["oui_non"],
@@ -1062,7 +1126,9 @@ def ecrire_configuration(inv, chemin):
                            hauteur_utile=e.hauteur_utile or None, taille_carreau_cm=e.taille_carreau_cm or None))
     for t in sorted(inv.tiroirs, key=lambda t: (t.appareil, t.parent, t.numero)):
         lignes.append(dict(niveau=valeur("niveau_structure", "tiroir", L), appareil=inv.appareil(t.appareil).nom,
-                           parent=t.parent, numero=t.numero, capacite=t.places, tags=tags_texte(t.tags),
+                           parent=t.parent, numero=t.numero, nom=t.nom, capacite=t.places, tags=tags_texte(t.tags),
+                           disposition=valeur("disposition", "ouverte", L) if t.etagere else None,
+                           hauteur_utile=t.hauteur_utile or None,
                            heriter_tags=valeur("oui_non", "oui" if t.heriter_tags else "non", L),
                            remarques=t.remarques, modifie_le=inv.date, modifie_par=inv.auteur, id=t.id))
     for c in sorted(inv.contenants, key=lambda c: (c.appareil, c.parent, c.numero)):

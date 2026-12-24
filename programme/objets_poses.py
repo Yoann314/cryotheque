@@ -8,6 +8,8 @@ from functools import lru_cache
 
 from modeles.generateur.modele import ObjetPose
 
+from modeles.generateur.supports import supports, surface
+
 from . import ressources
 from .erreurs import Erreur
 
@@ -71,16 +73,22 @@ def compatible(contenant, objet, cat):
                               or cat[objet].get("modele") in regle)
 
 
+def _contenant(inv, appareil):
+    allure = next((a.allure for a in inv.appareils if a.id == appareil), "")
+    return {"paillasse": "paillasse", "placard": "placard", "armoire": "armoire-produits",
+            "incubateur": "incubateur", "frigo": "frigo-4", "combine": "combine"}.get(allure, "etagere")
+
+
 def plateau(inv, appareil, numero):
-    a = next((a for a in inv.appareils if a.id == appareil), None)
-    e = next((e for e in inv.etages if e.appareil == appareil and e.numero == numero
-              and e.disposition == "ouverte"), None)
-    if not a or not e:
+    s = surface(inv, appareil, numero)
+    if not s:
         raise Erreur("ADRESSE_INVALIDE", "Ce plateau n'existe pas.")
-    allure = a.allure
-    contenant = {"paillasse": "paillasse", "placard": "placard", "armoire": "armoire-produits",
-                 "incubateur": "incubateur", "frigo": "frigo-4", "combine": "combine"}.get(allure, "etagere")
-    return e.colonnes_plateau or e.capacite, e.rangees_plateau or 1, contenant
+    return s.colonnes, s.rangees, _contenant(inv, appareil)
+
+
+def exiger_compatible(inv, s, type_, cat=None):
+    if not compatible(_contenant(inv, s.appareil), type_, cat or catalogue(inv)):
+        raise Erreur("USAGE", "Cet objet ne peut pas être placé sur ce plateau.")
 
 
 def niveau(o):
@@ -92,10 +100,9 @@ def niveau(o):
 
 
 def niveaux_max(inv, appareil, numero):
-    """Nombre de niveaux empilables sur un plateau, d'après sa hauteur utile (35 cm par défaut)."""
-    e = next((e for e in inv.etages if e.appareil == appareil and e.numero == numero), None)
-    hauteur = (e.hauteur_utile if e and e.hauteur_utile else 35)
-    return max(1, min(6, round(hauteur / 13)))
+    """Nombre de niveaux empilables sur un plateau, d'après sa hauteur utile."""
+    s = surface(inv, appareil, numero)
+    return s.niveaux if s else 1
 
 
 def cellules(o):
@@ -104,43 +111,44 @@ def cellules(o):
 
 
 def places_boites_occupees(inv):
-    """Cases des plateaux occupées par des objets, exprimées en clés de boîte."""
-    hierarchies_libres = {a.id for a in inv.appareils if a.hierarchie_libre}
-    colonnes = {(e.appareil, e.numero): e.colonnes_plateau or e.capacite
-                for e in inv.etages if e.disposition == "ouverte"}
+    """Cases des plateaux occupées par des objets, à leur niveau, exprimées en clés de boîte."""
+    if not inv.objets_poses:
+        return {}
+    surfaces = {(s.appareil, s.numero): s for s in supports(inv) if s.genre != "rack"}
     places = {}
     for o in inv.objets_poses:
-        n = colonnes.get((o.appareil, o.plateau))
-        if not n or o.appareil in hierarchies_libres:
-            continue
-        for c, r in cellules(o):
-            places[(o.appareil, (o.plateau, None, None, (r - 1) * n + c))] = o
+        s = surfaces.get((o.appareil, o.plateau))
+        if s:
+            for c, r in cellules(o):
+                places[(o.appareil, s.cle(niveau(o), s.place(c, r)))] = o
     return places
 
 
 def plateaux(inv):
+    """Ce que l'interface sait de chaque surface : sa grille et ce qui y est posé, niveau par niveau."""
+    from . import piles
     cat = catalogue(inv)
-    resultat = {}
-    for e in inv.etages:
-        if e.disposition != "ouverte":
+    carreaux = {(e.appareil, e.numero): e.taille_carreau_cm for e in inv.etages}
+    acceptes, resultat = {}, {}
+    boites = {}
+    for b in inv.boites:
+        boites.setdefault(b.appareil, []).append(b)
+    vue = copy(inv)
+    for s in supports(inv):
+        if s.genre == "rack":
             continue
-        colonnes, rangees, contenant = plateau(inv, e.appareil, e.numero)
-        occupees, boites = set(), set()
-        for o in inv.objets_poses:
-            if (o.appareil, o.plateau) == (e.appareil, e.numero) and niveau(o) == 0:
-                occupees.update(cellules(o))
-        for b in inv.boites:
-            if b.appareil == e.appareil and b.etage == e.numero and b.rack is None and b.tiroir is None:
-                boites.add(((b.place - 1) % colonnes + 1, (b.place - 1) // colonnes + 1))
-        occupees |= boites
-        resultat[f"{e.appareil}:{e.numero}"] = dict(
-            colonnes=colonnes, rangees=rangees, contenant=contenant,
-            taille_carreau_cm=e.taille_carreau_cm or None,
-            compatibles=[i for i in cat if compatible(contenant, i, cat)
-                         and (cat[i].get("modele") or i) not in {"falcon-15", "falcon-50"}],
-            occupees=[list(c) for c in sorted(occupees)],
-            boites=[list(c) for c in sorted(boites)],
-            niveaux=niveaux_max(inv, e.appareil, e.numero))
+        contenant = _contenant(inv, s.appareil)
+        if contenant not in acceptes:
+            acceptes[contenant] = [i for i in cat if compatible(contenant, i, cat)
+                                   and (cat[i].get("modele") or i) not in {"falcon-15", "falcon-50"}]
+        vue.boites = boites.get(s.appareil, [])
+        poses = piles.elements(vue, s)
+        resultat[f"{s.appareil}:{s.numero}"] = dict(
+            colonnes=s.colonnes, rangees=s.rangees, places=s.places, contenant=contenant,
+            taille_carreau_cm=carreaux.get((s.appareil, s.numero)) or None, compatibles=acceptes[contenant],
+            occupees=[list(c) for c in sorted({c for e in poses if e.niveau == 0 for c in e.cases})],
+            boites=[[*next(iter(e.cases)), e.niveau, e.objet.id] for e in poses if hasattr(e.objet, "contenu")],
+            niveaux=s.niveaux)
     return resultat
 
 
@@ -148,40 +156,31 @@ def noms_par_adresse(inv, a):
     """Ce qui est posé sur chaque case des étagères d'un appareil : {adresse: « Flacon + Kit »}."""
     noms = {}
     for o in sorted((o for o in inv.objets_poses if o.appareil == a.id), key=niveau):
-        colonnes = plateau(inv, a.id, o.plateau)[0]
-        for c, r in cellules(o):
-            noms.setdefault(f"{a.nom}-{o.plateau}-{(r - 1) * colonnes + c}", []).append(o.nom)
+        s = surface(inv, a.id, o.plateau)
+        for c, r in cellules(o) if s else ():
+            noms.setdefault(f"{a.nom}-{o.plateau}-{s.place(c, r)}", []).append(o.nom)
     return {adresse: " + ".join(liste) for adresse, liste in noms.items()}
 
 
 def verifier(inv, o, cat=None):
-    cat = cat or catalogue(inv)
-    colonnes, rangees, contenant = plateau(inv, o.appareil, o.plateau)
-    if not compatible(contenant, o.type, cat):
-        raise Erreur("USAGE", "Cet objet ne peut pas être placé sur ce plateau.")
+    from . import piles
+    s = surface(inv, o.appareil, o.plateau)
+    if not s:
+        raise Erreur("ADRESSE_INVALIDE", "Ce plateau n'existe pas.")
+    exiger_compatible(inv, s, o.type, cat)
     if any(type(n) is not int or n < 1 for n in (o.colonne, o.rangee, o.largeur, o.profondeur, o.hauteur, o.quantite)):
         raise Erreur("USAGE", "Les dimensions, la position et la quantité doivent être positives.")
-    if o.colonne + o.largeur - 1 > colonnes or o.rangee + o.profondeur - 1 > rangees:
+    if o.colonne + o.largeur - 1 > s.colonnes or o.rangee + o.profondeur - 1 > s.rangees:
         raise Erreur("PLACE_OCCUPEE", "L'objet dépasse du plateau.")
-    # Empilement : chaque niveau a ses propres cases ; au-dessus du plateau, l'objet doit reposer
-    # entièrement sur des objets (ou des boîtes) du niveau inférieur.
-    k = niveau(o)
-    if k >= niveaux_max(inv, o.appareil, o.plateau):
+    # Empilement : chaque niveau a ses propres cases ; au-dessus du plateau, l'objet repose sur au moins
+    # un objet (ou une boîte) du niveau inférieur.
+    k, ici = niveau(o), cellules(o)
+    if k >= s.niveaux:
         raise Erreur("PLACE_OCCUPEE", "L'étage n'est pas assez haut pour empiler un objet de plus.")
-    occupees, dessous = set(), set()
-    for autre in inv.objets_poses:
-        if autre.id != o.id and (autre.appareil, autre.plateau) == (o.appareil, o.plateau):
-            if niveau(autre) == k:
-                occupees.update(cellules(autre))
-            elif niveau(autre) == k - 1:
-                dessous.update(cellules(autre))
-    for b in inv.boites:
-        if b.appareil == o.appareil and b.etage == o.plateau and b.rack is None and b.tiroir is None:
-            case = ((b.place - 1) % colonnes + 1, (b.place - 1) // colonnes + 1)
-            (occupees if k == 0 else dessous if k == 1 else set()).add(case)
-    if cellules(o) & occupees:
+    voisins = piles.elements(inv, s, (o.id,))
+    if any(e.niveau == k and e.cases & ici for e in voisins):
         raise Erreur("PLACE_OCCUPEE", "Une ou plusieurs cases sont déjà occupées.")
-    if k and not cellules(o) <= dessous:
+    if k and not any(e.niveau == k - 1 and e.cases & ici for e in voisins):
         raise Erreur("PLACE_OCCUPEE", "L'objet doit reposer sur ce qui est posé en dessous.")
 
 
@@ -221,6 +220,8 @@ def ajouter(inv, p):
     o.tags, _ = metier.resoudre_tags(travail, str(p.get("tags") or "").split(",") if isinstance(p.get("tags"), str) else p.get("tags") or [])
     if modele == "portoir-ouvert":
         positions_objet(inv, type_, o.champs)
+    if p.get("empiler"):
+        _monter(travail, o)
     verifier(travail, o, cat)
     travail.objets_poses.append(o)
     colonnes, rangees, _ = plateau(travail, o.appareil, o.plateau)
@@ -308,23 +309,30 @@ def _ident(inv):
     return nouvel_id("OP", [o.id for o in inv.objets_poses] + list(getattr(inv, "ids_reserves", None) or []))
 
 
+def _monter(inv, o, sauf=()):
+    """Pose l'objet au-dessus de tout ce qui occupe déjà ses cases."""
+    from . import piles
+    s = surface(inv, o.appareil, o.plateau)
+    k = piles.sommet(inv, s, cellules(o), {o.id, *sauf}) if s else 0
+    o.champs = {**{c: v for c, v in (o.champs or {}).items() if c != "niveau"}, **({"niveau": k} if k else {})}
+    return k
+
+
 def empiles(inv, o):
-    """L'objet et tout ce qui repose dessus, en cascade."""
-    pile = [o]
-    for porteur in pile:
-        for a in inv.objets_poses:
-            if (a not in pile and (a.appareil, a.plateau) == (porteur.appareil, porteur.plateau)
-                    and niveau(a) == niveau(porteur) + 1 and cellules(a) & cellules(porteur)):
-                pile.append(a)
-    return pile
+    """L'objet et tous les objets qui reposent dessus, en cascade (les boîtes restent à part)."""
+    from . import piles
+    s = surface(inv, o.appareil, o.plateau)
+    return [o] + ([e.objet for e in piles.dessus(inv, s, o.id) if isinstance(e.objet, ObjetPose)] if s else [])
 
 
-def retirer(inv, ident):
-    """Retire de son plateau un objet et ce qu'il porte ; l'appelant les garde dans la corbeille."""
+def retirer(inv, ident, avec_dessus=True):
+    """Retire de son plateau un objet, et les objets qu'il porte ou non ; l'appelant les garde dans la corbeille.
+
+    Une boîte posée dessus ne part jamais avec lui : elle descend à sa place."""
     o = next((o for o in inv.objets_poses if o.id == ident), None)
     if not o:
         raise Erreur("INTROUVABLE", "Objet introuvable.")
-    pile = empiles(inv, o)
+    pile = empiles(inv, o) if avec_dessus else [o]
     ids = {a.id for a in pile}
     inv.objets_poses = [a for a in inv.objets_poses if a.id not in ids]
     return pile
@@ -375,36 +383,28 @@ def deplacer(inv, p):
         appareil, plateau_, colonne, rangee = str(p["appareil"]), int(p["plateau"]), int(p["colonne"]), int(p["rangee"])
     except (KeyError, TypeError, ValueError):
         raise Erreur("USAGE", "La position de destination est invalide.")
-    champs = dict(o.champs or {})
+    from . import piles
     try:
         k = int(p.get("niveau") or 0)
     except (TypeError, ValueError):
         raise Erreur("USAGE", "Le niveau de destination est invalide.")
-    if k:
-        champs["niveau"] = k
-    else:
-        champs.pop("niveau", None)
-    # Ce qui repose sur l'objet part avec lui, décalé d'autant : on déplace la pile.
-    pile = empiles(inv, o)
-    dc, dr, dk = colonne - o.colonne, rangee - o.rangee, k - niveau(o)
-    nouveaux = {}
-    for a in pile:
-        ch = dict(a.champs or {}) if a is not o else champs
-        if a is not o:
-            ka = niveau(a) + dk
-            if ka:
-                ch["niveau"] = ka
-            else:
-                ch.pop("niveau", None)
-        nouveaux[a.id] = replace(a, appareil=appareil, plateau=plateau_, colonne=a.colonne + dc,
-                                 rangee=a.rangee + dr, champs=ch)
+    # Ce qui repose sur l'objet part avec lui, décalé d'autant, sauf si l'on demande de le prendre seul :
+    # ce qu'il portait descend alors à sa place.
+    avec_dessus = p.get("avec_dessus") is not False
+    depart, element = piles.trouver(inv, o.id)
+    arrivee = surface(inv, appareil, plateau_)
+    if not depart or not arrivee:
+        raise Erreur("ADRESSE_INVALIDE", "Ce plateau n'existe pas.")
+    portes = {e.objet.id for e in piles.dessus(inv, depart, o.id)} if avec_dessus else set()
+    essai = replace(o, appareil=appareil, plateau=plateau_, colonne=colonne, rangee=rangee,
+                    champs={**(o.champs or {}), "niveau": k})
     travail = copy(inv)
-    travail.objets_poses = [nouveaux.get(a.id, a) for a in inv.objets_poses]
-    for a in pile:
-        verifier(travail, nouveaux[a.id])
-    for a in pile:
-        n = nouveaux[a.id]
-        a.appareil, a.plateau, a.colonne, a.rangee, a.champs = n.appareil, n.plateau, n.colonne, n.rangee, n.champs
+    travail.objets_poses = [a for a in inv.objets_poses if a.id not in portes]
+    travail.boites = [b for b in inv.boites if b.id not in portes]
+    if p.get("empiler"):
+        k = _monter(travail, essai)
+    verifier(travail, essai)
+    piles.emporter(inv, depart, element, arrivee, colonne, rangee, k, avec_dessus)
     return o.id
 
 

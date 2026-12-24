@@ -2,7 +2,7 @@
 import { RoundedBoxGeometry } from "../../lib/RoundedBoxGeometry.js";
 import * as THREE from "../../lib/three.module.min.js";
 import { BOITE, LARGEUR_RACK, PAS_PLACE, PAS_TIROIR } from "../dimensions.js";
-import { ETIQUETTE_ETAGE } from "./etiquette-etage.js";
+import { ETIQUETTE_ETAGE, etiquetteTiroir } from "./etiquette-etage.js";
 import { construireBoite, hauteurBoiteFermee } from "./boite.js";
 import { cliquable, css, etiquette, matiere, pave, profiles, toile } from "../outils.js";
 import { construireBac } from "./bac-frigo.js";
@@ -334,7 +334,17 @@ export function placeRackLibre(d, e, v) {
 export function construireRack(d,e,r) {
   const groupe = new THREE.Group();
   const prof = r.profondeur;
-  const mobile = !r.ouvert && !r.fixe;
+  const mobile = !r.ouvert && !r.fixe && !r.pile;
+  if (r.pile) {
+    // Place libre : rien que ses boîtes, sur un tapis qui montre où les poser.
+    const w = r.largeur || LARGEUR_RACK;
+    const tapis = pave(w - 0.06, 0.014, prof - 0.06, matiere("#8fc4da", { roughness: 0.6, transparent: true, opacity: 0.55 }), { rayon: 0.006 });
+    tapis.position.set(w / 2, 0.012, -prof / 2);
+    tapis.castShadow = false;
+    r.volume = new THREE.Mesh(new THREE.BoxGeometry(w, 1, prof), new THREE.MeshBasicMaterial({ visible: false }));
+    const cible = { type: "rack", cle: r.cle, rack: r.cle, texte: `${r.nom || "Pile"} — sortir la pile` };
+    groupe.add(cliquable(tapis, cible), cliquable(r.volume, { ...cible, volume: true }));
+  }
   if (mobile) {
     const w = r.largeur || LARGEUR_RACK, h = r.hauteur;
     const etagere = Boolean(r.lateral);
@@ -377,27 +387,34 @@ export function construireRack(d,e,r) {
       r.coqueFermee.add(cliquable(id,cible));
     }
   }
-  if (r.ouvert && ["frigo", "combine", "incubateur", "etagere"].includes(d.allure)) {
+  if (r.ouvert && !d.coffre && !d.azote && (!d.paillasse || ["incubateur", "etagere"].includes(d.allure))) {
     // Étage ouvert (clayette, tablette) : un clic sur son bord avant le fait sortir vers soi, avec un
     // plateau de verre qui porte tout ce qui est posé dessus.
     const w = r.largeur || LARGEUR_RACK;
     const cible = { type: "rack", cle: r.cle, rack: r.cle, texte: `${r.nom || "Étage"} — sortir l'étage` };
     const bord = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.22), new THREE.MeshBasicMaterial({ visible: false }));
-    bord.position.set(w / 2, 0.02, -0.06);
+    // La réglette occupe tout le bord avant de la tablette : entre les parois, ou entre les poteaux.
+    const k = d.k || 1, recul = (d.recul || 0) / k;
+    const L = r.deTiroir ? w : d.largeur / k - (d.allure === "etagere" ? 0.36 : 0.08);
+    const zAvant = d.allure === "etagere" ? 0.06 : recul + 0.02;
+    // Dans un congélateur à tiroirs, l'étiquette est sur la réglette : le bord invisible reste derrière elle.
+    bord.position.set(w / 2, 0.02, r.deTiroir ? zAvant - 0.12 : -0.06);
     groupe.add(cliquable(bord, cible));
     r.contour = contourSurvol(bord);
     groupe.add(r.contour);
-    // La réglette occupe tout le bord avant de la tablette : entre les parois, ou entre les poteaux.
-    const k = d.k || 1, recul = (e.recul ?? d.recul ?? 0) / k;
-    const L = d.largeur / k - (d.allure === "etagere" ? 0.36 : 0.08);
-    const zAvant = d.allure === "etagere" ? 0.06 : recul + 0.02;
     const { reglette, eclairage } = construireReglette(L, d.allure, cible);
     reglette.position.set(w / 2, 0, zAvant);
     groupe.add(reglette);
     r.reglette = reglette;
     r.regletteLumiere = eclairage;
+    if (r.deTiroir) {
+      const plaque = etiquetteTiroir(d, r), s = Math.min(REGLETTE.etiquette, (w - 0.2) / ETIQUETTE_ETAGE.l);
+      plaque.scale.setScalar(s);
+      plaque.position.set(-w / 2 + 0.05 + ETIQUETTE_ETAGE.l * s / 2, reglette.userData.milieu, 0.004);
+      reglette.add(plaque);
+    }
     // Plateau sorti opaque : clayette en verre dépoli laqué pour un frigo, tôle inox pour une étagère.
-    const verre = d.allure === "frigo" || d.allure === "combine";
+    const verre = d.frigo || d.fixe || d.allure === "frigo" || d.allure === "combine";
     const zPlateau = zAvant - REGLETTE.ep + 0.01;   // il s'arrête au dos de la réglette
     // Incubateur : la même tôle perforée qu'au repos (et non une plaque pleine).
     const plateau = d.allure === "incubateur" ? plateauPerfore(L - 0.02, prof + zPlateau, 0.05)
@@ -406,7 +423,7 @@ export function construireRack(d,e,r) {
       : new THREE.MeshStandardMaterial({ color: "#c9d1d6", metalness: 0.85, roughness: 0.3 }), { rayon: 0.015 });
     plateau.position.set(w / 2, -0.03, (zPlateau - prof) / 2);
     plateau.raycast = () => {};
-    plateau.visible = false;
+    plateau.visible = Boolean(r.deTiroir);   // étagère d'un congélateur à tiroirs : son seul plateau, sorti ou non
     r.plateauSortie = plateau;
     groupe.add(plateau);
   }
@@ -417,6 +434,22 @@ export function construireRack(d,e,r) {
     t.groupe = construireTiroir(d,r,t,prof);
     t.groupe.position.y=t.y;
     groupe.add(t.groupe);
+  }
+  if (r.pile) {
+    // On attrape la pile par ce qu'elle contient vraiment, pas par le vide au-dessus.
+    const h = Math.max(BOITE.h + 0.07, r.tiroirs[0].sommet || 0) + 0.03;
+    r.volume.scale.y = h;
+    r.volume.position.set((r.largeur || LARGEUR_RACK) / 2, h / 2, -prof / 2);
+    r.contour = contourSurvol(new THREE.Mesh(new THREE.BoxGeometry(r.largeur || LARGEUR_RACK, h, prof)));
+    r.contour.position.copy(r.volume.position);
+    groupe.add(r.contour);
+    // Vide, elle ne se verrait pas : le tracé d'une première couche de boîtes dit que la place est là.
+    if (!r.tiroirs[0].sommet) {
+      const trace = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry((r.largeur || LARGEUR_RACK) - 0.08, BOITE.h, prof - 0.08)),
+        new THREE.LineBasicMaterial({ color: "#4f9cc4", transparent: true, opacity: 0.65 }));
+      trace.position.set((r.largeur || LARGEUR_RACK) / 2, BOITE.h / 2 + 0.02, -prof / 2);
+      groupe.add(trace);
+    }
   }
   return groupe;
 }
@@ -442,35 +475,42 @@ function tiroirInox(groupe,r,t,prof,pas) {
 export function construireTiroir(d, r, t, prof) {
   const groupe = new THREE.Group();
   // Dans l'atelier, un étage déplacé garde ce qui est posé dessus : `plateaux` donne son ancien numéro.
-  const numeroEtage = r.ouvert ? Number(r.cle.split(":")[1]) : null;
+  const numeroEtage = r.ouvert ? r.plateau ?? Number(r.cle.split(":")[1]) : null;
   const numeroPlateau = d.a?.plateaux && r.ouvert ? d.a.plateaux[numeroEtage] : numeroEtage;
   const poses = r.ouvert && typeof etat !== "undefined" ? Object.values(etat?.objets_poses || {})
     .filter((o) => o.appareil === d.id && o.plateau === numeroPlateau) : [];
-  // Empilement : chaque case retient la hauteur de ce qui y est posé (boîte ou objet) ; un objet de
-  // niveau k repose sur le plus haut de ses cases au niveau k − 1.
-  const niveauDe = (o) => Number(o.champs?.niveau) || 0;
-  const dessus = new Map();   // "colonne,rangee" → { y, niveau }
-  if (r.ouvert) for (const p of t.places) {
-    const b = p.place.boite && etat.boites[p.place.boite];
-    if (b) dessus.set(`${Math.round(p.x / PAS_PLACE) + 1},${Math.round(p.z / PAS_PLACE) + 1}`,
-      { y: hauteurBoiteFermee(b) + 0.035, niveau: 0, porteur: `boite:${b.id}` });
-  }
-  for (const o of [...poses].sort((a, b) => niveauDe(a) - niveauDe(b))) {
-    const objet = construireObjetPose(o, etat.catalogue_objets?.[o.type]);
-    const cases = [];
-    for (let c = o.colonne; c < o.colonne + o.largeur; c++)
-      for (let g = o.rangee; g < o.rangee + o.profondeur; g++) cases.push(`${c},${g}`);
-    const y = niveauDe(o) ? Math.max(0, ...cases.map((k) => dessus.get(k)?.y || 0)) : 0;
-    objet.position.set((o.colonne - 1 + o.largeur / 2) * PAS_PLACE, y,
-      -(o.rangee - 1 + o.profondeur / 2) * PAS_PLACE);
-    objet.userData.niveau = niveauDe(o);
-    groupe.add(objet);
-    const haut = y + (objet.userData.hauteurReelle || PAS_PLACE * o.hauteur * 0.5);
-    for (const k of cases) dessus.set(k, { y: haut, niveau: niveauDe(o), porteur: o.id });
+  // Empilement : chaque case retient le haut de ce qui y est posé (boîte ou objet) ; ce qui vient dessus
+  // repose sur la plus haute de ses cases. Rien ne flotte, quelle que soit la hauteur des boîtes.
+  const niveauDe = (o) => Number(o.champs?.niveau) || 0, empilable = r.ouvert || r.pile;
+  const caseDe = (p) => [p.colonne ?? Math.round((p.x - (r.decalage || 0)) / PAS_PLACE) + 1, p.rangee ?? Math.round(p.z / PAS_PLACE) + 1];
+  const dessus = new Map();   // "colonne,rangee" → { y, niveau, porteur }
+  const bases = new Map();    // place → y du dessous de sa boîte
+  t.elements = new Map();     // id → { objet, x, y, z, hauteur, niveau } : ce que la vue peut soulever (vue3d.js)
+  const monter = (cases, hauteur, niveau, porteur) => {
+    const y = Math.max(0, ...cases.map((k) => dessus.get(k)?.y || 0));
+    for (const k of cases) dessus.set(k, { y: y + hauteur, niveau, porteur });
+    return y;
+  };
+  if (empilable) {
+    const piles = [...t.places.map((p) => ({ p, b: p.place.boite && etat.boites[p.place.boite], niveau: p.couche || 0 })).filter((x) => x.b),
+      ...poses.map((o) => ({ o, niveau: niveauDe(o) }))].sort((a, b) => a.niveau - b.niveau);
+    for (const { p, b, o, niveau } of piles) {
+      if (b) { bases.set(p, monter([caseDe(p).join()], hauteurBoiteFermee(b) + (niveau ? 0.012 : 0.035), niveau, b.id)); continue; }
+      const objet = construireObjetPose(o, etat.catalogue_objets?.[o.type]), hauteur = objet.userData.hauteurReelle || PAS_PLACE * o.hauteur * 0.5;
+      const cases = [];
+      for (let c = o.colonne; c < o.colonne + o.largeur; c++)
+        for (let g = o.rangee; g < o.rangee + o.profondeur; g++) cases.push(`${c},${g}`);
+      const y = monter(cases, hauteur, niveau, o.id);
+      objet.position.set((r.decalage || 0) + (o.colonne - 1 + o.largeur / 2) * PAS_PLACE, y, -(o.rangee - 1 + o.profondeur / 2) * PAS_PLACE);
+      objet.userData.niveau = niveau;
+      groupe.add(objet);
+      t.elements.set(o.id, { objet, x: objet.position.x, y, z: objet.position.z, hauteur, niveau, profondeur: o.profondeur * PAS_PLACE, pied: 0 });
+    }
+    t.sommet = Math.max(0, ...[...dessus.values()].map((x) => x.y));
   }
   const plateauObjets = r.ouvert && typeof etat !== "undefined" ? etat.plateaux_objets?.[`${d.id}:${numeroPlateau}`] : null;
   // Le portoir d'azote a ses propres glissières et chaque place se vise directement.
-  if (!r.ouvert && !r.azote) {
+  if (!r.ouvert && !r.azote && !r.pile) {
     const pas = r.pasTiroir || PAS_TIROIR;
     if (!r.fixe) {
       tiroirInox(groupe,r,t,prof,pas);
@@ -481,8 +521,8 @@ export function construireTiroir(d, r, t, prof) {
       // Le décompte se lit au survol ; le numéro ne sert que s'il y a plusieurs tiroirs à distinguer.
       const numero = t.numero ?? String(t.libelle).replace(/^T/, "");
       const seul = !d.fixe && (d.etages || []).some((e) => e.racks.length === 1 && e.racks[0] === r);
-      t.texte = `${mots("Tiroir")} ${numero} — ${n} / ${t.places.length} ${mots(t.places.length > 1 ? "boîtes" : "boîte")}`;
-      const bac = construireBac(r.largeur, hFacade, prof, seul ? null : numero);
+      t.texte = `${t.nom ? `${t.nom} (${mots("Tiroir").toLowerCase()} ${numero})` : `${mots("Tiroir")} ${numero}`} — ${n} / ${t.places.length} ${mots(t.places.length > 1 ? "boîtes" : "boîte")}`;
+      const bac = construireBac(r.largeur, hFacade, prof, seul ? null : numero, t.nom);
       groupe.add(bac.groupe);
       for (const o of bac.cliquables) cliquable(o, {type:"tiroir",cle:t.cle,rack:r.cle,fixe:true,texte:t.texte});
       // Plateaux entre les couches : de petits bacs bleutés à rebord, bien différents des tiroirs
@@ -525,11 +565,14 @@ export function construireTiroir(d, r, t, prof) {
       const aTravers = !globalThis.Vue3D?.economie?.();
       const tubes = aTravers ? tubesDeBoite(b.id) : [];
       const m = construireBoite(b, tubes, { aTravers });
-      // Deuxième couche : la boîte repose sur celle du dessous.
-      m.position.set(x, hauteurBoiteFermee(b) / 2 + 0.035 + (p.couche || 0) * (BOITE.h + 0.07), z);
+      // Tiroir à plusieurs couches : la boîte repose sur le plateau de sa couche ; pile : sur la boîte du dessous.
+      const moitie = hauteurBoiteFermee(b) / 2, base = bases.get(p);
+      m.position.set(x, base === undefined ? moitie + 0.035 + (p.couche || 0) * (BOITE.h + 0.07) : base + moitie + (p.couche ? 0.012 : 0.035), z);
       m.userData.y = m.position.y;
       m.userData.x = m.position.x;
-      if (r.lateral) m.rotation.y = -Math.PI / 2;   // l'étiquette regarde le côté gauche, par où la boîte sort
+      m.userData.z = m.position.z;
+      if (r.ouvert) t.elements.set(b.id, { objet: m, x, y: base, z, hauteur: moitie * 2, niveau: p.couche || 0, profondeur: BOITE.p, pied: moitie + (p.couche ? 0.012 : 0.035) });
+      if (r.lateral && !r.pile) m.rotation.y = -Math.PI / 2;   // l'étiquette regarde le côté gauche, par où la boîte sort
       const cible = { type: "boite", id: b.id, rack: r.cle, tiroir: t.cle, place: p.place,
                       texte: `${b.contenu} — ${b.adresse}${b.remarques ? ` · 📝 ${String(b.remarques).slice(0, 80)}` : ""}` };
       groupe.add(cliquable(m, cible));
@@ -542,15 +585,18 @@ export function construireTiroir(d, r, t, prof) {
       }
       t.boites.push({ mesh: m, b, couche: p.couche || 0 });
     } else {
+      const sous = r.pile ? dessus.get(caseDe(p).join()) : null;
+      // Pile libre : la seule place offerte est le dessus de chaque colonne.
+      if (r.pile && (p.couche || 0) !== (sous ? sous.niveau + 1 : 0)) continue;
       // Le « + » est posé à plat, là où se posera la boîte.
       const libre = new THREE.Mesh(new THREE.PlaneGeometry(BOITE.l, BOITE.p),
         new THREE.MeshBasicMaterial({ map: etiquette(["+"], { fond: "#ffffff", encre: r.azote || r.lateral ? "#5b6b7c" : "#94a3b8", largeur: 64, hauteur: 64,
           taille: r.azote || r.lateral ? 54 : 40 }), transparent: true, opacity: 0.0, depthWrite: false }));
       libre.rotation.x = -Math.PI / 2;
-      libre.position.set(x, 0.04 + (p.couche || 0) * (BOITE.h + 0.07), z);
+      libre.position.set(x, r.pile ? (sous?.y || 0) + 0.04 : 0.04 + (p.couche || 0) * (BOITE.h + 0.07), z);
       libre.renderOrder = 1;   // par-dessus le plateau translucide qui le porte
       libre.userData.libre = true;
-      const colonne = Math.round(p.x / PAS_PLACE) + 1, rangee = Math.round(p.z / PAS_PLACE) + 1;
+      const [colonne, rangee] = caseDe(p);
       const occupee = poses.some((o) => !niveauDe(o) && colonne >= o.colonne && colonne < o.colonne + o.largeur &&
         rangee >= o.rangee && rangee < o.rangee + o.profondeur);
       const cible = r.ouvert
@@ -566,26 +612,25 @@ export function construireTiroir(d, r, t, prof) {
       }
       libre.userData.y = libre.position.y;
       libre.userData.x = libre.position.x;
+      libre.userData.z = libre.position.z;
       t.boites.push({ mesh: libre, libre: p.place, couche: p.couche || 0 });
     }
   }
   // Sur le dessus de chaque boîte ou objet, une case invisible permet d'empiler, tant que l'étage
   // est assez haut. Elle ne se montre qu'au survol, comme les cases du plateau.
   const niveauxMax = plateauObjets?.niveaux || 1;
-  for (const [cle, { y, niveau, porteur }] of dessus) {
+  const auSol = new Map(t.places.filter((p) => !p.couche).map((p) => [caseDe(p).join(), p.place]));
+  if (r.ouvert) for (const [cle, { y, niveau, porteur }] of dessus) {
     if (niveau + 1 >= niveauxMax) continue;
     const [colonne, rangee] = cle.split(",").map(Number);
-    const deja = poses.some((o) => niveauDe(o) === niveau + 1 && colonne >= o.colonne && colonne < o.colonne + o.largeur &&
-      rangee >= o.rangee && rangee < o.rangee + o.profondeur);
-    if (deja) continue;
     const pile = new THREE.Mesh(new THREE.PlaneGeometry(BOITE.l, BOITE.p),
       new THREE.MeshBasicMaterial({ map: etiquette(["+"], { fond: "#ffffff", encre: "#94a3b8", largeur: 64, hauteur: 64, taille: 40 }),
         transparent: true, opacity: 0, depthWrite: false }));
     pile.rotation.x = -Math.PI / 2;
-    pile.position.set((colonne - 0.5) * PAS_PLACE, y + 0.012, -(rangee - 0.5) * PAS_PLACE);
-    pile.userData.y = pile.position.y; pile.userData.x = pile.position.x; pile.userData.libre = true;
+    pile.position.set((r.decalage || 0) + (colonne - 0.5) * PAS_PLACE, y + 0.012, -(rangee - 0.5) * PAS_PLACE);
+    pile.userData.y = pile.position.y; pile.userData.x = pile.position.x; pile.userData.z = pile.position.z; pile.userData.libre = true;
     groupe.add(cliquable(pile, { type: "plateau_case", appareil: d.id, plateau: numeroPlateau, colonne, rangee,
-      niveau: niveau + 1, porteur, texte: `Poser dessus · niveau ${niveau + 2}` }));
+      niveau: niveau + 1, porteur, sol: auSol.get(cle), texte: `Poser dessus · niveau ${niveau + 2}` }));
     t.boites.push({ mesh: pile, libre: true, couche: 0 });
   }
   return groupe;

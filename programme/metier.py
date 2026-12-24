@@ -14,17 +14,19 @@ from urllib.parse import urlsplit
 
 from modeles.generateur import catalogue
 from modeles.generateur.ecriture import mise_en_page
-from modeles.generateur.modele import CHAMP_MICROTUBES, Boite, Tag, Tube, fiches_microtubes, microtubes
+from modeles.generateur.modele import (CHAMP_MICROTUBES, Boite, Tag, Tube, fiches_microtubes, microtubes,
+                                       rangees_tiroirs)
+from modeles.generateur.supports import GENRE_PILE, Reperes, support_de
 
 from .erreurs import Erreur
 from .lecture import normaliser
-from . import objets_poses
+from . import objets_poses, piles
 
 NIVEAUX = ("etage", "rack", "tiroir", "place")
 
 
 def cle_place(b):
-    return b.chemin or (b.etage, b.rack, b.tiroir, b.place)
+    return b.cle
 
 
 def positionner_boite(b, app, cle):
@@ -39,10 +41,14 @@ def positionner_boite(b, app, cle):
         b.etage, b.rack, b.tiroir, b.place = cle
 
 
-def places_existantes(inv):
-    """{ID d'appareil: [(étage, rack, tiroir, place)]} dans l'ordre du plan."""
+def places_existantes(inv, appareil=None):
+    """{ID d'appareil: [(étage, rack, tiroir, place)]} dans l'ordre du plan.
+
+    Au-dessus du sol d'une étagère, seules existent les places qui portent une boîte."""
     res = {}
     for app in inv.appareils:
+        if appareil is not None and app.id != appareil:
+            continue
         _groupes, blocs = mise_en_page(inv, app)
         res[app.id] = [case.cle for bloc in blocs for _lib, rangee in bloc["lignes"]
                        for cases in rangee for case in cases if case.existe]
@@ -88,9 +94,32 @@ def lire_adresse(inv, txt):
         cle = (v[0], None, None, v[1])
     else:
         raise Erreur("ADRESSE_INVALIDE", f"Adresse « {txt} » : nombre de niveaux incorrect pour {app.nom}.")
-    if cle not in places_existantes(inv)[app.id]:
+    if cle not in places_existantes(inv, app.id)[app.id] and not _empilable(inv, app, cle):
         raise Erreur("ADRESSE_INVALIDE", f"La place « {txt} » n'existe pas dans {app.nom}.")
     return app, cle
+
+
+def _empilable(inv, app, cle):
+    """Une place au-dessus de ce qui est déjà posé sur une étagère."""
+    lu = support_de(inv, app.id, cle)
+    if not lu:
+        return False
+    s, niveau, place = lu
+    return 0 < niveau < s.niveaux and niveau <= piles.sommet(inv, s, {s.case(place)})
+
+
+def au_sommet(inv, app, cle, sauf=(), libere=False):
+    """Place au-dessus de tout ce qui occupe cette case ; la case elle-même dans un vrai tiroir.
+
+    libere : une boîte de cette même pile s'en va, ce qui rend une couche."""
+    lu = support_de(inv, app.id, cle)
+    if not lu:
+        return cle
+    s, _niveau, place = lu
+    niveau = piles.sommet(inv, s, {s.case(place)}, sauf)
+    if niveau - bool(libere) >= s.niveaux:
+        raise Erreur("PLACE_OCCUPEE", "L'étage n'est pas assez haut pour empiler un objet de plus.")
+    return s.cle(niveau, place)
 
 
 def occupant(inv, appareil, cle):
@@ -108,8 +137,15 @@ def places_libres(inv, appareil=None):
     prises = {(b.appareil,) + cle_place(b) for b in inv.boites}
     prises_objets = objets_poses.places_boites_occupees(inv)
     apps = [trouver_appareil(inv, appareil)] if appareil else inv.appareils
+    supports = Reperes(inv)
+
+    def portee(a, c):
+        """Dans une pile libre, seule la première couche vide est une vraie place : rien ne flotte."""
+        lu = supports(a.id, c)
+        return not lu or not lu[1] or (a.id,) + lu[0].cle(lu[1] - 1, lu[2]) in prises
+
     return [(a, c) for a in apps for c in existantes[a.id]
-            if (a.id,) + c not in prises and (a.id, c) not in prises_objets]
+            if (a.id,) + c not in prises and (a.id, c) not in prises_objets and portee(a, c)]
 
 
 def verifier_place_objet(inv, appareil, cle):
@@ -144,6 +180,13 @@ def hauteur_max_place(inv, app, cle):
     etage, rack, tiroir, _place = cle
     if rack is None and tiroir is None:
         return None
+    if rack is None:
+        t = next((t for t in inv.tiroirs if t.parent == app.id and t.numero == tiroir), None)
+        if t and t.etagere:
+            return None
+        if t and t.hauteur_utile:   # tiroir plus haut que ses couches : de quoi ranger des boîtes à Falcon
+            couches = next((c for r in rangees_tiroirs(app, inv.tiroirs_de(app.id)) for x, _l, c in r if x is t), 1)
+            return max(HAUTEUR_BOITE_RACK, t.hauteur_utile / couches)
     if rack is not None:
         r = next((x for x in inv.racks if x.appareil == app.id and x.etage == etage and x.position == rack), None)
         if r is not None:
@@ -154,6 +197,8 @@ def hauteur_max_place(inv, app, cle):
                 g = inv.g_rack(r.gabarit)
             except KeyError:
                 g = {}
+            if g.get("genre") == GENRE_PILE:
+                return None
             maximum = _nombre(g.get("hauteur_boite_max"))
             if maximum:
                 return maximum
@@ -329,7 +374,8 @@ def resoudre_tags(inv, noms, categorie="Autre"):
 # --- Opérations --------------------------------------------------------------------
 
 def ranger(inv, contenu, ou, tags=(), ids_pris=(), risque="aucun", etat="occupee", remarques="",
-           gabarit=None):
+           gabarit=None, empiler=False):
+    """empiler : au-dessus de ce qui est déjà posé à cette adresse (étagère ou pile libre)."""
     contenu = contenu.strip()
     if not contenu:
         raise Erreur("USAGE", "Le contenu de la boîte ne peut pas être vide.")
@@ -350,6 +396,8 @@ def ranger(inv, contenu, ou, tags=(), ids_pris=(), risque="aucun", etat="occupee
         app, cle = libres[0]
     else:
         app, cle = lire_adresse(inv, ou)
+        if empiler:
+            cle = au_sommet(inv, app, cle)
         verifier_place_objet(inv, app.id, cle)
         deja = occupant(inv, app.id, cle)
         if deja:
@@ -371,12 +419,29 @@ def ranger(inv, contenu, ou, tags=(), ids_pris=(), risque="aucun", etat="occupee
     return b
 
 
-def deplacer(inv, ref, vers, echanger=False, retour_emprunt=None):
+def deplacer(inv, ref, vers, echanger=False, retour_emprunt=None, empiler=False, avec_dessus=False):
+    """Déplace une boîte. empiler : au-dessus de ce qui est posé à l'adresse d'arrivée.
+
+    avec_dessus : ce qui est posé sur la boîte part avec elle ; sinon, il descend à sa place. Vers un tiroir ou
+    un rack, la boîte part toujours seule."""
     b = trouver_boite(inv, ref)
     emprunt = emprunt_actif(inv, b.id)
     if emprunt and emprunt.get("id") != retour_emprunt:
         raise Erreur("USAGE", "Cette boîte est empruntée. Enregistrez son retour avant de la déplacer.")
     app, cle = lire_adresse(inv, vers)
+    depart, element = piles.trouver(inv, b.id)
+    arrivee = support_de(inv, app.id, cle)
+    portes = piles.dessus(inv, depart, b.id) if avec_dessus and depart and arrivee else []
+    if empiler:
+        s, _niveau, place = arrivee or (None, 0, 0)
+        meme = bool(s and s == depart and s.case(place) in element.cases)
+        if meme and (portes or not piles.dessus(inv, depart, b.id)):
+            raise Erreur("USAGE", "La boîte est déjà à cette place.")
+        cle = au_sommet(inv, app, cle, () if meme else {b.id, *(e.objet.id for e in portes)}, libere=meme)
+    if portes:
+        s, niveau, place = support_de(inv, app.id, cle)
+        piles.emporter(inv, depart, element, s, *s.case(place), niveau, True)
+        return b
     verifier_place_objet(inv, app.id, cle)
     autre = occupant(inv, app.id, cle)
     if autre is b:
@@ -1353,7 +1418,7 @@ def photo_config(inv):
                               vues_colonnes_boites=deepcopy(inv.vues_colonnes_boites),
                               bibliotheque_variables=deepcopy(inv.bibliotheque_variables),
                               variables_fusionnees=list(inv.variables_fusionnees),
-                              modeles_tubes=deepcopy(inv.modeles_tubes),
+                              modeles_tubes=deepcopy(inv.modeles_tubes), liens_fournisseurs=dict(inv.liens_fournisseurs),
                               catalogue_objets=deepcopy(inv.catalogue_objets)),
                appareils={}, structure={}, tags={}, types={}, gabarits={}, categories={}, glossaire={}, palettes={})
     for a in inv.appareils:
@@ -1377,20 +1442,23 @@ def photo_config(inv):
                                       if isinstance(a.prochaine_maintenance, date) else "",
                                       contact_alarme=a.contact_alarme, emplacement_cle=a.emplacement_cle,
                                       consigne_panne=a.consigne_panne,
-                                      **({"allure": a.allure} if a.allure else {}),
+                                      **({"allure": a.allure} if a.allure else {}), ordre=a.ordre,
                                       dimensions=" × ".join("" if v is None else f"{v:g}" for v in a.dimensions)
                                       if any(v is not None for v in a.dimensions) else "")
     for e in inv.etages:
         res["structure"][e.id] = dict(objet="étage", appareil=e.appareil, numero=e.numero, capacite=e.capacite,
                                       disposition=e.disposition, tags=list(e.tags), heriter_tags=e.heriter_tags,
-                                      nom=e.nom, **({"taille_carreau_cm": e.taille_carreau_cm} if e.taille_carreau_cm else {}))
+                                      nom=e.nom, remarques=e.remarques, colonnes_plateau=e.colonnes_plateau,
+                                      rangees_plateau=e.rangees_plateau, hauteur_utile=e.hauteur_utile,
+                                      **({"taille_carreau_cm": e.taille_carreau_cm} if e.taille_carreau_cm else {}))
     for r in inv.racks:
         res["structure"][r.id] = dict(objet="rack", appareil=r.appareil, etage=r.etage, position=r.position,
                                       nom=r.nom, gabarit=r.gabarit, tags=list(r.tags),
-                                      heriter_tags=r.heriter_tags, couleur=r.couleur)
+                                      heriter_tags=r.heriter_tags, couleur=r.couleur, remarques=r.remarques)
     for t in inv.tiroirs:
         res["structure"][t.id] = dict(objet="tiroir", parent=t.parent, numero=t.numero, places=t.places,
-                                      tags=list(t.tags), heriter_tags=t.heriter_tags)
+                                      tags=list(t.tags), heriter_tags=t.heriter_tags, nom=t.nom, remarques=t.remarques,
+                                      disposition=t.disposition, hauteur_utile=t.hauteur_utile)
     for c in inv.contenants:
         res["structure"][c.id] = dict(objet="contenant", appareil=c.appareil, parent=c.parent,
                                       numero=c.numero, capacite=c.capacite, tags=list(c.tags),
@@ -1565,16 +1633,25 @@ def _palettes_a_jour(avant, apres):
     return res
 
 
+# Champs suivis depuis la version 0.5 : absents d'une référence plus ancienne, ils ne disent rien d'une saisie dans Excel.
+CHAMPS_APPARUS = {"appareils": {"ordre"}, "structure": {"nom", "remarques", "colonnes_plateau", "rangees_plateau",
+                                                         "disposition", "hauteur_utile"}}
+
+
 def differences_configuration(avant, apres):
     """Compare deux snapshots de configuration avec le même format d'effet/journal."""
     vide = dict(boites={}, tubes={}, emprunts={}, tags=[], config={})
-    # Une référence écrite par une version antérieure ne connaît pas encore le nom du labo :
-    # ce n'est pas une saisie faite dans Excel.
-    if isinstance(avant, dict) and isinstance(apres, dict) and \
-            "nom" not in (avant.get("inventaire") or {}) and "nom" in (apres.get("inventaire") or {}):
-        apres = {**apres, "inventaire": {k: v for k, v in apres["inventaire"].items() if k != "nom"}}
+    # Une référence écrite par une version antérieure ne connaît pas encore tous les réglages (nom du labo,
+    # liens des fournisseurs…) : ce n'est pas une saisie faite dans Excel.
+    if isinstance(avant, dict) and isinstance(apres, dict) and avant.get("inventaire") and apres.get("inventaire"):
+        apres = {**apres, "inventaire": {k: v for k, v in apres["inventaire"].items() if k in avant["inventaire"]}}
     if isinstance(avant, dict) and avant.get("palettes") and isinstance(apres, dict):
         avant = {**avant, "palettes": _palettes_a_jour(avant["palettes"], apres.get("palettes") or {})}
+    for section, champs in CHAMPS_APPARUS.items():
+        connus = (avant or {}).get(section) or {}
+        if isinstance(apres, dict) and section in apres:
+            apres = {**apres, section: {i: {k: v for k, v in x.items() if k not in champs or i not in connus or k in connus[i]}
+                                        for i, x in apres[section].items()}}
     ancien = {**vide, "config": avant}
     nouveau = {**vide, "config": apres}
     return differences(ancien, nouveau)

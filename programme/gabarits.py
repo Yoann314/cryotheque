@@ -7,7 +7,7 @@ from copy import deepcopy
 
 from modeles.generateur import catalogue
 
-from . import metier, structure
+from . import fournisseurs, metier, structure
 from .erreurs import Erreur
 from .lecture import normaliser
 
@@ -124,6 +124,7 @@ def supprimer_gabarit_boite(inv, ident):
     if any(a.gabarit_boite == ident for a in inv.appareils):
         raise Erreur("USAGE", "Choisissez d’abord un autre format par défaut pour cet appareil.")
     g = inv.gabarits_boites.pop(ident)
+    fournisseurs.oublier(inv, "boite", ident)
     boites = [b for b in inv.boites if b.gabarit == ident]
     if boites:
         # Le classeur doit garder les dimensions et restrictions des boîtes en service.
@@ -316,6 +317,12 @@ def _appareil(d):
         if not isinstance(tiroirs, list) or not tiroirs or len(tiroirs) > 40:
             _erreur("tiroirs", "de 1 à 40 tiroirs sont attendus")
         res["tiroirs"] = [_compte(v, "places par tiroir", True) for v in tiroirs]
+        if d.get("rangees"):    # forme de chaque tiroir ; lire_description en vérifie les valeurs
+            if not isinstance(d["rangees"], list) or len(d["rangees"]) > 40 or any(
+                    not isinstance(r, list) or any(not isinstance(t, dict) for t in r) for r in d["rangees"]):
+                _erreur("tiroirs", "la façade est une liste de rangées")
+            res["rangees_tiroirs"] = [[{k: t[k] for k in ("numero", "places", "largeur", "couches", "hauteur", "etagere", "nom")
+                                        if k in t} for t in r] for r in d["rangees"]]
     elif not libre:
         etages = d.get("etages")
         if not isinstance(etages, list) or not etages or len(etages) > 40:
@@ -339,7 +346,8 @@ def _appareil(d):
                         for p in e["poses"]]
             elif disposition == "ouverte":
                 res["etages"].append(dict(disposition=disposition,
-                    places=_compte(e.get("places"), f"places de l'étage {i}", True)))
+                    places=_compte(e.get("places"), f"places de l'étage {i}", True),
+                    **{k: e[k] for k in ("colonnes_plateau", "rangees_plateau", "hauteur_utile") if e.get(k)}))
             elif disposition == "vide":
                 res["etages"].append(dict(disposition=disposition))
             else:

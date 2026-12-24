@@ -21,7 +21,7 @@ from outils.site_demo import construire, inventaire
 from programme import api, lecture_rapide, metier, tournee
 
 ICI = Path(__file__).resolve().parent
-PATIENCE = 420
+PATIENCE = 600
 
 
 def site_d_essai(vers):

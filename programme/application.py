@@ -8,9 +8,9 @@ from copy import deepcopy
 from datetime import date, datetime
 from dataclasses import asdict, replace
 
-from . import accueil_differe, excel, fichiers, metier, pdf, stockage, structure
+from . import accueil_differe, excel, fichiers, fournisseurs, metier, pdf, stockage, structure
 from .erreurs import Erreur
-from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, texte
+from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, retenir_disposition, texte
 from .lecture_rapide import lire_lot as lire
 from .rapprochement import rapprocher
 
@@ -465,10 +465,10 @@ class Contexte:
                                           nom=str(etage.numero), origine=appareil.nom, donnees=donnees))
         return etage.id
 
-    def retirer_objet_pose(self, ident):
-        """Met un objet posé à la corbeille, avec ce qui repose dessus : chacun s'y restaure."""
+    def retirer_objet_pose(self, ident, avec_dessus=True):
+        """Met un objet posé à la corbeille, avec ce qui repose dessus ou non : chacun s'y restaure."""
         from . import objets_poses
-        pile = objets_poses.retirer(self.inv, texte(ident))
+        pile = objets_poses.retirer(self.inv, texte(ident), avec_dessus)
         for objet in pile:
             self.ajouts_corbeille.append(dict(
                 objet=objet.id, type_objet="objet_pose", nom=objet.nom,
@@ -491,6 +491,7 @@ class Contexte:
             if any(o.id == objet for o in self.inv.objets_poses):
                 self.retirer_objet_pose(objet)
         del self.inv.catalogue_objets[ident]
+        fournisseurs.oublier(self.inv, "objet", ident)
         return ident
 
     def retirer_tiroir(self, ident, numero=None):
@@ -617,6 +618,16 @@ def executer(dossier, operation=None, *, appliquer=False, auteur="inconnu", reso
         return _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere)
 
 
+class Imprevisible(Exception):
+    """L'aperçu de ce geste doit attendre la fin des écritures en route. Jamais montré à personne."""
+
+
+def prevoir(dossier, lot, precedentes, operation, auteur, photographier=None):
+    """Aperçu d'une opération sur l'inventaire tel qu'il sera une fois les précédentes écrites. Ne lit ni n'écrit rien."""
+    return _derouler(dossier, operation, None, auteur, None, None, "interface", photographier=photographier,
+                     lot=lot, precedentes=precedentes)
+
+
 def _lignes_retirees(ctx, auteur, operation):
     """Lignes que l'opération ajoute à la corbeille."""
     commun = dict(retire_le=date.today(), retire_par=auteur, operation=operation)
@@ -642,8 +653,8 @@ def reference_de(inv, revision, photo=None):
 
 
 def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False,
-              photographier=None):
-    lot = lire(dossier)
+              photographier=None, lot=None, precedentes=()):
+    lot = lot or lire(dossier)
     if verrou:
         if origine != "migration":
             from .numerotation import convention_lot
@@ -673,9 +684,18 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     if lot.reference and isinstance(lot.reference.get("configuration"), dict):
         depuis_excel.extend(metier.differences_configuration(
             lot.reference["configuration"], metier.photo_config(inv)))
+    for precedente in precedentes:
+        precedente(ctx)
+    if precedentes:
+        if (ctx.ajouts_a_verifier or ctx.mouvements or ctx.ajouts_mouvements or ctx.source_lot
+                or any(x is not None for x in (ctx.remplacer_mouvements, ctx.remplacer_corbeille,
+                                               ctx.remplacer_a_verifier, ctx.remplacer_parametres))):
+            raise Imprevisible()
+        depuis_excel = []       # l'écriture en route les emporte
     avant_op = metier.photo(inv)
     resultat = operation(ctx) if operation else None
-    from . import objets_poses
+    from . import objets_poses, piles
+    piles.tout_tasser(inv)      # rien ne flotte : ce qui était dessus descend
     if operation:
         cat = objets_poses.catalogue(inv)
         for objet in inv.objets_poses:
@@ -721,6 +741,11 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         # Les refus ne changent rien à l'inventaire mais doivent être notés dans l'onglet.
         signature = hashlib.sha256((signature + json.dumps(
             [sorted(ctx.mouvements.items()), ctx.ajouts_mouvements], sort_keys=True, default=str)).encode()).hexdigest()[:12]
+    # Un aperçu calculé pendant une autre écriture ne connaît pas les fichiers tels qu'ils seront : il répond des
+    # seuls effets annoncés, qui doivent être exactement ceux de l'écriture.
+    if precedentes or (apercu or "").startswith("suite:"):
+        signature = "suite:" + hashlib.sha256(json.dumps([effets, resultat, ctx.restauration], sort_keys=True,
+                                                         default=str).encode()).hexdigest()[:24]
     reponse = dict(applique=False, effets=effets, avertissements=r.avertissements,
                    apercu=signature, operation=None, resultat=resultat,
                    restauration=ctx.restauration)
@@ -794,9 +819,14 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         migration=origine == "migration", registre=registre))
     _, avertissements_rotation = stockage.publier(lot, nouveaux, retraits, reference_de(inv, revision, apres_op),
                                                   journal, op, verrou)
+    # Où sont les classeurs, on le sait : inutile de fouiller les dossiers du serveur à la prochaine lecture.
+    en_place = {role: nouveaux[role][0] if role in nouveaux else lot.chemins.get(role) for role in ["details", *registre]}
+    if all(en_place.values()):
+        fichiers.retenir_registre(en_place["details"], registre)
+        retenir_disposition(dossier, en_place, registre, racine)
     reponse["avertissements"] = list(reponse["avertissements"]) + accueil_differe.demander(
         dossier, racine, inv, registre, cases, grilles, pdf_en_arriere)
-    reponse.update(applique=True, operation=op)
+    reponse.update(applique=True, operation=op, revision=revision)
     reponse["avertissements"].extend(avertissements_rotation)
     try:
         if pdf_en_arriere:

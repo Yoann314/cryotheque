@@ -15,6 +15,8 @@ from . import catalogue
 
 LARGEUR_MAX_TIROIR = 8   # en largeurs de boîte
 COUCHES_MAX_TIROIR = 6
+HAUTEUR_MAX_TIROIR = 8   # en hauteurs de boîte
+HAUTEUR_BOITE_CM = 5.3
 
 
 def couches_par_defaut(places):
@@ -72,6 +74,12 @@ def rangees_tiroirs(app, tiroirs):
     return rangees
 
 
+def fiche_tiroir(t, largeur, couches):
+    """Un tiroir de façade tel que l'interface et l'assistant le décrivent."""
+    return dict(numero=t.numero, places=t.places, largeur=largeur, couches=couches, nom=t.nom, etagere=t.etagere,
+                hauteur=t.hauteur_boites(2 if t.etagere else couches))
+
+
 @dataclass
 class Appareil:
     id: str
@@ -111,6 +119,7 @@ class Appareil:
     consigne_panne: str = ""
     photo: str = ""  # photo descriptive de l'appareil, en data URI JPEG/PNG/WebP
     photo_sha256: str = ""  # empreinte comparable ; l'image est conservée dans Cryothèque.xlsx
+    ordre: int = 0  # rang choisi parmi les appareils ; 0 = jamais rangé, à la suite des autres
 
 
 @dataclass
@@ -147,7 +156,10 @@ class Rack:
 
 @dataclass
 class Tiroir:
-    """Tiroir d'un rack (parent = ID du rack) ou d'un congélateur à tiroirs (parent = ID de l'appareil)."""
+    """Tiroir d'un rack (parent = ID du rack) ou d'un congélateur à tiroirs (parent = ID de l'appareil).
+
+    Dans un congélateur à tiroirs, il peut être plus haut que ses couches de boîtes (hauteur_utile, en cm),
+    ou n'être qu'une étagère (disposition « ouverte ») où boîtes et objets s'empilent librement."""
     id: str
     parent: str
     appareil: str
@@ -156,6 +168,17 @@ class Tiroir:
     tags: list = field(default_factory=list)
     heriter_tags: bool = True
     remarques: str = ""
+    nom: str = ""
+    disposition: str = ""
+    hauteur_utile: float = 0
+
+    @property
+    def etagere(self):
+        return self.disposition == "ouverte"
+
+    def hauteur_boites(self, defaut):
+        """Hauteur intérieure, en boîtes empilées."""
+        return max(1, round(self.hauteur_utile / HAUTEUR_BOITE_CM)) if self.hauteur_utile else defaut
 
 
 @dataclass
@@ -213,6 +236,11 @@ class Boite:
     couleur: str = ""  # couleur d'affichage manuelle, distincte des tags
     photo: str = ""  # image du couvercle/de l'intérieur, en data URI JPEG/PNG/WebP
     photo_sha256: str = ""  # empreinte comparable ; l'image elle-même reste dans Cryothèque.xlsx
+
+    @property
+    def cle(self):
+        """Clé de sa place : (étage, rack, tiroir, place), ou le chemin d'une hiérarchie libre."""
+        return self.chemin or (self.etage, self.rack, self.tiroir, self.place)
 
 
 @dataclass
@@ -331,6 +359,7 @@ class Inventaire:
     bibliotheque_variables: dict = field(default_factory=dict)
     variables_fusionnees: list = field(default_factory=list)
     modeles_tubes: list = field(default_factory=lambda: __import__("programme.variables", fromlist=["modeles_depart"]).modeles_depart())
+    liens_fournisseurs: dict = field(default_factory=dict)    # « boite:GB01 » → adresse web (programme/fournisseurs.py)
     vues_colonnes_boites: list = field(default_factory=list)  # vues partagées du mini tableur des boîtes
     glossaire: list = field(default_factory=lambda: [
         dict(id=f"GL{i:04d}", groupe=g, termes=t, actif=True, fourni=True)
@@ -439,8 +468,13 @@ class Inventaire:
             parent = rack.id if rack else app.id
             t = self.tiroir(parent, b.tiroir)
             if t:
-                res.append((t, f"{etiquette('tiroir', self.langue, app.type)} {t.numero}"))
+                res.append((t, self.nom_tiroir(app, t)))
         return res
+
+    def nom_tiroir(self, app, t):
+        """« Tiroir 3 », « Étagère 2 — Anticorps » : le numéro reste l'adresse."""
+        quoi = etiquette("etagere" if t.etagere else "tiroir", self.langue, app.type)
+        return f"{quoi} {t.numero}" + (f" — {t.nom}" if t.nom else "")
 
     def chaine_rack(self, r):
         app = self.appareil(r.appareil)

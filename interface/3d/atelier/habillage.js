@@ -1,6 +1,6 @@
 /* Ce qui se pose par-dessus la 3D et suit la caméra : contours des pièces, numéros d'étage, cotes. */
 import * as THREE from "../../lib/three.module.min.js";
-import { cotes, enCm, famille, parDessus } from "./modele.js";
+import { cotes, enCm, famille, hautDe, parDessus } from "./modele.js";
 
 const V = THREE.Vector3, SVG = "http://www.w3.org/2000/svg";
 const trace = (nom, classe) => { const e = document.createElementNS(SVG, nom); e.setAttribute("class", classe); return e; };
@@ -48,8 +48,8 @@ export class Habillage {
       c.puce.hidden = !v;
       c.poignee.hidden = !v || f === "azote";
       if (!v) continue;
-      const mesure = f === "azote" ? "" : `${cm[axe]} cm`;
-      c.texte.replaceChildren(h("b", {}, `${v.n} ${traduire(v.unite[v.n > 1 ? 1 : 0])}`), ...(mesure ? [h("small", {}, mesure)] : []));
+      const mesure = f === "azote" ? "" : ` · ${cm[axe]} cm`;
+      c.texte.replaceChildren(h("b", {}, `${v.n} ${traduire(v.unite[v.n > 1 ? 1 : 0])}`), h("small", {}, `${traduire(AXES[axe][0])}${mesure}`));
       c.moins.disabled = v.n <= v.min;
       c.plus.disabled = v.n >= v.max;
     }
@@ -65,7 +65,9 @@ export class Habillage {
       }
       const numero = m.niveaux.indexOf(n) + 1, hauteur = this.vue.montage.pieces.get(n.id)?.hauteur;
       const cmLibres = n.genre === "tablette" && hauteur ? `${enCm(hauteur)} cm` : "";
-      b.replaceChildren(h("span", {}, f === "facade" ? "≡" : String(numero)), ...(cmLibres ? [h("small", {}, cmLibres)] : []));
+      const haut = f === "facade" && hautDe(n);
+      b.replaceChildren(...(haut ? [h("small", {}, `${haut} ${traduire(haut > 1 ? "boîtes" : "boîte")}`)]
+        : [h("span", {}, String(numero)), ...(cmLibres ? [h("small", {}, cmLibres)] : [])]));
       b.setAttribute("aria-label", `${traduire(f === "facade" ? "Rangée" : "Étage")} ${numero}${cmLibres ? `, ${cmLibres}` : ""}`);
     }
     this.marquer();

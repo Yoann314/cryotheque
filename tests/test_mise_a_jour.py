@@ -234,9 +234,9 @@ class MiseAJour(unittest.TestCase):
         fait = subprocess.run(maj.commande(copie / "logiciel" / maj.PROGRAMME, copie, "--entretien"),
                               capture_output=True, timeout=120)
         self.assertEqual(fait.returncode, 0, fait.stdout + fait.stderr)
-        self.assertTrue((copie / "Open Cryothèque" / "Cryothèque (Windows).vbs").exists())
-        self.assertFalse((copie / "Cryothèque (Windows).vbs").exists())
-        self.assertTrue((copie / "READ-ME.pdf").read_bytes().startswith(b"%PDF"))
+        self.assertNotEqual((copie / "Cryothèque (Windows).vbs").read_bytes(), b"ancien")
+        self.assertTrue((copie / "logiciel" / "READ-ME.pdf").read_bytes().startswith(b"%PDF"))
+        self.assertTrue((copie / "logiciel" / "inventaire" / "Configuration.xlsx").exists())
 
     def test_chacun_ne_recoit_que_son_canal(self):
         self.publier("2000-01-01T00:00:00Z")

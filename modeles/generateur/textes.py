@@ -22,6 +22,7 @@ TEXTES = {
     "lien_plan": ("← Plan de l'appareil", "← Device map"),
     "lien_chercher": ("🔍 Chercher", "🔍 Search"),
     "poses_ici": ("Posé ici : ", "Placed here: "),
+    "couche": ("Couche {n}", "Layer {n}"),
     "compte_objet": ("{n} objet posé", "{n} placed object"),
     "compte_objets": ("{n} objets posés", "{n} placed objects"),
     "places_libres": ("{n} places libres", "{n} free slots"),
@@ -277,6 +278,8 @@ def parametres(inv, langue):
          json.dumps(inv.modeles_tubes, ensure_ascii=False), "JSON"),
         ("catalogue_objets", "Catalogue des objets", "Object catalogue",
          json.dumps(inv.catalogue_objets, ensure_ascii=False, sort_keys=True), "JSON"),
+        ("liens_fournisseurs", "Liens des fournisseurs", "Supplier links",
+         json.dumps(inv.liens_fournisseurs, ensure_ascii=False, sort_keys=True), "JSON"),
         ("convention_niveaux", "Convention de numérotation des niveaux",
          "Level numbering convention", "bas_haut_v1", "bas_haut_v1"),
     ]

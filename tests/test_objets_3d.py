@@ -52,8 +52,8 @@ class Objets3D(unittest.TestCase):
         plan = (TROIS_D / "objets" / "plan-appareil.js").read_text()
         dessin = (TROIS_D / "objets" / "appareil.js").read_text()
         self.assertIn('grille?.colonnes_plateau', plan)
-        self.assertIn('(i % colonnes) * PAS_PLACE', plan)
-        self.assertIn('Math.floor(i / colonnes) * PAS_PLACE', plan)
+        self.assertIn('const col = i % colonnes, rang = Math.floor(i / colonnes);', plan)
+        self.assertIn('x: decalage + col * PAS_PLACE, z: rang * PAS_PLACE', plan)
         self.assertIn('new THREE.LineSegments(geometrie', dessin)
 
     def test_coffre_sans_contenu_fictif_expose_son_interieur(self):

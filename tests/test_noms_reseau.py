@@ -84,16 +84,20 @@ class ServeurStrict(unittest.TestCase):
         logiciel = noms_reseau.lisible(logiciel)
         avant = {t.id: str(t) for t in application.consulter(logiciel)[1].apres.tubes}
         serveur.mettre_a_niveau(logiciel)
-        installation.entretenir(logiciel / "logiciel" / "cryotheque.pyz")
-        apres = {t.id: str(t) for t in application.consulter(logiciel)[1].apres.tubes}
+        pyz = logiciel / "logiciel" / "cryotheque.pyz"
+        self.assertTrue(installation.ranger_inventaire(pyz, logiciel))
+        installation.entretenir(pyz)
+        inventaire = lecture.dossier_inventaire(logiciel)
+        self.assertEqual(inventaire, logiciel / "logiciel" / "inventaire")
+        apres = {t.id: str(t) for t in application.consulter(inventaire)[1].apres.tubes}
         self.assertTrue(avant)
         self.assertEqual(avant, apres)
         self.assertFalse((logiciel / "Cryothèque.app").exists())
         lanceurs = list(logiciel.parent.glob("*/Cryothèque (Mac).app/Contents/MacOS/Cryotheque"))
         self.assertEqual(len(lanceurs), 1, [str(p.relative_to(self.racine)) for p in logiciel.parent.rglob("*Mac*")])
-        classeurs = [c for r, c in lecture.chemins(logiciel).items() if r.startswith("appareil:")]
+        classeurs = [c for r, c in lecture.chemins(inventaire).items() if r.startswith("appareil:")]
         self.assertTrue(classeurs and all(c.exists() for c in classeurs))
-        self.assertTrue(api.etat(logiciel))
+        self.assertTrue(api.etat(inventaire))
         # Rien en double : un même nom écrit des deux façons ferait deux fichiers sur un disque Linux.
         noms = [str(p) for p in self.racine.rglob("*")]
         self.assertEqual(len(noms), len({unicodedata.normalize("NFC", n) for n in noms}))

@@ -5,7 +5,8 @@
  *
  *   m.niveaux, du bas vers le haut :
  *     tablette  { colonnes, rangees, hauteur, taille }         clayette, étagère, plan de travail
- *     tiroirs   { tiroirs: [{ colonnes, couches, boites }] }   une rangée de bacs côte à côte
+ *     tiroirs   { tiroirs: [{ colonnes, couches, boites }] }   une rangée de bacs côte à côte ; dans un congélateur
+ *                 à tiroirs, chacun a aussi { hauteur, rangees, nom, etagere } (étagère : ouverte, on y empile)
  *     racks     { places, racks: [{ position, modele, tiroirs, boites }] }
  *     cloison   {}                                             entre frigo et congélateur
  *
@@ -19,9 +20,10 @@ const id = (prefixe) => `${prefixe}${++compteur}`;
 const borner = (v, a, b) => Math.max(a, Math.min(b, v));
 const mot = (texte) => (typeof globalThis.traduire === "function" ? globalThis.traduire(texte) : texte);
 
-export const LIMITES = { etages: 12, colonnes: 20, rangees: 8, places: 12, tiroirs: 6, couches: 6, niveaux: 16, boites: 10, canisters: 12 };
+export const LIMITES = { etages: 12, colonnes: 20, rangees: 8, places: 12, tiroirs: 6, couches: 6, boitesDeHaut: 8, niveaux: 16, boites: 10, canisters: 12 };
 const TIROIR_MAX = 40;             // boîtes par tiroir (LIMITE, structure.py)
 const HAUTEUR_MIN = 10, HAUTEUR_MAX = 120;   // cm entre deux clayettes
+const HAUT_ETAGERE = 3;                       // boîtes que l'on empile sur une étagère neuve de congélateur
 const RACK = { modele: "tiroirs", tiroirs: 4, boites: 5 };
 
 /** Façon de se composer : frigo (clayettes et tiroirs), facade (tiroirs seuls), racks, coffre, azote, meuble. */
@@ -55,11 +57,17 @@ export const rack = (position, r = RACK) => ({ id: id("r"), position, modele: r.
 
 /** Les tiroirs d'une rangée se partagent la largeur ; leur contenance est ce qui y tient vraiment. */
 function partager(m, n) {
-  const colonnes = Math.max(1, Math.floor(m.colonnes / n.tiroirs.length));
+  const colonnes = Math.max(1, Math.floor(m.colonnes / n.tiroirs.length)), facade = famille(m) === "facade";
   for (const t of n.tiroirs) {
     t.colonnes = colonnes;
-    while (t.couches > 1 && colonnes * m.rangees * t.couches > TIROIR_MAX) t.couches--;
-    t.boites = Math.min(TIROIR_MAX, colonnes * m.rangees * t.couches);
+    if (t.rangees >= m.rangees) delete t.rangees;   // aussi profond que l'appareil : il le suit
+    const fond = t.rangees || m.rangees;
+    if (t.etagere) { t.couches = 1; t.boites = colonnes * Math.min(fond, Math.floor(TIROIR_MAX / colonnes)); }
+    else {
+      while (t.couches > 1 && colonnes * fond * t.couches > TIROIR_MAX) t.couches--;
+      t.boites = Math.min(TIROIR_MAX, colonnes * fond * t.couches);
+    }
+    if (facade) t.hauteur = borner(t.hauteur || (t.etagere ? HAUT_ETAGERE : t.couches), t.couches, LIMITES.boitesDeHaut);
     delete t.gabarit;
   }
   n.mesure = true;            // la forme vient des dimensions, plus de l'ancienne règle « d'après le nombre »
@@ -108,9 +116,12 @@ export function depuisAppareil(a, gabarits, copie = false) {
   const garde = (x) => (copie ? {} : x);
   if (o.type === "tiroirs") {
     m.niveaux = [...(a.rangees_tiroirs || o.rangees || [])].reverse().map((r) => ({ id: id("n"), genre: "tiroirs", hauteur: null, mesure: true,
-      tiroirs: r.map((t) => ({ id: id("t"), colonnes: t.largeur, couches: t.couches, boites: t.places, ...garde({ numero: t.numero }) })) }));
+      tiroirs: r.map((t) => ({ id: id("t"), colonnes: t.largeur, couches: t.couches, boites: t.places, hauteur: t.hauteur || t.couches,
+        ...(t.etagere ? { etagere: true } : {}), ...(t.nom && !copie ? { nom: t.nom } : {}), ...garde({ numero: t.numero, avant: t }) })) }));
     m.colonnes = Math.max(1, ...m.niveaux.map((n) => n.tiroirs.reduce((s, t) => s + t.colonnes, 0)));
-    m.rangees = Math.max(1, ...m.niveaux.flatMap((n) => n.tiroirs.map((t) => Math.ceil(t.boites / (t.couches * t.colonnes)))));
+    const fond = (t) => Math.ceil(t.boites / (t.couches * t.colonnes)), tous = m.niveaux.flatMap((n) => n.tiroirs);
+    m.rangees = Math.max(1, ...tous.map(fond));
+    for (const t of tous) if (fond(t) < m.rangees) t.rangees = fond(t);
   } else {
     m.niveaux = (o.etages || []).map((e, i) => {
       const commun = { id: id("n"), hauteur: e.hauteur_utile || null, ...(e.nom ? { nom: e.nom } : {}), ...garde({ depuis: i + 1 }) };
@@ -160,7 +171,7 @@ export function versDescription(m) {
   if (m.type === "tiroirs") {
     d.etages = [];
     d.rangees_tiroirs = [...m.niveaux].reverse().map((n) => n.tiroirs.map((t) => ({ ...(t.numero ? { numero: t.numero } : {}),
-      places: t.boites, largeur: t.colonnes, couches: t.couches })));
+      places: t.boites, largeur: t.colonnes, couches: t.couches, hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), nom: t.nom || "" })));
   } else d.etages = m.niveaux.map((n) => ({ ...etageDecrit(m, n), ...(m.edition ? { depuis: n.depuis || 0 } : {}) }));
   return d;
 }
@@ -171,7 +182,7 @@ function etageDecrit(m, n) {
   if (n.genre === "tablette") return n.sansGrille ? { disposition: "ouverte", places: n.colonnes, ...hauteur }
     : { disposition: "ouverte", places: n.colonnes * n.rangees, colonnes_plateau: n.colonnes, rangees_plateau: n.rangees, taille_carreau_cm: n.taille, ...hauteur };
   if (n.genre === "tiroirs") return { disposition: "racks", racks: n.tiroirs.length, gabarit: n.tiroirs[0].gabarit || "GR04", tiroirs: 1, places_tiroir: n.tiroirs[0].boites,
-    ...(n.mesure ? { colonnes_plateau: n.tiroirs[0].colonnes, rangees_plateau: m.rangees } : {}), ...hauteur,
+    ...(n.mesure ? { colonnes_plateau: n.tiroirs[0].colonnes, rangees_plateau: n.tiroirs[0].rangees || m.rangees } : {}), ...hauteur,
     poses: n.tiroirs.map((t, i) => ({ position: i + 1, tiroirs: 1, places_tiroir: t.boites, genre: "tiroirs",
       ...(t.gabarit ? { gabarit: t.gabarit } : {}), ...(t.depuis ? { depuis: t.depuis } : {}) })) };
   const premier = n.racks[0] || { modele: m.rackChoisi.modele, tiroirs: m.rackChoisi.tiroirs, boites: m.rackChoisi.boites, gabarit: n.gabarit };
@@ -185,14 +196,22 @@ function etageDecrit(m, n) {
 const cle = (etage, rackN, tiroir, place) => [etage, rackN, tiroir, place].map((x) => x ?? "").join("|");
 /** Boîtes et objets posés de l'appareil modifié, rangés par ancienne adresse. */
 export function contenuDe(etat, appareil) {
-  const boites = new Map();
+  const boites = new Map(), dessus = new Map();     // dessus : boîtes empilées sur chaque case d'une étagère
+  let total = 0;
   for (const b of Object.values(etat.boites || {})) {
     if (b.appareil !== appareil.id || !b.adresse) continue;
     // NOM-étage-rack-tiroir-place, NOM-étage-place sur une tablette, NOM-tiroir-place en façade.
     const n = b.adresse.slice(appareil.nom.length + 1).split("-").map(Number);
+    total++;
+    const sol = n.length === 2 && appareil.genre !== "tiroirs" && etat.plateaux_objets?.[`${appareil.id}:${n[0]}`]?.places;
+    if (sol && n[1] > sol) {
+      const ici = cle(n[0], null, null, (n[1] - 1) % sol + 1);
+      dessus.set(ici, [...(dessus.get(ici) || []), { id: b.id, couche: Math.floor((n[1] - 1) / sol) }]);
+      continue;
+    }
     boites.set(n.length > 2 ? cle(...n) : appareil.genre === "tiroirs" ? cle(null, null, ...n) : cle(n[0], null, null, n[1]), b.id);
   }
-  return { boites, objets: Object.values(etat.objets_poses || {}).filter((o) => o.appareil === appareil.id) };
+  return { boites, dessus, total, objets: Object.values(etat.objets_poses || {}).filter((o) => o.appareil === appareil.id) };
 }
 /** Ancienne adresse de la place `p` d'une tablette dont le nombre de colonnes a pu changer. */
 function anciennePlace(n, p) {
@@ -202,6 +221,31 @@ function anciennePlace(n, p) {
 }
 /** Boîte rangée à une ancienne adresse, ou null. */
 const boiteDe = (contenu, ...adresse) => contenu?.boites.get(cle(...adresse)) || null;
+/** Boîtes empilées sur la case `p` d'une ancienne étagère : [{id, couche}]. */
+const empileesDe = (contenu, etage, p) => contenu?.dessus?.get(cle(etage, null, null, p)) || [];
+
+/** Où va la place p d'un tiroir ou d'une étagère de façade qui change de forme (_place_apres, structure.py). */
+function placeApres(p, avant, apres) {
+  if (!avant.etagere && !apres.etagere) return p <= apres.places ? p : null;
+  const [solAvant, solApres] = [avant, apres].map((f) => (f.etagere ? f.places : Math.ceil(f.places / f.couches)));
+  const couche = Math.floor((p - 1) / solAvant), reste = (p - 1) % solAvant, colonne = reste % avant.largeur;
+  const q = Math.floor(reste / avant.largeur) * apres.largeur + colonne + 1;
+  if (colonne >= apres.largeur || q > solApres || couche >= (apres.etagere ? apres.hauteur : apres.couches)) return null;
+  const n = q + couche * solApres;
+  return apres.etagere || n <= apres.places ? n : null;
+}
+/** Boîtes d'un tiroir de façade, par place d'arrivée. */
+function boitesDuTiroir(contenu, t) {
+  const res = new Map();
+  if (!contenu || !t.numero) return res;
+  const avant = t.avant || { etagere: false, places: t.boites, couches: t.couches, largeur: t.colonnes };
+  const apres = { etagere: Boolean(t.etagere), places: t.boites, couches: t.couches, hauteur: t.hauteur || t.couches, largeur: t.colonnes };
+  for (let p = 1; p <= avant.places * (avant.etagere ? LIMITES.boitesDeHaut : 1); p++) {
+    const b = boiteDe(contenu, null, null, t.numero, p), q = b && placeApres(p, avant, apres);
+    if (q) res.set(q, b);
+  }
+  return res;
+}
 
 /** Ce qui ne trouve plus sa place : boîtes à ranger ailleurs, objets posés qui bloquent, places libres. */
 export function bilan(m, contenu) {
@@ -209,15 +253,22 @@ export function bilan(m, contenu) {
   if (!contenu) return { places, boites: 0, perdues: [], objets: [], libres: places };
   const gardees = new Set(), voir = (b) => { if (b) gardees.add(b); };
   for (const n of m.niveaux) {
-    if (n.genre === "tablette" && n.depuis) for (let p = 1; p <= n.colonnes * n.rangees; p++) { const q = anciennePlace(n, p); if (q) voir(boiteDe(contenu, n.depuis, null, null, q)); }
-    for (const t of n.tiroirs || []) for (let p = 1; p <= t.boites; p++) voir(t.numero ? boiteDe(contenu, null, null, t.numero, p) : t.depuis ? boiteDe(contenu, ...t.depuis, 1, p) : null);
+    if (n.genre === "tablette" && n.depuis) for (let p = 1; p <= n.colonnes * n.rangees; p++) { const q = anciennePlace(n, p);
+      if (q) { voir(boiteDe(contenu, n.depuis, null, null, q)); for (const b of empileesDe(contenu, n.depuis, q)) voir(b.id); } }
+    for (const t of n.tiroirs || []) if (t.numero) boitesDuTiroir(contenu, t).forEach(voir);
+      else if (t.depuis) for (let p = 1; p <= t.boites; p++) voir(boiteDe(contenu, ...t.depuis, 1, p));
     for (const r of n.racks || []) if (r.depuis) for (let t = 1; t <= r.tiroirs; t++) for (let p = 1; p <= r.boites; p++) voir(boiteDe(contenu, ...r.depuis, t, p));
   }
   const objets = contenu.objets.filter((o) => {
+    if (m.type === "tiroirs") {
+      const t = m.niveaux.flatMap((x) => x.tiroirs).find((x) => x.numero === o.plateau);
+      return !t?.etagere || o.colonne + o.largeur - 1 > t.colonnes || (o.rangee + o.profondeur - 1) * t.colonnes > t.boites;
+    }
     const n = m.niveaux.find((x) => x.genre === "tablette" && x.depuis === o.plateau);
     return !n || o.colonne + o.largeur - 1 > n.colonnes || o.rangee + o.profondeur - 1 > n.rangees;
   });
-  return { places, boites: contenu.boites.size, perdues: [...contenu.boites.values()].filter((b) => !gardees.has(b)), objets, libres: places - gardees.size };
+  const toutes = [...contenu.boites.values(), ...[...contenu.dessus.values()].flat().map((b) => b.id)];
+  return { places, boites: contenu.total, perdues: toutes.filter((b) => !gardees.has(b)), objets, libres: places - gardees.size };
 }
 
 export const capaciteNiveau = (n) => (n.genre === "tablette" ? n.colonnes * n.rangees
@@ -225,10 +276,11 @@ export const capaciteNiveau = (n) => (n.genre === "tablette" ? n.colonnes * n.ra
 export const capacite = (m) => m.niveaux.reduce((s, n) => s + capaciteNiveau(n), 0);
 
 /** Ce tiroir contient-il des boîtes ? */
-export const tiroirOccupe = (contenu, t) => Boolean(contenu) && Array.from({ length: t.boites }, (_, p) =>
-  (t.numero ? boiteDe(contenu, null, null, t.numero, p + 1) : t.depuis ? boiteDe(contenu, ...t.depuis, 1, p + 1) : null)).some(Boolean);
-/** Des objets (portoirs, flacons…) sont posés sur cette tablette : ils n'ont pas d'autre place où aller. */
-export const porteObjets = (contenu, n) => n?.genre === "tablette" && Boolean(n.depuis) && Boolean(contenu?.objets.some((o) => o.plateau === n.depuis));
+export const tiroirOccupe = (contenu, t) => Boolean(contenu) && (t.numero ? boitesDuTiroir(contenu, t).size > 0 || contenu.objets.some((o) => o.plateau === t.numero)
+  : Boolean(t.depuis) && Array.from({ length: t.boites }, (_, p) => boiteDe(contenu, ...t.depuis, 1, p + 1)).some(Boolean));
+/** Des objets (portoirs, flacons…) sont posés sur cette étagère : ils n'ont pas d'autre place où aller. */
+export const porteObjets = (contenu, n) => Boolean(contenu?.objets.some((o) => (n?.genre === "tablette" ? n.depuis === o.plateau
+  : n?.tiroirs?.some((t) => t.etagere && t.numero === o.plateau))));
 
 // --- Fiche lue par la 3D ----------------------------------------------------------------------------------
 
@@ -248,12 +300,18 @@ export function numerosFacade(m) {
 export function planLocal(m, contenu = null) {
   const f = famille(m), nom = m.nom || "—", total = capacite(m);
   const a = { id: m.edition || "atelier", nom, type: "", genre: m.type, temperature: m.temperature, allure: m.allure, tags: [], places: total,
-    boites: contenu?.boites.size || 0, racks: [], etages: [], rangees_tiroirs: null, plateaux: {}, description: { etages: [], dimensions: m.dimensions } };
+    boites: contenu?.total || 0, empiles: [], racks: [], etages: [], rangees_tiroirs: null, plateaux: {}, description: { etages: [], dimensions: m.dimensions } };
   if (f === "facade") {
     const numeros = numerosFacade(m), large = Math.max(1, ...m.niveaux.flatMap((n) => n.tiroirs.map((t) => t.boites)));
-    const lignes = m.niveaux.map((n, i) => ({ libelle: `T${numeros[i][0]}`, groupes: n.tiroirs.map((t, j) => Array.from({ length: large }, (_, p) =>
-      (p < t.boites ? { adresse: `${nom}-${numeros[i][j]}-${p + 1}`, boite: t.numero ? boiteDe(contenu, null, null, t.numero, p + 1) : null } : null))) }));
-    a.rangees_tiroirs = m.niveaux.map((n, i) => n.tiroirs.map((t, j) => ({ numero: numeros[i][j], places: t.boites, largeur: t.colonnes, couches: t.couches }))).reverse();
+    const lignes = m.niveaux.map((n, i) => ({ libelle: `T${numeros[i][0]}`, groupes: n.tiroirs.map((t, j) => {
+      const base = `${nom}-${numeros[i][j]}-`, boites = boitesDuTiroir(contenu, t);
+      for (const [q, boite] of boites) if (q > t.boites)
+        a.empiles.push({ adresse: base + q, boite, couche: Math.floor((q - 1) / t.boites), sur: `${base}${(q - 1) % t.boites + 1}` });
+      return Array.from({ length: large }, (_, p) => (p < t.boites ? { adresse: base + (p + 1), boite: boites.get(p + 1) || null } : null));
+    }) }));
+    a.empiles.sort((x, y) => x.couche - y.couche);
+    a.rangees_tiroirs = m.niveaux.map((n, i) => n.tiroirs.map((t, j) => ({ numero: numeros[i][j], places: t.boites, largeur: t.colonnes, couches: t.couches,
+      hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), nom: t.nom || "" }))).reverse();
     a.blocs = [{ titre: [""], entetes: [], lignes: lignes.reverse() }];
     return a;
   }
@@ -267,6 +325,8 @@ export function planLocal(m, contenu = null) {
       a.plateaux[numero] = n.depuis || 0;
       return { titre, entetes: [], lignes: [{ libelle: "", groupes: [Array.from({ length: n.colonnes * n.rangees }, (_, p) => {
         const q = n.depuis ? anciennePlace(n, p + 1) : null;
+        if (q) for (const b of [...empileesDe(contenu, n.depuis, q)].sort((x, y) => x.couche - y.couche))
+          a.empiles.push({ adresse: `${nom}-${numero}-${b.couche * n.colonnes * n.rangees + p + 1}`, boite: b.id, couche: b.couche, sur: `${nom}-${numero}-${p + 1}` });
         return { adresse: `${nom}-${numero}-${p + 1}`, boite: q ? boiteDe(contenu, n.depuis, null, null, q) : null };
       })] }] };
     }
@@ -306,8 +366,19 @@ const comme = (m, voisin) => (!voisin ? {} : { colonnes: voisin.colonnes, taille
 /** Un niveau neuf du genre demandé, à l'image de ceux qui sont déjà là. `nombre` : tiroirs côte à côte. */
 export function niveauNeuf(m, genre, nombre = 1) {
   const voisin = [...m.niveaux].reverse().find((n) => n.genre === genre);
+  if (genre === "tablette" && !voisin && famille(m) === "racks") {
+    // Étage ouvert d'un congélateur : aussi large et profond que ses racks.
+    const c = cotes(m);
+    return tablette(m, { colonnes: c.largeur.n, rangees: c.profondeur.n });
+  }
   if (genre === "tablette") return tablette(m, comme(m, voisin));
-  if (genre === "tiroirs") return rangeeTiroirs(m, Math.min(nombre, tiroirsMax(m)), voisin?.tiroirs[0].couches || 2);
+  if (genre === "etagere") {                       // congélateur à tiroirs : une étagère ouverte sur toute la largeur
+    const n = rangeeTiroirs(m, 1, 1);
+    n.tiroirs[0].etagere = true;
+    delete n.tiroirs[0].hauteur;
+    return partager(m, n);
+  }
+  if (genre === "tiroirs") return rangeeTiroirs(m, Math.min(nombre, tiroirsMax(m)), voisin?.tiroirs.find((t) => !t.etagere)?.couches || 2);
   if (genre === "canister") return canister(m);
   return etageRacks(m, Math.max(1, ...m.niveaux.map((n) => n.places || 0)));
 }
@@ -372,14 +443,14 @@ export function dupliquer(m, piece) {
   }
   const c = n.genre === "tablette" ? tablette(m, comme(m, n)) : structuredClone(n);
   c.id = id("n"); delete c.depuis; delete c.nom;
-  for (const t of c.tiroirs || []) { t.id = id("t"); delete t.depuis; delete t.numero; }
+  for (const t of c.tiroirs || []) { t.id = id("t"); delete t.depuis; delete t.numero; delete t.avant; delete t.nom; }
   for (const r of c.racks || []) { r.id = id("r"); delete r.depuis; }
   return inserer(m, c, m.niveaux.indexOf(n) + 1);
 }
 
 /** Règle une rangée : nombre de tiroirs côte à côte, boîtes empilées. `occupe(t)` : ce tiroir contient des
  *  boîtes ; on retire d'abord les tiroirs vides. */
-export function reglerTiroirs(m, niveau, { nombre, couches }, occupe = () => false) {
+export function reglerTiroirs(m, niveau, { nombre, couches, hauteur }, occupe = () => false) {
   const n = niveauDe(m, niveau);
   if (nombre) {
     nombre = borner(nombre, 1, tiroirsMax(m));
@@ -387,13 +458,31 @@ export function reglerTiroirs(m, niveau, { nombre, couches }, occupe = () => fal
       const vide = n.tiroirs.findLastIndex((t) => !occupe(t));
       n.tiroirs.splice(vide < 0 ? n.tiroirs.length - 1 : vide, 1);
     }
-    while (n.tiroirs.length < nombre) n.tiroirs.push({ id: id("t"), couches: n.tiroirs[0].couches });
+    const modele = n.tiroirs[0];
+    while (n.tiroirs.length < nombre) n.tiroirs.push({ id: id("t"), couches: modele.couches, hauteur: modele.hauteur,
+      ...(modele.etagere ? { etagere: true } : {}), ...(modele.rangees ? { rangees: modele.rangees } : {}) });
   }
   if (couches) for (const t of n.tiroirs) t.couches = borner(couches, 1, LIMITES.couches);
+  // Une rangée a la hauteur de son tiroir le plus haut : ils la partagent tous.
+  if (hauteur) for (const t of n.tiroirs) { t.hauteur = borner(hauteur, 1, LIMITES.boitesDeHaut); t.couches = Math.min(t.couches, t.hauteur); }
   partager(m, n);
   ajuste(m);
   return n.id;
 }
+/** Règle un seul tiroir de congélateur : { couches }, { rangees }, { etagere } ou { nom }. */
+export function reglerTiroir(m, niveau, tiroir, change) {
+  const n = niveauDe(m, niveau), t = n?.tiroirs?.find((x) => x.id === tiroir);
+  if (!t) return null;
+  Object.assign(t, change);
+  if (change.couches) for (const x of n.tiroirs) x.hauteur = Math.max(x.hauteur || 1, change.couches);
+  if ("nom" in change) return n.id;                // rien d'autre ne bouge
+  if (change.etagere === false) { delete t.etagere; t.couches = 1; }
+  partager(m, n);
+  ajuste(m);
+  return n.id;
+}
+/** Boîtes de haut d'une rangée de congélateur. */
+export const hautDe = (n) => Math.max(...n.tiroirs.map((t) => t.hauteur || t.couches));
 export const tiroirsMax = (m) => Math.min(LIMITES.tiroirs, m.colonnes);
 /** Boîtes que l'on peut empiler dans les tiroirs de cette rangée. */
 export const couchesMax = (m, n) => borner(Math.floor(TIROIR_MAX / (n.tiroirs[0].colonnes * m.rangees)), 1, LIMITES.couches);
@@ -473,9 +562,9 @@ export function cotes(m) {
   if (f === "azote") return { largeur: { n, min: 1, max: LIMITES.canisters, unite: ["canister", "canisters"] },
     hauteur: { n: maxi(tousRacks(m).map((r) => r.tiroirs), 1), min: 1, max: LIMITES.niveaux, unite: ["niveau", "niveaux"] } };
   if (f === "racks" || f === "coffre") return {
-    largeur: { n: maxi(m.niveaux.map((x) => x.places || 0), 1), min: 1, max: LIMITES.places, unite: ["rack", "racks"] },
+    largeur: { n: maxi(m.niveaux.map((x) => x.places || x.colonnes || 0), 1), min: 1, max: LIMITES.places, unite: ["rack", "racks"] },
     hauteur: f === "coffre" && n === 1 ? { n: maxi(tousRacks(m).map((r) => r.tiroirs), m.rackChoisi.tiroirs), min: 1, max: LIMITES.niveaux, unite: ["niveau", "niveaux"] } : etages,
-    profondeur: { n: maxi(tousRacks(m).map((r) => r.boites), m.rackChoisi.boites), min: 1, max: LIMITES.boites, unite: ["boîte", "boîtes"] } };
+    profondeur: { n: maxi([...tousRacks(m).map((r) => r.boites), ...m.niveaux.map((x) => x.rangees || 0)].filter(Boolean), m.rackChoisi.boites), min: 1, max: LIMITES.boites, unite: ["boîte", "boîtes"] } };
   const serres = maxi(m.niveaux.filter((x) => x.tiroirs).map((x) => x.tiroirs.length), 1);
   return { largeur: { n: m.colonnes, min: serres, max: f === "facade" ? 8 : f === "frigo" ? 12 : LIMITES.colonnes, unite: ["boîte", "boîtes"] },
     hauteur: etages, profondeur: { n: m.rangees, min: 1, max: LIMITES.rangees, unite: ["boîte", "boîtes"] } };
@@ -492,6 +581,7 @@ export function etirer(m, axe, voulu) {
   if (f === "racks" || f === "coffre") {
     if (axe === "profondeur") return pourTousLesRacks(m, "boites", c.n, n);
     for (const e of m.niveaux) if (e.racks && (e.places === c.n || e.places > n)) { e.places = n; e.racks = e.racks.filter((r) => r.position <= n); }
+      else if (e.genre === "tablette" && (e.colonnes === c.n || e.colonnes > n)) { delete e.sansGrille; e.colonnes = n; }
     ajuste(m);
     return true;
   }
@@ -506,6 +596,7 @@ export function etirer(m, axe, voulu) {
 }
 function pourTousLesRacks(m, champ, avant, n) {
   for (const r of tousRacks(m)) if (r[champ] === avant || r[champ] > n) { r[champ] = n; delete r.gabarit; }
+  if (champ === "boites") for (const e of m.niveaux) if (e.genre === "tablette" && (e.rangees === avant || e.rangees > n)) e.rangees = n;
   m.rackChoisi = { ...m.rackChoisi, [champ]: n };
   ajuste(m);
   return true;
@@ -521,12 +612,12 @@ function etagerEnHauteur(m, delta) {
   for (; delta < 0; delta++) if (!retirer(m, m.niveaux.at(-1).id)) return null;
   return true;
 }
-/** Nombre de rangées d'une seule tablette (les tablettes hautes d'une paillasse sont moins profondes). */
+/** Nombre de rangées d'une seule tablette : elle peut être moins profonde que l'appareil. */
 export function reglerTablette(m, niveau, rangees) {
   const n = niveauDe(m, niveau);
   if (n?.genre !== "tablette") return null;
   delete n.sansGrille;
-  n.rangees = borner(rangees, 1, m.rangees);
+  n.rangees = borner(rangees, 1, cotes(m).profondeur.n);
   return n.id;
 }
 

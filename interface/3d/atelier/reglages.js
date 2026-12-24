@@ -1,7 +1,7 @@
 /* La réserve de pièces, et la bulle de réglage de la pièce choisie : des images, peu de mots. */
 import { placerVignette3d, rendreObjet } from "../vignettes.js";
-import { LIMITES, capaciteNiveau, couchesMax, enCm, famille, niveauDe, niveauNeuf, placesLibres, rack, rackDuGenre, reglerHauteur,
-  reglerPlaces, reglerRack, reglerTablette, reglerTiroirs, remplir, tiroirsMax } from "./modele.js";
+import { LIMITES, capaciteNiveau, cotes, couchesMax, enCm, famille, hautDe, niveauDe, niveauNeuf, placesLibres, rack, rackDuGenre, reglerHauteur,
+  reglerPlaces, reglerRack, reglerTablette, reglerTiroir, reglerTiroirs, remplir, tiroirsMax } from "./modele.js";
 import { extraire } from "./scene.js";
 
 const vignetteRack = (id) => placerVignette3d(id, h("span"), { miniature: true, taille: 160 });
@@ -12,7 +12,8 @@ export function reserve(m) {
   const racks = () => GENRES_RACKS.map(([genre, nom, , vignette]) => ({ cle: genre, nom, creer: (t) => rack(1, rackDuGenre(t, genre)), image: () => vignetteRack(vignette) }));
   const tiroirs = ["Tiroir", "2 tiroirs", "3 tiroirs"].map((nom, i) => etage(`tiroirs${i + 1}`, nom, "tiroirs", i + 1));
   const clayette = etage("tablette", m.type === "paillasse" && m.allure !== "incubateur" ? "Tablette" : "Clayette", "tablette");
-  return { frigo: () => [clayette, ...tiroirs.slice(0, 2)], facade: () => tiroirs, racks: () => [etage("racks", "Étage", "racks"), ...racks()],
+  return { frigo: () => [clayette, ...tiroirs.slice(0, 2)], facade: () => [...tiroirs, etage("etagere", "Étagère", "etagere")],
+    racks: () => [etage("racks", "Étage", "racks"), etage("tablette", "Étage ouvert", "tablette"), ...racks()],
     coffre: racks, azote: () => [etage("canister", "Canister", "canister")], meuble: () => [clayette] }[famille(m)]();
 }
 /** La vraie pièce, photographiée seule. */
@@ -40,11 +41,29 @@ const action = (cle, texte, agir, classe = null, attributs = {}) => h("button", 
 export function nommer(m, id) {
   const n = niveauDe(m, id), f = famille(m), numero = m.niveaux.indexOf(n) + 1, r = n?.racks?.find((x) => x.id === id);
   if (f === "azote") return [`${traduire("Canister")} ${numero}`, ""];
-  if (r) return [`Rack ${r.position}`, `${traduire("Étage")} ${numero}`];
-  if (f === "facade") return [traduire("Rangée de tiroirs"), ""];
+  if (r) return [`${r.modele === "pile" ? traduire("Pile") : "Rack"} ${r.position}`, `${traduire("Étage")} ${numero}`];
+  if (f === "facade") return [traduire(n.tiroirs.every((t) => t.etagere) ? "Étagère" : n.tiroirs.length > 1 ? "Rangée de tiroirs" : "Tiroir"), ""];
   const genre = n.genre === "tiroirs" ? (n.tiroirs.length > 1 ? "Tiroirs" : "Tiroir") : n.genre === "racks" ? "" : m.allure === "paillasse" && numero === 1 ? "Plan de travail"
     : f === "meuble" && m.allure !== "incubateur" ? "Tablette" : "Clayette";
   return [`${traduire("Étage")} ${numero}`, genre && traduire(genre)];
+}
+
+/** Réglages d'un tiroir de congélateur ; quand ils sont plusieurs côte à côte, on choisit d'abord lequel. */
+function reglagesTiroir(at, m, n, regler, boites) {
+  const t = n.tiroirs.find((x) => x.id === at.tiroir) || n.tiroirs[0], changer = (change) => regler((x) => reglerTiroir(x, n.id, t.id, change));
+  const lignes = [], fond = t.rangees || m.rangees;
+  if (n.tiroirs.length > 1) lignes.push(h("div", { class: "bulle-choix", role: "group", "aria-label": "Tiroir à régler" }, n.tiroirs.map((x, i) =>
+    h("button", { type: "button", "data-foyer": `tiroir${i}`, "aria-pressed": String(x === t), onclick: () => { at.tiroir = x.id; at.rafraichir(); } },
+      texteBrut(x.nom || `${traduire(x.etagere ? "Étagère" : "Tiroir")} ${x.numero || i + 1}`)))));
+  lignes.push(h("label", { class: "bulle-ligne" }, h("span", {}, "Nom"), h("input", { value: t.nom || "", maxlength: 40, placeholder: traduire("Facultatif"),
+    "data-foyer": "nom-tiroir", onchange: (e) => changer({ nom: e.target.value.trim() }) })));
+  lignes.push(h("div", { class: "bulle-choix", role: "group", "aria-label": "Forme" }, [[false, "Tiroir"], [true, "Étagère"]].map(([etagere, nom]) =>
+    h("button", { type: "button", "data-foyer": `forme${etagere}`, "aria-pressed": String(Boolean(t.etagere) === etagere), onclick: () => changer({ etagere }) }, nom))));
+  if (!t.etagere) lignes.push(compteur("couches", "Étages de boîtes", t.couches, [1, Math.min(LIMITES.couches, Math.max(1, Math.floor(40 / (t.colonnes * fond))))], (v) => changer({ couches: v })),
+    h("p", { class: "bulle-aide" }, t.couches < hautDe(n) ? "Un seul grand espace par étage : de quoi ranger des boîtes à Falcon." : "Moins d'étages que de boîtes de haut : de quoi ranger des boîtes à Falcon."));
+  else lignes.push(h("p", { class: "bulle-aide" }, "On y pose et on y empile librement boîtes et objets."));
+  if (m.rangees > 1) lignes.push(compteur("fond", "Profondeur", fond, [1, m.rangees], (v) => changer({ rangees: v }), { texte: boites }));
+  return lignes;
 }
 
 /** Bulle de la pièce choisie. `at.regler(geste)` applique un geste à une copie du modèle. */
@@ -58,7 +77,7 @@ export function bulle(at) {
     const hauteur = at.vue.montage.pieces.get(id)?.hauteur;
     if (hauteur) lignes.push(compteur("hauteur", "Hauteur libre", enCm(hauteur), [enCm(at.vue.montage.pieces.get(id).mini), 120],
       (v) => regler((t) => reglerHauteur(t, id, v)), { pas: 2, texte: (v) => `${v} cm` }));
-    if (m.allure === "paillasse" && m.niveaux[0] !== n) lignes.push(compteur("fond", "Profondeur", n.rangees, [1, m.rangees],
+    if (m.allure !== "paillasse" || m.niveaux[0] !== n) lignes.push(compteur("fond", "Profondeur", n.rangees, [1, cotes(m).profondeur.n],
       (v) => regler((t) => reglerTablette(t, id, v)), { texte: boites }));
   }
   if (n.genre === "tiroirs") {
@@ -67,7 +86,9 @@ export function bulle(at) {
       Array.from({ length: Math.min(4, Math.max(nombre, tiroirsMax(m))) }, (_, i) => h("button", { type: "button", "data-foyer": `nombre${i}`, "aria-pressed": String(nombre === i + 1),
         "aria-label": `${i + 1} ${traduire(i ? "tiroirs" : "tiroir")}`, onclick: () => regler((t) => reglerTiroirs(t, id, { nombre: i + 1 }, at.occupe)) },
       Array.from({ length: i + 1 }, () => h("i"))))));
-    lignes.push(compteur("couches", "Boîtes empilées", n.tiroirs[0].couches, [1, couchesMax(m, n)], (v) => regler((t) => reglerTiroirs(t, id, { couches: v }, at.occupe))));
+    if (f === "facade") lignes.push(compteur("haut", "Hauteur", hautDe(n), [1, LIMITES.boitesDeHaut], (v) => regler((t) => reglerTiroirs(t, id, { hauteur: v }, at.occupe)), { texte: boites }),
+      ...reglagesTiroir(at, m, n, regler, boites));
+    else lignes.push(compteur("couches", "Boîtes empilées", n.tiroirs[0].couches, [1, couchesMax(m, n)], (v) => regler((t) => reglerTiroirs(t, id, { couches: v }, at.occupe))));
   }
   if (r) {
     if (!azote) lignes.push(h("div", { class: "bulle-genres", role: "group", "aria-label": "Type de rack" }, GENRES_RACKS.map(([genre, nom, , vignette]) =>

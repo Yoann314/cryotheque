@@ -6,6 +6,7 @@ elle est refaite à l'ouverture du logiciel.
 
 import sys
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -16,9 +17,11 @@ from modeles.generateur.schema import ONGLETS
 from . import classeur_rapide, stockage
 
 NOUVEL_ESSAI = 20       # s, quand la page est ouverte dans Excel
+CALME = 3               # s sans autre enregistrement avant de la refaire : dix gestes de suite n'en font qu'une
 _demandes = {}          # page → (dossier, inv, registre, cases, grilles) à écrire
 _verrou = threading.Lock()
 _reveil = threading.Event()
+_presse = threading.Event()     # le logiciel se ferme : plus rien à attendre
 _fil = None
 
 
@@ -37,6 +40,9 @@ def _ecrire(page, inv, registre, cases, grilles):
 def _travailler():
     while True:
         _reveil.wait(NOUVEL_ESSAI if _demandes else None)
+        while _reveil.is_set() and not _presse.is_set():
+            _reveil.clear()
+            _presse.wait(CALME)
         _reveil.clear()
         with _verrou:
             demandes = dict(_demandes)
@@ -54,7 +60,7 @@ def _travailler():
 def demander(dossier, racine, inv, registre, cases, grilles, en_arriere):
     """Écrit la page, tout de suite ou en arrière-plan. Renvoie les avertissements éventuels."""
     global _fil
-    page = Path(racine).resolve() / NOMS_FICHIERS[inv.langue][0]
+    page = stockage.absolu(racine) / NOMS_FICHIERS[inv.langue][0]
     if en_arriere and sys.platform != "emscripten":
         with _verrou:
             _demandes[page] = (inv, registre, cases, grilles)
@@ -73,6 +79,17 @@ def demander(dossier, racine, inv, registre, cases, grilles, en_arriere):
 def en_attente():
     with _verrou:
         return bool(_demandes)
+
+
+def vider(delai=30):
+    """À la fermeture : écrit la page en attente, sans quoi la prochaine ouverture devrait la refaire."""
+    if en_attente():
+        _presse.set()
+        _reveil.set()
+        fin = time.monotonic() + delai
+        while en_attente() and time.monotonic() < fin:
+            time.sleep(0.1)
+        _presse.clear()
 
 
 def verifier(dossier):

@@ -2,7 +2,7 @@
 
 from modeles.generateur import catalogue, schema
 from modeles.generateur.ecriture import mise_en_page
-from modeles.generateur.modele import rangees_tiroirs
+from modeles.generateur.modele import fiche_tiroir, rangees_tiroirs
 
 import base64
 import binascii
@@ -13,10 +13,9 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date
 
-from . import (application, export, gabarits, groupes_positions, historique, importation, lecture_rapide, metier,
-               mouvements, pdf,
-               objets_poses, placement, pont_labguru, quantites, recherche, revue, statistiques, stockage, structure, tri,
-               variables)
+from . import (application, deplacements, etiquettes, export, fournisseurs, gabarits, groupes_positions, historique, importation, lecture_rapide,
+               metier, mouvements, pdf, objets_poses, placement, pont_labguru, quantites, recherche, revue, statistiques, stockage,
+               structure, tri, variables)
 from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
 
@@ -30,8 +29,11 @@ def _cle_temperature(temperature):
     return metier.normaliser(temperature).replace("−", "-").replace(" ", "")
 
 
-def rendu_appareil(inv, a):
-    """Plan d'un appareil tel que l'interface le dessine (2D et 3D)."""
+def rendu_appareil(inv, a, couches=False):
+    """Plan d'un appareil tel que l'interface le dessine (2D et 3D).
+
+    Les lignes d'un bloc décrivent ce qui touche l'étagère ; ce qui est empilé dessus est dans « empiles »
+    ({adresse, boite, couche, sur}), ou en lignes de plus avec couches=True (plans imprimés)."""
     L = inv.langue
     groupes, blocs = mise_en_page(inv, a)
     occupants = {}
@@ -39,10 +41,20 @@ def rendu_appareil(inv, a):
         if b.appareil == a.id:
             occupants.setdefault(metier.cle_place(b), b)
     formats_rack = {}
-    places, rendu = 0, []
+    places, rendu, empiles = 0, [], []
     for bloc in blocs:
-        lignes = []
-        for libelle, rangee in bloc["lignes"]:
+        lignes, au_dessus = [], bloc.get("couches") or {}
+        for i, (libelle, rangee) in enumerate(bloc["lignes"]):
+            if i in au_dessus and not couches:
+                base, couche = au_dessus[i]
+                for cases, sol in zip(rangee, bloc["lignes"][base][1]):
+                    for case, dessous in zip(cases, sol):
+                        if case.existe:
+                            places += 1
+                            empiles.append(dict(adresse=metier.adresse_de(inv, a.id, case.cle), couche=couche,
+                                                boite=occupants[case.cle].id if case.cle in occupants else None,
+                                                sur=metier.adresse_de(inv, a.id, dessous.cle)))
+                continue
             colonnes = []
             for cases in rangee:
                 colonne = []
@@ -69,12 +81,12 @@ def rendu_appareil(inv, a):
                           "bientot" if jours_maintenance is not None and jours_maintenance <= 30 else "")
     return dict(
         id=a.id, nom=a.nom, type=schema.valeur("type_appareil", a.type, L), genre=a.type,
-        temperature=a.temperature, piece=a.piece, tags=a.tags, blocs=rendu, places=places,
+        temperature=a.temperature, piece=a.piece, tags=a.tags, blocs=rendu, places=places, empiles=empiles,
         notation_positions=a.notation_positions, ordre_remplissage=a.ordre_remplissage,
         sauter_i=a.sauter_i, heriter_tags=a.heriter_tags,
         photo_disponible=bool(a.photo or a.photo_sha256),
         gabarit_boite=a.gabarit_boite, colonnes_tiroirs=a.colonnes_tiroirs,
-        rangees_tiroirs=[[dict(numero=t.numero, places=t.places, largeur=l, couches=c) for t, l, c in r]
+        rangees_tiroirs=[[fiche_tiroir(t, l, c) for t, l, c in r]
                          for r in rangees_tiroirs(a, inv.tiroirs_de(a.id))] if a.type == "tiroirs" else None,
         marque=a.marque, modele=a.modele, numero_serie=a.numero_serie, numero_inventaire=a.numero_inventaire,
         date_achat=a.date_achat.isoformat() if isinstance(a.date_achat, date) else "",
@@ -96,7 +108,7 @@ def rendu_appareil(inv, a):
                      niveaux=inv.g_rack(a.gabarit_rack)["tiroirs"] if e.disposition == "racks" else 0,
                      boites=sum(1 for b in inv.boites if b.appareil == a.id and b.etage == e.numero))
                 for e in sorted((e for e in inv.etages if e.appareil == a.id), key=lambda e: e.numero)],
-        tiroirs=[dict(numero=t.numero, places=t.places,
+        tiroirs=[dict(numero=t.numero, places=t.places, nom=t.nom, etagere=t.etagere, tags=t.tags, remarques=t.remarques,
                       boites=sum(1 for b in inv.boites if b.appareil == a.id and b.tiroir == t.numero))
                  for t in inv.tiroirs_de(a.id)] if a.type == "tiroirs" else [])
 
@@ -127,6 +139,7 @@ def configuration(inv):
         vues_colonnes_boites=[dict(vue) for vue in inv.vues_colonnes_boites],
         bibliotheque_variables=variables.bibliotheque(inv),
         modeles_tubes=inv.modeles_tubes,
+        liens_fournisseurs=inv.liens_fournisseurs,
         types_tubes=[noms[i] for _code, noms, *_ in catalogue.TYPES_TUBES],
         types_tubes_catalogue=[dict(id=code, nom=noms[i], noms=list(noms)) for code, noms, *_ in catalogue.TYPES_TUBES],
         types=inv.types,
@@ -182,10 +195,13 @@ def apercu_appareil(dossier, description):
     pour = description.get("pour") or None
     d = structure.lire_description(inv, description, pour=pour)
     adresses = {b.id: metier.adresse(inv, b) for b in inv.boites if pour and b.appareil == pour}
+    perdues = []
     if pour:
         existant = structure.trouver_appareil(inv, pour)
         if existant.hierarchie_libre:
             a = structure.modifier_hierarchie_appareil(inv, pour, description)
+        elif not d["hierarchie_libre"]:
+            a = structure.redefinir_appareil(inv, pour, description, perdues=perdues)
         else:
             # Retirer l'ancienne structure de la copie avant de construire l'aperçu :
             # sinon ses places peuvent masquer une réduction de capacité.
@@ -204,16 +220,14 @@ def apercu_appareil(dossier, description):
                         objet.parent = pour
     else:
         a = structure.construire(inv, d)
+    # Boîtes de l'appareil modifié qui n'auraient plus de place avec cette structure.
+    sans_place = {b.id for b in perdues}
+    inv.boites = [b for b in inv.boites if b.id not in sans_place]
     rendu = rendu_appareil(inv, a)
     bilan = structure.bilan(inv, d)
     if pour and not a.hierarchie_libre:
-        # Boîtes de l'appareil modifié qui n'auraient plus de place avec cette structure.
-        existantes = set(metier.places_existantes(inv).get(a.id, ()))
-        boites = [b for b in inv.boites if b.appareil == pour]
-        gardees = sum(1 for b in boites if metier.cle_place(b) in existantes)
-        bilan["sans_place"] = [dict(adresse=adresses.get(b.id, ""), contenu=b.contenu)
-                               for b in boites if metier.cle_place(b) not in existantes]
-        bilan["places_libres"] = len(existantes) - gardees
+        bilan["sans_place"] = [dict(adresse=adresses.get(b.id, ""), contenu=b.contenu) for b in perdues]
+        bilan["places_libres"] = len(metier.places_libres(inv, pour))
     return dict(appareil=rendu, bilan=bilan)
 
 
@@ -281,6 +295,9 @@ def calcul(dossier, demande):
         if r.conflits:
             raise Erreur("CONFLIT", "Résolvez les saisies Excel avant d'exporter un gabarit.", r.conflits)
         return gabarits.exporter(inv, str(p.get("type") or ""), str(p.get("id") or ""))
+    if nom == "etiquettes":
+        return etiquettes.tableau(inv, str(p.get("quoi") or "tubes"), p.get("boite"), p.get("appareil"), p.get("ids"),
+                                  p.get("colonnes"), p.get("exemplaires"), bool(p.get("excel")))
     if nom == "plan_placement":
         plan = placement.planifier(inv, _lignes(p), p.get("boite") or None, p.get("position") or None,
                                    bool(p.get("nouvelle_ligne")), p.get("communs") or {})
@@ -648,6 +665,7 @@ def _operation(nom, p, dossier=None):
                 if not existant:
                     raise Erreur("INTROUVABLE", "Modèle introuvable.")
                 modeles.remove(existant)
+                fournisseurs.oublier(c.inv, "modele", ident)
                 return ident
             titre = str(p.get("nom") or "").strip()
             cols = p.get("colonnes") or []
@@ -665,14 +683,24 @@ def _operation(nom, p, dossier=None):
                 modeles.append(valeur)
             return ident
         return modele_tubes
+    def avec_lien(genre, creer):
+        """Un modèle créé avec le lien de son fournisseur, en une seule écriture."""
+        def faire(c):
+            ident = creer(c)
+            if "lien" in p:
+                fournisseurs.modifier(c.inv, f"{genre}:{ident}", p["lien"])
+            return ident
+        return faire
+    if nom == "modifier_lien_fournisseur":
+        return lambda c: fournisseurs.modifier(c.inv, p.get("quoi"), p.get("lien"))
     if nom == "enregistrer_type_objet":
-        return lambda c: objets_poses.enregistrer_type(c.inv, p)
+        return avec_lien("objet", lambda c: objets_poses.enregistrer_type(c.inv, p))
     if nom == "supprimer_type_objet":
         return lambda c: c.supprimer_type_objet(p.get("id"), p.get("avec_objets") is True)
     if nom == "modifier_objet_pose":
         return lambda c: objets_poses.modifier(c.inv, p)
     if nom == "retirer_objet_pose":
-        return lambda c: c.retirer_objet_pose(p.get("id"))
+        return lambda c: c.retirer_objet_pose(p.get("id"), p.get("avec_dessus") is not False)
     if nom in ("ajouter_objet_pose", "deplacer_objet_pose"):
         return lambda c: (objets_poses.ajouter(c.inv, p) if nom == "ajouter_objet_pose"
                           else objets_poses.deplacer(c.inv, p))
@@ -723,10 +751,12 @@ def _operation(nom, p, dossier=None):
             gabarit = _gabarit_boite_demande(c.inv, p)
             return metier.ranger(c.inv, exiger("contenu"), exiger("ou"), liste("tags") or [],
                                  c.ids_pris(), risque=str(p.get("risque") or "aucun"),
-                                 gabarit=gabarit).id
+                                 gabarit=gabarit, empiler=p.get("empiler") is True).id
         return ranger
     if nom == "deplacer":
-        return lambda c: metier.deplacer(c.inv, exiger("boite"), exiger("vers"), bool(p.get("echanger"))).id
+        return lambda c: metier.deplacer(c.inv, exiger("boite"), exiger("vers"), bool(p.get("echanger")),
+                                         empiler=p.get("empiler") is True,
+                                         avec_dessus=p.get("avec_dessus") is True).id
     if nom == "transfert_urgence":
         def transfert_urgence(c):
             if not p.get("empreinte") or p["empreinte"] != _empreinte(c.inv):
@@ -1190,6 +1220,9 @@ def _operation(nom, p, dossier=None):
             p.get("notation"), p.get("ordre"), p.get("sauter_i"))
     if nom == "archiver_appareil":
         return lambda c: c.archiver_appareil(exiger("appareil"), p.get("avec_contenu") is True)
+    if nom == "modifier_tiroir":
+        return lambda c: s.modifier_tiroir(c.inv, exiger("parent"), exiger("tiroir"), p.get("nom"),
+                                           liste("tags"), p.get("remarques"), p.get("heriter_tags")).id
     if nom == "remodeler_tiroirs":
         return lambda c: s.remodeler_tiroirs(c.inv, exiger("appareil"), p.get("rangees") or []).id
     if nom == "renommer_inventaire":
@@ -1234,6 +1267,15 @@ def _operation(nom, p, dossier=None):
                                          p.get("couleur"), p.get("heriter_tags")).id
     if nom == "retirer_rack":
         return lambda c: c.retirer_rack(exiger("rack"), p.get("avec_contenu") is True)
+    if nom == "deplacer_rack":
+        return lambda c: deplacements.deplacer_rack(c.inv, exiger("rack"), exiger("vers")).id
+    if nom == "echanger_etages":
+        return lambda c: deplacements.echanger_etages(c.inv, exiger("etage"), exiger("avec")).id
+    if nom == "echanger_tiroirs":
+        return lambda c: deplacements.echanger_tiroirs(c.inv, exiger("tiroir"), exiger("avec")).id
+    if nom == "ordonner_appareils":
+        return lambda c: deplacements.ordonner_appareils(
+            c.inv, p["ordre"] if isinstance(p.get("ordre"), list) else liste("ordre")).id
     if nom == "ajouter_tiroir":
         return lambda c: s.ajouter_tiroir(c.inv, exiger("parent"), p.get("places")).id
     if nom == "retirer_tiroir":
@@ -1241,9 +1283,9 @@ def _operation(nom, p, dossier=None):
     if nom == "changer_places":
         return lambda c: s.changer_places(c.inv, exiger("parent"), exiger("tiroir"), exiger("places")).id
     if nom == "ajouter_gabarit_rack":
-        return lambda c: s.ajouter_gabarit_rack(c.inv, p.get("nom"), exiger("tiroirs"), exiger("places"),
-                                                p.get("largeur"), p.get("hauteur"), p.get("profondeur"),
-                                                p.get("genre"))["id"]
+        return avec_lien("rack", lambda c: s.ajouter_gabarit_rack(
+            c.inv, p.get("nom"), exiger("tiroirs"), exiger("places"), p.get("largeur"), p.get("hauteur"), p.get("profondeur"),
+            p.get("genre"))["id"])
     if nom == "supprimer_gabarit_boite":
         return lambda c: gabarits.supprimer_gabarit_boite(c.inv, exiger("gabarit"))
     if nom in ("ajouter_gabarit_boite", "modifier_gabarit_boite"):
@@ -1252,7 +1294,10 @@ def _operation(nom, p, dossier=None):
             donnees["id"] = str(p.get("gabarit") or p.get("id") or "").strip()
             if not donnees["id"]:
                 raise Erreur("USAGE", "Champ « gabarit » manquant.")
-        return lambda c: gabarits.enregistrer_gabarit_boite(c.inv, donnees)["id"]
+        return avec_lien("boite", lambda c: gabarits.enregistrer_gabarit_boite(c.inv, donnees)["id"])
+    if nom == "ajouter_tag":
+        return lambda c: s.ajouter_tag(c.inv, exiger("nom"), p.get("categorie"), p.get("couleur"),
+                                       p.get("synonymes"), p.get("description")).nom
     if nom == "modifier_tag":
         return lambda c: s.modifier_tag(c.inv, exiger("tag"), p.get("nom"), p.get("categorie"), p.get("couleur"),
                                         p.get("synonymes"), p.get("description"), p.get("etat")).nom
@@ -1312,14 +1357,31 @@ def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
         raise
 
 
+def prevoir(dossier, demande, auteur, lot, precedentes):
+    """Aperçu d'une action pendant que d'autres s'enregistrent (voir enchainement.py)."""
+    return application.prevoir(dossier, lot, precedentes, operation_de(dossier, demande), auteur,
+                               _photographie if demande.get("etat") else None)
+
+
+SEULES = ("annuler", "retablir", "restaurer_historique", "importer_donnees", "synchroniser", "recevoir_tournee")
+
+
+def operation_de(dossier, demande):
+    """Opération d'une demande de l'interface, à rejouer autant de fois qu'il faut."""
+    if demande.get("action") in SEULES or demande.get("resolutions"):
+        raise application.Imprevisible(demande.get("action"))
+    return _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier)
+
+
 def _instantane_session(dossier, resolutions=None, conserver_classeurs=False):
     lot, r = application.consulter(dossier, resolutions) if resolutions else lecture_rapide.consulter(dossier)
     return application.InstantaneSession(r.apres, lot.corbeille, lot.mouvements, lot.a_verifier,
                                          lot, conserver_classeurs)
 
 
-def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origine="interface"):
-    """Écrit une action et garde ses états avant/après pour Annuler/Rétablir."""
+def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origine="interface", ecrit=None):
+    """Écrit une action et garde ses états avant/après pour Annuler/Rétablir.
+    ecrit(révision) : prévenu dès que l'écriture est faite, avant la relecture."""
     action = demande.get("action")
     client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
     if client_id is not None:
@@ -1380,6 +1442,8 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
     avant = _instantane_session(dossier, demande.get("resolutions"), remplacement) if demande.get("appliquer") else None
     resultat = agir(dossier, demande, auteur, origine=origine, pdf_en_arriere=pdf_en_arriere)
     if resultat["applique"]:
+        if ecrit:
+            ecrit(resultat["revision"])
         apres = _instantane_session(dossier, conserver_classeurs=remplacement)
         champs = [str(e.get("champ") or "modification") for e in resultat["effets"][:2]]
         resume = ", ".join(champs) if champs else action.replace("_", " ")

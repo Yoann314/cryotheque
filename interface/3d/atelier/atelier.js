@@ -23,7 +23,8 @@ export async function ouvrirAtelier(appareil = null, copie = false) {
 }
 
 class Atelier {
-  constructor(appareil, copie) {
+  /** reprise : { m, contenu } d'un appareil qui n'a pas pu être enregistré, remis sur l'établi tel quel. */
+  constructor(appareil, copie, reprise = null) {
     this.passe = []; this.futur = [];
     this.images = new Map();                       // vignettes de la réserve
     this.salon = this.vue = this.habillage = this.cellule = null;
@@ -37,7 +38,8 @@ class Atelier {
     this.observateur.observe(this.dialogue);
     this.surPalette = () => this.peindreFond();
     window.addEventListener("cryo-palette", this.surPalette);
-    if (appareil && !copie) this.composer(depuisAppareil(appareil, etat.configuration.gabarits_racks), contenuDe(etat, appareil));
+    if (reprise) this.composer(reprise.m, reprise.contenu);
+    else if (appareil && !copie) this.composer(depuisAppareil(appareil, etat.configuration.gabarits_racks), contenuDe(etat, appareil));
     else if (appareil) this.copier(appareil);
     else this.allerAuSalon();
   }
@@ -452,7 +454,7 @@ class Atelier {
     const bloque = b.objets.length > 0 || manque > 0 || !b.places;
     this.total.replaceChildren(h("div", { class: "atelier-nombre" }, h("b", {}, texteBrut(String(b.places))),
       h("span", {}, b.places > 1 ? "places de boîtes" : "place de boîte"),
-      this.contenu?.boites.size ? h("small", {}, `${this.contenu.boites.size} ${traduire("déjà rangées")}`) : null),
+      this.contenu?.total ? h("small", {}, `${this.contenu.total} ${traduire("déjà rangées")}`) : null),
     ...(alerte ? [h("p", { class: "atelier-alerte" }, texteBrut(traduire(alerte)))] : []),
     ...(!b.places ? [h("p", { class: "atelier-note" }, "Ajoutez un rack, ou créez-le vide et garnissez-le plus tard.")] : []),
     h("button", { type: "button", class: "principal", disabled: (bloque && Boolean(b.places)) || this.envoi || null, onclick: () => this.enregistrer() },
@@ -528,13 +530,24 @@ class Atelier {
     this.compterBoites(m);
     const description = versDescription(m);
     if (!m.edition) description.libelles_niveaux = [...libellesPersonnalisesDefaut()];
-    const res = m.edition ? await agir("redefinir_appareil", { appareil: m.edition, description, ...(this.bilan.perdues.length ? { ranger: true } : {}) })
-      : await agir("creer_appareil", { description });
+    // L'appareil est montré à sa place sans attendre la fin de l'enregistrement : l'atelier n'a plus rien à faire là.
+    const contenu = this.contenu;
+    let prevu = null;
+    const finir = (id) => { prevu = m.edition || id; this.dialogue.close(); ui.config = null; aller(prevu); };
+    const res = m.edition ? await agirAussitot("redefinir_appareil",
+      { appareil: m.edition, description, ...(this.bilan.perdues.length ? { ranger: true } : {}) }, finir)
+      : await agirAussitot("creer_appareil", { description }, finir);
     this.envoi = false;
+    if (prevu) {
+      // Refusé après coup : l'appareil composé revient sur l'établi, rien n'est à refaire.
+      if (!res) new Atelier(null, false, { m, contenu }).dire($("message").textContent);
+      else if (res.applique && !m.edition && res.resultat !== prevu) aller(res.resultat);
+      return;
+    }
     if (!this.dialogue.open) return;
     this.compterBoites(m);
-    if (res?.applique) { this.dialogue.close(); ui.config = null; aller(m.edition || res.resultat); }
-    else if (res && !res.en_attente) this.dialogue.close();   // rien n'avait changé
+    if (res?.applique) finir(res.resultat);
+    else if (res) this.dialogue.close();           // rien n'avait changé, ou gardé sur ce poste en attendant le serveur
     else this.dire($("message").textContent);      // le message de l'application est caché derrière cette fenêtre
   }
   async quitter() {

@@ -113,9 +113,11 @@ class Copies:
 
     @property
     def cle(self):
-        """Le chemin de l'inventaire, écrit comme la première fois : un accent codé autrement ne perd pas les réglages."""
-        ancienne = unicodedata.normalize("NFD", str(self.source))
-        return ancienne if ancienne in self._tous() else str(self.source)
+        """Le chemin de l'inventaire, écrit comme la première fois : ni un accent codé autrement ni son rangement dans
+        logiciel/inventaire/ ne perdent les réglages."""
+        dossier = str(lecture.dossier_logiciel(self.source))
+        ancienne = unicodedata.normalize("NFD", dossier)
+        return ancienne if ancienne in self._tous() else dossier
 
     def reglages(self):
         lus = self._tous().get(self.cle)
@@ -214,7 +216,7 @@ class Copies:
         if not dossier.is_absolute() or not dossier.is_dir():
             raise Erreur("INTROUVABLE", "Ce dossier n'existe pas sur cet ordinateur.")
         dossier = dossier.resolve()
-        for interdit in {self.racine, self.source.resolve()}:
+        for interdit in {self.racine, lecture.dossier_logiciel(self.source.resolve())}:
             if dossier == interdit or interdit in dossier.parents:
                 raise Erreur("USAGE", "Choisissez un dossier hors de celui de l'inventaire : une copie rangée au même "
                              "endroit se perdrait avec lui.")

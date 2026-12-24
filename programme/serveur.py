@@ -22,7 +22,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import api, application, avis, copies, installation, labguru, lecture, mise_a_jour, noms_reseau, ressources, stockage, telephone, tournee
+from . import accueil_differe, api, application, avis, copies, enchainement, installation, labguru, lecture, mise_a_jour, noms_reseau, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -34,9 +34,12 @@ FICHIERS = {
     "/preferences.js": ("preferences.js", "text/javascript"),
     "/importation.js": ("importation.js", "text/javascript"),
     "/scanner.js": ("scanner.js", "text/javascript"),
+    "/piles.js": ("piles.js", "text/javascript"),
+    "/deplacer.js": ("deplacer.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
     "/plan-a4.js": ("plan-a4.js", "text/javascript"),
     "/configuration.js": ("configuration.js", "text/javascript"),
+    "/reglages.js": ("reglages.js", "text/javascript"),
     "/vue3d.js": ("vue3d.js", "text/javascript"),
     "/rangement.js": ("rangement.js", "text/javascript"),
     "/tableur.js": ("tableur.js", "text/javascript"),
@@ -122,6 +125,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     inventaire_id = lecture.lire(dossier).inv.id
     jeton = secrets.token_urlsafe(24)
     un_a_la_fois = verrou or threading.Lock()
+    suite = enchainement.Enchainement(dossier)
     annulation = application.SessionAnnulation()
     double = vie is not None
     vie = vie if double else dict(derniere=None, fermeture=None)  # heure de la dernière requête, de la dernière fermeture
@@ -136,6 +140,16 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     copie = copies.Copies(dossier, un_a_la_fois, partage=partager)
     cahier = labguru.Labguru(dossier, partage=partager)
     mobiles = telephone.Telephones(dossier, un_a_la_fois, vie, partage=partager)
+
+    def suivre():
+        """Vrai si l'inventaire a changé de place : il est parfois rangé (installation.py) pendant que des pages sont ouvertes."""
+        nonlocal dossier
+        nouveau = lecture.dossier_inventaire(lecture.dossier_logiciel(dossier))
+        if nouveau == Path(dossier):
+            return False
+        dossier = suite.dossier = cahier.dossier = mobiles.dossier = copie.source = nouveau
+        return True
+
     session_locale = dict(jeton=jeton, auteur=auteur, annulation=annulation,
                           contexte_stockage=contexte_utilisateur("local", auteur))
 
@@ -168,7 +182,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 self.send_header("Content-Type", f"{type_}; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
             self.send_header("Cache-Control", "no-cache" if reprise and type_ != "application/json" else "no-store")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; "
+            self.send_header("Content-Security-Policy", f"default-src 'self'; connect-src {avis.connexions()}; img-src 'self' data:; "
                              "style-src 'self' 'unsafe-inline'; "
                              "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
             self._proteger()
@@ -238,7 +252,12 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             statut = 200
             try:
                 with un_a_la_fois if attendre else contextlib.nullcontext():
-                    resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
+                    try:
+                        resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
+                    except Exception:
+                        if not suivre():        # rangé entre-temps par le programme d'un collègue ?
+                            raise
+                        resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
                     corps = json.dumps(resultat, ensure_ascii=False, default=str).encode()
             except Erreur as e:
                 statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
@@ -461,15 +480,22 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if chemin == "/api/apercu":
                 return self._api(lambda: api.apercu_appareil(dossier, demande))
 
-            def agir():
+            def agir(ecrit=None):
                 # Une écriture crée des centaines de milliers de cellules, toutes gardées jusqu'au bout :
                 # les passages du ramasse-miettes n'y trouvent rien et coûtent 15 à 20 % du temps.
                 gc.disable()
                 try:
                     return api.agir_session(dossier, demande, session["auteur"], session["annulation"],
-                                            pdf_en_arriere=True)
+                                            pdf_en_arriere=True, ecrit=ecrit)
                 finally:
                     gc.enable()
+            if demande.get("appliquer"):
+                return suite.enregistrer(demande, lambda: api.operation_de(dossier, demande),
+                                         lambda ecrit: self._api(lambda: agir(ecrit)))
+            if chemin == "/api/action":
+                prevu = suite.prevoir(lambda lot, avant: api.prevoir(dossier, demande, session["auteur"], lot, avant))
+                if prevu is not None:
+                    return self._json(prevu)
             self._api(agir)
 
     def mettre_a_jour(demande):
@@ -490,9 +516,10 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
 
     serveur = Serveur((hote or ("0.0.0.0" if partager else "127.0.0.1"), port), Requete)
     serveur.jeton = jeton
+    serveur.suite = suite
     serveur.vie = vie
     serveur.partage = partager
-    serveur.maj, serveur.relance, serveur.copie = maj, False, copie
+    serveur.maj, serveur.relance, serveur.copie, serveur.suivre = maj, False, copie, suivre
     serveur.code_partage = code
 
     def connectes(depuis):
@@ -516,7 +543,7 @@ def a_quitter(vie, maintenant, sans_vie=SANS_SIGNE_DE_VIE, apres=APRES_FERMETURE
 def _surveiller(serveur):
     while True:
         time.sleep(2)
-        if a_quitter(serveur.vie, time.monotonic()):
+        if a_quitter(serveur.vie, time.monotonic()) and not serveur.suite.occupe():
             print("Onglet fermé : Cryothèque s'arrête.", flush=True)
             serveur.shutdown()
             return
@@ -525,7 +552,7 @@ def _surveiller(serveur):
 REPRISE_CONVERSION = 30      # s, quand un classeur à convertir est ouvert dans Excel
 
 
-def preparer_classeurs(dossier, verrou, pyz=None):
+def preparer_classeurs(dossier, verrou, pyz=None, suivre=lambda: None):
     """Met les classeurs à niveau pendant que la page s'affiche déjà : ses lectures attendent sous le même verrou.
 
     Répondre d'abord, convertir ensuite : la mise à jour ne remet la version précédente que si celle-ci n'a pas
@@ -539,10 +566,13 @@ def preparer_classeurs(dossier, verrou, pyz=None):
                 pris.set()
                 try:
                     mettre_a_niveau(dossier)
+                    if pyz:
+                        installation.ranger_inventaire(pyz, dossier)
+                        suivre()
                     break
                 except Exception as e:      # jamais bloquant : la prochaine écriture les mettra à niveau
                     print(f"Mise à niveau des classeurs reportée : {e}", flush=True)
-                    if getattr(e, "code", "") != "EXCEL_OUVERT":
+                    if getattr(e, "code", "") not in ("EXCEL_OUVERT", "VERROUILLE"):
                         break
             time.sleep(REPRISE_CONVERSION)
         if pyz:
@@ -574,6 +604,7 @@ def entretenir(dossier, auteur):
     mettre_a_niveau(dossier)
     pyz = mise_a_jour.Suivi(dossier).pyz
     if pyz:
+        installation.ranger_inventaire(pyz, dossier, auteur)
         installation.entretenir(pyz)
     noms_reseau.garder_python_ensuite(attendre=True)
 
@@ -582,10 +613,14 @@ def _ouvertes():
     return copies.dossier_personnel() / "ouvertes.json"
 
 
+def _cle_ouverte(dossier):
+    return str(lecture.dossier_logiciel(Path(dossier).resolve()))
+
+
 def deja_ouverte(dossier):
     """Adresse de Cryothèque si elle est déjà ouverte sur cet inventaire et cet ordinateur, sinon None."""
     try:
-        adresse = json.loads(_ouvertes().read_text(encoding="utf-8")).get(str(Path(dossier).resolve()))
+        adresse = json.loads(_ouvertes().read_text(encoding="utf-8")).get(_cle_ouverte(dossier))
         if not re.fullmatch(r"http://127\.0\.0\.1:\d+/", adresse or ""):
             return None
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -602,7 +637,7 @@ def noter_ouverte(dossier, adresse):
         except (OSError, ValueError):
             lues = {}
         lues = {d: a for d, a in (lues.items() if isinstance(lues, dict) else ()) if a != adresse}
-        _ouvertes().write_text(json.dumps({**lues, str(Path(dossier).resolve()): adresse}, ensure_ascii=False),
+        _ouvertes().write_text(json.dumps({**lues, _cle_ouverte(dossier): adresse}, ensure_ascii=False),
                                encoding="utf-8")
     except OSError:
         pass            # sans cette note, un second double-clic ouvre un second programme, comme avant
@@ -644,7 +679,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
                     raise
         if serveur is None:
             serveur = creer(dossier, auteur, 0, verrou=verrou)
-    preparer_classeurs(dossier, verrou, serveur.maj.pyz)
+    preparer_classeurs(dossier, verrou, serveur.maj.pyz, serveur.suivre)
     adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
     print(f"Cryothèque est ouverte : {adresse}")
     print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
@@ -664,6 +699,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
     finally:
         serveur.server_close()
     if not serveur.relance:
+        accueil_differe.vider()
         serveur.copie.a_la_fermeture()
         serveur.maj.a_la_fermeture()
     if serveur.relance and not serveur.maj.relancer(serveur.server_address[1], arret_auto):

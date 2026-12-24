@@ -263,6 +263,15 @@ class Tags(Base):
         self.assertEqual(metier.tag_connu(inv, "Nouveau nom").couleur, "#ABCDEF")
         self.assertFalse(self.etat().conflits)
 
+    def test_preparer_un_tag_avant_de_le_poser(self):
+        appliquer(self, "ajouter_tag", nom="LOULOU", categorie="Personne", couleur="#123456", synonymes="LOU")
+        tag = metier.tag_connu(self.etat().apres, "LOULOU")
+        self.assertEqual(("Personne", "#123456", "LOU"), (tag.categorie, tag.couleur, tag.synonymes))
+        # Ni doublon, même par un synonyme, ni virgule : la virgule sépare les tags dans Excel.
+        for nom in ("loulou", "LOU", "un, deux", " "):
+            with self.assertRaises(Erreur):
+                appliquer(self, "ajouter_tag", nom=nom)
+
     def test_fusionner_deux_tags(self):
         inv = self.etat().apres
         a, b = inv.tags[0].nom, inv.tags[1].nom

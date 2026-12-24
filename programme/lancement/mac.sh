@@ -1,6 +1,6 @@
 #!/bin/sh
 # Ouvre l'inventaire du dossier voisin, sans terminal. Rien à installer.
-# Le programme part en arrière-plan ; il montre lui-même ses erreurs dans une boîte de dialogue.
+# Le programme ouvre sa propre fenêtre ; il montre lui-même ses erreurs dans une boîte de dialogue.
 BASE=$(cd "$(dirname "$0")/../../.." && pwd)
 ICI=
 chercher() {
@@ -23,14 +23,10 @@ if [ -z "$ICI" ]; then
     dire "@SEPARE@"
     exit 1
 fi
-lancer() {
-    JOURNAL="${TMPDIR:-/tmp}/cryotheque.log"
-    # Pas de nohup : sans terminal, celui du Mac refuse de démarrer.
-    (trap '' HUP; exec "$@" -d "$ICI" ouvrir --arret-auto --fenetre) </dev/null >"$JOURNAL" 2>&1 &
-    PROGRAMME=$!
-    # On reste là jusqu'à l'ouverture : un message le dit si c'est long, et un second double-clic ne relance rien.
+# Attend l'ouverture à la place du lanceur : un message le dit si c'est long, un autre si elle échoue.
+surveiller() {
     TOURS=0; MESSAGE=
-    while ! /usr/bin/grep -q 'http://127' "$JOURNAL" && kill -0 "$PROGRAMME" 2>/dev/null; do
+    while ! /usr/bin/grep -q 'http://127\|affich' "$JOURNAL" && kill -0 "$1" 2>/dev/null; do
         TOURS=$((TOURS + 1))
         if [ "$TOURS" = 10 ]; then
             /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {"OK"} default button 1 giving up after 900' -e 'end run' "@DEMARRE@" >/dev/null 2>&1 &
@@ -40,12 +36,19 @@ lancer() {
     done
     [ -n "$MESSAGE" ] && kill "$MESSAGE" 2>/dev/null
     # Arrêt avant l'ouverture : le programme montre ses propres erreurs, pas celles de Python lui-même.
-    if ! /usr/bin/grep -qE 'http://127|^Erreur |programme/cli' "$JOURNAL"; then
+    if ! /usr/bin/grep -qE 'http://127|affich|^Erreur |programme/cli' "$JOURNAL"; then
         dire "@ECHEC@
 
 $(/usr/bin/tail -3 "$JOURNAL" | /usr/bin/cut -c1-400)"
     fi
-    exit 0
+}
+# Le programme prend la place de ce lanceur : pour le Mac, c'est la même application, avec son nom et son icône dans le Dock.
+lancer() {
+    JOURNAL="${TMPDIR:-/tmp}/cryotheque.log"
+    : >"$JOURNAL"
+    surveiller $$ </dev/null >/dev/null 2>&1 &
+    trap '' HUP
+    exec "$@" -d "$ICI" ouvrir --arret-auto --fenetre </dev/null >"$JOURNAL" 2>&1
 }
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; *) ARCH=x86_64 ;; esac
 PY="$ICI/logiciel/python/mac-$ARCH/bin/python3.14"

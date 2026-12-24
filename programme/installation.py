@@ -1,10 +1,14 @@
-"""Ce qui entoure l'inventaire dans une installation : les lanceurs, seuls dans leur dossier, et les guides.
+"""Ce qui entoure l'inventaire dans une installation : de quoi ouvrir l'application, et un seul dossier pour le reste.
 
     Cryothèque/
-    ├── Ouvrir Cryothèque/         Cryothèque (Mac).app, (Windows).vbs, (Linux).desktop : rien d'autre
-    └── Cryothèque (logiciel)/     LISEZ-MOI.pdf, READ-ME.pdf, LIRE_MOI_IA.md, logiciel/cryotheque.pyz
+    ├── Cryothèque.xlsx            page d'entrée
+    ├── <pièce>/<APPAREIL>.xlsx
+    └── Cryothèque (logiciel)/     Cryothèque (Mac).app, (Windows).vbs, (Linux).desktop
+        └── logiciel/              LISEZ-MOI.pdf, READ-ME.pdf, LIRE_MOI_IA.md, cryotheque.pyz, python/, LICENCES/
+            └── inventaire/        Détails.xlsx, Configuration.xlsx, historique/, Plans (consultation).pdf
 
-La mise à jour ne remplace que cryotheque.pyz : c'est lui qui remet ces fichiers au goût du jour à l'ouverture.
+La mise à jour ne remplace que cryotheque.pyz : c'est lui qui remet ces fichiers à leur place à l'ouverture. Un
+programme d'avant la version 0.5 ne trouve plus l'inventaire ainsi rangé : il s'arrête sans rien écrire.
 """
 import os
 import re
@@ -15,24 +19,26 @@ from modeles.generateur.ecriture import NOMS_FICHIERS
 
 from . import __version__, fichiers, lecture, ressources, stockage
 
-DOSSIER = {"fr": "Ouvrir Cryothèque", "en": "Open Cryothèque"}
 LANCEURS = {"Mac": "Cryothèque (Mac).app", "Windows": "Cryothèque (Windows).vbs", "Linux": "Cryothèque (Linux).desktop"}
-ANCIENS = dict(LANCEURS, Mac="Cryothèque.app")      # posés à côté des classeurs jusqu'à la version 0.4
+ANCIEN_MAC = "Cryothèque.app"                                       # jusqu'à la version 0.4
+ANCIENS_DOSSIERS = ("Ouvrir Cryothèque", "Open Cryothèque")         # à côté de celui du logiciel, à la version 0.4
+SANS_VALEUR = (".DS_Store", "Thumbs.db", "desktop.ini")             # posés par le Finder et l'Explorateur
+PLANS = ("Plans (consultation).pdf", "Plans (view only).pdf")
 MESSAGES = {
     "fr": dict(DEMARRE="Cryothèque démarre… La première fois, depuis un serveur, cela peut prendre quelques minutes. "
-                       "Elle s'ouvrira dans votre navigateur ; ce message disparaîtra tout seul.",
+                       "Sa fenêtre s'ouvrira toute seule, et ce message disparaîtra.",
                ECHEC="Cryothèque ne s'est pas ouverte. Montrez ce message à la personne qui l'a installée :",
                ABSENT="Aucun Python utilisable sur cet ordinateur. Voir LISEZ-MOI.pdf.",
-               SEPARE="Laissez ce lanceur dans son dossier « Ouvrir Cryothèque » : il ne trouve plus le logiciel. Pour "
+               SEPARE="Laissez ce lanceur dans le dossier « Cryothèque (logiciel) » : il ne trouve plus le logiciel. Pour "
                       "l'ouvrir d'ailleurs, créez un raccourci. S'il y est déjà, voir « Premier lancement » dans LISEZ-MOI.pdf.",
                QUARANTAINE="Ce logiciel vient d'internet : macOS bloque le Python livré avec lui. Il n'est pas signé par Apple. "
                            "L'autoriser, si vous faites confiance à ce dossier ? Seul ce logiciel est concerné.",
                AUTORISER="Autoriser", ANNULER="Annuler"),
     "en": dict(DEMARRE="Cryothèque is starting… The first time, from a server, this can take a few minutes. "
-                       "It will open in your browser; this message goes away by itself.",
+                       "Its window will open by itself, and this message will go away.",
                ECHEC="Cryothèque did not open. Show this message to the person who installed it:",
                ABSENT="No usable Python on this computer. See READ-ME.pdf.",
-               SEPARE="Keep this launcher in its “Open Cryothèque” folder: it cannot find the software. To open it from "
+               SEPARE="Keep this launcher in the “Cryothèque (software)” folder: it cannot find the software. To open it from "
                       "elsewhere, create a shortcut. If it is already there, see First launch in READ-ME.pdf.",
                QUARANTAINE="This software came from the internet: macOS blocks the Python supplied with it. It is not signed by Apple. "
                            "Allow it, if you trust this folder? Only this software is affected.",
@@ -62,7 +68,7 @@ def _poser(chemin, octets, mode=0o644):
 
 
 def _lanceur(systeme, langue, logiciel):
-    """[(chemin dans le lanceur, octets, droits)] ; `logiciel` : nom du dossier du logiciel, à côté du sien."""
+    """[(chemin dans le lanceur, octets, droits)] ; `logiciel` : nom du dossier du logiciel, où il se trouve."""
     def modele(nom):
         texte = ressources.lire(f"programme/lancement/{nom}").decode("utf-8")
         for cle, valeur in dict(MESSAGES[langue], VERSION=__version__, LOGICIEL=logiciel).items():
@@ -77,36 +83,99 @@ def _lanceur(systeme, langue, logiciel):
     return [("", modele("linux.desktop").encode("utf-8"), 0o755)]
 
 
-def poser_lanceurs(equipe, logiciel, langue, systemes=tuple(LANCEURS)):
-    """Écrit les lanceurs dans leur dossier ; `equipe` contient ce dossier et, d'ordinaire, celui du logiciel."""
-    deja = [n for n in DOSSIER.values() if any((Path(equipe) / n / x).exists() for x in LANCEURS.values())]
-    dossier = Path(equipe) / (deja[0] if deja else DOSSIER[langue])
+def poser_lanceurs(logiciel, langue, systemes=tuple(LANCEURS)):
+    """Écrit les lanceurs dans le dossier du logiciel, à côté de logiciel/."""
+    logiciel = Path(logiciel)
     for systeme in systemes:
-        for relatif, octets, mode in _lanceur(systeme, langue, Path(logiciel).name):
-            _poser(dossier / LANCEURS[systeme] / relatif if relatif else dossier / LANCEURS[systeme], octets, mode)
-    return dossier
+        for relatif, octets, mode in _lanceur(systeme, langue, logiciel.name):
+            _poser(logiciel / LANCEURS[systeme] / relatif if relatif else logiciel / LANCEURS[systeme], octets, mode)
+
+
+def _est_lanceur(chemin):
+    return (chemin / "Contents" / "MacOS" / "Cryotheque").is_file() if chemin.name.endswith(".app") else chemin.is_file()
 
 
 def ranger_lanceurs(equipe, logiciel, langue):
-    """Installation existante : les lanceurs qu'elle a déjà passent dans leur dossier, à jour. Aucun n'est ajouté."""
-    logiciel = Path(logiciel)
-    presents = [s for s in LANCEURS if (logiciel / ANCIENS[s]).exists()
-                or any((Path(equipe) / d / LANCEURS[s]).exists() for d in DOSSIER.values())]
-    if not presents:
-        return
-    poser_lanceurs(equipe, logiciel, langue, presents)
-    for systeme in presents:        # les nouveaux sont écrits : les anciens peuvent partir
-        ancien = logiciel / ANCIENS[systeme]
-        if (ancien / "Contents" / "MacOS" / "Cryotheque").is_file():
+    """Installation existante : les lanceurs qu'elle a déjà viennent dans le dossier du logiciel. Aucun n'est ajouté.
+
+    Ils y sont déplacés, pas recopiés : un alias de Mac ou une icône du Dock retrouve un fichier déplacé."""
+    equipe, logiciel = Path(equipe), Path(logiciel)
+    avant = [(logiciel / ANCIEN_MAC, "Mac"), *((equipe / d / n, s) for d in ANCIENS_DOSSIERS for s, n in LANCEURS.items())]
+    for ancien, systeme in avant:
+        if not _est_lanceur(ancien):
+            continue
+        if not (logiciel / LANCEURS[systeme]).exists():
+            os.rename(ancien, logiciel / LANCEURS[systeme])
+        elif ancien.is_dir():
             shutil.rmtree(ancien, ignore_errors=True)
-        elif ancien.is_file():
+        else:
             ancien.unlink(missing_ok=True)
+    poser_lanceurs(logiciel, langue, [s for s, n in LANCEURS.items() if (logiciel / n).exists()])
+    for dossier in (equipe / d for d in ANCIENS_DOSSIERS):
+        _retirer_si_vide(dossier)
+
+
+def _retirer_si_vide(dossier):
+    """Un dossier où quelqu'un a mis autre chose reste en place."""
+    try:
+        restes = [f for f in dossier.iterdir() if f.name not in SANS_VALEUR and not f.name.startswith("._")]
+        if not restes:
+            shutil.rmtree(dossier, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def a_ranger(logiciel):
+    """[(d'où, vers où)] de ce qui est encore à côté des lanceurs, dans l'ordre : Configuration.xlsx dit où est l'inventaire."""
+    logiciel = Path(logiciel)
+    try:
+        noms = {fichiers.plat(n): n for n in os.listdir(logiciel)}
+    except OSError:
+        return []
+    interieur = logiciel.joinpath(*lecture.INTERIEUR)
+    classeurs = [NOMS_FICHIERS[langue][i] for i in (2, 1) for langue in ("fr", "en")]
+    attendus = [(n, interieur) for n in (*dict.fromkeys(classeurs[:2]), "historique", *classeurs[2:], *PLANS)]
+    attendus += [(n, interieur.parent) for n in GUIDES]
+    return [(logiciel / noms[fichiers.plat(n)], vers / n) for n, vers in attendus if fichiers.plat(n) in noms]
+
+
+def ranger_inventaire(pyz, dossier, auteur=""):
+    """Classeurs du logiciel, historique et guides quittent la vue de l'équipe pour logiciel/. Vrai si c'est fait.
+
+    Seuls des noms changent, sur le même disque : rien n'est recopié. Interrompu, le rangement reprend à l'ouverture
+    suivante ; refusé pour un seul fichier, tout revient à sa place."""
+    logiciel = Path(pyz).parent.parent
+    if Path(pyz).parent.name != "logiciel" or stockage.absolu(logiciel) != stockage.absolu(lecture.dossier_logiciel(dossier)):
+        return False        # le programme d'une installation, sur l'inventaire d'une autre
+    inventaire = logiciel.joinpath(*lecture.INTERIEUR)
+    gestes = a_ranger(logiciel)
+    if not gestes:
+        return False
+    if any(vers.exists() for _de, vers in gestes if vers.parent == inventaire and vers.name not in PLANS):
+        print("Deux inventaires dans ce dossier : aucun n'est déplacé.", flush=True)
+        return False
+    with stockage.Verrou(logiciel, auteur or "Cryothèque", reprendre=True):
+        gestes = a_ranger(logiciel)
+        stockage.exiger_aucune_transaction(logiciel)
+        stockage.exiger_excel_ferme({de.name: de for de, _vers in gestes if de.suffix == ".xlsx"})
+        inventaire.mkdir(exist_ok=True)
+        faits = []
+        try:
+            for de, vers in gestes:
+                stockage.remplacer(de, vers)
+                faits.append((de, vers))
+        except OSError:
+            for de, vers in reversed(faits):
+                stockage.remplacer(vers, de)
+            raise
+    print("Dossier rangé : les lanceurs, et un seul dossier pour tout le reste.", flush=True)
+    return True
 
 
 def poser_guides(logiciel, pyz=None):
     """Refait les guides plus anciens que le programme `pyz` ; tous, sans `pyz`."""
     for nom, (source, titre) in GUIDES.items():
-        cible = Path(logiciel) / nom
+        cible = Path(logiciel) / "logiciel" / nom
         try:
             if pyz and cible.stat().st_mtime + 5 > Path(pyz).stat().st_mtime:
                 continue
@@ -120,7 +189,7 @@ def poser_guides(logiciel, pyz=None):
 def entretenir(pyz):
     """À l'ouverture d'une installation. Jamais bloquant : un fichier tenu ouvert sera repris la fois suivante."""
     logiciel = Path(pyz).parent.parent
-    classeurs, _registre, equipe = lecture.disposition(logiciel)
+    classeurs, _registre, equipe = lecture.disposition(lecture.dossier_inventaire(logiciel))
     langue = "fr" if classeurs["details"].name in NOMS_FICHIERS["fr"] else "en"
     ranger_lanceurs(equipe, logiciel, langue)
     poser_guides(logiciel, pyz)

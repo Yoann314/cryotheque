@@ -3,6 +3,70 @@
   "version": "",
   "notes": [
    {
+    "fr": "Cryothèque s'ouvre comme une application, dans sa propre fenêtre. Sur Mac, elle a son icône, ses menus et n'utilise plus le navigateur.",
+    "en": "Cryothèque opens like an application, in its own window. On a Mac it has its icon and menus and no longer uses the browser.",
+    "de": "Cryothèque öffnet sich wie ein Programm, im eigenen Fenster. Auf dem Mac mit eigenem Symbol und Menüs, ohne Browser.",
+    "es": "Cryothèque se abre como una aplicación, en su propia ventana. En Mac tiene su icono y sus menús, y ya no usa el navegador.",
+    "zh": "Cryothèque 像普通应用一样在自己的窗口中打开。在 Mac 上有自己的图标和菜单，不再使用浏览器。",
+    "ko": "Cryothèque가 일반 앱처럼 자체 창에서 열립니다. Mac에서는 고유 아이콘과 메뉴가 있으며 더 이상 브라우저를 쓰지 않습니다."
+   },
+   {
+    "fr": "Beaucoup plus rapide sur un serveur : créer, supprimer ou déplacer s'affiche tout de suite, l'enregistrement se termine derrière.",
+    "en": "Much faster on a server: creating, deleting or moving shows at once, and saving finishes in the background.",
+    "de": "Viel schneller auf einem Server: Anlegen, Löschen oder Verschieben ist sofort sichtbar, gespeichert wird im Hintergrund.",
+    "es": "Mucho más rápido en un servidor: crear, eliminar o mover se ve al instante y el guardado termina en segundo plano.",
+    "zh": "在服务器上快得多：新建、删除或移动立即显示，保存在后台完成。",
+    "ko": "서버에서 훨씬 빨라졌습니다. 만들기, 삭제, 이동이 바로 표시되고 저장은 뒤에서 끝납니다."
+   },
+   {
+    "fr": "Empilez boîtes, cartons et objets, même au −80. Un clic soulève ce qui est au-dessus ; vous choisissez alors quoi ouvrir ou déplacer.",
+    "en": "Stack boxes, cartons and objects, even at −80. A click lifts whatever is above; you then choose what to open or move.",
+    "de": "Stapeln Sie Boxen, Kartons und Gegenstände, auch bei −80. Ein Klick hebt an, was darüber liegt; dann wählen Sie, was geöffnet oder verschoben wird.",
+    "es": "Apile cajas, cartones y objetos, también a −80. Un clic levanta lo que está encima; después elige qué abrir o mover.",
+    "zh": "盒子、纸箱和物品都可以堆叠，−80 冰箱也可以。点击即可抬起上方的物品，再选择要打开或移动的。",
+    "ko": "−80에서도 박스, 상자, 물건을 쌓을 수 있습니다. 클릭하면 위에 있는 것이 들리고, 열거나 옮길 것을 고릅니다."
+   },
+   {
+    "fr": "Appareils sur mesure : plus d'étages, étagères et tiroirs mélangés au −20, tiroirs hauts, nommés, plus ou moins profonds, largeur et profondeur du frigo en boîtes.",
+    "en": "Made-to-measure devices: more shelves, shelves and drawers mixed at −20, tall, named, deeper or shallower drawers, fridge width and depth in boxes.",
+    "de": "Geräte nach Maß: mehr Ebenen, Böden und Schubladen gemischt bei −20, hohe, benannte, unterschiedlich tiefe Schubladen, Breite und Tiefe des Kühlschranks in Boxen.",
+    "es": "Equipos a medida: más niveles, estantes y cajones mezclados a −20, cajones altos, con nombre y de distinta profundidad, ancho y fondo de la nevera en cajas.",
+    "zh": "设备可自由定制：更多层数，−20 冰箱可混用层架和抽屉，抽屉可加高、命名、深浅不一，冰箱的宽度和深度以盒子数计。",
+    "ko": "맞춤 장비: 더 많은 단, −20에서 선반과 서랍 혼합, 높고 이름을 붙일 수 있으며 깊이가 다른 서랍, 박스 수로 정하는 냉장고 너비와 깊이."
+   },
+   {
+    "fr": "Déplacez un rack, un tiroir ou un canister, ou échangez-le avec un autre. L'ordre des appareils d'une salle se change en les glissant.",
+    "en": "Move a rack, a drawer or a canister, or swap it with another. Drag the devices of a room to change their order.",
+    "de": "Verschieben Sie ein Rack, eine Schublade oder einen Kanister oder tauschen Sie sie. Die Reihenfolge der Geräte eines Raums ändern Sie durch Ziehen.",
+    "es": "Mueva un rack, un cajón o un canister, o cámbielo por otro. Arrastre los equipos de una sala para cambiar su orden.",
+    "zh": "移动冻存架、抽屉或提筒，或与另一个互换。拖动即可更改房间内设备的顺序。",
+    "ko": "랙, 서랍, 캐니스터를 옮기거나 다른 것과 바꿀 수 있습니다. 방의 장비 순서는 끌어서 바꿉니다."
+   },
+   {
+    "fr": "Étiquettes dans un fichier Excel, pour le logiciel de votre imprimante de laboratoire. Et un lien vers le fournisseur sur les modèles, les boîtes et les objets.",
+    "en": "Labels in an Excel file, for your laboratory printer's software. And a link to the supplier on templates, boxes and objects.",
+    "de": "Etiketten als Excel-Datei für die Software Ihres Labordruckers. Dazu ein Link zum Lieferanten bei Vorlagen, Boxen und Gegenständen.",
+    "es": "Etiquetas en un archivo Excel, para el programa de su impresora de laboratorio. Y un enlace al proveedor en plantillas, cajas y objetos.",
+    "zh": "标签可导出为 Excel 文件，供实验室打印机软件使用。模板、盒子和物品上可添加供应商链接。",
+    "ko": "실험실 프린터 소프트웨어용 Excel 라벨 파일. 템플릿, 박스, 물건에 공급업체 링크도 넣을 수 있습니다."
+   },
+   {
+    "fr": "Menu ☰ et page Configuration refaits : tout est rangé par sujet, et chaque réglage s'enregistre dès que vous le changez.",
+    "en": "Redesigned ☰ menu and Configuration page: everything is sorted by topic, and each setting is saved as soon as you change it.",
+    "de": "Menü ☰ und Seite Konfiguration neu gestaltet: alles nach Themen geordnet, und jede Einstellung wird sofort gespeichert.",
+    "es": "Menú ☰ y página Configuración renovados: todo ordenado por temas, y cada ajuste se guarda al cambiarlo.",
+    "zh": "重新设计的 ☰ 菜单和“配置”页面：按主题整理，每项设置更改后立即保存。",
+    "ko": "새로워진 ☰ 메뉴와 설정 페이지: 주제별로 정리되었고, 바꾸는 즉시 저장됩니다."
+   },
+   {
+    "fr": "Dossier rangé : vos pièces d'un côté, « Cryothèque (logiciel) » de l'autre, avec les applications à lancer. Fermez Cryothèque sur chaque ordinateur, rouvrez-la et refaites vos raccourcis.",
+    "en": "Tidy folder: your rooms on one side, “Cryothèque (software)” on the other, with the apps to launch. Close Cryothèque on each computer, open it again and make your shortcuts again.",
+    "de": "Aufgeräumter Ordner: Ihre Räume auf der einen Seite, „Cryothèque (software)“ mit den Startprogrammen auf der anderen. Schließen Sie Cryothèque auf jedem Computer, öffnen Sie es erneut und legen Sie Ihre Verknüpfungen neu an.",
+    "es": "Carpeta ordenada: sus salas por un lado y «Cryothèque (software)» por otro, con las aplicaciones para abrir. Cierre Cryothèque en cada ordenador, vuelva a abrirla y rehaga sus accesos directos.",
+    "zh": "文件夹更整齐：一边是各房间，另一边是包含启动程序的“Cryothèque (software)”。请在每台电脑上关闭并重新打开 Cryothèque，然后重新创建快捷方式。",
+    "ko": "정리된 폴더: 한쪽에는 방별 폴더, 다른 쪽에는 실행 파일이 있는 ‘Cryothèque (software)’. 각 컴퓨터에서 Cryothèque를 닫았다가 다시 열고 바로가기를 새로 만드세요."
+   },
+   {
     "fr": "Mac et serveur : Cryothèque s'ouvre même si macOS l'a isolée, et propose d'autoriser le Python livré. Les noms accentués du serveur sont retrouvés, et les ouvertures suivantes sont plus rapides.",
     "en": "Mac and server: Cryothèque opens even when macOS has isolated it, and offers to allow the supplied Python. Accented names on the server are found, and later openings are faster.",
     "de": "Mac und Server: Cryothèque öffnet sich auch, wenn macOS es isoliert hat, und bietet an, das mitgelieferte Python zuzulassen. Namen mit Akzenten auf dem Server werden gefunden, spätere Starts sind schneller.",
@@ -33,14 +97,6 @@
     "es": "Versión para teléfono renovada: barra en la parte inferior, tubos en color, selección de varios tubos, escáner para sacar o devolver uno tras otro, lista de lo que está fuera.",
     "zh": "手机版重新设计：底部导航栏、彩色试管、多选、连续扫描取出或放回、已取出清单。",
     "ko": "새로워진 휴대전화 버전: 화면 아래 메뉴, 색으로 표시된 튜브, 여러 튜브 선택, 연달아 꺼내거나 돌려놓는 스캐너, 꺼낸 튜브 목록."
-   },
-   {
-    "fr": "Les applications à lancer sont seules dans « Ouvrir Cryothèque » ; refaites vos raccourcis. Les mises à jour s'installent à la fermeture. Une idée, un problème : ☰ › Écrire à l'auteur.",
-    "en": "The apps to launch are on their own in “Open Cryothèque”; make your shortcuts again. Updates install on closing. An idea, a problem: ☰ › Write to the author.",
-    "de": "Die Startprogramme liegen allein in „Open Cryothèque“; legen Sie Ihre Verknüpfungen neu an. Updates werden beim Schließen installiert. Idee oder Problem: ☰ › Dem Autor schreiben.",
-    "es": "Las aplicaciones para abrir están solas en «Open Cryothèque»; vuelva a crear sus accesos directos. Las actualizaciones se instalan al cerrar. Una idea o un problema: ☰ › Escribir al autor.",
-    "zh": "启动程序单独放在“Open Cryothèque”文件夹中，请重新创建快捷方式。更新在关闭时安装。有想法或问题：☰ › 给作者留言。",
-    "ko": "실행 파일은 ‘Open Cryothèque’ 폴더에 따로 있습니다. 바로가기를 다시 만드세요. 업데이트는 닫을 때 설치됩니다. 아이디어나 문제: ☰ › 작성자에게 쓰기."
    },
    {
     "fr": "Un dossier par pièce, un Excel par appareil. Cryothèque.xlsx trouve une boîte ou un tube : tapez un mot, cliquez. Vos classeurs sont rangés à la première ouverture, les anciens sont gardés.",
@@ -83,14 +139,6 @@
     "ko": "자동 업데이트: 안정 버전, 최신 버전 또는 사용 안 함 중에서 선택합니다. 메뉴 ☰ › 업데이트."
    },
    {
-    "fr": "Import : la provenance d'un tube est bien enregistrée. Elle était lue puis perdue.",
-    "en": "Import: a tube's source is now saved. It was read, then lost.",
-    "de": "Import: Die Herkunft eines Röhrchens wird jetzt gespeichert. Sie wurde gelesen und ging dann verloren.",
-    "es": "Importación: la procedencia de un tubo ahora se guarda. Antes se leía y se perdía.",
-    "zh": "导入：样管的来源现在会被保存。此前读取后会丢失。",
-    "ko": "가져오기: 튜브의 출처가 이제 저장됩니다. 이전에는 읽은 뒤 사라졌습니다."
-   },
-   {
     "fr": "Téléphone sans réseau : emportez une copie de l'inventaire devant les congélateurs, puis rapportez vos mouvements. Menu ☰ › Téléphone.",
     "en": "Phone without a network: take a copy of the inventory to the freezers, then bring your movements back. ☰ menu › Phone.",
     "de": "Telefon ohne Netz: Nehmen Sie eine Kopie des Inventars mit zu den Gefrierschränken und bringen Sie Ihre Bewegungen zurück. Menü ☰ › Telefon.",
@@ -113,54 +161,6 @@
     "es": "Labguru, en ambos sentidos: vincule una caja con la suya, vea qué cambió en cada lado y póngalas de acuerdo. Menú ☰ › Labguru.",
     "zh": "Labguru 双向同步：关联盒子，查看每一侧的更改，并使两者一致。菜单 ☰ › Labguru。",
     "ko": "Labguru 양방향 연결: 박스를 연결하고 양쪽의 변경을 확인한 뒤 일치시킵니다. 메뉴 ☰ › Labguru."
-   },
-   {
-    "fr": "Plus rapide : une action s'affiche presque aussitôt, l'enregistrement se termine derrière.",
-    "en": "Faster: an action shows almost at once, and saving finishes in the background.",
-    "de": "Schneller: Eine Aktion erscheint fast sofort, das Speichern läuft im Hintergrund weiter.",
-    "es": "Más rápido: una acción se muestra casi al instante y el guardado termina en segundo plano.",
-    "zh": "更快：操作几乎立即显示，保存在后台完成。",
-    "ko": "더 빨라짐: 작업이 거의 즉시 표시되고 저장은 뒤에서 마무리됩니다."
-   },
-   {
-    "fr": "Moins gourmand : la 3D ne calcule plus rien quand on ne touche à rien.",
-    "en": "Lighter: the 3D view computes nothing when nobody touches it.",
-    "de": "Sparsamer: Die 3D-Ansicht rechnet nicht, solange nichts bewegt wird.",
-    "es": "Más ligero: la vista 3D no calcula nada cuando nadie la toca.",
-    "zh": "更省资源：无人操作时，3D 视图不再进行计算。",
-    "ko": "더 가벼움: 아무도 조작하지 않으면 3D 화면은 계산을 멈춥니다."
-   },
-   {
-    "fr": "Téléphone : la 3D prend dix fois moins de mémoire, la page ne se ferme plus toute seule.",
-    "en": "Phone: 3D uses ten times less memory, so the page no longer closes by itself.",
-    "de": "Telefon: 3D braucht zehnmal weniger Speicher, die Seite schließt sich nicht mehr von selbst.",
-    "es": "Teléfono: el 3D usa diez veces menos memoria y la página ya no se cierra sola.",
-    "zh": "手机：3D 占用的内存减少到十分之一，页面不再自行关闭。",
-    "ko": "휴대전화: 3D 메모리 사용량이 10분의 1로 줄어 페이지가 저절로 닫히지 않습니다."
-   },
-   {
-    "fr": "Téléphone : une boîte s'ouvre à plat, un rond par tube. Un bouton passe de la 2D à la 3D, et un autre de la 3D à la liste.",
-    "en": "Phone: a box opens flat, one circle per tube. One button switches between 2D and 3D, another between 3D and the list.",
-    "de": "Telefon: Eine Box öffnet sich flach, ein Kreis pro Röhrchen. Ein Knopf wechselt zwischen 2D und 3D, ein anderer zwischen 3D und Liste.",
-    "es": "Teléfono: una caja se abre en plano, un círculo por tubo. Un botón cambia entre 2D y 3D, y otro entre 3D y la lista.",
-    "zh": "手机：盒子以平面方式打开，每支管一个圆点。一个按钮切换 2D 和 3D，另一个切换 3D 和列表。",
-    "ko": "휴대전화: 박스가 평면으로 열리고 튜브마다 원 하나로 표시됩니다. 버튼으로 2D와 3D, 3D와 목록을 전환합니다."
-   },
-   {
-    "fr": "Après une coupure de courant pendant un enregistrement, Cryothèque le termine seule à la réouverture.",
-    "en": "After a power cut during a save, Cryothèque completes it by itself when reopened.",
-    "de": "Nach einem Stromausfall beim Speichern schließt Cryothèque den Vorgang beim nächsten Öffnen selbst ab.",
-    "es": "Tras un corte de luz durante un guardado, Cryothèque lo completa sola al volver a abrirla.",
-    "zh": "保存过程中断电后，重新打开 Cryothèque 时会自动完成保存。",
-    "ko": "저장 중 정전이 되어도 Cryothèque를 다시 열면 저장이 자동으로 완료됩니다."
-   },
-   {
-    "fr": "Prêter une boîte entière ne bloque plus l'inventaire. Les imports lisent mieux les dates et refusent les fichiers démesurés.",
-    "en": "Lending a whole box no longer blocks the inventory. Imports read dates better and refuse oversized files.",
-    "de": "Das Ausleihen einer ganzen Box blockiert das Inventar nicht mehr. Importe lesen Daten besser und lehnen übergroße Dateien ab.",
-    "es": "Prestar una caja entera ya no bloquea el inventario. Las importaciones leen mejor las fechas y rechazan los archivos desmesurados.",
-    "zh": "借出整盒不再导致库存无法读取。导入时日期识别更准确，并会拒绝过大的文件。",
-    "ko": "박스 전체를 대여해도 더 이상 인벤토리가 막히지 않습니다. 가져오기는 날짜를 더 정확히 읽고 지나치게 큰 파일은 거부합니다."
    }
   ]
  },

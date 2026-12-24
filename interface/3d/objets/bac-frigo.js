@@ -17,7 +17,7 @@ function rectangle(trace, x0, x1, y0, y1, r) {
  * Bac de largeur w (place occupée), de façade haute de h, profond de prof ; le fond est à y = 0 et la
  * façade à z = 0. Renvoie le groupe et les objets à rendre cliquables.
  */
-export function construireBac(w, h, prof, numero = null) {
+export function construireBac(w, h, prof, numero = null, nom = "") {
   const groupe = new THREE.Group();
   const blanc = matiere("#f3f7f9", { roughness: 0.34 });
   const givre = matiere("#d9eaf2", { roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false });
@@ -62,10 +62,16 @@ export function construireBac(w, h, prof, numero = null) {
 
   groupe.add(fond, cadre, panneau, creux, poignee);
   if (numero != null) {
-    const marque = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.13), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false,
-      map: toile(`numero-bac|${numero}`, 80, 52, (g) => { g.font = "600 42px ui-rounded, system-ui, sans-serif";
-        g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#5d7382"; g.fillText(String(numero), 4, 28); }) }));
-    marque.position.set(g + CADRE + 0.15, CADRE + 0.1, EP + 0.004);
+    // Le numéro seul, ou suivi du nom donné par l'équipe : toujours un simple marquage gris, sur une ligne.
+    const place = w - 2 * (g + CADRE) - 0.1, texte = nom ? `${numero} · ${nom}` : String(numero);
+    const l = nom ? Math.min(place, 0.11 + texte.length * 0.062) : 0.2, px = Math.round(l * 400);
+    const marque = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.13), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false,
+      map: toile(`numero-bac|${texte}|${px}`, px, 52, (c) => { let t = 42;
+        const police = () => { c.font = `600 ${t}px ui-rounded, system-ui, sans-serif`; };
+        police();
+        while (t > 26 && c.measureText(texte).width > px - 8) { t -= 2; police(); }
+        c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = "#5d7382"; c.fillText(texte, 4, 28, px - 8); }) }));
+    marque.position.set(g + CADRE + 0.05 + l / 2, CADRE + 0.1, EP + 0.004);
     marque.raycast = () => {};
     groupe.add(marque);
   }

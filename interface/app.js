@@ -186,6 +186,7 @@ const TRACES_ICONES = {
   "💡": "M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z",
   "🗄": "M5 3h14v18H5zM5 10h14M8.500 6v1.500M8.500 13v3",
   "📐": "M4 20 20 4v16zm7-3h6v-6z",
+  "🎨": "M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.3-2.800 2-2.800H18a3 3 0 0 0 3-3.200C20.700 7 17 3 12 3M7.500 11.500h.1M10 7.500h.1M15 7.800h.1",
   "📏": "M3 7h18v10H3zm4 0v4m4-4v3m4-3v4m4-4v3",
   "📦": "m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
   "📥": "M4 14v6h16v-6M12 3v11m-4-4 4 4 4-4",
@@ -263,12 +264,14 @@ function h(balise, attributs = {}, ...enfants) {
 /** Message bref en bas de l'écran ; `action` = [libellé, geste] y ajoute un bouton, et il reste plus longtemps. */
 function message(texte, erreur = false, action = null) {
   const m = $("message");
+  // Rouvert à chaque fois : le dernier ouvert passe devant une fenêtre de dialogue.
+  const montrer = (oui) => { m.hidden = !oui; try { m.togglePopover?.(false); if (oui) m.togglePopover?.(true); } catch { /* navigateur ancien */ } };
   m.textContent = traduire(texte);
-  if (action) m.append(h("button", { type: "button", onclick: () => { m.hidden = true; action[1](); } }, action[0]));
+  if (action) m.append(h("button", { type: "button", onclick: () => { montrer(false); action[1](); } }, action[0]));
   m.className = erreur ? "erreur" : "";
-  m.hidden = false;
+  montrer(true);
   clearTimeout(message.minuteur);
-  message.minuteur = setTimeout(() => (m.hidden = true), action ? 7000 : erreur ? 7000 : 3000);
+  message.minuteur = setTimeout(() => montrer(false), action ? 7000 : erreur ? 7000 : 3000);
 }
 
 function enregistrerFileEnAttente() {
@@ -370,8 +373,11 @@ async function retirerActionEnAttente(action) {
 async function appel(url, corps, connu = null) {
   let reponse;
   const controleur = new AbortController();
-  // Labguru se lit et s'écrit par internet, tube par tube : une grande boîte demande plusieurs minutes.
-  const minuteur = setTimeout(() => controleur.abort(), url === "/api/labguru" ? 600000 : 15000);
+  // Le programme tourne sur cet ordinateur : s'il s'arrête, on le sait aussitôt. S'il tarde, c'est le dossier partagé
+  // qui est lent, et l'enregistrement va à son terme : abandonner trop tôt ferait croire à un échec, puis refaire
+  // deux fois la même chose. Labguru, lui, se lit et s'écrit par internet, tube par tube.
+  const patience = { "/api/labguru": 600000, "/api/action": 300000, "/api/calcul": 180000 }[url] || 60000;
+  const minuteur = setTimeout(() => controleur.abort(), patience);
   try {
     reponse = await fetch(url, {
       method: corps ? "POST" : "GET",
@@ -488,7 +494,10 @@ async function agir(...demande) {
   }
 }
 
-async function executerAction(numero, action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1) {
+/** Comme agir ; `montre` est appelé dès que le résultat est à l'écran, sans attendre la fin de l'enregistrement. */
+const agirAussitot = (action, parametres, montre) => agir(action, parametres, undefined, undefined, null, 1, montre);
+
+async function executerAction(numero, action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1, montre = null) {
   let enregistrement = false, avant = null;
   if (actionsEnAttente.length && actionsEnAttente[0].id !== fileId) {
     message("Une modification attend le serveur. Résolvez-la avant de commencer une autre écriture.", true);
@@ -525,7 +534,11 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
     if (volEnCours) { await volEnCours; volEnCours = null; }
     enregistrement = true;
     avant = montrerEtatPrevu(prevu);
-    if (avant) message("Enregistrement…");
+    if (avant) {
+      montre?.(essai.resultat);
+      montre = null;
+      message("Enregistrement…");
+    }
     try { r = await appel("/api/action", requete); }
     catch (e) {
       if (e.code !== "SERVEUR_INJOIGNABLE") throw e;
@@ -550,7 +563,7 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
       // Attente inégale d'un poste à l'autre, pour ne pas se croiser de nouveau.
       rendreEtat(avant);
       await new Promise((suite) => setTimeout(suite, 300 + Math.random() * 300 * essaiNumero));
-      return executerAction(numero, action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1);
+      return executerAction(numero, action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1, montre);
     }
     if (e.code === "SOURCE_MODIFIEE" && e.details?.[0]?.modele) {
       message(traduire("Ce modèle a été modifié entre-temps. Rouvrez-le pour vérifier sa version actuelle."), true);
@@ -928,6 +941,9 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
   if (ui.deplacement?.type === "boite") {
     const id = ui.deplacement.id;
     if (place.boite === id) return;
+    // Sur une étagère ou une pile libre, on pose par-dessus : aucun échange à confirmer.
+    const surface = caseEtagere(place.adresse);
+    if (surface) { ui.deplacement = null; return empilerBoite(id, surface); }
     if (place.compatibles?.includes(etat.boites[id].gabarit) === false ||
         (place.boite && formatsPlace(etat.boites[id].adresse)?.includes(etat.boites[place.boite].gabarit) === false))
       return message("Ce format est incompatible avec cet emplacement de rack.", true);
@@ -954,6 +970,15 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
   $("boite-dialogue").querySelector('input[name="contenu"]')?.focus();
 }
 
+/** La case d'étagère {appareil, plateau, colonne, rangee} d'une adresse (de n'importe quelle couche), ou null. */
+function caseEtagere(adresse) {
+  const m = /^(.*)-(\d+)-(\d+)$/.exec(adresse || ""), a = m && etat.appareils.find((x) => x.nom === m[1]);
+  const p = a && etat.plateaux_objets?.[`${a.id}:${m[2]}`];
+  if (!p?.places) return null;
+  const n = (Number(m[3]) - 1) % p.places;
+  return { appareil: a.id, plateau: Number(m[2]), colonne: n % p.colonnes + 1, rangee: Math.floor(n / p.colonnes) + 1 };
+}
+
 // --- Glisser-déposer (vue 2D) -------------------------------------------------
 // Une boîte se glisse sur une place du plan (libre, ou occupée pour échanger) ; un tube se
 // glisse sur une position libre de la boîte ouverte, ou sur une autre boîte du plan (il prend
@@ -975,21 +1000,40 @@ function deposable(attributs, accepte, deposer) {
   });
 }
 
+/** Une pièce entière (rack, tiroir, étage, appareil) : `poignee` la prend, `zone` en reçoit une autre. */
+const poigneePiece = (attributs, piece) => (piece ? glissable({ title: traduire("Glisser pour déplacer ou échanger"), ...attributs }, piece) : attributs);
+const zonePiece = (attributs, piece) => (piece ? deposable(attributs, (x) => Boolean(Pieces.essayer(x, piece)), (x) => Pieces.deposer(x, piece)) : attributs);
+
 const glisser2d = { depart: null, actif: false, fantome: null, cible: null, clicAIgnorer: 0 };
 
 function cibleDepot(x, y) {
   const g = glisser2d;
   g.fantome.hidden = true;
-  const sous = document.elementFromPoint(x, y)?.closest("[data-depot]");
+  let sous = document.elementFromPoint(x, y)?.closest("[data-depot]");
   g.fantome.hidden = false;
-  if (!sous || sous === g.depart.element) return null;
-  const detail = { objet: g.depart.objet, ok: false };
-  sous.dispatchEvent(new CustomEvent("depot-test", { detail }));
-  return detail.ok ? sous : null;
+  // Une case dans un tiroir, dans un rack, dans un étage : la première qui accepte ce qu'on porte.
+  for (; sous; sous = sous.parentElement?.closest("[data-depot]")) {
+    const detail = { objet: g.depart.objet, ok: false };
+    if (sous !== g.depart.element) sous.dispatchEvent(new CustomEvent("depot-test", { detail }));
+    if (detail.ok) return sous;
+  }
+  return null;
+}
+
+/** S'arrêter sur l'onglet d'un autre appareil pendant un glisser l'ouvre : on y dépose alors ce qu'on porte. */
+function ongletSurvole(x, y) {
+  const g = glisser2d, id = g.depart.objet.piece === "appareil" ? null
+    : document.elementFromPoint(x, y)?.closest("#appareils [data-appareil]")?.dataset.appareil;
+  if (id === g.onglet) return;
+  clearTimeout(g.minuteur);
+  g.onglet = id;
+  if (id && id !== ui.appareil) g.minuteur = setTimeout(() => aller(id), 700);
 }
 
 function finirGlisser2d() {
   const g = glisser2d;
+  clearTimeout(g.minuteur);
+  g.onglet = null;
   g.fantome?.remove();
   g.cible?.classList.remove("depot-survol");
   g.depart?.element.classList.remove("glisse-source");
@@ -1025,6 +1069,7 @@ document.addEventListener("pointermove", (e) => {
   e.preventDefault();
   g.fantome.style.transform = `translate(${e.clientX + 8}px, ${e.clientY + 8}px)`;
   const cible = cibleDepot(e.clientX, e.clientY);
+  ongletSurvole(e.clientX, e.clientY);
   if (cible !== g.cible) {
     g.cible?.classList.remove("depot-survol");
     cible?.classList.add("depot-survol");
@@ -1088,7 +1133,8 @@ function montrerAvantServeur(modifier) {
 
 function boiteDeplaceeLocalement(e, id, vers, echanger) {
   const b = e.boites[id];
-  if (!b) return false;
+  if (!b || (echanger && Piles.trouver(e, id))) return false;
+  if (!echanger) Piles.quitter(e, id);
   let depart = null, arrivee = null, appDepart = null, appArrivee = null;
   for (const a of e.appareils) for (const bloc of a.blocs || []) for (const l of bloc.lignes) for (const g of l.groupes)
     for (const c of g) {
@@ -1102,6 +1148,7 @@ function boiteDeplaceeLocalement(e, id, vers, echanger) {
   arrivee.boite = id;
   if (autre && depart) Object.assign(autre, { adresse: depart.adresse, appareil: appDepart.id });
   Object.assign(b, { adresse: vers, appareil: appArrivee.id });
+  Piles.tasserPilesLibres(e);
 }
 
 function tubeDeplaceLocalement(e, id, boite, position) {
@@ -1154,9 +1201,11 @@ function compterCorbeille() {
 
 /** Boutons du haut qui suivent l'inventaire : corbeille, salle d'attente, annuler et rétablir, bandeaux. */
 function dessinerEntete() {
-  $("corbeille").replaceChildren(window.Vue3D?.visuelDasri?.() || "", ` ${traduire("Corbeille")} (${compterCorbeille().total})`);
-  $("salle-attente").replaceChildren(iconeInterface("📥"), document.createTextNode(
-    ` ${traduire("📥 Salle d'attente").replace(/^📥\s*/, "")} (${etat.salle_attente?.length || 0})`));
+  for (const [id, n] of [["corbeille", compterCorbeille().total], ["salle-attente", etat.salle_attente?.length || 0]]) {
+    const compte = $(id).querySelector(".menu-nombre");
+    compte.hidden = !n;
+    compte.textContent = n;
+  }
   $("annuler").disabled = !etat.annulation?.annuler;
   $("annuler").title = libelleAction(etat.annulation?.annuler_description)
     ? `${traduire("Annuler la dernière action")} : ${libelleAction(etat.annulation.annuler_description)}`
@@ -1599,6 +1648,8 @@ function ouvrirPopover(pop, ancre) {
   pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 300))}px`;
   pop.style.top = `${r.bottom + 6}px`;
   pop.togglePopover?.();
+  // Près du bas de la fenêtre, le menu s'ouvre au-dessus de son bouton.
+  if (r.bottom + 6 + pop.offsetHeight > innerHeight - 8) pop.style.top = `${Math.max(8, Math.min(r.top - 6, innerHeight - 8) - pop.offsetHeight)}px`;
 }
 
 async function demanderTexte(titre, aide, valeur = "", bouton = "Valider") {
@@ -1663,16 +1714,14 @@ async function supprimerAppareil(a) {
       "L'appareil et tout son contenu iront à la corbeille. Restaurer l'appareil les remettra à leur place."],
     [["tout", "Tout mettre à la corbeille", "danger"]]);
     if (choix !== "tout") return;
-    const res = await agir("archiver_appareil", { appareil: a.id, avec_contenu: true });
-    if (res?.applique) quitterAppareilSupprime(a);
+    await agirAussitot("archiver_appareil", { appareil: a.id, avec_contenu: true }, () => quitterAppareilSupprime(a));
     return;
   }
   if (!await confirmer(`Supprimer ${a.nom} ?`,
     ["L'appareil est vide. Il part à la corbeille avec sa structure (étages, racks, tiroirs) :",
       "vous pourrez le restaurer tant que la corbeille n'est pas vidée."], "🗑 Supprimer"))
     return;
-  const res = await agir("archiver_appareil", { appareil: a.id });
-  if (res?.applique) quitterAppareilSupprime(a);
+  await agirAussitot("archiver_appareil", { appareil: a.id }, () => quitterAppareilSupprime(a));
 }
 
 function quitterAppareilSupprime(a) {
@@ -1691,6 +1740,8 @@ function menuAppareil(a, ancre) {
       const nom = await demanderTexte("Renommer l'appareil", "Le nom sert d'adresse : les étiquettes déjà imprimées garderont l'ancien.", a.nom, "Renommer");
       if (nom && nom !== a.nom) agir("modifier_appareil", { appareil: a.id, nom });
     } }, "✎ Renommer…"),
+    [[-1, "← Déplacer à gauche"], [1, "→ Déplacer à droite"]].map(([pas, texte]) => (Pieces.voisin(a.id, pas)
+      ? h("button", { onclick: () => { pop.hidePopover(); Pieces.decaler(a.id, pas); } }, texte) : null)),
     h("p", { class: "menu-titre" }, "Ranger dans la salle"),
     listeSalles().map((s) => h("button", { "aria-pressed": String((a.piece || "").trim() === s), onclick: () => {
       pop.hidePopover();
@@ -1706,6 +1757,7 @@ function dessinerBarreAppareils() {
   const salles = listeSalles();
   if (ui.salle !== null && !salles.includes(ui.salle)) ui.salle = null;
   const visibles = etat.appareils.filter(dansSalleCourante);
+  const piece = (a) => ({ piece: "appareil", appareil: a.id });
   const menuSalles = h("div", { popover: "auto", class: "menu-flottant", id: "menu-salles" },
     h("p", { class: "menu-titre" }, "Salles"),
     [null, ...salles].map((s) => h("button", { "aria-pressed": String(ui.salle === s), onclick: () => choisirSalle(s) },
@@ -1721,9 +1773,9 @@ function dessinerBarreAppareils() {
     h("div", { class: "appareils-caches" }));
   const liste = h("div", { class: "liste-appareils" },
     h("button", { "aria-current": String(!ui.appareil && !ui.recherche), onclick: () => aller(null) }, "Vue d'ensemble"),
-    ...visibles.map((a) => h("button", { "data-appareil": a.id, "aria-current": String(ui.appareil === a.id && !ui.recherche),
-      title: "Clic droit : salle, renommer, supprimer",
-      onclick: () => aller(a.id), oncontextmenu: (e) => { e.preventDefault(); menuAppareil(a, e.currentTarget); } },
+    ...visibles.map((a) => h("button", zonePiece(poigneePiece({ "data-appareil": a.id, "aria-current": String(ui.appareil === a.id && !ui.recherche),
+      title: "Glisser : changer l'ordre. Clic droit : salle, renommer, supprimer",
+      onclick: () => aller(a.id), oncontextmenu: (e) => { e.preventDefault(); menuAppareil(a, e.currentTarget); } }, piece(a)), piece(a)),
       texteBrut(a.nom))));
   const plus = h("button", { class: "ajout-appareil", title: "Ajouter un appareil",
     "aria-label": "Ajouter un appareil", onclick: () => window.ouvrirNouvelAppareil?.() },
@@ -1948,7 +2000,6 @@ function dessinerBandeaux() {
   if (attente) b.push(attente);
   if (!etat) { $("bandeaux").replaceChildren(...b); return; }
   if (etat.pdf_etat?.en_cours) {
-    b.push(h("p", { class: "aide" }, traduire("PDF en cours de mise à jour")));
     if (!window.attentePdf) window.attentePdf = setTimeout(() => {
       window.attentePdf = null; charger({ siChange: true });
     }, 2000);
@@ -2074,7 +2125,8 @@ function dessinerEnsemble() {
   // replaceChildren écrirait « null » en toutes lettres pour un bloc absent.
   $("vue").replaceChildren(...[barre, blocAlertes].filter(Boolean), h("div", { class: "cartes" }, etat.appareils.filter(dansSalleCourante).map((a) => {
     const taux = a.places ? Math.round((100 * a.boites) / a.places) : 0;
-    return h("button", { class: "carte", onclick: () => aller(a.id) },
+    const piece = { piece: "appareil", appareil: a.id };
+    return h("button", zonePiece(poigneePiece({ class: "carte", title: "Glisser pour changer l'ordre", onclick: () => aller(a.id) }, piece), piece),
           h("strong", {}, texteBrut(a.nom)),
       h("div", {}, `${traduire(NOMS_ALLURES[a.allure] || a.type)} · ${afficherTemperature(a.temperature)}`, ui.salle === null && a.piece ? ` · ${a.piece}` : ""),
       a.alerte_maintenance ? h("div", { class: "alerte-urgence" },
@@ -2205,9 +2257,9 @@ function casePlan(place, gabaritDefaut = null, plateau = null) {
     onclick: () => plateau && !ui.deplacement && !ui.duplicationBoites ? ouvrirAjoutObjet(plateau)
       : cliquerPlace(place, gabaritDefaut) },
     (o) => o.type === "boite" || (o.type === "fantome" && Boolean(ui.duplicationBoites) && !selectionnee)
-      || (o.type === "objet_pose" && Boolean(plateau) && placeObjetPossible(plateau, etat.objets_poses[o.id]?.type, o.id)),
+      || (o.type === "objet_pose" && Boolean(plateau) && placeObjetPossible(plateau, null, o.id)),
     (o) => o.type === "fantome" ? deplacerFantome(o.adresse, place.adresse)
-      : o.type === "objet_pose" ? agir("deplacer_objet_pose", { id: o.id, niveau: 0, ...plateau }) : deposerBoite(o.id, place));
+      : o.type === "objet_pose" ? poserObjet(o.id, plateau) : deposerBoite(o.id, place));
     if (!selectionnee) return h("button", attributs, "+");
     // Point 9 : la future boîte est dessinée en transparence ; on la fait glisser vers une autre place libre.
     attributs.title = `${place.adresse} — ${traduire("glissez la boîte fantôme vers une autre place libre")}`;
@@ -2223,8 +2275,9 @@ function casePlan(place, gabaritDefaut = null, plateau = null) {
   const attributs = deposable({ class: classes.join(" "), style: b.couleur
     ? `background:${b.couleur};color:${contrasteCouleur(b.couleur)}` : null,
                        title: `${b.adresse} — ${b.contenu}`, onclick: () => cliquerPlace(place) },
-    (o) => (o.type === "boite" && o.id !== b.id) || (o.type === "tube" && etat.tubes[o.id]?.boite !== b.id),
-    (o) => (o.type === "boite" ? deposerBoite(o.id, place) : deposerTube(o.id, b.id)));
+    (o) => (o.type === "boite" && o.id !== b.id) || (o.type === "tube" && etat.tubes[o.id]?.boite !== b.id)
+      || (o.type === "objet_pose" && Boolean(plateau) && placeObjetPossible(plateau, null, o.id)),
+    (o) => (o.type === "objet_pose" ? poserObjet(o.id, plateau) : o.type === "boite" ? deposerBoite(o.id, place) : deposerTube(o.id, b.id)));
   return h("button", b.empruntee ? attributs : glissable(attributs, { type: "boite", id: b.id }),
     texteBrut(b.contenu), b.remarques ? h("span", { class: "marque-note", title: texteBrut(b.remarques), "aria-label": "Note" }) : null, detail ? h("small", {}, texteBrut(detail)) : null);
 }
@@ -2311,12 +2364,12 @@ function imprimerPlanPorte(a) {
         const parCouche = Math.max(1, Math.ceil(places.length / couches));
         const plans = Array.from({ length: couches }, (_, c) => places.slice(c * parCouche, (c + 1) * parCouche)).reverse();
         return h("section", { class: "porte-tiroir", style: `flex:${t.largeur} 1 0` },
-          h("div", { class: "porte-tiroir-titre" }, h("strong", {}, `Tiroir ${t.numero}`),
+          h("div", { class: "porte-tiroir-titre" }, h("strong", {}, nomTiroir(t)),
             h("small", {}, `${places.filter(boiteDe).length}/${places.length}`)),
           plans.map((c, i) => h("div", { class: "porte-couche" },
             couches > 1 ? h("div", { class: "porte-couche-titre" }, `Niveau ${couches - i}`) : null,
-            h("div", { class: "porte-grille", style: `grid-template-columns:repeat(${colonnesTiroir(t, parCouche)}, minmax(0, 1fr))` },
-              c.map(casePapier)))));
+            h("div", { class: "porte-grille", style: `grid-template-columns:repeat(${t.etagere ? t.largeur : colonnesTiroir(t, parCouche)}, minmax(0, 1fr))` },
+              (t.etagere ? rangeesDuFond(c, t.largeur) : c).map(casePapier)))));
       }), somme < largeur ? h("div", { class: "porte-espace", style: `flex:${largeur - somme} 1 0` }) : null);
     }));
   } else {
@@ -2358,6 +2411,13 @@ function colonnesTiroir(t, parCouche) {
   return parCouche <= 3 * n ? Math.max(1, parCouche) : Math.max(3 * n, Math.ceil(parCouche / 3));
 }
 
+/** Les cases d'une étagère, la rangée du fond en haut, comme on la voit. */
+const rangeesDuFond = (places, colonnes) => Array.from({ length: Math.ceil(places.length / colonnes) }, (_, r) =>
+  places.slice(r * colonnes, (r + 1) * colonnes)).reverse().flat();
+
+/** « Tiroir 3 », « Étagère 4 », ou le numéro suivi du nom que l'équipe a donné. */
+const nomTiroir = (t) => t.nom ? `${t.numero} · ${t.nom}` : `${traduire(t.etagere ? "Étagère" : "Tiroir")} ${t.numero}`;
+
 function planTiroirs(a) {
   const parTiroir = placesParTiroir(a);
   const rangees = a.rangees_tiroirs || [];
@@ -2365,12 +2425,16 @@ function planTiroirs(a) {
   return h("div", { class: "meuble-2d etroit" }, rangees.map((r) => {
     const somme = r.reduce((s, t) => s + t.largeur, 0);
     return h("div", { class: "rangee-frigo" }, r.map((t) => {
-      const places = parTiroir.get(t.numero) || [];
+      const places = parTiroir.get(t.numero) || [], piece = { piece: "tiroir", appareil: a.id, tiroir: t.numero };
       const nb = Math.max(1, t.couches || 1);
+      const renommer = { titre: t.etagere ? "Renommer cette étagère" : "Renommer ce tiroir", action: () => renommerTiroir(a.id, t.numero) };
+      const plateau = t.etagere && etat.plateaux_objets?.[`${a.id}:${t.numero}`];
+      if (plateau) return casier2d({ titre: nomTiroir(t), piece, places, tiroir: true, style: `flex:${t.largeur} 0 0`, renommer,
+        colonnes: t.largeur, gabarit: a.gabarit_boite, contenu: planPlateau(a, places, t.numero, plateau) });
       // Une couche par ligne du bac, de haut (dessus de la pile) en bas, comme on les voit en ouvrant.
       const parCouche = Math.max(1, Math.ceil(places.length / nb));
       const couches = Array.from({ length: nb }, (_, c) => places.slice(c * parCouche, (c + 1) * parCouche)).reverse();
-      return casier2d({ titre: `${traduire("Tiroir")} ${t.numero}`, places, tiroir: true, style: `flex:${t.largeur} 0 0`,
+      return casier2d({ titre: nomTiroir(t), piece, renommer, places, tiroir: true, style: `flex:${t.largeur} 0 0`,
         niveaux: couches.map((c, k) => ({ libelle: nb > 1 ? String(nb - k) : "", places: c,
           titre: "Couche (1 = au fond du bac)" })),
         colonnes: colonnesTiroir(t, parCouche), gabarit: a.gabarit_boite });
@@ -2410,16 +2474,18 @@ function objetsParAdresse(a) {
 
 /** Un casier du meuble vu de face : rack, tiroir de frigo ou canne. `niveaux` va du haut vers le bas. */
 function casier2d({ titre, places, niveaux, colonnes, gabarit, tags = [], couleur = null, tiroir = false, haut = false,
-  style = "", retirer = null }) {
+  style = "", retirer = null, renommer = null, contenu = null, piece = null }) {
   const pleines = places.filter((p) => p.boite).length;
-  return h("section", { class: `casier-2d${tiroir ? " tiroir" : ""}${haut ? " haut" : ""}`,
-    style: `--colonnes:${colonnes};${couleur ? `--casier:${couleur};` : ""}${style}` },
-    h("div", { class: "casier-tete" }, h("strong", {}, texteBrut(titre)), tags.map((t) => puce(t)),
+  return h("section", zonePiece({ class: `casier-2d${tiroir ? " tiroir" : ""}${haut ? " haut" : ""}`,
+    style: `--colonnes:${colonnes};${couleur ? `--casier:${couleur};` : ""}${style}` }, piece),
+    h("div", poigneePiece({ class: "casier-tete" }, piece), h("strong", {}, texteBrut(titre)), tags.map((t) => puce(t)),
       h("small", {}, `${pleines} / ${places.length}`),
+      renommer ? h("button", { type: "button", class: "retirer-rack renommer", title: traduire(renommer.titre), "aria-label": `${traduire(renommer.titre)} : ${titre}`,
+        onclick: renommer.action }, "✎") : null,
       retirer ? h("button", { type: "button", class: "retirer-rack", title: retirer.titre, "aria-label": `${traduire(retirer.titre)} : ${titre}`,
         onclick: retirer.action }, "×") : null),
-    niveaux.map((n) => h("div", { class: "casier-niveau" },
-      n.libelle ? h("span", { class: "casier-repere", title: n.titre || null }, texteBrut(n.libelle)) : null,
+    contenu || niveaux.map((n) => h("div", zonePiece({ class: "casier-niveau" }, n.piece),
+      n.libelle ? h("span", poigneePiece({ class: "casier-repere", ...(n.titre ? { title: n.titre } : {}) }, n.piece), texteBrut(n.libelle)) : null,
       h("div", { class: "casier-places" }, n.places.map((p) => casePlan(p, gabarit))))));
 }
 
@@ -2459,8 +2525,9 @@ function planEtage(a, bloc, etage, frigo) {
   if (!plateau && !casiers.length)   // le « vide » d'un combiné est la cloison entre le réfrigérateur et le congélateur
     return a.allure === "combine" ? h("div", { class: "cloison-2d", role: "separator" }) : null;
   const titre = titreBloc(bloc);
-  return h("section", { class: "etage-2d" }, titre ? h("h3", {}, terme(titre)) : null,
-    plateau ? planPlateau(a, bloc, etage.numero, plateau)
+  const piece = etage && !a.description?.hierarchie_libre ? { piece: "etage", appareil: a.id, etage: etage.numero } : null;
+  return h("section", zonePiece({ class: "etage-2d" }, piece), titre ? h("h3", poigneePiece({}, piece), terme(titre)) : null,
+    plateau ? planPlateau(a, placesBloc(bloc), etage.numero, plateau)
       : h("div", { class: "etage-casiers", style: `--colonnes:${Math.max(1, ...casiers.map((c) => Number(c.style.getPropertyValue("--colonnes")) || 1))}` }, casiers));
 }
 
@@ -2470,10 +2537,11 @@ function planCasier(a, bloc, etage, i, frigo) {
   if (aRacks && !r) {
     if (i >= (a.description?.etages?.[etage.numero - 1]?.racks || 0)) return null;
     const texte = frigo ? "Ajouter un tiroir" : "Ajouter un rack";
-    return h("button", { type: "button", class: "rack-libre2d", "aria-label": `${traduire(texte)} — ${traduire("Étage")} ${etage.numero}, ${traduire("Place")} ${i + 1}`,
-      onclick: () => dialogueAjoutRack(a, { etage: etage.numero, position: i + 1 }) }, h("b", {}, "+"), h("span", {}, texte));
+    return h("button", zonePiece({ type: "button", class: "rack-libre2d", "aria-label": `${traduire(texte)} — ${traduire("Étage")} ${etage.numero}, ${traduire("Place")} ${i + 1}`,
+      onclick: () => dialogueAjoutRack(a, { etage: etage.numero, position: i + 1 }) }, { piece: "rack", appareil: a.id, etage: etage.numero, position: i + 1 }), h("b", {}, "+"), h("span", {}, texte));
   }
-  const niveaux = bloc.lignes.map((l) => ({ libelle: l.libelle, places: (l.groupes[i] || []).filter(Boolean) }))
+  const niveaux = bloc.lignes.map((l, k) => ({ libelle: l.libelle, places: (l.groupes[i] || []).filter(Boolean),
+    piece: r && r.genre === "tiroirs" ? { piece: "tiroir", appareil: a.id, etage: r.etage, rack: r.position, tiroir: k + 1 } : null }))
     .filter((n) => n.places.length).reverse();
   if (!niveaux.length) return null;
   const places = niveaux.flatMap((n) => n.places), seul = niveaux.length === 1;
@@ -2483,26 +2551,32 @@ function planCasier(a, bloc, etage, i, frigo) {
   const nom = r ? (tiroir ? r.nom.replace(/^(?:Rack|Tiroir|Drawer) (\d+)$/, (_, n) => `${traduire("Tiroir")} ${n}`) : termeFourni(r.nom))
     : termeFourni((bloc.entetes[i] || "").replace(/\s+/g, " ").trim());
   return casier2d({ titre: nom, places, tiroir, tags: r?.tags || [], couleur: r?.couleur, gabarit: a.gabarit_boite,
-    haut: ["falcon", "etagere_falcon"].includes(r?.genre),
+    haut: ["falcon", "etagere_falcon"].includes(r?.genre), piece: r ? { piece: "rack", id: r.id, appareil: a.id, etage: r.etage, position: r.position } : null,
     niveaux: seul ? [{ ...niveaux[0], libelle: "" }] : niveaux, colonnes: seul && max > 4 ? Math.max(3, Math.ceil(max / 3)) : max,
     retirer: r ? { titre: tiroir ? "Supprimer ce tiroir" : "Supprimer ce rack", action: () => supprimerRack(a.id, r.id) } : null });
 }
 
 /** Étagère ouverte vue de dessus : chaque objet occupe sa vraie surface ; ce qui est empilé s'écrit au-dessus. */
-function planPlateau(a, bloc, numero, p) {
-  const places = placesBloc(bloc);
+function planPlateau(a, places, numero, p) {
   const niveau = (o) => Number(o.champs?.niveau) || 0;
-  const objets = Object.values(etat.objets_poses || {}).filter((o) => o.appareil === a.id && o.plateau === numero);
+  const cle = `${a.id}:${numero}`, objets = Object.values(etat.objets_poses || {}).filter((o) => o.appareil === a.id && o.plateau === numero);
   const couvre = (o, c, r) => c >= o.colonne && c < o.colonne + o.largeur && r >= o.rangee && r < o.rangee + o.profondeur;
   const bouton = (o) => {
-    const attributs = glissable({ type: "button", class: "case boite objet-2d" + (ui.objetPose === o.id ? " active" : "")
+    const ici = { appareil: a.id, plateau: numero, colonne: o.colonne, rangee: o.rangee };
+    const attributs = deposable(glissable({ type: "button", class: "case boite objet-2d" + (ui.objetPose === o.id ? " active" : "")
       + (window.Vue3D?.enAttente("objet_pose", o.id) ? " estompe" : ""), title: texteBrut(o.nom), onclick: () => ouvrirObjetPose(o.id) },
-      { type: "objet_pose", id: o.id });
+      { type: "objet_pose", id: o.id }),
+      (x) => (x.type === "boite" && Boolean(Piles.essayer(etat, ici, { id: x.id })))
+        || (x.type === "objet_pose" && x.id !== o.id && placeObjetPossible(ici, null, x.id)),
+      (x) => (x.type === "boite" ? empilerBoite(x.id, ici) : poserObjet(x.id, ici)));
     return h("button", attributs, h("span", {}, texteBrut(o.nom)), o.quantite > 1 ? h("small", {}, `× ${o.quantite}`) : null);
   };
-  const empiles = (o) => objets.filter((x) => niveau(x) > 0 && couvre(o, x.colonne, x.rangee)).sort((x, y) => niveau(y) - niveau(x));
+  // Ce qui est empilé s'écrit au-dessus, dans l'ordre où on le voit : le haut de la pile en premier.
+  const empiles = (o) => Piles.elements(etat, cle).filter((x) => x.niveau > 0 && couvre(o, x.colonne, x.rangee)).reverse();
+  const empile = (x) => x.type === "objet_pose" ? bouton(etat.objets_poses[x.id])
+    : casePlan({ adresse: etat.boites[x.id]?.adresse, boite: x.id }, a.gabarit_boite, { appareil: a.id, plateau: numero, colonne: x.colonne, rangee: x.rangee });
   const poser = (o, contenu) => h("div", { class: "pile-2d", style: `grid-column:${o.colonne} / span ${o.largeur};`
-    + `grid-row:${p.rangees - o.rangee - o.profondeur + 2} / span ${o.profondeur}` }, empiles(o).map(bouton), contenu);
+    + `grid-row:${p.rangees - o.rangee - o.profondeur + 2} / span ${o.profondeur}` }, empiles(o).map(empile), contenu);
   const bases = objets.filter((o) => !niveau(o));
   const cases = bases.map((o) => poser(o, bouton(o)));
   for (let r = 1; r <= p.rangees; r++) for (let c = 1; c <= p.colonnes; c++) {
@@ -3458,51 +3532,41 @@ function afficherDialogueNouvelleBoite(dialogue) {
 }
 
 // Ajout d'un objet sur un plateau. Le serveur vérifie à nouveau toutes les cases à l'enregistrement.
-/** L'objet et tout ce qui repose dessus (en cascade) : ils se déplacent ensemble. */
+/** L'objet et les autres objets qui reposent dessus, en cascade. */
 function pileObjet(id) {
-  const tous = Object.values(etat.objets_poses || {});
-  const niveau = (x) => Number(x.champs?.niveau) || 0;
-  const touche = (a, b) => a.colonne < b.colonne + b.largeur && b.colonne < a.colonne + a.largeur
-    && a.rangee < b.rangee + b.profondeur && b.rangee < a.rangee + a.profondeur;
-  const pile = [id];
-  for (let i = 0; i < pile.length; i++) {
-    const o = etat.objets_poses[pile[i]];
-    if (!o) continue;
-    for (const x of tous) if (!pile.includes(x.id) && x.appareil === o.appareil && x.plateau === o.plateau
-      && niveau(x) === niveau(o) + 1 && touche(x, o)) pile.push(x.id);
-  }
-  return pile;
+  return [id, ...Piles.dessus(etat, id).filter((x) => x.type === "objet_pose").map((x) => x.id)];
 }
 
-function placeObjetPossible(c, type, ignorer = null) {
-  const p = etat.plateaux_objets?.[`${c.appareil}:${c.plateau}`], o = etat.catalogue_objets?.[type];
-  if (!p || !o || !p.compatibles.includes(type)) return false;
-  const { largeur, profondeur } = o.encombrement;
-  if (c.colonne < 1 || c.rangee < 1 || c.colonne + largeur - 1 > p.colonnes || c.rangee + profondeur - 1 > p.rangees) return false;
-  // Empilement : au niveau k, les cases doivent être libres à ce niveau et, au-dessus du plateau,
-  // reposer sur des objets (ou des boîtes) du niveau k − 1.
-  const k = Number(c.niveau) || 0;
-  const niveau = (x) => Number(x.champs?.niveau) || 0;
-  // Un objet qui en porte d'autres part avec sa pile : elle doit encore tenir sous l'étage du dessus.
-  const pile = ignorer ? pileObjet(ignorer) : [];
-  const base = ignorer && etat.objets_poses[ignorer] ? niveau(etat.objets_poses[ignorer]) : 0;
-  const hautPile = Math.max(0, ...pile.map((id) => etat.objets_poses[id] ? niveau(etat.objets_poses[id]) - base : 0));
-  if (k + hautPile >= (p.niveaux || 1)) return false;
-  const ignores = new Set(pile);
-  const occupees = new Set(), dessous = new Set();
-  const marquer = (ens, x) => { for (let i = x.colonne; i < x.colonne + x.largeur; i++)
-    for (let j = x.rangee; j < x.rangee + x.profondeur; j++) ens.add(`${i},${j}`); };
-  for (const x of Object.values(etat.objets_poses || {})) {
-    if (ignores.has(x.id) || x.appareil !== c.appareil || x.plateau !== c.plateau) continue;
-    if (niveau(x) === k) marquer(occupees, x);
-    else if (niveau(x) === k - 1) marquer(dessous, x);
-  }
-  for (const [x, y] of p.boites || []) (k === 0 ? occupees : k === 1 ? dessous : new Set()).add(`${x},${y}`);
-  for (let i = c.colonne; i < c.colonne + largeur; i++) for (let j = c.rangee; j < c.rangee + profondeur; j++) {
-    if (occupees.has(`${i},${j}`)) return false;
-    if (k && !dessous.has(`${i},${j}`)) return false;
-  }
-  return true;
+/** Un objet de ce type (ou l'objet `ignorer`, avec ce qu'il porte) tient-il ici, au-dessus de ce qui s'y trouve ? */
+function placeObjetPossible(c, type, ignorer = null, avecDessus = true) {
+  return Boolean(Piles.essayer(etat, c, ignorer ? { id: ignorer, avecDessus } : { type }));
+}
+
+/** Une boîte lâchée sur une étagère : elle se pose au-dessus de ce qui est à cette place. */
+async function empilerBoite(id, c, avecDessus = false) {
+  const p = etat.plateaux_objets?.[`${c.appareil}:${c.plateau}`], a = etat.appareils.find((x) => x.id === c.appareil);
+  if (!p || !a) return;
+  const vers = `${a.nom}-${c.plateau}-${(c.rangee - 1) * p.colonnes + c.colonne}`;
+  montrerAvantServeur((e) => Piles.deplacer(e, id, c, avecDessus));
+  const r = await agir("deplacer", { boite: id, vers, empiler: true, avec_dessus: avecDessus });
+  if (!r?.applique && !r?.en_attente) await charger();
+  return r;
+}
+
+/** La place de boîte offerte par une case d'étagère : au sol, ou au-dessus de ce qui s'y trouve. */
+function placeEtagere(c) {
+  const p = etat.plateaux_objets?.[`${c.appareil}:${c.plateau}`], a = etat.appareils.find((x) => x.id === c.appareil);
+  const essai = p && a && Piles.essayer(etat, c, {});
+  return essai ? { adresse: `${a.nom}-${c.plateau}-${essai.niveau * p.places + (c.rangee - 1) * p.colonnes + c.colonne}`, boite: null } : null;
+}
+
+/** Un objet lâché sur une étagère, avec ou sans ce qu'il porte. */
+async function poserObjet(id, c, avecDessus = true) {
+  montrerAvantServeur((e) => Piles.deplacer(e, id, c, avecDessus));
+  const r = await agir("deplacer_objet_pose", { id, appareil: c.appareil, plateau: c.plateau, colonne: c.colonne, rangee: c.rangee,
+    empiler: true, avec_dessus: avecDessus });
+  if (!r?.applique && !r?.en_attente) await charger();
+  return r;
 }
 
 function dialogueObjet(contenu) {
@@ -3535,7 +3599,7 @@ function ouvrirAjoutObjet(c, reprise = {}) {
   const plateau = etat.plateaux_objets?.[`${c.appareil}:${c.plateau}`];
   if (!plateau) return;
   const p = { ...plateau, compatibles: plateau.compatibles.filter(id =>
-    !etat.catalogue_objets[id]?.legacy && !etat.catalogue_objets[id]?.retire && !etat.catalogue_objets[id]?.interne && !["boite-fermee","portoir-azote","rack-etagere","rack-tablettes","rack-tablettes-falcon","rack-falcon","rack-tiroirs"].includes(etat.catalogue_objets[id]?.modele || id)) };
+    !etat.catalogue_objets[id]?.legacy && !etat.catalogue_objets[id]?.retire && !etat.catalogue_objets[id]?.interne && !["boite-fermee","portoir-azote","rack-etagere","rack-tablettes","rack-tablettes-falcon","rack-falcon","rack-pile","rack-tiroirs"].includes(etat.catalogue_objets[id]?.modele || id)) };
   const cat = etat.catalogue_objets, familles = [...new Set(p.compatibles.map((id) => cat[id].famille))];
   const zone = h("div", {}); let type = reprise.type || null, famille = cat[type]?.famille || reprise.famille || null;
   let nom = reprise.nom || "", tags = reprise.tags || "", quantite = reprise.quantite || 1;
@@ -3686,9 +3750,10 @@ function ouvrirAjoutObjet(c, reprise = {}) {
     const choisir = (id) => {
       if (!placeObjetPossible(c, id)) return message(traduire("L'objet ne tient pas à cette place."), true);
       // Une boîte de tubes ou de lames : on passe directement à sa fiche de boîte (format, cases, nom).
-      if (gabaritBoite(id) && c.place) {
+      const place = gabaritBoite(id) && placeEtagere(c);
+      if (place) {
         d.close();
-        return cliquerPlace(c.place, gabaritBoite(id), { nom: "", tags: "", vitrine: { c, famille } });
+        return cliquerPlace(place, gabaritBoite(id), { nom: "", tags: "", vitrine: { c, famille } });
       }
       type = id; enFiche = true; dessiner();
       const champNom = d.querySelector(".vitrine-fiche input[name=nom]");
@@ -3696,15 +3761,15 @@ function ouvrirAjoutObjet(c, reprise = {}) {
     };
     const fiche = type && enFiche ? formulaire(async (v) => {
       if (!placeObjetPossible(c, type)) return message(traduire("L'objet ne tient pas à cette place."), true);
-      const g = gabaritBoite(type);
+      const g = gabaritBoite(type), place = g && placeEtagere(c);
       const vol = volEnCours = envolerVers3d(d.querySelector(".vitrine-scene-fiche")?.photographier?.(), c);
       d.close();
-      if (g && c.place) { volEnCours = null; return cliquerPlace(c.place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } }); }
+      if (place) { volEnCours = null; return cliquerPlace(place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } }); }
       const champs = Object.fromEntries(Object.entries(v).filter(([k, x]) => k.startsWith("champ:") && x !== "")
         .map(([k, x]) => [k.slice(6), x]));
       if ((cat[type].modele || type) === "portoir-ouvert") Object.assign(champs, { nx:Number(v.nx), nz:Number(v.nz) });
-      await Promise.all([vol, agir("ajouter_objet_pose", { ...c, place: undefined, type, nom: v.nom, tags: v.tags,
-        quantite: Number(v.quantite) || 1, champs })]);
+      await Promise.all([vol, agir("ajouter_objet_pose", { appareil: c.appareil, plateau: c.plateau, colonne: c.colonne, rangee: c.rangee,
+        empiler: true, type, nom: v.nom, tags: v.tags, quantite: Number(v.quantite) || 1, champs })]);
     },
       h("div", { class: "vitrine-fiche-titre" }, h("strong", {}, texteBrut(nomObjetCatalogue(type, cat[type]))),
         h("span", { class: placeObjetPossible(c, type) ? "objet-place-ok" : "objet-place-non" },
@@ -3987,7 +4052,7 @@ function nouveauTypeObjet(dialogue, plateau, terminer, famille = null) {
     h("div", { class: "champ-large" }, h("b", {}, "Couleur"), couleurs));
   const fiche = formulaire(async (v) => {
     const r = await agir("enregistrer_type_objet", { nom: v.nom, famille: v.famille, modele, forme: v.forme, couleur: v.couleur,
-      largeur: v.largeur, profondeur: v.profondeur, hauteur: v.hauteur });
+      largeur: v.largeur, profondeur: v.profondeur, hauteur: v.hauteur, lien: v.lien });
     if (r?.applique) terminer(r.resultat);
   },
     champ("Nom", h("input", { name: "nom", required: true, maxlength: 120, autocomplete: "off", placeholder: traduire("ex. Bac à glace") })),
@@ -3997,6 +4062,7 @@ function nouveauTypeObjet(dialogue, plateau, terminer, famille = null) {
     generiques,
     champ("Reprendre la forme d'un objet du catalogue", reprise),
     h("p", { class: "aide" }, "Une case mesure environ 13 cm de côté."),
+    champLienFournisseur(),
     h("div", { class: "actions" }, h("button", { type: "button", onclick: () => { dialogue.close(); terminer(); } }, "Annuler"),
       h("button", { class: "principal" }, "Créer cet objet")));
   fiche.id = "fiche-type-objet";
@@ -4108,7 +4174,8 @@ function fichePortoir(o, grille) {
         h("div", { class: "boite-entete-adresse" },
           h("span", { class: "adresse-pastille" }, texteBrut(appareil?.nom || o.appareil), ` · P${o.plateau} · ${o.colonne},${o.rangee}`),
           h("span", { class: "boite-entete-format" }, `${positions.length / colonnes} × ${colonnes}`),
-          h("span", { class: "id-discret" }, texteBrut(o.id))))),
+          h("span", { class: "id-discret" }, texteBrut(o.id)),
+          lienFournisseur(`objet:${o.type}`, nomObjetCatalogue(o.type, cat[o.type]))))),
     h("div", { class: "boite-remplissage" },
       h("div", { class: "boite-remplissage-chiffres" },
         h("span", {}, h("strong", {}, String(remplis)), ` / ${positions.length} ${traduire("tubes")}`),
@@ -4143,7 +4210,7 @@ async function dupliquerObjetPose(o) {
   for (const [plateau, p] of plateaux)
     for (let rangee = 1; rangee <= p.rangees; rangee++) for (let colonne = 1; colonne <= p.colonnes; colonne++) {
       const place = { appareil: o.appareil, plateau, colonne, rangee };
-      if (!placeObjetPossible(place, o.type)) continue;
+      if (Piles.essayer(etat, place, { type: o.type })?.niveau !== 0) continue;
       const { puits, puits_details, niveau, ...champs } = o.champs || {};
       const r = await agir("ajouter_objet_pose", { ...place, type: o.type, nom: o.nom, tags: o.tags, champs });
       if (r?.applique) message(traduire("Portoir vide ajouté à la première place libre."));
@@ -4217,7 +4284,8 @@ function ficheObjetPose(o) {
         h("div", { class: "boite-entete-adresse" },
           h("span", { class: "adresse-pastille" }, texteBrut(appareil?.nom || o.appareil), ` · P${o.plateau} · ${o.colonne},${o.rangee}`),
           h("span", { class: "boite-entete-format" }, texteBrut(nomObjetCatalogue(o.type, cat[o.type]))),
-          o.quantite > 1 ? h("span", { class: "boite-entete-format" }, `× ${o.quantite}`) : null))),
+          o.quantite > 1 ? h("span", { class: "boite-entete-format" }, `× ${o.quantite}`) : null,
+          lienFournisseur(`objet:${o.type}`, nomObjetCatalogue(o.type, cat[o.type]))))),
     n ? h("div", { class: "boite-remplissage" },
       h("div", { class: "boite-remplissage-chiffres" },
         h("span", {}, h("strong", {}, String(remplis)), ` / ${positions.length} ${traduire(grille.portoir ? "tubes" : "puits")}`),
@@ -4546,7 +4614,7 @@ function ouvrirObjetPoseDialogue(id, enDeplacement = false) {
     const f = formulaire(async (v) => {
       const [appareil, plateau] = v.destination.split(":");
       d.close(); await agir("deplacer_objet_pose", { id, appareil, plateau: Number(plateau),
-        colonne: Number(v.colonne), rangee: Number(v.rangee) });
+        colonne: Number(v.colonne), rangee: Number(v.rangee), empiler: true });
     }, champ("Plateau", h("select", { name: "destination" }, destinations.map(([cle]) =>
       h("option", { value: cle, selected: cle === `${o.appareil}:${o.plateau}` || null }, texteBrut(cle))))),
       champ("Colonne", h("input", { name: "colonne", type: "number", min: 1, value: o.colonne })),
@@ -4738,6 +4806,31 @@ function panneauDuplicationBoites(b) {
 }
 
 /** Nom de la boîte, dans l'en-tête : un clic l'ouvre, Entrée (ou un clic ailleurs) l'enregistre, Échap annule. */
+/** Lien vers le fournisseur d'un modèle : « boite:GB01 », « rack:… », « tube:… », « objet:… », « modele:… », « appareil:… ». */
+const champLienFournisseur = (quoi = null) => champ("Lien du fournisseur", h("input", { name: "lien", type: "text", inputmode: "url", maxlength: 500, autocomplete: "off",
+  placeholder: "https://…", value: (quoi && etat.configuration?.liens_fournisseurs?.[quoi]) || "" }));
+function lienFournisseur(quoi, nom, siConnu = false) {
+  const lien = etat.configuration?.liens_fournisseurs?.[quoi];
+  if (siConnu && !lien) return null;
+  const regler = () => {
+    const d = $("dialogue");
+    const enregistrer = async (valeur) => { if ((await agir("modifier_lien_fournisseur", { quoi, lien: valeur }))?.applique) d.close(); };
+    d.replaceChildren(h("h3", {}, "Lien du fournisseur"), h("p", {}, h("strong", {}, typeof nom === "string" ? texteBrut(nom) : nom)),
+      formulaire((v) => enregistrer(v.lien), champLienFournisseur(quoi),
+        h("p", { class: "aide" }, "La page où commander cet article. Toute l'équipe la retrouve d'un clic."),
+        h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
+          lien ? h("button", { type: "button", onclick: () => enregistrer("") }, "Retirer le lien") : null,
+          h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
+    d.showModal();
+    d.querySelector("input").select();
+  };
+  // L'adresse a été vérifiée à l'enregistrement ; on la revérifie, un classeur se modifie aussi à la main.
+  if (!/^https?:\/\//i.test(lien || "")) return h("button", { type: "button", class: "lien-fournisseur vide", onclick: regler }, "＋ ", traduire("Lien du fournisseur"));
+  return h("span", { class: "lien-fournisseur" },
+    h("a", { href: lien, target: "_blank", rel: "noopener noreferrer", title: lien }, traduire("Fournisseur"), " ↗"),
+    h("button", { type: "button", title: traduire("Changer le lien"), "aria-label": traduire("Changer le lien"), onclick: regler }, "✎"));
+}
+
 function titreModifiable(cle, nom, enregistrer) {
   if (ui.titreModifie !== cle) return h("h2", {}, h("button", { type: "button", class: "titre-modifiable",
     title: traduire("Cliquez pour renommer"), onclick: () => { ui.titreModifie = cle; ui.noteOuverte = null; dessinerFiche(); } },
@@ -4835,6 +4928,7 @@ function ficheBoite(b) {
           // Une plaque se dit par son nombre de puits (« Plaque 24 puits »), pas par sa grille.
           b.plaque ? h("span", { class: "boite-entete-format" }, terme(gabarit?.nom || `Plaque ${capacite} puits`))
             : format ? h("span", { class: "boite-entete-format" }, terme(format)) : null,
+          lienFournisseur(`boite:${b.gabarit}`, terme(gabarit?.nom || format || ""), true),
           h("span", { class: "id-discret" }, texteBrut(b.id))))),
     capacite ? h("div", { class: "boite-remplissage" },
       h("div", { class: "boite-remplissage-chiffres" },
@@ -5370,7 +5464,8 @@ function ficheTube(t) {
           t.position ? h("span", { class: "adresse-pastille" }, `${traduire("Position")} ${t.position}`) : null,
           h("span", { class: "id-discret" }, texteBrut(t.id)),
           t.statut === "sorti" ? h("span", { class: "badge-sorti", title: "Sorti de la boîte : sa place lui reste réservée" },
-            "🧺", h("span", {}, "Sorti")) : null)),
+            "🧺", h("span", {}, "Sorti")) : null,
+          lienFournisseur(`tube:${etat.configuration?.types_tubes_catalogue?.find((x) => x.nom === t.type_tube)?.id}`, termeFourni(t.type_tube), true))),
       h("button", { type: "button", class: "fermer", "aria-label": "Fermer la fiche du tube", title: "Fermer la fiche du tube",
         onclick: () => { ui.tube = null; dessiner(); } }, "✕")),
     ui.en3d && window.CryoTableauBoite?.estFalcon(t) && CryoTableauBoite.microtubes(t).length
@@ -5685,11 +5780,41 @@ $("salle-attente").addEventListener("click", ouvrirSalleAttente);
 $("filtres-bouton").addEventListener("click", () => basculerFiltres());
 // Le menu ☰ se referme dès qu'on a choisi une action (les listes de préférences restent ouvertes).
 document.querySelector(".menu-contenu").addEventListener("click", (e) => {
-  if (e.target.closest("button")) $("menu-principal").open = false;
+  if (e.target.closest("button:not([data-garde])")) $("menu-principal").open = false;
 });
 $("menu-principal").addEventListener("toggle", (e) => {
+  voletMenu(false);
   if (e.currentTarget.open && ui.panneauFiltres) basculerFiltres(false);
 });
+/** Le menu a deux volets : les actions, et les réglages d'affichage de cet ordinateur. */
+function voletMenu(reglages) {
+  $("menu-actions").hidden = reglages;
+  $("menu-preferences").hidden = !reglages;
+  const choisi = (id) => $(id).selectedOptions[0]?.textContent || "";
+  $("menu-affichage").querySelector("small").textContent = `${choisi("langue")} · ${choisi("theme-affichage")}`;
+}
+$("menu-affichage").addEventListener("click", () => { voletMenu(true); $("menu-retour").focus({ preventScroll: true }); });
+$("menu-retour").addEventListener("click", () => { voletMenu(false); $("menu-affichage").focus({ preventScroll: true }); });
+// Peu de choix : des boutons côte à côte, reliés à la liste déroulante qu'ils remplacent.
+for (const liste of document.querySelectorAll(".en-segments select")) {
+  const groupe = document.createElement("span");
+  groupe.className = "menu-segments";
+  groupe.setAttribute("role", "group");
+  const montrer = () => groupe.replaceChildren(...[...liste.options].map((o) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.garde = "";
+    b.setAttribute("aria-pressed", String(o.selected));
+    b.textContent = o.textContent.replace(/^.*\((°.)\)$/, "$1");
+    b.title = o.textContent;
+    b.addEventListener("click", (e) => { e.preventDefault(); liste.value = o.value; liste.dispatchEvent(new Event("change", { bubbles: true })); montrer(); });
+    return b;
+  }));
+  liste.hidden = true;
+  liste.after(groupe);
+  montrer();
+  document.addEventListener("cryotheque:langue", montrer);
+}
 // Un clic ailleurs referme le menu et le panneau des filtres.
 document.addEventListener("pointerdown", (e) => {
   if ($("menu-principal").open && !e.target.closest("#menu-principal")) {

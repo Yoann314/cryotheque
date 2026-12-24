@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import __version__, noms_reseau, ressources, stockage
+from . import __version__, lecture, noms_reseau, ressources, stockage
 from .erreurs import Erreur
 
 DEPOT = "https://github.com/Yoann314/cryotheque/releases/download/"
@@ -191,7 +191,8 @@ class Suivi:
 
     def __init__(self, dossier, auteur=""):
         archive = ressources.archive()
-        self.dossier, self.auteur = Path(dossier), auteur
+        # Celui du logiciel, jamais logiciel/inventaire : une version d'avant ce rangement doit s'y arrêter sans rien lire.
+        self.dossier, self.auteur = lecture.dossier_logiciel(dossier), auteur
         self.pyz = noms_reseau.lisible(Path(archive).resolve()) if archive and Path(archive).name == PROGRAMME else None
         self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
         self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")

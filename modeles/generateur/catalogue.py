@@ -21,6 +21,7 @@ GABARITS_RACKS = [
 # Autres familles de racks : (id, (fr, en), genre, niveaux, places, largeur, hauteur, profondeur, hauteur boîte max)
 # « etagere » : sans tiroir, les boîtes entrent et sortent par le côté gauche ; « falcon » : tiroirs hauts pour
 # boîtes à Falcon ; « etagere_falcon » : étagère sans tiroir à niveaux hauts. Un niveau haut vaut deux niveaux de 5 cm.
+# « pile » : aucun rack, des boîtes empilées à même l'étage, de toute hauteur.
 RACKS_SPECIAUX = [
     ("GRE43", ("Étagère à boîtes 4 × 3", "Box shelf 4 × 3"), "etagere", 4, 3, 14, 22, 42, 5.5),
     ("GRE44", ("Étagère à boîtes 4 × 4", "Box shelf 4 × 4"), "etagere", 4, 4, 14, 22, 56, 5.5),
@@ -32,6 +33,9 @@ RACKS_SPECIAUX = [
     ("GRG23", ("Étagère à Falcon 2 × 3", "Falcon shelf 2 × 3"), "etagere_falcon", 2, 3, 14, 28, 42, 13),
     ("GRG24", ("Étagère à Falcon 2 × 4", "Falcon shelf 2 × 4"), "etagere_falcon", 2, 4, 14, 28, 56, 13),
     ("GRG25", ("Étagère à Falcon 2 × 5", "Falcon shelf 2 × 5"), "etagere_falcon", 2, 5, 14, 28, 70, 13),
+    ("GRP53", ("Pile libre 5 × 3", "Free stack 5 × 3"), "pile", 5, 3, 14, 28, 42, None),
+    ("GRP54", ("Pile libre 5 × 4", "Free stack 5 × 4"), "pile", 5, 4, 14, 28, 56, None),
+    ("GRP55", ("Pile libre 5 × 5", "Free stack 5 × 5"), "pile", 5, 5, 14, 28, 70, None),
 ]
 
 

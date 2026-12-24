@@ -15,6 +15,7 @@ class GlisseObjets(unittest.TestCase):
         self.assertIn('cible?.userData.cible?.type === "plateau_case"', vue)
         # Pendant un dépôt, toute l'emprise de l'objet sous le pointeur est validée comme dans la fenêtre.
         self.assertIn("objetPosePorte ? etat.objets_poses[objetPosePorte]?.type : objetExterne", vue)
-        self.assertIn("window.placeObjetPossible(vise, typeDepot, objetPosePorte)", vue)
-        self.assertIn('cible?.userData.cible?.type === "objet_pose"', vue)
+        self.assertIn("tientIci(vise)", vue)
+        self.assertIn("Piles.essayer(etat, c, objetExterne ? { type: objetExterne } : port || {})", vue)
+        self.assertIn("Piles.essayer(etat, c, ignorer ?", app)
         self.assertIn('indication.classList.toggle("invalide", !valide)', dialogue)

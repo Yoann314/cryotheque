@@ -5,20 +5,16 @@
 Produit :
     Cryothèque/
     ├── Cryothèque.xlsx                 (page d'entrée : chercher, pièces, appareils)
-    ├── Ouvrir Cryothèque/              (les lanceurs sans terminal, seuls : Mac, Windows, Linux)
     ├── Salle 204/FIFI.xlsx, …          (un dossier par pièce, un classeur par appareil)
     └── Cryothèque (logiciel)/          (« Cryothèque (software) » en anglais)
-        ├── Détails.xlsx, Configuration.xlsx, historique/   (copie de --inventaire)
-        ├── Plans (consultation).pdf
-        ├── LISEZ-MOI.pdf, READ-ME.pdf  (docs/GUIDE.md, docs/GUIDE-en.md)
-        ├── LIRE_MOI_IA.md
-        └── logiciel/
+        ├── Cryothèque (Mac).app, (Windows).vbs, (Linux).desktop    (les lanceurs sans terminal)
+        └── logiciel/                   (tout le reste)
+            ├── LISEZ-MOI.pdf, READ-ME.pdf, LIRE_MOI_IA.md          (docs/)
+            ├── inventaire/             (copie de --inventaire : Détails, Configuration, historique ; plans en PDF)
             ├── cryotheque.pyz          (tout le programme en un fichier, openpyxl compris)
             ├── mac|windows|linux/      (exécutable autonome, avec --executable, un par système)
             ├── depannage/              (les mêmes lanceurs avec un terminal, pour lire une erreur)
             └── LICENCES/
-
-Le logiciel range les dossiers des pièces dans le dossier parent de son propre dossier.
 
 cryotheque.pyz ne demande que Python 3.9 ou plus récent, sans aucun module à installer.
 --executable fabrique en plus, avec PyInstaller, un exécutable qui n'a même pas besoin de
@@ -319,23 +315,24 @@ def construire(inventaire, vers, executable=False, pythons=None, systemes=("Mac"
     lot = lecture.lire(source)
     langue = lot.inv.langue
     vers = racine / SOUS_DOSSIER[langue]
-    vers.mkdir(parents=True)
+    interieur = vers.joinpath(*lecture.INTERIEUR)
+    interieur.mkdir(parents=True)
     logiciel = {lot.chemins[role].name for role in ("details", "configuration")}
     for nom, octets in fichiers.portables(lot).items():
-        cible = (vers if nom in logiciel else racine) / nom
+        cible = (interieur if nom in logiciel else racine) / nom
         cible.parent.mkdir(exist_ok=True)
         cible.write_bytes(octets)
     if (source / "historique").is_dir():
-        shutil.copytree(source / "historique", vers / "historique",
+        shutil.copytree(source / "historique", interieur / "historique",
                         ignore=shutil.ignore_patterns("temporaire", "transaction.json"))
-    excel.convertir_ancien(vers)
-    _lot, r = consulter(vers)
+    excel.convertir_ancien(interieur)
+    _lot, r = consulter(interieur)
     pyz = construire_pyz(vers / "logiciel" / "cryotheque.pyz")
     licences(vers / "logiciel" / "LICENCES")
     depannage(vers)
-    installation.poser_lanceurs(racine, vers, langue, systemes)
+    installation.poser_lanceurs(vers, langue, systemes)
     installation.poser_guides(vers)
-    pdf.ecrire(vers, r.apres)
+    pdf.ecrire(interieur, r.apres)
     if pythons:
         embarquer_pythons(pythons, vers / "logiciel")
     if executable:

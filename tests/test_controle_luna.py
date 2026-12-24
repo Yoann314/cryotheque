@@ -125,7 +125,7 @@ class AnimationRestauration(Base):
 
     def test_la_vraie_boite_reste_cachee_pendant_le_vol(self):
         vue3d, _ = self.corps()
-        self.assertIn("b.id !== idBoitePortee && b.id !== idBoiteEnVol", vue3d)
+        self.assertIn("b.id !== idBoitePortee && !portees.has(b.id) && b.id !== idBoiteEnVol", vue3d)
 
     def test_branchee_sur_les_boutons_restaurer_de_la_corbeille(self):
         app = source("app.js")

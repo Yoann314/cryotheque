@@ -1,0 +1,48 @@
+"""Tableau d'étiquettes pour les imprimantes de laboratoire : une ligne par étiquette, champs en première ligne."""
+
+import base64
+import io
+
+import openpyxl
+
+from programme import api
+from programme.erreurs import Erreur
+
+from .test_socle import Base
+
+
+class EtiquettesExcel(Base):
+    def calcul(self, **p):
+        return api.calcul(self.d, dict(calcul="etiquettes", parametres=p))
+
+    def test_une_ligne_par_tube_et_par_exemplaire(self):
+        etat = api.etat(self.d)
+        boite = next(b for b in etat["boites"].values() if any(t["boite"] == b["id"] for t in etat["tubes"].values()))
+        tubes = [t for t in etat["tubes"].values() if t["boite"] == boite["id"] and t["statut"] in ("present", "sorti")]
+        r = self.calcul(boite=boite["id"], colonnes="nom,adresse,position,id,qr", exemplaires=2)
+        self.assertEqual(r["entetes"], ["Nom", "Emplacement", "Position", "Identifiant", "Code QR"])
+        self.assertEqual(r["total"], 2 * len(tubes))
+        self.assertEqual(r["lignes"][0], r["lignes"][1])
+        self.assertEqual({l[3] for l in r["lignes"]}, {t["id"] for t in tubes})
+        for nom, adresse, _pos, ident, qr in r["lignes"]:
+            self.assertEqual((nom, adresse), (etat["tubes"][ident]["nom"], etat["tubes"][ident]["adresse"]))
+            self.assertEqual(qr.split("|")[0::2], ["CRYO1", "tube"])
+            self.assertEqual(qr.split("|")[3], ident)
+
+    def test_classeur_simple_tout_en_texte(self):
+        etat = api.etat(self.d)
+        t = next(t for t in etat["tubes"].values() if t["statut"] == "present")
+        r = self.calcul(ids=[t["id"], t["boite"]], colonnes=[{"cle": "nom", "titre": "Ligne 1"}, {"cle": "date", "titre": "Ligne 1"}], excel=True)
+        ws = openpyxl.load_workbook(io.BytesIO(base64.b64decode(r["classeur"]))).worksheets
+        self.assertEqual(len(ws), 1)
+        self.assertEqual([c.value for c in ws[0][1]], ["Ligne 1", "Ligne 1 2"])
+        self.assertEqual([ws[0].cell(2, 1).value, ws[0].cell(3, 1).value], [t["nom"], etat["boites"][t["boite"]]["contenu"]])
+        self.assertFalse(ws[0].merged_cells.ranges)
+        self.assertEqual({c.number_format for ligne in ws[0].iter_rows() for c in ligne}, {"@"})
+        self.assertTrue(r["nom"].endswith(".xlsx"))
+
+    def test_refus(self):
+        for p in (dict(colonnes="inconnue"), dict(ids=["X999"]), dict(quoi="racks"), dict(exemplaires="deux")):
+            with self.subTest(p), self.assertRaises(Erreur):
+                self.calcul(**p)
+        self.assertGreater(self.calcul(quoi="boites")["total"], 0)

@@ -7,13 +7,13 @@ Ce document est le contrat que le programme (J2) et les IA doivent respecter. Le
 ```
 Cryothèque.xlsx                      page d'entrée, calculée, jamais relue
 <pièce>/<APPAREIL>.xlsx              un classeur par appareil : là où l'équipe écrit
-Cryothèque (logiciel)/
+Cryothèque (logiciel)/logiciel/inventaire/
   Détails.xlsx · Configuration.xlsx
   historique/journal.csv · historique/sauvegardes/ · historique/copies/ · historique/rotations.csv
   historique/operations-client/ · historique/labguru.json · historique/tournees.json
 ```
 
-En anglais : `Cryotheque.xlsx`, `Details.xlsx`, `Cryotheque (software)`. Dans une archive, une sauvegarde ou un inventaire créé en ligne de commande, tout est dans un même dossier, avec les pièces à côté de `Détails.xlsx`.
+En anglais : `Cryotheque.xlsx`, `Details.xlsx`, `Cryothèque (software)`. L'option `-d` accepte le dossier de l'équipe, celui du logiciel ou `inventaire` lui-même. Jusqu'à la version 0.4, ces fichiers étaient directement dans `Cryothèque (logiciel)/`. Dans une archive, une sauvegarde ou un inventaire créé en ligne de commande, tout est dans un même dossier, avec les pièces à côté de `Détails.xlsx`.
 
 **Registre.** L'onglet masqué `_Fichiers` de `Détails.xlsx` dit, pour chaque rôle (`configuration`, `appareil:<ID>`), le chemin, la révision de la dernière écriture, l'empreinte SHA-256 et l'empreinte du contenu. Un classeur d'appareil n'est réécrit que si son contenu change. Un fichier renommé ou déplacé est reconnu à l'`appareil_id` de son onglet `_Cryotheque` ; un fichier disparu ou abîmé est relu depuis `historique/copies/`, puis refait (choix `reparer` quand le fichier du disque est illisible). Les noms de fichiers sont uniques dans tout l'inventaire ; un appareil sans pièce va dans « Sans pièce ». Un fichier étranger n'est jamais remplacé.
 

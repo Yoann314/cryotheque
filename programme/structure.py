@@ -6,20 +6,23 @@ est refusé avec l'explication de ce qu'il faut déplacer d'abord.
 """
 
 from modeles.generateur import schema
-from modeles.generateur.modele import (Appareil, Contenant, Etage, Rack, Tiroir, COUCHES_MAX_TIROIR,
-                                       LARGEUR_MAX_TIROIR, ecrire_facade, lire_facade, rangees_tiroirs)
+from modeles.generateur import supports
+from modeles.generateur.modele import (Appareil, Contenant, Etage, Rack, Tiroir, COUCHES_MAX_TIROIR, HAUTEUR_MAX_TIROIR,
+                                       LARGEUR_MAX_TIROIR, ecrire_facade, fiche_tiroir, lire_facade, rangees_tiroirs)
+from copy import copy
 from datetime import date
 import re
 import math
 
 from . import metier as metier_module
+from . import objets_poses
 from . import temperature as temperatures
 from .erreurs import Erreur
 from .lecture import cle_champ, normaliser
 from .metier import adresse, couleur_palette, nouvel_id, resoudre_tags, tag_connu
 
 TYPES = ("vertical", "tiroirs", "paillasse", "azote", "personnalise")
-GENRES_RACK = ("tiroirs", "etagere", "falcon", "etagere_falcon")
+GENRES_RACK = ("tiroirs", "etagere", "falcon", "etagere_falcon", "pile")
 DISPOSITIONS = ("racks", "ouverte", "vide")
 # Formes 3D possibles (« » : choisie d'après le type et la température).
 ALLURES = ("", "frigo", "congelateur", "etagere", "etagere_murale", "paillasse", "placard", "armoire",
@@ -108,6 +111,52 @@ def _lire_poses(inv, poses, racks, gabarit, i):
                 raise Erreur("USAGE", f"Étage {i} : ancienne place du rack {position} illisible.")
             res[position]["depuis"] = tuple(_compte(x, f"Ancienne place du rack {position}") for x in ancienne)
     return [res[k] for k in sorted(res)]
+
+
+def _forme_tiroir(t, numero, largeur, couches, places, etagere=False, connue=0):
+    """Ce que la description dit d'un tiroir de façade ; une clé absente laisse ce qui existait.
+
+    Renvoie (champs à changer, couches). Une étagère n'a pas de couches : on y empile ce que l'on veut."""
+    forme = {}
+    if "etagere" in t:
+        etagere = metier_module._booleen(t["etagere"] or False, "étagère")
+        forme["disposition"] = "ouverte" if etagere else ""
+    if etagere:
+        couches = 1
+        if places % largeur:
+            raise Erreur("USAGE", f"Étagère {numero} : son nombre de boîtes est sa largeur multipliée par sa profondeur.")
+    if "nom" in t:
+        forme["nom"] = str(t["nom"] or "").strip()
+        if len(forme["nom"]) > 40:
+            raise Erreur("USAGE", "Le nom d'un tiroir fait 40 caractères au plus.")
+    if t.get("hauteur") not in (None, ""):
+        hauteur = _borne(t["hauteur"], 1, HAUTEUR_MAX_TIROIR, f"Hauteur du tiroir {numero}")
+        forme["hauteur_utile"] = 0 if hauteur <= (2 if etagere else couches) and not (etagere and hauteur == 1) \
+            else supports.hauteur_en_cm(hauteur)
+    elif connue and connue < supports.hauteur_en_cm(couches):
+        forme["hauteur_utile"] = 0
+    return forme, couches
+
+
+def _place_apres(p, avant, apres):
+    """Où va la place p d'un tiroir ou d'une étagère dont la forme change ; None si elle n'existe plus."""
+    if not avant["etagere"] and not apres["etagere"]:
+        return p if p <= apres["places"] else None      # l'adresse d'une boîte ne bouge pas dans un tiroir
+    sol_avant, sol_apres = (f["places"] if f["etagere"] else -(-f["places"] // f["couches"]) for f in (avant, apres))
+    couche, reste = divmod(p - 1, sol_avant)
+    rangee, colonne = divmod(reste, avant["largeur"])
+    q = rangee * apres["largeur"] + colonne + 1
+    if colonne >= apres["largeur"] or q > sol_apres or couche >= (apres["hauteur"] if apres["etagere"] else apres["couches"]):
+        return None
+    q += couche * sol_apres
+    return q if apres["etagere"] or q <= apres["places"] else None
+
+
+def _refuser_si_objets(inv, app, numero, quoi):
+    poses = [o.nom for o in inv.objets_poses if o.appareil == app.id and o.plateau == numero]
+    if poses:
+        raise Erreur("NON_VIDE", f"{quoi} porte encore {len(poses)} objet(s) : {', '.join(poses[:5])}"
+                     + ("…" if len(poses) > 5 else "") + ". Déplacez-les d'abord.")
 
 
 def _mesure(v, nom):
@@ -225,7 +274,8 @@ def lire_description(inv, d, pour=None):
                 if numero in nombres:
                     raise Erreur("USAGE", f"Tiroir {numero} présent plusieurs fois dans la façade.")
                 nombres.add(numero)
-        rangees, places_par_numero, prochain = [[] for _ in source], {}, 1
+        rangees, places_par_numero, prochain, formes = [[] for _ in source], {}, 1, {}
+        connus = {t.numero: t for t in inv.tiroirs if pour and t.parent == pour}
         for i in reversed(range(len(source))):
             for t in source[i] or []:
                 indique = t.get("numero")
@@ -238,9 +288,12 @@ def lire_description(inv, d, pour=None):
                 else:
                     numero = int(indique)
                 places = _compte(t.get("places"), f"Boîtes du tiroir {numero}")
-                rangees[i].append((numero,
-                                  _borne(t.get("largeur"), 1, LARGEUR_MAX_TIROIR, f"Largeur du tiroir {numero}"),
-                                  _borne(t.get("couches"), 1, COUCHES_MAX_TIROIR, f"Couches du tiroir {numero}")))
+                largeur = _borne(t.get("largeur"), 1, LARGEUR_MAX_TIROIR, f"Largeur du tiroir {numero}")
+                couches = _borne(t.get("couches"), 1, COUCHES_MAX_TIROIR, f"Couches du tiroir {numero}")
+                ancien = connus.get(numero)
+                formes[numero], couches = _forme_tiroir(t, numero, largeur, couches, places, bool(ancien and ancien.etagere),
+                                                        ancien.hauteur_utile if ancien else 0)
+                rangees[i].append((numero, largeur, couches))
                 places_par_numero[numero] = places
         rangees = [r for r in rangees if r]
         numeros = sorted(places_par_numero)
@@ -251,6 +304,7 @@ def lire_description(inv, d, pour=None):
         res["numeros_tiroirs"] = numeros
         res["facade_tiroirs"] = ecrire_facade(rangees)
         res["colonnes_tiroirs"] = max(len(r) for r in rangees)
+        res["formes_tiroirs"] = formes
         return res
     if type_ == "tiroirs":
         tiroirs = d.get("tiroirs") or []
@@ -340,8 +394,11 @@ def _gabarit_rack_sur_mesure(inv, tiroirs, places, prefere, i, genre=None):
     for g in candidats:
         if g["tiroirs"] == tiroirs and g["places"] == places and (g.get("genre") or "tiroirs") == genre:
             return g
-    base_nom = (f"Rack {tiroirs} drawers × {places} boxes" if inv.langue == "en"
-                else f"Rack {tiroirs} tiroirs × {places} boîtes")
+    if genre == "pile":
+        base_nom = f"{'Free stack' if inv.langue == 'en' else 'Pile libre'} {tiroirs} × {places}"
+    else:
+        base_nom = (f"Rack {tiroirs} drawers × {places} boxes" if inv.langue == "en"
+                    else f"Rack {tiroirs} tiroirs × {places} boîtes")
     nom, n = base_nom, 2
     while any(normaliser(g["nom"]) == normaliser(nom) for g in inv.gabarits_racks.values()):
         nom, n = f"{base_nom} ({n})", n + 1
@@ -394,12 +451,18 @@ def _ids(inv, prefixe, objets):
     return nouvel_id(prefixe, [o.id for o in objets] + list(inv.archives) + list(inv.ids_reserves))
 
 
+def nom_rack(inv, app, g, position):
+    """Nom de départ d'un rack : « Rack 2 », « Canne 2 » dans l'azote, « Pile 2 » pour des boîtes sans rack."""
+    if app.type == "azote":
+        return f"{'Canne' if inv.langue == 'fr' else 'Cane'} {position}"
+    if app.type == "personnalise" and len(app.libelles_niveaux) == 4:
+        return f"{app.libelles_niveaux[1]} {position}"
+    return f"{'Rack' if g.get('genre') != 'pile' else 'Stack' if inv.langue == 'en' else 'Pile'} {position}"
+
+
 def _ajouter_rack(inv, app, etage, position, gabarit, nom=None):
     g = _gabarit_rack(inv, gabarit)
-    nom_defaut = (f"{'Canne' if inv.langue == 'fr' else 'Cane'} {position}" if app.type == "azote" else
-                  f"{app.libelles_niveaux[1]} {position}" if app.type == "personnalise" and len(app.libelles_niveaux) == 4 else
-                  f"Rack {position}")
-    r = Rack(_ids(inv, "RK", inv.racks), nom or nom_defaut, app.id, etage, position, g["id"],
+    r = Rack(_ids(inv, "RK", inv.racks), nom or nom_rack(inv, app, g, position), app.id, etage, position, g["id"],
              couleur=couleur_palette(inv, ordinal=len(inv.racks)))
     inv.racks.append(r)
     for t in range(1, (g["tiroirs"] or 1) + 1):
@@ -431,7 +494,8 @@ def construire(inv, d):
         return app
     if d["type"] == "tiroirs":
         for n, places in _tiroirs_numerotes(d):
-            inv.tiroirs.append(Tiroir(_ids(inv, "TI", inv.tiroirs), app.id, app.id, n, places))
+            inv.tiroirs.append(Tiroir(_ids(inv, "TI", inv.tiroirs), app.id, app.id, n, places,
+                                      **d.get("formes_tiroirs", {}).get(n, {})))
         return app
     for n, e in enumerate(d["etages"], start=1):
         cap = e.get("racks") or e.get("places") or 0
@@ -547,7 +611,14 @@ def _places_plateau(avant, apres):
     return res
 
 
-def redefinir_appareil(inv, ref, description, ranger=False):
+def _fiches(inv, app):
+    """Forme de chaque tiroir d'une façade : {numéro: fiche}."""
+    if app.type != "tiroirs":
+        return {}
+    return {t.numero: fiche_tiroir(t, l, c) for r in rangees_tiroirs(app, inv.tiroirs_de(app.id)) for t, l, c in r}
+
+
+def redefinir_appareil(inv, ref, description, ranger=False, perdues=None):
     """Rouvre l'assistant sur un appareil existant : type, structure, dimensions.
 
     Les objets gardés (même numéro d'étage, même position de rack, même numéro de tiroir, ou ceux que
@@ -555,7 +626,10 @@ def redefinir_appareil(inv, ref, description, ranger=False):
     étage ou un rack déplacé emporte ses boîtes et ses objets. Une boîte qui n'aurait plus de place est
     refusée, sauf avec ranger=True : elle va alors dans la première place libre du même appareil (ordre
     du plan). S'il n'y a pas assez de places, rien ne change.
+
+    perdues : liste qui reçoit les boîtes sans place au lieu d'un refus (aperçu, jamais enregistré).
     """
+    apercu = perdues is not None
     app = trouver_appareil(inv, ref)
     if app.hierarchie_libre:
         return modifier_hierarchie_appareil(inv, ref, description)
@@ -565,6 +639,7 @@ def redefinir_appareil(inv, ref, description, ranger=False):
     anciens_racks = {(r.etage, r.position): r for r in inv.racks if r.appareil == app.id}
     anciens_tiroirs = {(t.parent, t.numero): t for t in inv.tiroirs if t.appareil == app.id}
     suivi = _suivre_pieces(d, anciens_etages, anciens_racks)
+    anciennes_fiches, etageres = _fiches(inv, app), {}
     if d["hierarchie_libre"] and boites:
         raise Erreur("NON_VIDE", f"{app.nom} contient {len(boites)} boîte(s) : videz-le avant de passer "
                      "à une hiérarchie libre.")
@@ -579,11 +654,13 @@ def redefinir_appareil(inv, ref, description, ranger=False):
     def nouvel(prefixe, objets):
         return nouvel_id(prefixe, [o.id for o in objets] + reserves + list(inv.archives) + list(inv.ids_reserves))
 
-    def tiroir(parent, numero, places, ancien_parent=None):
-        ancien = anciens_tiroirs.get((ancien_parent or parent, numero))
+    def tiroir(parent, numero, places, forme=None):
+        ancien = anciens_tiroirs.get((parent, numero))
         t = Tiroir(ancien.id if ancien else nouvel("TI", inv.tiroirs), parent, app.id, numero, places)
-        if ancien:
-            t.tags, t.heriter_tags, t.remarques = ancien.tags, ancien.heriter_tags, ancien.remarques
+        for cle in ("tags", "heriter_tags", "remarques", "nom", "disposition", "hauteur_utile") if ancien else ():
+            setattr(t, cle, getattr(ancien, cle))
+        for cle, valeur in (forme or {}).items():
+            setattr(t, cle, valeur)
         inv.tiroirs.append(t)
 
     noms, _ = resoudre_tags(inv, d.get("tags") or [])
@@ -603,7 +680,7 @@ def redefinir_appareil(inv, ref, description, ranger=False):
         return app
     if d["type"] == "tiroirs":
         for n, places in _tiroirs_numerotes(d):
-            tiroir(app.id, n, places)
+            tiroir(app.id, n, places, d.get("formes_tiroirs", {}).get(n))
     else:
         deplacees = {}   # ancienne place → nouvelle, pour les pièces que l'atelier a suivies
         for n, e in enumerate(d["etages"], start=1):
@@ -625,6 +702,7 @@ def redefinir_appareil(inv, ref, description, ranger=False):
             inv.etages.append(et)
             if ancien and et.disposition == ancien.disposition == "ouverte":
                 deplacees.update(_places_plateau(ancien, et))
+                etageres[ancien.numero] = ancien, et
             if e["disposition"] != "racks":
                 continue
             for pos, gabarit in racks_poses(e):
@@ -637,34 +715,62 @@ def redefinir_appareil(inv, ref, description, ranger=False):
                     r = Rack(vieux.id, vieux.nom, app.id, n, pos, g["id"], tags=vieux.tags,
                              heriter_tags=vieux.heriter_tags, couleur=vieux.couleur, remarques=vieux.remarques)
                 else:
-                    r = Rack(nouvel("RK", inv.racks), f"{'Canne' if inv.langue == 'fr' else 'Cane'} {pos}"
-                             if app.type == "azote" else f"Rack {pos}", app.id, n, pos, g["id"],
+                    r = Rack(nouvel("RK", inv.racks), nom_rack(inv, app, g, pos), app.id, n, pos, g["id"],
                              couleur=couleur_palette(inv, ordinal=len(inv.racks)))
                 inv.racks.append(r)
                 for t in range(1, (g["tiroirs"] or 1) + 1):
                     tiroir(r.id, t, g["places"] or 1)
 
-    existantes = set(metier_module.places_existantes(inv)[app.id])
+    # Places au sol seulement : ce qui est empilé suit son étagère, couche par couche.
+    vide = copy(inv)
+    vide.boites = []
+    au_sol = metier_module.places_existantes(vide, app.id)[app.id]
+    existantes, fiches = set(au_sol), _fiches(inv, app)
+
+    def suite(b):
+        """Nouvelle place d'une boîte, ou None si elle n'en a plus."""
+        cle = b.cle
+        if b.tiroir in anciennes_fiches and b.tiroir in fiches:
+            p = _place_apres(b.place, anciennes_fiches[b.tiroir], fiches[b.tiroir])
+            return p and (None, None, b.tiroir, p)
+        if b.etage in etageres and b.rack is None:
+            avant, apres = etageres[b.etage]
+            couche, p = divmod(b.place - 1, avant.capacite)
+            base = (avant.numero, None, None, p + 1)
+            nouvelle = deplacees.get(base) if suivi else base if p < apres.capacite else None
+            return nouvelle and couche < supports.etagere(app, apres).niveaux and (
+                apres.numero, None, None, couche * apres.capacite + nouvelle[3]) or None
+        cle = deplacees.get(cle) if suivi else cle
+        return cle if cle in existantes else None
+
+    sans_place = []
+    for b in boites:
+        cle = suite(b)
+        if cle:
+            metier_module.positionner_boite(b, app, cle)
+        else:
+            sans_place.append(b)
+    if apercu:
+        perdues.extend(sans_place)
+        return app
+    perdues = sans_place
+    poses = [o for o in inv.objets_poses if o.appareil == app.id]
     if suivi:
-        # Les boîtes et les objets suivent la pièce qui les porte ; les autres sont à ranger.
-        perdues = []
-        for b in boites:
-            cle = deplacees.get(metier_module.cle_place(b))
-            if cle in existantes:
-                metier_module.positionner_boite(b, app, cle)
-            else:
-                perdues.append(b)
         nouveaux = {ancien: n for n, ancien in suivi[0].items() if ancien}
-        for o in (o for o in inv.objets_poses if o.appareil == app.id):
+        for o in poses:
             if o.plateau not in nouveaux:
                 raise Erreur("NON_VIDE", f"« {o.nom} » est posé sur l'étage {o.plateau}, que vous retirez : "
                              "déplacez d'abord les objets de cet étage.")
             o.plateau = nouveaux[o.plateau]
-    else:
-        perdues = [b for b in boites if metier_module.cle_place(b) not in existantes]
+    elif app.type == "tiroirs":
+        for o in poses:
+            if not supports.surface(inv, app.id, o.plateau):
+                raise Erreur("NON_VIDE", f"« {o.nom} » est posé sur l'étagère {o.plateau}, que vous retirez : "
+                             "déplacez d'abord les objets de cette étagère.")
     if perdues and ranger:
-        prises = {metier_module.cle_place(b) for b in boites if b not in perdues}
-        libres = [c for c in metier_module.places_existantes(inv)[app.id] if c not in prises]
+        prises = {b.cle for b in boites if b not in perdues} | {
+            cle for a, cle in objets_poses.places_boites_occupees(inv) if a == app.id}
+        libres = [c for c in au_sol if c not in prises]
         if len(libres) < len(perdues):
             raise Erreur("NON_VIDE", f"{len(perdues)} boîte(s) sont à ranger mais cette structure n'a que "
                          f"{len(libres)} place(s) libre(s). Ajoutez des places, ou déplacez des boîtes "
@@ -729,7 +835,7 @@ def decrire(inv, app):
         d["colonnes_tiroirs"] = app.colonnes_tiroirs
         if app.facade_tiroirs:
             d["facade_tiroirs"] = app.facade_tiroirs
-        d["rangees"] = [[dict(numero=t.numero, places=t.places, largeur=l, couches=c) for t, l, c in r]
+        d["rangees"] = [[fiche_tiroir(t, l, c) for t, l, c in r]
                         for r in rangees_tiroirs(app, inv.tiroirs_de(app.id))]
         return d
     d["etages"] = []
@@ -777,6 +883,8 @@ def dupliquer_appareil(inv, ref, nom):
     """« Un deuxième appareil identique » (§ 6.4.9), vide, sous un autre nom."""
     d = decrire(inv, trouver_appareil(inv, ref))
     d["nom"] = nom
+    if d.get("rangees"):
+        d["rangees_tiroirs"] = [[{**t, "nom": ""} for t in r] for r in d.pop("rangees")]
     return creer_appareil(inv, d)
 
 
@@ -986,6 +1094,7 @@ def remodeler_tiroirs(inv, ref, rangees):
     if app.type != "tiroirs":
         raise Erreur("USAGE", "Seul un frigo à tiroirs se dessine tiroir par tiroir.")
     existants = {t.numero: t for t in inv.tiroirs_de(app.id)}
+    fiches, places_boites = _fiches(inv, app), {}
     vus, ordre, nouvelle_facade = set(), [], []
     for r in rangees or []:
         rangee = []
@@ -998,14 +1107,20 @@ def remodeler_tiroirs(inv, ref, rangees):
                 vus.add(numero)
             objet = existants.get(numero) if numero is not None else None
             places = _compte(t.get("places"), f"Boîtes du tiroir {numero or 'nouveau'}")
-            if objet and places < objet.places:
-                _refuser_si_occupe(inv, _contenu(inv, app.id, lambda b, n=numero: b.tiroir == n and b.place > places),
-                                   f"Le fond du tiroir {numero}")
             largeur = _borne(t.get("largeur"), 1, LARGEUR_MAX_TIROIR,
                              f"Largeur du tiroir {numero or 'nouveau'}")
             couches = _borne(t.get("couches"), 1, COUCHES_MAX_TIROIR,
                              f"Couches du tiroir {numero or 'nouveau'}")
-            ordre.append((numero, objet, places, largeur, couches))
+            forme, couches = _forme_tiroir(t, numero or "nouveau", largeur, couches, places,
+                                           bool(objet and objet.etagere), objet.hauteur_utile if objet else 0)
+            if objet:
+                apres = fiche_tiroir(_reforme(copy(objet), places, forme), largeur, couches)
+                ceux = _contenu(inv, app.id, lambda b, n=numero: b.tiroir == n)
+                places_boites.update({b.id: _place_apres(b.place, fiches[numero], apres) for b in ceux})
+                _refuser_si_occupe(inv, [b for b in ceux if places_boites[b.id] is None], f"Le fond du tiroir {numero}")
+                if not apres["etagere"]:
+                    _refuser_si_objets(inv, app, numero, f"L'étagère {numero}")
+            ordre.append((numero, objet, places, largeur, couches, forme))
             rangee.append(None)
         if rangee:
             nouvelle_facade.append(rangee)
@@ -1014,6 +1129,7 @@ def remodeler_tiroirs(inv, ref, rangees):
     for numero, t in existants.items():
         if numero not in vus:
             _refuser_si_occupe(inv, _contenu(inv, app.id, lambda b, n=numero: b.tiroir == n), f"Le tiroir {numero}")
+            _refuser_si_objets(inv, app, numero, f"L'étagère {numero}")
             inv.tiroirs.remove(t)
 
     restant = len(ordre)
@@ -1023,23 +1139,55 @@ def remodeler_tiroirs(inv, ref, rangees):
         rangee = []
         restant -= len(r)
         for numero in range(restant + 1, restant + len(r) + 1):
-            ancien, objet, places, largeur, couches = ordre[index]
+            ancien, objet, places, largeur, couches, forme = ordre[index]
             index += 1
             if objet:
                 if ancien != numero:
                     numeros_anciens[ancien] = numero
-                objet.numero, objet.places = numero, places
+                objet.numero = numero
+                _reforme(objet, places, forme)
             else:
-                objet = Tiroir(_ids(inv, "TI", inv.tiroirs), app.id, app.id, numero, places)
+                objet = Tiroir(_ids(inv, "TI", inv.tiroirs), app.id, app.id, numero, places, **forme)
                 inv.tiroirs.append(objet)
             rangee.append((numero, largeur, couches))
         reconstruits.append(rangee)
     for boite in inv.boites:
-        if boite.appareil == app.id and boite.tiroir in numeros_anciens:
-            boite.tiroir = numeros_anciens[boite.tiroir]
+        if boite.id in places_boites:
+            boite.tiroir = numeros_anciens.get(boite.tiroir, boite.tiroir)
+            boite.place = places_boites[boite.id]
+    for o in inv.objets_poses:
+        if o.appareil == app.id:
+            o.plateau = numeros_anciens.get(o.plateau, o.plateau)
     app.facade_tiroirs = ecrire_facade(reconstruits)
     app.colonnes_tiroirs = max(len(r) for r in reconstruits)
     return app
+
+
+def _reforme(t, places, forme):
+    t.places = places
+    for cle, valeur in forme.items():
+        setattr(t, cle, valeur)
+    return t
+
+
+def modifier_tiroir(inv, ref, tiroir, nom=None, tags=None, remarques=None, heriter_tags=None):
+    """Nom libre, tags et remarques d'un tiroir ou d'une étagère de congélateur (le numéro reste l'adresse)."""
+    parent, app, _ = _parent_tiroirs(inv, ref)
+    t = inv.tiroir(parent, _compte(tiroir, "Numéro du tiroir"))
+    if not t:
+        raise Erreur("INTROUVABLE", f"Tiroir {tiroir} inconnu.")
+    if nom is not None:
+        nom = str(nom).strip()
+        if len(nom) > 40:
+            raise Erreur("USAGE", "Le nom d'un tiroir fait 40 caractères au plus.")
+        t.nom = nom
+    if tags is not None:
+        t.tags, _ = resoudre_tags(inv, tags)
+    if remarques is not None:
+        t.remarques = str(remarques).strip()
+    if heriter_tags is not None:
+        t.heriter_tags = metier_module._booleen(heriter_tags, "hériter les tags")
+    return t
 
 
 def _borne(v, mini, maxi, nom):
@@ -1113,6 +1261,10 @@ def changer_places(inv, ref, tiroir, places):
     if not t:
         raise Erreur("INTROUVABLE", f"Tiroir {tiroir} inconnu.")
     places = _compte(places, "Places du tiroir")
+    if t.etagere:       # sa largeur ne change pas : ce sont des rangées en plus ou en moins
+        remodeler_tiroirs(inv, app.id, [[dict(f, places=places if f["numero"] == t.numero else f["places"]) for f in r]
+                                        for r in decrire(inv, app)["rangees"]])
+        return t
     if places < t.places:
         _refuser_si_occupe(inv, _contenu(inv, app.id, lambda b: filtre(b, t.numero) and b.place > places),
                            f"Le fond du tiroir {t.numero}")
@@ -1154,6 +1306,18 @@ def _remplacer_tag(inv, ancien, nouveau):
         if ancien in o.tags:
             o.tags = [nouveau if x == ancien else x for x in o.tags]
             o.tags = list(dict.fromkeys(o.tags))
+
+
+def ajouter_tag(inv, nom, categorie=None, couleur=None, synonymes=None, description=None):
+    """Prépare un tag avant de le poser : une personne qui arrive, un projet qui commence."""
+    nom = str(nom or "").strip()
+    if not nom or "," in nom:
+        raise Erreur("USAGE", "Donnez un nom au tag, sans virgule.")
+    connu = tag_connu(inv, nom)
+    if connu:
+        raise Erreur("USAGE", f"« {connu.nom} » existe déjà.")
+    resoudre_tags(inv, [nom])
+    return modifier_tag(inv, nom, categorie=categorie, couleur=couleur, synonymes=synonymes, description=description)
 
 
 def modifier_tag(inv, nom, nouveau_nom=None, categorie=None, couleur=None, synonymes=None,

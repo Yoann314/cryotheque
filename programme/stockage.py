@@ -12,13 +12,14 @@ import time
 import unicodedata
 import uuid
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 from modeles.generateur.ecriture import ENTETE_JOURNAL
 from modeles.generateur.texte_securise import lire_csv, proteger_csv
 
 from .erreurs import Erreur
-from .fichiers import nom_portable, octets_sains
+from .fichiers import ensemble, lire_octets, nom_portable, octets_sains, retenir_octets
 from .lecture import empreinte, empreinte_fichier
 
 NOM_VERROU = "Cryotheque.verrou"
@@ -52,16 +53,17 @@ def remplacer(source, cible):
 
 def marques_excel(chemins):
     """Fichiers témoins montrant qu'un classeur est ouvert dans un tableur."""
-    temoins, trouvees = {}, set()
+    def temoins(dossier):
+        try:
+            noms = os.listdir(dossier)
+        except OSError:
+            return set()
+        return {unicodedata.normalize("NFC", n) for n in noms if n.startswith(("~$", ".~lock."))}
+    dossiers = list({c.parent for c in chemins.values()})
+    par_dossier, trouvees = dict(zip(dossiers, ensemble(temoins, dossiers))), set()
     for chemin in chemins.values():
-        if chemin.parent not in temoins:
-            try:
-                noms = os.listdir(chemin.parent)
-            except OSError:
-                noms = ()
-            temoins[chemin.parent] = {unicodedata.normalize("NFC", n) for n in noms if n.startswith(("~$", ".~lock."))}
         nom = unicodedata.normalize("NFC", chemin.name)
-        trouvees |= {f"~${nom}", f"~${nom[2:]}", f".~lock.{nom}#"} & temoins[chemin.parent]
+        trouvees |= {f"~${nom}", f"~${nom[2:]}", f".~lock.{nom}#"} & par_dossier[chemin.parent]
     return sorted(trouvees)
 
 
@@ -88,12 +90,12 @@ def exiger_excel_ferme(chemins):
 # --- Verrou ---------------------------------------------------------------------
 
 def lire_verrou(dossier):
-    chemin = Path(dossier) / NOM_VERROU
-    if not chemin.exists():
-        return None
     try:
-        v = json.loads(chemin.read_text(encoding="utf-8"))
-        v["age_minutes"] = int((datetime.now().timestamp() - chemin.stat().st_mtime) // 60)
+        with open(Path(dossier) / NOM_VERROU, encoding="utf-8") as f:
+            v = json.loads(f.read())
+            v["age_minutes"] = int((datetime.now().timestamp() - os.fstat(f.fileno()).st_mtime) // 60)
+    except FileNotFoundError:
+        return None
     except (ValueError, OSError):
         v = dict(auteur="inconnu", poste="inconnu", heure="?", session="", age_minutes=0)
     return v
@@ -183,22 +185,13 @@ class Verrou:
 
 # --- Journal --------------------------------------------------------------------
 
-def lire_journal(dossier):
-    historique = Path(dossier) / "historique"
-    chemins = [historique / "journal.csv"]
-    operations = historique / "journal-operations"
-    if operations.is_symlink():
-        raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")
-    if operations.exists():
-        fichiers = [p for p in operations.iterdir() if NOM_JOURNAL_OPERATION.fullmatch(p.name)]
-        if any(p.is_symlink() for p in fichiers):
-            raise Erreur("FICHIERS_INVALIDES", "Un journal d'opération est un lien symbolique.")
-        chemins.extend(sorted(fichiers))
-    lignes = []
-    for chemin in chemins:
-        if chemin.exists():
-            with open(chemin, encoding="utf-8-sig", newline="") as f:
-                lignes.extend({k: lire_csv(v) for k, v in ligne.items()} for ligne in csv.DictReader(f, delimiter=";"))
+_journaux = {}          # fichier → (repère ou None, lignes) ; un fichier d'opération, une fois écrit, ne change plus
+JOURNAL_REGROUPE = 150  # au-delà, les fichiers d'opération sont réunis dans journal.csv
+
+
+def _lire_journal_csv(contenu):
+    lignes = [{k: lire_csv(v) for k, v in ligne.items()}
+              for ligne in csv.DictReader(io.StringIO(contenu.decode("utf-8-sig"), newline=""), delimiter=";")]
     for ligne in lignes:
         # Le nom enregistré désigne l’auteur déclaré de l’opération de synchronisation.
         excel = ligne.get("origine") == "Excel"
@@ -212,52 +205,129 @@ def lire_journal(dossier):
     return lignes
 
 
-def ajouter_journal(dossier, lignes):
-    """Publie un fichier par opération sous le verrou de publication. Les reprises sont idempotentes."""
+def _operations_ecrites(dossier):
+    """Noms des journaux d'opération, du plus ancien au plus récent."""
+    operations = Path(dossier) / "historique" / "journal-operations"
+    if operations.is_symlink():
+        raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")
+    try:
+        with os.scandir(operations) as entrees:
+            trouvees = [e for e in entrees if NOM_JOURNAL_OPERATION.fullmatch(e.name)]
+            if any(e.is_symlink() for e in trouvees):
+                raise Erreur("FICHIERS_INVALIDES", "Un journal d'opération est un lien symbolique.")
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return sorted(e.name for e in trouvees)
+
+
+def _ancien_journal(dossier):
+    chemin = Path(dossier) / "historique" / "journal.csv"
+    try:
+        marque, contenu = lire_octets(chemin)
+    except FileNotFoundError:
+        return []
+    connu = _journaux.get(str(chemin))
+    if not connu or connu[0] != marque:
+        connu = _journaux[str(chemin)] = (marque, _lire_journal_csv(contenu))
+    return connu[1]
+
+
+def lire_journal(dossier):
+    operations = Path(dossier) / "historique" / "journal-operations"
+    for essai in range(3):
+        chemins = [operations / nom for nom in _operations_ecrites(dossier)]
+        inconnus = [c for c in chemins if str(c) not in _journaux]
+        try:
+            for chemin, contenu in zip(inconnus, ensemble(Path.read_bytes, inconnus)):
+                _journaux[str(chemin)] = (None, _lire_journal_csv(contenu))
+            break
+        except FileNotFoundError:       # un autre poste vient de réunir ces fichiers dans journal.csv
+            if essai == 2:
+                raise
+    lignes = [dict(l) for l in _ancien_journal(dossier)]
+    # Une réunion interrompue laisse des lignes aux deux endroits : elles ne comptent qu'une fois.
+    deja = {(l.get("operation"), l.get("effet")) for l in lignes}
+    for chemin in chemins:
+        lignes.extend(dict(l) for l in _journaux[str(chemin)][1] if (l.get("operation"), l.get("effet")) not in deja)
+    return lignes
+
+
+def ajouter_journal(dossier, lignes, nouvelle=False):
+    """Publie un fichier par opération sous le verrou de publication. Les reprises sont idempotentes.
+    nouvelle : ces opérations viennent d'être créées, inutile de chercher si elles sont déjà écrites."""
     groupes = {}
     for ligne in lignes:
         groupes.setdefault(ligne["operation"], []).append(ligne)
     if not groupes:
         return
     operations = Path(dossier) / "historique" / "journal-operations"
-    if operations.is_symlink():
-        raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")
-    operations.mkdir(parents=True, exist_ok=True)
-    ancien = Path(dossier) / "historique" / "journal.csv"
-    deja = set()
-    if ancien.exists():
-        with ancien.open(encoding="utf-8-sig", newline="") as f:
-            deja = {(l.get("operation"), str(l.get("effet"))) for l in csv.DictReader(f, delimiter=";")}
-    dernier = max((int(p.name[:20]) for p in operations.iterdir()
-                   if NOM_JOURNAL_OPERATION.fullmatch(p.name)), default=0)
+    noms = _operations_ecrites(dossier)
+    deja = set() if nouvelle else {(l.get("operation"), str(l.get("effet"))) for l in _ancien_journal(dossier)}
+    dernier = max((int(n[:20]) for n in noms), default=0)
     for operation, effets in groupes.items():
         effets = [l for l in effets if (operation, str(l["effet"])) not in deja]
         if not effets:
             continue
         empreinte_operation = hashlib.sha256(str(operation).encode("utf-8")).hexdigest()
-        existants = list(operations.glob(f"*-{empreinte_operation}.csv"))
+        existants = [operations / n for n in noms if n.endswith(f"-{empreinte_operation}.csv")]
         if len(existants) > 1:
             raise Erreur("REPRISE_REQUISE", "Plusieurs journaux portent la même opération.")
         dernier = max(time.time_ns(), dernier + 1)
         chemin = existants[0] if existants else operations / f"{dernier:020d}-{empreinte_operation}.csv"
-        if chemin.is_symlink():
-            raise Erreur("FICHIERS_INVALIDES", "Un journal d'opération est un lien symbolique.")
         tampon = io.StringIO(newline="")
         w = csv.writer(tampon, delimiter=";")
         w.writerow(ENTETE_JOURNAL)
         for ligne in effets:
             w.writerow([proteger_csv(ligne.get(k, "")) for k in ENTETE_JOURNAL])
         contenu = tampon.getvalue().encode("utf-8-sig")
-        if chemin.exists():
+        if existants:
             if chemin.read_bytes() != contenu:
                 raise Erreur("REPRISE_REQUISE", "Le journal de cette opération existe avec un contenu différent.")
             continue
         temporaire = operations / (uuid.uuid4().hex + ".tmp")
         try:
-            _ecrire_sur(temporaire, contenu)
+            _ecrire_dans(temporaire, contenu)
             remplacer(temporaire, chemin)
-        finally:
+        except BaseException:
             temporaire.unlink(missing_ok=True)
+            raise
+        _journaux[str(chemin)] = (None, _lire_journal_csv(contenu))
+
+
+def regrouper_journal(dossier):
+    """Réunit les fichiers d'opération dans journal.csv : sans cela, une équipe active en ouvrirait des milliers."""
+    noms = _operations_ecrites(dossier)
+    if len(noms) <= JOURNAL_REGROUPE:
+        return False
+    historique = Path(dossier) / "historique"
+    chemins, cible = [historique / "journal-operations" / n for n in noms], historique / "journal.csv"
+
+    def brut(chemin):
+        return list(csv.reader(io.StringIO(chemin.read_bytes().decode("utf-8-sig"), newline=""), delimiter=";"))
+    entete, lignes = ENTETE_JOURNAL, []
+    try:
+        entete, *lignes = brut(cible)
+    except (FileNotFoundError, ValueError):
+        pass
+    deja = {(l.get("operation"), l.get("effet")) for l in _ancien_journal(dossier)}
+    for lues in ensemble(brut, chemins):
+        for ligne in lues[1:]:
+            d = dict(zip(lues[0], ligne))
+            if (lire_csv(d.get("operation")), lire_csv(d.get("effet"))) not in deja:
+                lignes.append([d.get(k, "") for k in entete])
+    tampon = io.StringIO(newline="")
+    csv.writer(tampon, delimiter=";").writerows([entete, *lignes])
+    contenu = tampon.getvalue().encode("utf-8-sig")
+    temporaire = historique / (uuid.uuid4().hex + ".tmp")
+    try:
+        _ecrire_sur(temporaire, contenu)
+        remplacer(temporaire, cible)
+    finally:
+        temporaire.unlink(missing_ok=True)
+    ensemble(lambda c: insister(lambda: c.unlink(missing_ok=True)), chemins)
+    for chemin in chemins:
+        _journaux.pop(str(chemin), None)
+    return True
 
 
 # --- Publication -------------------------------------------------------------------
@@ -267,11 +337,22 @@ def _ecrire_sur(chemin, donnees):
         f.write(donnees)
         f.flush()
         os.fsync(f.fileno())
+        if os.fstat(f.fileno()).st_size != len(donnees):
+            raise OSError(f"{Path(chemin).name} n'a pas été écrit en entier.")
+
+
+def _ecrire_dans(chemin, donnees):
+    """Comme _ecrire_sur, en créant le dossier s'il manque : le demander d'abord coûterait un aller-retour à chaque fois."""
+    try:
+        _ecrire_sur(chemin, donnees)
+    except FileNotFoundError:
+        Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+        _ecrire_sur(chemin, donnees)
 
 
 def _remplacer_texte(chemin, texte):
     temp = chemin.with_name(chemin.name + ".tmp")
-    _ecrire_sur(temp, texte.encode("utf-8"))
+    _ecrire_dans(temp, texte.encode("utf-8"))
     remplacer(temp, chemin)
 
 
@@ -284,11 +365,11 @@ def lire_operation_client(dossier, identifiant):
     if (not isinstance(identifiant, str) or not 1 <= len(identifiant) <= 80
             or not all(c.isalnum() or c in "-_" for c in identifiant)):
         return None
-    chemin = Path(dossier) / "historique" / "operations-client" / f"{identifiant}.json"
-    if not chemin.exists():
-        return None
     try:
-        resultat = json.loads(chemin.read_text(encoding="utf-8"))
+        resultat = json.loads((Path(dossier) / "historique" / "operations-client" / f"{identifiant}.json")
+                              .read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
     except (OSError, ValueError) as e:
         raise Erreur("FICHIERS_INVALIDES", "Le reçu d'une écriture différée est illisible.") from e
     if not isinstance(resultat, dict) or not isinstance(resultat.get("operation"), str):
@@ -306,7 +387,6 @@ def _noter_operation_client(dossier, manifeste):
             or not all(c.isalnum() or c in "-_" for c in identifiant)):
         raise Erreur("FICHIERS_INVALIDES", "L'identifiant de reprise d'une écriture est invalide.")
     dossier_recus = Path(dossier) / "historique" / "operations-client"
-    dossier_recus.mkdir(parents=True, exist_ok=True)
     reçu = dict(operation=operation)
     _remplacer_texte(dossier_recus / f"{identifiant}.json",
                      json.dumps(reçu, ensure_ascii=False, indent=1))
@@ -334,6 +414,9 @@ def _date_dossier_sauvegarde(dossier):
         return None
 
 
+ROTATION_PAR_FOIS = 40      # le reste partira aux enregistrements suivants : aucun ne doit devenir interminable
+
+
 def _rotation_sauvegardes(historique, parametres):
     """Garde chaque sauvegarde récente, puis une par semaine et par mois."""
     racine = historique / "sauvegardes"
@@ -344,13 +427,12 @@ def _rotation_sauvegardes(historique, parametres):
     maintenant = datetime.now()
     limite_journaliere = maintenant - timedelta(days=jours)
     limite_hebdomadaire = limite_journaliere - timedelta(weeks=semaines)
-    sauvegardes = []
-    for dossier in racine.iterdir():
-        if dossier.is_symlink() or not dossier.is_dir():
-            continue
-        date_sauvegarde = _date_dossier_sauvegarde(dossier)
-        if date_sauvegarde is not None:
-            sauvegardes.append((date_sauvegarde, dossier))
+    # Le nom porte la date : interroger chaque dossier prendrait, sur un serveur, un peu plus de temps chaque jour.
+    datees = [(_date_dossier_sauvegarde(racine / nom), racine / nom) for nom in os.listdir(racine)]
+    datees = [(quand, dossier) for quand, dossier in datees if quand is not None]
+    if all(quand >= limite_journaliere for quand, _dossier in datees):
+        return []
+    sauvegardes = [(quand, dossier) for quand, dossier in datees if not dossier.is_symlink() and dossier.is_dir()]
 
     garder = {dossier.name for date_sauvegarde, dossier in sauvegardes
               if date_sauvegarde >= limite_journaliere}
@@ -369,7 +451,7 @@ def _rotation_sauvegardes(historique, parametres):
                 par_mois[cle] = (date_sauvegarde, dossier)
     garder.update(dossier.name for _, dossier in par_semaine.values())
     garder.update(dossier.name for _, dossier in par_mois.values())
-    a_supprimer = [dossier for _, dossier in sauvegardes if dossier.name not in garder]
+    a_supprimer = sorted(dossier for _, dossier in sauvegardes if dossier.name not in garder)[:ROTATION_PAR_FOIS]
     if not a_supprimer:
         return []
 
@@ -417,13 +499,16 @@ def _rotation_sauvegardes(historique, parametres):
 def exiger_aucune_transaction(dossier, patience=5):
     """Attend la fin d'un enregistrement en cours ; refuse s'il a été interrompu."""
     limite = time.monotonic() + patience
-    while _manifeste(dossier).exists() and time.monotonic() < limite:
+    while en_cours := _manifeste(dossier).exists():
+        if time.monotonic() >= limite:
+            break
         # Un verrou récent : quelqu'un enregistre en ce moment même. Sans lui, c'est une panne.
         verrou = lire_verrou(dossier)
         if not verrou or verrou_abandonne(verrou, 1):
+            en_cours = _manifeste(dossier).exists()     # il a pu finir entre les deux questions
             break
         time.sleep(0.05)
-    if _manifeste(dossier).exists():
+    if en_cours:
         raise Erreur("REPRISE_REQUISE", "Un enregistrement précédent a été interrompu. "
                      "Rouvrez Cryothèque pour l'achever.")
 
@@ -436,10 +521,11 @@ def _relatif(chemin, dossier):
 
 
 def _chemin_permis(relatif):
-    """« Nom.xlsx » ou « pièce/Nom.xlsx », dans le dossier du logiciel ou dans son parent : rien d'autre."""
+    """« Nom.xlsx » ou « pièce/Nom.xlsx », dans le dossier de l'inventaire ou dans celui de l'équipe : rien d'autre."""
     morceaux = relatif.split("/")
-    if morceaux[0] == "..":
-        morceaux = morceaux[1:]
+    for _ in range(3):          # …/Cryothèque (logiciel)/logiciel/inventaire
+        if morceaux[0] == "..":
+            morceaux = morceaux[1:]
     return (1 <= len(morceaux) <= 2 and morceaux[-1].endswith(".xlsx") and "\\" not in relatif
             and all(m not in ("", ".", "..") for m in morceaux))
 
@@ -459,36 +545,31 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
     for role, (chemin, _octets) in nouveaux.items():
         if lot.empreintes.get(role) and role not in anciens:
             anciens[role] = lot.chemins[role]
-    exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}})
-    sauvegarde.mkdir(parents=True)
-    temporaires.mkdir(parents=True)
 
     # La sauvegarde garde la version précédente de chaque classeur touché ; son manifeste dit où sont les autres.
-    gardes = {}
-    for role, chemin in lot.chemins.items():
+    gardes, a_ecrire = {}, []       # [(fichier, contenu)]
+    for role in lot.chemins:
         nom, octets = nom_portable(lot, role), octets_sains(lot, role)
         ici = role in anciens or role in lot.ecarts
         if octets is None:
             continue
         gardes[role] = dict(chemin=nom, empreinte=empreinte(octets), ici=ici)
         if ici:
-            (sauvegarde / nom).parent.mkdir(exist_ok=True)
-            _ecrire_sur(sauvegarde / nom, octets)
-            if empreinte_fichier(sauvegarde / nom) != gardes[role]["empreinte"]:
-                raise Erreur("ERREUR", f"La sauvegarde de {chemin.name} est incorrecte. Rien n'a été modifié.")
+            a_ecrire.append((sauvegarde / nom, octets))
             if role in lot.ecarts and lot.octets.get(role):      # tel qu'il a été trouvé, pour qui voudrait y regarder
-                _ecrire_sur(sauvegarde / f"{nom[:-5]} (abîmé).xlsx", lot.octets[role])
-    ref_actuelle = historique / "reference.json"
-    if ref_actuelle.exists():
-        shutil.copy2(ref_actuelle, sauvegarde / "reference.json")
+                a_ecrire.append((sauvegarde / f"{nom[:-5]} (abîmé).xlsx", lot.octets[role]))
+    if lot.octets_reference is not None:
+        a_ecrire.append((sauvegarde / "reference.json", lot.octets_reference))
     if not lot.ancien:
-        _remplacer_texte(sauvegarde / MANIFESTE_SAUVEGARDE, json.dumps(
-            dict(format=1, inventaire=lot.inv.id, fichiers=gardes), ensure_ascii=False, indent=1))
+        a_ecrire.append((sauvegarde / MANIFESTE_SAUVEGARDE, json.dumps(
+            dict(format=1, inventaire=lot.inv.id, fichiers=gardes), ensure_ascii=False, indent=1).encode("utf-8")))
 
     fichiers = {}
     for role, (chemin, octets) in nouveaux.items():
         temp = role.replace(":", "-") + ".xlsx"
-        _ecrire_sur(temporaires / temp, octets)
+        a_ecrire.append((temporaires / temp, octets))
+        if role not in ("plans", "details"):
+            a_ecrire.append((_copie_preparee(historique, role, operation), octets))
         remplace = role not in retraits and lot.empreintes.get(role)
         fichiers[role] = dict(nom=chemin.name, chemin=_relatif(chemin, dossier), temp=temp,
                               avant=lot.empreintes[role] if remplace else None, apres=empreinte(octets))
@@ -498,75 +579,135 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
                                                avant=lot.empreintes[role], apres=None)
 
     # Dernier contrôle avant de toucher aux originaux.
-    verrou.verifier()
-    exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}})
-    for f in fichiers.values():
+    def inchange(f):
         if empreinte_fichier(dossier / f["chemin"]) != f["avant"]:
             raise Erreur("SOURCE_MODIFIEE", f"{f['nom']} a été modifié pendant l'opération. "
                          "Rien n'a été écrit : relancez la commande.")
-
     manifeste = dict(operation=operation, fichiers=fichiers, reference=reference, journal=journal,
                      sauvegarde=sauvegarde.name)
-    _remplacer_texte(_manifeste(dossier), json.dumps(manifeste, ensure_ascii=False))
-    _terminer(dossier, manifeste)
     try:
-        avertissements = _rotation_sauvegardes(historique, lot.parametres)
+        ensemble(lambda d: d.mkdir(parents=True), [sauvegarde, temporaires])
+        ensemble(lambda d: d.mkdir(exist_ok=True), {f.parent for f, _o in a_ecrire} - {sauvegarde, temporaires})
+        ensemble(lambda x: _ecrire_sur(*x), a_ecrire)
+        ensemble(lambda verification: verification(), [
+            verrou.verifier,
+            lambda: exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}}),
+            *(lambda f=f: inchange(f) for f in fichiers.values())])
+        _remplacer_texte(_manifeste(dossier), json.dumps(manifeste, ensure_ascii=False))
+    except BaseException:       # rien n'a été touché : ce qui était préparé ne sert plus
+        if not _manifeste(dossier).exists():
+            for prepare in (temporaires, sauvegarde):
+                shutil.rmtree(prepare, ignore_errors=True)
+            for fichier, _o in a_ecrire:
+                if fichier.parent.name == "copies":
+                    try:
+                        fichier.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+        raise
+    _terminer(dossier, manifeste, nouvelle=True)
+    ensemble(lambda x: retenir_octets(*x), nouveaux.values())   # relus aussitôt après : ce sont ceux qu'on vient d'écrire
+    try:
+        avertissements = _entretenir_historique(dossier, lot.parametres)
     except OSError:
         avertissements = ["Rotation des sauvegardes impossible ; les fichiers précédents ont été conservés."]
     return sauvegarde, avertissements
 
 
-def _terminer(dossier, manifeste):
-    """Achève une publication décrite par son manifeste (rejouable sans effet de bord)."""
-    historique = dossier / "historique"
-    temporaires = historique / "temporaire" / manifeste["operation"]
-    poses, effaces = [], []
-    for role, f in manifeste["fichiers"].items():
+@lru_cache(maxsize=16)
+def absolu(dossier):
+    """Chemin sans lien symbolique, cherché une fois : chaque dossier du chemin serait redemandé au serveur."""
+    return Path(dossier).resolve()
+
+
+ENTRETIEN = 6 * 3600        # s entre deux passages, tant que l'application reste ouverte
+_entretenus = {}
+
+
+def _entretenir_historique(dossier, parametres):
+    """Rotation des sauvegardes et réunion du journal : une fois par séance, puis de temps en temps."""
+    cle, maintenant = str(absolu(dossier)), time.monotonic()
+    if maintenant - _entretenus.get(cle, -ENTRETIEN) < ENTRETIEN:
+        return []
+    avertissements = _rotation_sauvegardes(Path(dossier) / "historique", parametres)
+    regrouper_journal(dossier)
+    _entretenus[cle] = maintenant
+    return avertissements
+
+
+def _copie_preparee(historique, role, operation):
+    """Future copie de contrôle : écrite avec le reste, elle n'a plus qu'à changer de nom."""
+    return historique / "copies" / f"{role.replace(':', '-')}.{operation}.tmp"
+
+
+def _terminer(dossier, manifeste, nouvelle=False):
+    """Achève une publication décrite par son manifeste (rejouable sans effet de bord).
+
+    nouvelle : elle vient d'être préparée et contrôlée par ce programme ; sinon c'est une reprise après une panne,
+    et chaque fichier est relu pour savoir où elle s'est arrêtée."""
+    historique, operation = dossier / "historique", manifeste["operation"]
+    temporaires = historique / "temporaire" / operation
+
+    def examiner(element):
+        role, f = element
         relatif = f.get("chemin") or f["nom"]
         if not _chemin_permis(relatif) or relatif.split("/")[-1] != f["nom"]:
             raise Erreur("REPRISE_REQUISE", f"Chemin inattendu pour {f['nom']} dans l'enregistrement interrompu.")
         final, temp = dossier / relatif, temporaires / Path(f.get("temp") or f["nom"]).name
-        actuelle = empreinte_fichier(final)
-        if f["apres"] is not None:
-            poses.append((role, temp, final, f["apres"], actuelle == f["apres"]))
-        if actuelle == f["apres"]:
-            continue
-        if actuelle == f["avant"] and (f["apres"] is None or empreinte_fichier(temp) == f["apres"]):
-            if f["apres"] is None:
-                effaces.append(final)
-            continue
-        raise Erreur("REPRISE_REQUISE", f"{f['nom']} ne correspond ni à l'ancienne ni à la nouvelle version. "
-                     "Rien n'est écrasé. Les originaux sont dans "
-                     f"historique/sauvegardes/{manifeste['sauvegarde']}.")
-    # Copie de contrôle d'abord : quoi qu'il arrive ensuite à un classeur, le logiciel sait le refaire.
-    copies = historique / "copies"
-    for role, temp, final, apres, deja in poses:
-        if role in ("plans", "details"):
-            continue
-        copies.mkdir(exist_ok=True)
-        cible = copies / (role.replace(":", "-") + ".xlsx")
-        if empreinte_fichier(cible) != apres:
-            provisoire = cible.with_name(cible.name + ".tmp")
-            shutil.copyfile(final if deja else temp, provisoire)
-            remplacer(provisoire, cible)
+        actuelle = f["avant"] if nouvelle else empreinte_fichier(final)
+        if actuelle != f["apres"] and (actuelle != f["avant"] or (
+                f["apres"] is not None and not nouvelle and empreinte_fichier(temp) != f["apres"])):
+            raise Erreur("REPRISE_REQUISE", f"{f['nom']} ne correspond ni à l'ancienne ni à la nouvelle version. "
+                         "Rien n'est écrasé. Les originaux sont dans "
+                         f"historique/sauvegardes/{manifeste['sauvegarde']}.")
+        return role, f, temp, final, actuelle == f["apres"]
+    examines = ensemble(examiner, manifeste["fichiers"].items())
+    poses = [x for x in examines if x[1]["apres"] is not None]
+    effaces = [final for _role, f, _temp, final, deja in examines if f["apres"] is None and not deja]
+
+    # Copies de contrôle : quoi qu'il arrive ensuite à un classeur, le logiciel sait le refaire. Elles se posent en
+    # même temps que les classeurs : interrompu ici, le manifeste fait tout reprendre au démarrage suivant.
+    def garder_copie(element):
+        role, f, temp, final, deja = element
+        cible, preparee = historique / "copies" / (role.replace(":", "-") + ".xlsx"), _copie_preparee(historique, role, operation)
+        if not nouvelle:
+            if empreinte_fichier(cible) == f["apres"]:
+                preparee.unlink(missing_ok=True)
+                return
+            if empreinte_fichier(preparee) != f["apres"]:
+                cible.parent.mkdir(exist_ok=True)
+                shutil.copyfile(final if deja else temp, preparee)
+        remplacer(preparee, cible)
+
     # Détails en dernier : son registre décrit tous les autres.
-    for role, temp, final, _apres, deja in sorted(poses, key=lambda x: x[0] == "details"):
+    def poser(element):
+        _role, f, temp, final, deja = element
         if not deja:
-            final.parent.mkdir(exist_ok=True)
+            if f["avant"] is None:
+                final.parent.mkdir(exist_ok=True)
             remplacer(temp, final)
-    for final in effaces:
-        insister(lambda final=final: final.unlink(missing_ok=True))
-        if final.parent.resolve() not in (dossier.resolve(), dossier.resolve().parent):
+    ensemble(lambda geste: geste[0](geste[1]),
+             [(garder_copie, x) for x in poses if x[0] not in ("plans", "details")] + [(poser, x) for x in poses if x[0] != "details"])
+    ensemble(poser, [x for x in poses if x[0] == "details"])
+
+    reference = json.dumps(manifeste["reference"], ensure_ascii=False, indent=1)
+    ensemble(lambda geste: geste(), [
+        *(lambda final=final: insister(lambda: final.unlink(missing_ok=True)) for final in effaces),
+        lambda: ajouter_journal(dossier, manifeste["journal"], nouvelle),
+        lambda: _remplacer_texte(historique / "reference.json", reference),
+        lambda: _noter_operation_client(dossier, manifeste)])
+    retenir_octets(historique / "reference.json", reference.encode("utf-8"))
+    insister(_manifeste(dossier).unlink)
+    for piece in {final.parent for final in effaces}:
+        if piece.resolve() not in (dossier.resolve(), *dossier.resolve().parents):
             try:
-                final.parent.rmdir()        # pièce vidée : son dossier part, sauf s'il contient autre chose
+                piece.rmdir()        # pièce vidée : son dossier part, sauf s'il contient autre chose
             except OSError:
                 pass
-    ajouter_journal(dossier, manifeste["journal"])
-    _remplacer_texte(historique / "reference.json",
-                     json.dumps(manifeste["reference"], ensure_ascii=False, indent=1))
-    _noter_operation_client(dossier, manifeste)
-    insister(_manifeste(dossier).unlink)
-    shutil.rmtree(temporaires, ignore_errors=True)
+    try:
+        temporaires.rmdir()
+    except OSError:
+        shutil.rmtree(temporaires, ignore_errors=True)
 
 
 def lire_manifeste(sauvegarde):
@@ -618,7 +759,8 @@ def _mettre_a_l_abri(dossier, a_supprimer):
     """Avant d'effacer des sauvegardes, rend à celles qui restent les classeurs qu'elles seules gardaient encore."""
     partantes = {d.name for d in a_supprimer}
     for d in reversed(_sauvegardes_datees(dossier / "historique")):
-        if d.name in partantes:
+        # Une sauvegarde ne compte que sur des plus récentes qu'elle : les classeurs y sont gardés quand on les remplace.
+        if d.name in partantes or d.name > max(partantes):
             continue
         fichiers, change = lire_manifeste(d) or {}, False
         for role, f in fichiers.items():

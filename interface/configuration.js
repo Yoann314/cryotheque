@@ -1,13 +1,9 @@
 "use strict";
-/* Écran Configuration (J4) : appareils et leur structure, assistant « Décris ton appareil »
- * avec aperçu 3D en direct, tags et catégories, types d'échantillons et champs, gabarits.
+/* Outils de l'écran Configuration : enregistrement automatique des fiches, racks, appareils à
+ * contenants emboîtés, échange de gabarits. La page elle-même est dans reglages.js.
  * Partage les outils d'app.js (h, $, etat, ui, agir, confirmer, message, champ, formulaire).
  */
 
-const ONGLETS_CONFIG = [
-  ["appareils", "Appareils"], ["tags", "Tags"], ["types", "Types d'échantillons"], ["modeles", "Modèles de colonnes"], ["gabarits", "Gabarits"],
-  ["glossaire", "Glossaire"], ["palettes", "Palettes"], ["positions", "Positions"],
-];
 const TEMPERATURES = ["-80 °C", "-20 °C", "+4 °C", "ambiante", "-150 °C", "-196 °C (azote)"];
 const GENRES_CHAMP = [
   ["texte", "texte court"], ["texte_long", "texte long"], ["nombre", "nombre"], ["date", "date"],
@@ -61,7 +57,6 @@ function formulaireAuto(cle, envoyer, ...contenu) {
 const detailsMemorise = (cle, ...contenu) => h("details", { open: ui.rubriquesOuvertes.has(cle) || null,
   ontoggle: (e) => memoriserRubrique(cle, e.currentTarget.open) }, ...contenu);
 let echangeGabarits = null;
-let editionGabaritBoite = null;
 
 function ouvrirConfiguration(onglet = "appareils") {
   fermerFiche();
@@ -79,67 +74,6 @@ function ouvrirConfiguration(onglet = "appareils") {
 
 function editerAppareil(a) {
   ouvrirNouvelAppareil(a);
-}
-
-function dessinerConfiguration() {
-  $("vue").className = "";
-  if (PAGES_A_PART.includes(ui.config)) {
-    $("vue").replaceChildren({ sauvegarde: configSauvegarde, labguru: configLabguru, telephones: configTelephones, miseajour: configMiseAJour, etiquettes: CryoEtiquettes.page }[ui.config]());
-    return;
-  }
-  const corps = {
-    appareils: configAppareils, tags: configTags, types: configTypes, gabarits: configGabarits,
-    modeles: () => h("div", { class: "bloc" },
-      h("button", { onclick: () => ouvrirModelesTubes() }, traduire("Gérer les modèles")),
-      h("button", { onclick: () => ouvrirBibliothequeVariables() }, traduire("Bibliothèque de variables"))),
-    glossaire: configGlossaire, palettes: configPalettes, positions: configPositions,
-  }[ui.config]();
-  $("vue").replaceChildren(
-    h("div", { class: "onglets", role: "tablist" }, ONGLETS_CONFIG.map(([cle, nom]) =>
-      h("button", { role: "tab", "aria-selected": String(ui.config === cle),
-                    onclick: () => { ui.config = cle; ui.configAppareil = null; dessiner(); } }, nom))),
-    corps);
-}
-
-function configPalettes() {
-  const palettes = cfg().palettes || [];
-  return h("div", {},
-    h("p", { class: "aide" }, "Les jeux de couleurs viennent de Configuration.xlsx › Palettes. Modifiez cet onglet pour les personnaliser, puis actualisez l'inventaire."),
-    palettes.length ? palettes.map((p) => h("section", { class: "bloc" },
-      h("h3", {}, terme(p.nom)),
-      h("div", { class: "echantillons-palette" }, p.couleurs.map((c) => h("span", { class: "echantillon-palette" },
-        h("i", { style: `background:${c.code}` }), terme(c.nom), h("code", {}, c.code)))),
-      h("p", { class: "aide" }, "L'aperçu montre cette palette sur les couleurs enregistrées des boîtes, racks, tags, groupes et bouchons."),
-      h("button", { class: "principal", onclick: () => appliquerPaletteExistante(p.nom) },
-        "Appliquer à tout l'existant…")))
-      : h("p", { class: "aide" }, "Aucune palette visuelle n'est définie."));
-}
-
-function configPositions() {
-  const r = cfg().reglages_positions || { notation: "alphanumerique", ordre: "ligne", sauter_i: false };
-  return h("section", { class: "bloc" },
-    h("h2", {}, "Notation et ordre des positions"),
-    h("p", { class: "aide" },
-      "Les coordonnées des tubes restent stockées sous forme de ligne et colonne. Ces réglages changent l'affichage et l'ordre de rangement, sans déplacer les tubes."),
-    formulaireAuto("positions", async (v) => {
-      await agir("modifier_regles_positions", { portee: "inventaire", notation: v.notation,
-        ordre: v.ordre, sauter_i: v.sauter_i });
-    },
-    h("div", { class: "colonnes" },
-      champ("Notation par défaut", selection("notation", [["alphanumerique", "Alphanumérique (A1)"],
-        ["numerique", "Numérique (1…n)"]], r.notation)),
-      champ("Ordre de remplissage", selection("ordre", [["ligne", "Par ligne"], ["colonne", "Par colonne"],
-        ["serpentin", "En serpentin"]], r.ordre)),
-      champ("Sauter la lettre I", selection("sauter_i", [["oui", "Oui"], ["non", "Non"]],
-        r.sauter_i ? "oui" : "non"))),
-    h("div", { class: "actions" },
-      h("button", { type: "button", onclick: async (e) => {
-        const valeurs = Object.fromEntries(new FormData(e.target.closest("form")));
-        if (!(await confirmer("Appliquer à toutes les boîtes ?",
-          ["Ces valeurs remplaceront les réglages particuliers de chaque boîte existante."], "Appliquer partout"))) return;
-        await agir("modifier_regles_positions", { portee: "toutes_boites", notation: valeurs.notation,
-          ordre: valeurs.ordre, sauter_i: valeurs.sauter_i });
-      } }, "Appliquer à toutes les boîtes existantes"))));
 }
 
 async function appliquerPaletteExistante(nom) {
@@ -171,81 +105,6 @@ const selection = (nom, options, valeur, attributs = {}) =>
     h("option", { value: v, selected: String(v) === String(valeur) || null },
       options === GENRES_CHAMP || options.every(([cle]) => ["racks", "ouverte", "vide"].includes(cle))
         || !["garder", "absorber", "categorie"].includes(nom) ? lib : texteBrut(lib))));
-
-// --- Appareils ------------------------------------------------------------------------------
-
-function configAppareils() {
-  const seul = ui.configAppareil && etat.appareils.find((x) => x.id === ui.configAppareil);
-  if (seul) {
-    return h("div", {},
-      h("div", { class: "barre-retour" },
-        h("button", { class: "principal", onclick: () => { ui.configAppareil = null; aller(seul.id); } },
-          `← Retour à ${seul.nom}`),
-        h("button", { onclick: () => { ui.configAppareil = null; dessiner(); } }, "Voir tous les appareils"),
-        h("span", { class: "aide" }, `Modification de ${seul.nom}`)),
-      ficheAppareil(seul));
-  }
-  ui.configAppareil = null;
-  return h("div", {},
-    h("div", { class: "actions" },
-      h("button", { class: "principal", onclick: () => ouvrirNouvelAppareil() }, "＋ Nouvel appareil")),
-    etat.appareils.map(ficheAppareil),
-    etat.appareils.length ? null : h("p", { class: "aide" }, "Aucun appareil pour l'instant."));
-}
-
-function ficheAppareil(a) {
-  const libres = a.places - a.boites;
-  return h("div", { class: "bloc", "data-fiche-appareil": a.id },
-    h("h3", {}, `${a.nom} `, h("span", { class: "aide" }, texteBrut(`${traduire(NOMS_ALLURES[a.allure] || a.type)} · ${afficherTemperature(a.temperature)}${a.piece ? " · " + a.piece : ""}`))),
-    h("div", {}, `${a.boites} boîte(s), ${libres} place(s) libre(s) sur ${a.places}.`),
-    panneauPhotoAppareil(a),
-    a.alerte_maintenance ? h("p", { class: "alerte-urgence" },
-      a.alerte_maintenance === "en_retard" ? `Maintenance en retard : ${window.formaterDateLocale(a.prochaine_maintenance)}`
-        : `Maintenance à prévoir : ${window.formaterDateLocale(a.prochaine_maintenance)}`) : null,
-    h("button", { class:"modifier-direct", onclick:()=>editerAppareil(a) }, "✎ Modifier ", texteBrut(a.nom)),
-    detailsMemorise(`appareil:${a.id}:infos`,
-      h("summary", {}, "Héritage et notation des positions"),
-      formulaireAuto(`appareil:${a.id}:infos`, (v) => agir("modifier_appareil", { appareil: a.id, ...v }),
-        h("div", { class: "colonnes" },
-          champ("Hériter les tags du contenant", selection("heriter_tags", [["oui", "Oui"], ["non", "Non"]],
-            a.heriter_tags === false ? "non" : "oui")),
-          champ("Notation des positions (hériter)", selection("notation_positions",
-            [["", "Suivre le réglage de l'inventaire"], ["alphanumerique", "Alphanumérique (A1)"],
-              ["numerique", "Numérique (1)"]], a.notation_positions || "")),
-          champ("Ordre de remplissage (hériter)", selection("ordre_remplissage",
-            [["", "Suivre le réglage de l'inventaire"], ["ligne", "Par ligne"], ["colonne", "Par colonne"],
-              ["serpentin", "En serpentin"]], a.ordre_remplissage || "")),
-          champ("Sauter la lettre I (hériter)", selection("sauter_i",
-            [["", "Suivre le réglage de l'inventaire"], ["oui", "Oui"], ["non", "Non"]],
-            a.sauter_i === null || a.sauter_i === undefined ? "" : a.sauter_i ? "oui" : "non"))),
-        a.genre === "personnalise" ? champ(a.description.hierarchie_libre
-          ? "Libellés des niveaux (séparés par ›)" : "Libellés des niveaux (4 segments, séparés par ›)",
-          h("input", { name: "libelles_niveaux", required: !a.description.hierarchie_libre,
-            value: (a.description.libelles_niveaux || libellesPersonnalisesDefaut()).join(" › ") })) : null,
-        listesCommunes())),
-    detailsMemorise(`appareil:${a.id}:technique`,
-      h("summary", {}, "Fiche technique et maintenance"),
-      formulaireAuto(`appareil:${a.id}:technique`, (v) => agir("modifier_appareil", { appareil: a.id, ...v }),
-        h("div", { class: "colonnes" },
-          champ("Marque", h("input", { name: "marque", value: a.marque || "" })),
-          champ("Modèle", h("input", { name: "modele", value: a.modele || "" })),
-          champ("N° de série", h("input", { name: "numero_serie", value: a.numero_serie || "" })),
-          champ("N° d'inventaire", h("input", { name: "numero_inventaire", value: a.numero_inventaire || "" })),
-          champ("Date d'achat", h("input", { name: "date_achat", type: "date", value: a.date_achat || "" })),
-          champ("Contrat de maintenance", h("input", { name: "contrat_maintenance", value: a.contrat_maintenance || "" })),
-          champ("Dernier dégivrage", h("input", { name: "dernier_degivrage", type: "date", value: a.dernier_degivrage || "" })),
-          champ("Prochaine maintenance", h("input", { name: "prochaine_maintenance", type: "date", value: a.prochaine_maintenance || "" })),
-          champ("Contact en cas d'alarme", h("input", { name: "contact_alarme", value: a.contact_alarme || "" })),
-          champ("Emplacement de la clé", h("input", { name: "emplacement_cle", value: a.emplacement_cle || "" }))),
-        champ("Consigne en cas de panne", h("textarea", { name: "consigne_panne", rows: 4 }, a.consigne_panne || "")),
-        a.consigne_panne ? h("div", { class: "actions" },
-          h("button", { type: "button", onclick: () => imprimerConsigne(a) }, "Imprimer la consigne panne")) : null)),
-    h("div", { class: "actions" },
-      h("button", { onclick: () => ouvrirNouvelAppareil(a, true) }, "Nouveau à partir de celui-ci…"),
-      h("button", { onclick: () => exporterGabarit("appareil", a.id) }, "Exporter comme gabarit partageable"),
-      h("button", { onclick: () => dupliquer(a) }, "Dupliquer"),
-      h("button", { class: "danger", onclick: () => supprimerAppareil(a) }, "🗑 Supprimer l'appareil")));
-}
 
 function imprimerConsigne(a) {
   imprimer(`Consignes panne — ${a.nom}`,
@@ -292,6 +151,22 @@ function renommerEtage(appareilId, numero) {
   d.showModal();
 }
 window.renommerEtage = renommerEtage;
+
+/** Nom libre d'un tiroir ou d'une étagère de congélateur à tiroirs ; l'adresse des boîtes garde le numéro. */
+function renommerTiroir(appareilId, numero) {
+  const a = etat.appareils.find((x) => x.id === appareilId);
+  if (!a) return;
+  const fiche = (a.rangees_tiroirs || []).flat().find((t) => t.numero === numero);
+  const d = $("dialogue");
+  d.replaceChildren(h("h3", {}, texteBrut(a.nom), " — ", traduire(fiche?.etagere ? "Étagère" : "Tiroir"), ` ${numero}`),
+    h("p", { class: "aide" }, traduire("Un nom libre (« Anticorps », « Équipe X »). L'adresse des boîtes garde le numéro.")),
+    formulaire(async (v) => { d.close(); await agir("modifier_tiroir", { parent: a.id, tiroir: numero, nom: v.nom }); },
+      champ("Nom", h("input", { name: "nom", value: fiche?.nom || "", maxlength: 40, autofocus: true })),
+      h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
+        h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
+  d.showModal();
+}
+window.renommerTiroir = renommerTiroir;
 
 function profondeurHiérarchie(contenants = []) {
   return Math.max(1, ...contenants.map((c) => c.chemin?.length || 1));
@@ -392,10 +267,11 @@ const GENRES_RACKS = [
   ["etagere", "Étagère à boîtes", "Sans tiroir, les boîtes sortent par le côté", "rack-tablettes"],
   ["falcon", "Tiroirs pour Falcon", "Tiroirs hauts, boîtes à Falcon debout", "rack-falcon"],
   ["etagere_falcon", "Étagère à Falcon", "Niveaux hauts, les boîtes sortent par le côté", "rack-tablettes-falcon"],
+  ["pile", "Pile libre", "Aucun rack : les boîtes sont empilées à même l'étage", "rack-pile"],
 ];
 /** Rack sans tiroir : on y compte des tablettes. */
 const rackOuvert = (genre) => genre === "etagere" || genre === "etagere_falcon";
-const nomGabaritRack = (g) => `${g.tiroirs} ${traduire(rackOuvert(g.genre) ? "tablettes" : "tiroirs")} × ${g.places} ${traduire("boîtes")}`;
+const nomGabaritRack = (g) => `${g.tiroirs} ${traduire(g.genre === "pile" ? "niveaux" : rackOuvert(g.genre) ? "tablettes" : "tiroirs")} × ${g.places} ${traduire("boîtes")}`;
 let dernierRack = null;   // modèle choisi la dernière fois : on en pose souvent plusieurs de suite
 
 /** Les quatre familles de racks, en tuiles illustrées. */
@@ -530,257 +406,14 @@ function ouvrirHierarchieLibre(appareil, copie) {
   const dialogue = h("dialog", { class: "dialogue-hierarchie", onclose: () => dialogue.remove() });
   dialogue.append(formulaire(async () => {
     d.nom = nom.value.trim();
-    const res = copie ? await agir("creer_appareil", { description: d }) : await agir("redefinir_appareil", { appareil: appareil.id, description: d });
-    if (res?.applique) { dialogue.close(); ui.config = null; aller(copie ? res.resultat : appareil.id); }
+    const finir = (id) => { dialogue.close(); ui.config = null; aller(copie ? id : appareil.id); };
+    const res = await (copie ? agirAussitot("creer_appareil", { description: d }, finir)
+      : agirAussitot("redefinir_appareil", { appareil: appareil.id, description: d }, finir));
+    if (res && dialogue.open) dialogue.close();
   }, h("h3", {}, copie ? "Nouvel appareil" : "Modifier l'appareil"), champ("Nom court", nom), libre,
   h("div", { class: "actions" }, h("button", { type: "button", onclick: () => dialogue.close() }, "Annuler"), h("button", { class: "principal" }, "Enregistrer"))));
   document.body.append(dialogue);
   dialogue.showModal();
-}
-
-// --- Tags et catégories ---------------------------------------------------------------------------
-
-function configTags() {
-  const c = cfg();
-  const categories = c.categories.map((x) => [x.nom, `${x.icone || ""} ${termeFourni(x.nom)}`.trim()]);
-  const actifs = c.tags.filter((t) => t.etat === "actif");
-  return h("div", {},
-    h("div", { class: "bloc" },
-      h("h3", {}, "Tags"),
-      h("table", { class: "tableau" },
-        h("tr", {}, ["Couleur", "Nom", "Catégorie", "Synonymes", "Objets", "État", ""].map((t) => h("th", {}, t))),
-        c.tags.map((t) => {
-          const id = `tag-${t.id || t.nom}`.replace(/\W/g, "_");
-          const enregistrer = () => {
-            const v = { nom: $(`${id}-nom`).value.trim(), couleur: $(`${id}-couleur`).value,
-              categorie: $(`${id}-categorie`).value, synonymes: $(`${id}-synonymes`).value };
-            if (!v.nom || (v.nom === t.nom && v.couleur === t.couleur && v.categorie === t.categorie
-              && v.synonymes === (t.synonymes || ""))) return;
-            agir("modifier_tag", { tag: t.nom, ...v });
-          };
-          return h("tr", { class: t.etat === "archive" ? "archive" : null, onchange: enregistrer },
-            h("td", {}, h("input", { type: "color", value: t.couleur.length === 7 ? t.couleur : "#d6d6d6", id: `${id}-couleur`, "aria-label": `Couleur de ${t.nom}` })),
-            h("td", {}, h("input", { value: t.nom, id: `${id}-nom`, "aria-label": `Nom du tag ${t.nom}` })),
-            h("td", {}, selection("categorie", categories.some(([n]) => n === t.categorie) ? categories : [[t.categorie, termeFourni(t.categorie)], ...categories],
-              t.categorie, { id: `${id}-categorie`, "aria-label": `Catégorie de ${t.nom}` })),
-            h("td", {}, h("input", { value: t.synonymes, id: `${id}-synonymes`, placeholder: "ex. Alice M", "aria-label": `Synonymes de ${t.nom}` })),
-            h("td", { class: "nombre" }, String(t.objets)),
-            h("td", {}, t.etat === "archive" ? "archivé" : "actif"),
-            h("td", {}, ["personne", "person"].includes((t.categorie || "").toLowerCase())
-                ? h("button", { class: "petit", onclick: () => ouvrirRapportPersonne(t.nom) }, "Rapport") : null,
-              h("button", { class: "petit", onclick: () => agir("modifier_tag", { tag: t.nom, etat: t.etat === "archive" ? "actif" : "archive" }) },
-                t.etat === "archive" ? "Réactiver" : "Archiver")));
-        })),
-      h("p", { class: "aide" }, "Un tag archivé (ex. une personne partie) reste sur les objets mais n'est plus proposé. Renommer un tag le change partout, Excel compris.")),
-    h("div", { class: "bloc" },
-      h("h3", {}, "Fusionner deux tags"),
-      formulaire(async (v) => {
-        if (v.garder === v.absorber) return message("Choisissez deux tags différents.", true);
-        if (await confirmer("Fusionner ces tags ?", [`« ${v.absorber} » est remplacé par « ${v.garder} » partout.`, `« ${v.absorber} » devient un synonyme de « ${v.garder} ».`], "Fusionner"))
-          agir("fusionner_tags", v);
-      },
-        h("div", { class: "colonnes" },
-          champ("Garder", selection("garder", actifs.map((t) => [t.nom, t.nom]), actifs[0]?.nom)),
-          champ("Absorber", selection("absorber", actifs.map((t) => [t.nom, t.nom]), actifs[1]?.nom))),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Fusionner")))),
-    h("div", { class: "bloc" },
-      h("h3", {}, "Catégories"),
-      h("ul", { class: "liste" }, c.categories.map((x) => h("li", {}, texteBrut(`${x.icone || "🏷"} ${termeFourni(x.nom)}`),
-        x.un_seul ? h("span", { class: "aide" }, " · un seul par objet") : null,
-        x.obligatoire ? h("span", { class: "aide" }, " · obligatoire sur les boîtes") : null,
-        x.description ? h("span", { class: "aide" }, texteBrut(` — ${termeFourni(x.description)}`)) : null))),
-      formulaire((v) => agir("ajouter_categorie", { ...v, un_seul: v.un_seul === "on", obligatoire: v.obligatoire === "on" }),
-        h("div", { class: "colonnes" },
-          champ("Nouvelle catégorie", h("input", { name: "nom", required: true, placeholder: "ex. Cohorte" })),
-          champ("Icône", h("input", { name: "icone", placeholder: "🐭", maxlength: 4 }))),
-        h("label", { class: "coche" }, h("input", { type: "checkbox", name: "un_seul" }), " Un seul par objet"),
-        h("label", { class: "coche" }, h("input", { type: "checkbox", name: "obligatoire" }), " Obligatoire sur les boîtes"),
-        h("div", { class: "actions" }, h("button", {}, "Ajouter la catégorie")))),
-    h("div", { class: "bloc" },
-      h("h3", {}, `Boîtes sans propriétaire (aucun tag Personne) : ${c.sans_personne.length}`),
-      c.sans_personne.length ? h("ul", { class: "liste" }, c.sans_personne.slice(0, 50).map((b) =>
-        h("li", {}, h("button", { onclick: () => { ui.config = null; ouvrirBoite(b.id); } },
-          h("span", { class: "adresse" }, b.adresse), ` ${b.contenu}`)))) : h("p", { class: "aide" }, "Toutes les boîtes ont un propriétaire.")));
-}
-
-// --- Types d'échantillons ---------------------------------------------------------------------------
-
-function configTypes() {
-  return h("div", {},
-    h("p", { class: "aide" }, "Chaque type a ses champs, proposés dans la fiche des tubes de ce type. Masquer un champ ne perd aucune valeur."),
-    cfg().types.map((ty) => h("details", { class: "bloc" },
-      h("summary", {}, h("strong", {}, terme(ty.nom)), h("span", { class: "aide" }, ` · ${ty.champs.filter((c) => c.visible).length} champ(s)`)),
-      formulaireAuto(`type:${ty.nom}:seuil`, (v) => agir("modifier_seuil_cycles", { type: ty.nom, seuil_cycles: v.seuil_cycles }),
-        h("div", { class: "colonnes" },
-          champ("Seuil d'alerte cycles (alerter si le compteur le dépasse)", h("input", { name: "seuil_cycles",
-            type: "number", min: 0, step: 1, value: ty.seuil_cycles ?? "", placeholder: "Sans seuil" })))),
-      ty.champs.length ? h("table", { class: "tableau" },
-        h("tr", {}, ["Champ", "Genre", "Unité", "Choix", "Visible"].map((t) => h("th", {}, t))),
-        ty.champs.map((c) => h("tr", { class: c.visible ? null : "archive" },
-          h("td", {}, terme(c.libelle)),
-          h("td", {}, GENRES_CHAMP.find(([k]) => k === c.genre)?.[1] || c.genre),
-          h("td", {}, texteBrut(c.unite || "")),
-          h("td", { class: "aide" }, texteBrut((c.choix || "").split(",").map((x) => termeFourni(x.trim())).join(", "))),
-          h("td", {}, h("input", { type: "checkbox", checked: c.visible || null, "aria-label": `Afficher ${termeFourni(c.libelle)}`,
-            onchange: (ev) => agir("modifier_champ", { type: ty.nom, cle: c.cle, visible: ev.target.checked }) }))))) : h("p", { class: "aide" }, "Aucun champ : nom et notes seulement."),
-      formulaire((v) => agir("ajouter_champ", { type: ty.nom, ...v }),
-        h("div", { class: "colonnes" },
-          champ("Nouveau champ", h("input", { name: "libelle", required: true, placeholder: "ex. Date de sacrifice" })),
-          champ("Genre", selection("genre", GENRES_CHAMP, "texte")),
-          champ("Unité", h("input", { name: "unite", placeholder: "µL" })),
-          champ("Choix (liste)", h("input", { name: "choix", placeholder: "A, B, C" }))),
-        h("div", { class: "actions" }, h("button", {}, "Ajouter le champ"))))),
-    h("div", { class: "bloc" },
-      formulaire((v) => agir("ajouter_type", v),
-        champ("Nouveau type d'échantillon", h("input", { name: "nom", required: true, placeholder: "ex. Organoïde" })),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Ajouter le type")))));
-}
-
-// --- Glossaire de synonymes -----------------------------------------------------------------------
-
-function configGlossaire() {
-  const groupes = cfg().glossaire || [];
-  return h("div", {},
-    h("p", { class: "aide" }, "Les termes séparés par = sont équivalents pendant la recherche. Les groupes fournis peuvent être activés ou désactivés ; les groupes du laboratoire peuvent aussi être modifiés ou supprimés."),
-    groupes.map((g) => h("details", { class: "bloc" },
-      h("summary", {}, h("strong", {}, texteBrut(g.groupe)),
-        h("span", { class: "aide" }, g.fourni ? " · fourni" : " · laboratoire")),
-      h("p", {}, texteBrut(g.termes)),
-      h("label", { class: "coche" }, h("input", { type: "checkbox", checked: g.actif || null,
-        onchange: (e) => agir("modifier_glossaire", { id: g.id, actif: e.target.checked }) }), " Groupe actif dans les recherches"),
-      g.fourni ? null : formulaireAuto(`glossaire:${g.id}`, (v) => agir("modifier_glossaire", { id: g.id, groupe: v.groupe, termes: v.termes }),
-        champ("Nom du groupe", h("input", { name: "groupe", value: g.groupe, required: true })),
-        champ("Termes équivalents (=)", h("input", { name: "termes", value: g.termes, required: true }))),
-      g.fourni ? null : h("button", { class: "danger", onclick: async () => {
-        if (await confirmer("Supprimer ce groupe du glossaire ?", [g.groupe, g.termes], "Supprimer"))
-          await agir("retirer_glossaire", { id: g.id });
-      } }, "Supprimer le groupe"))),
-    h("div", { class: "bloc" },
-      h("h3", {}, "Ajouter un groupe du laboratoire"),
-      formulaire((v) => agir("ajouter_glossaire", v),
-        champ("Nom du groupe", h("input", { name: "groupe", placeholder: "ex. Antibiotique kanamycine" })),
-        champ("Termes équivalents (=)", h("input", { name: "termes", required: true,
-          placeholder: "kanamycine = kana = KanR = Kan" })),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Ajouter au glossaire")))));
-}
-
-// --- Gabarits ----------------------------------------------------------------------------------------
-
-function configGabarits() {
-  const c = cfg();
-  const dim = (v) => (v ? `${v}` : "—");
-  return h("div", {},
-    h("div", { class: "bloc bibliotheque-gabarits" },
-      h("h3", {}, "Bibliothèque de gabarits partageables"),
-      h("p", { class: "aide" }, "Exportez un appareil vide (sans tags, pièce, série ni consignes propres au labo), un gabarit de rack ou de boîte. Les dépendances de structure sont incluses."),
-      h("div", { class: "actions" },
-        h("label", { class: "bouton-fichier" }, "Importer un fichier de gabarits JSON…",
-          h("input", { type: "file", accept: ".json,application/json", onchange: (e) => {
-            const fichier = e.target.files[0]; e.target.value = ""; chargerBibliothequeGabarits(fichier);
-          } }))),
-      echangeGabarits ? [
-        h("p", {}, traduire("Fichier"), " : ", texteBrut(echangeGabarits.nom)),
-        h("p", {}, `${echangeGabarits.apercu.resultat.crees} ajout(s), ${echangeGabarits.apercu.resultat.reutilises} gabarit(s) déjà présent(s).`),
-        h("ul", { class: "liste" }, echangeGabarits.apercu.resultat.modeles.map((m) => {
-          const type = { appareil: "Appareil", rack: "Rack", boite: "Boîte" }[m.type] || m.type;
-          const action = { cree: "Ajouté", reutilise: "Déjà présent" }[m.action] || m.action;
-          return h("li", {}, traduire(type), " · ", texteBrut(m.nom), " — ", traduire(action),
-            m.nom_source ? [" · ", traduire("renommé depuis"), " ", texteBrut(m.nom_source)] : null,
-            m.dependance ? [" · ", traduire("dépendance")] : null);
-        })),
-        h("div", { class: "actions" },
-          h("button", { class: "principal", disabled: echangeGabarits.enCours,
-            onclick: confirmerBibliothequeGabarits }, echangeGabarits.enCours ? "Importation…" : "Confirmer l'import des gabarits"),
-          h("button", { disabled: echangeGabarits.enCours, onclick: () => { echangeGabarits = null; dessiner(); } }, "Annuler l'import")),
-      ] : null),
-    h("div", { class: "bloc" },
-      h("h3", {}, "Gabarits de racks"),
-      h("table", { class: "tableau" },
-        h("tr", {}, ["Nom", "Type de rack", "Niveaux", "Boîtes par niveau", "L × H × P (cm)", ""].map((t) => h("th", {}, t))),
-        c.gabarits_racks.map((g) => h("tr", {}, h("td", {}, terme(g.nom)),
-          h("td", {}, GENRES_RACKS.find(([k]) => k === g.genre)?.[1] || ""), h("td", { class: "nombre" }, String(g.tiroirs)),
-          h("td", { class: "nombre" }, String(g.places)), h("td", {}, `${dim(g.largeur)} × ${dim(g.hauteur)} × ${dim(g.profondeur)}`),
-          h("td", {}, h("button", { onclick: () => exporterGabarit("rack", g.id) }, "Exporter"))))),
-      h("p", { class: "aide" }, "Modifier un gabarit ne change pas les racks déjà en place."),
-      formulaire((v) => agir("ajouter_gabarit_rack", v),
-        h("div", { class: "colonnes" },
-          champ("Nom", h("input", { name: "nom", placeholder: "ex. 6 × 4 maison" })),
-          champ("Type de rack", h("select", { name: "genre" }, GENRES_RACKS.map(([k, lib]) => h("option", { value: k }, lib)))),
-          champ("Niveaux", h("input", { name: "tiroirs", type: "number", min: 1, max: 40, required: true, value: 4 })),
-          champ("Boîtes par niveau", h("input", { name: "places", type: "number", min: 1, max: 40, required: true, value: 4 })),
-          champ("Largeur (cm)", h("input", { name: "largeur", type: "number", step: "any" })),
-          champ("Hauteur (cm)", h("input", { name: "hauteur", type: "number", step: "any" })),
-          champ("Profondeur (cm)", h("input", { name: "profondeur", type: "number", step: "any" }))),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Ajouter le gabarit")))),
-    h("div", { class: "bloc" },
-      h("h3", {}, "Formats de boîtes"),
-      h("ul", { class: "liste" }, c.gabarits_boites.map((g) => h("li", {},
-        h("strong", {}, terme(g.nom)),
-        h("span", { class: "aide" }, texteBrut(["", g.capacite ? `${g.capacite} ${traduire("positions")}` : traduire("sans positions"),
-          g.types?.length ? g.types.map(termeFourni).join(", ") : null,
-          `${g.boites || 0} ${traduire("boîte(s) en service")}`].filter((x) => x !== null).join(" · "))),
-        h("button", { onclick: () => exporterGabarit("boite", g.id) }, "Exporter"),
-        g.equipe ? h("button", { type:"button", class:"danger", onclick: async () => {
-          if (!confirm(`Supprimer « ${g.nom} » des gabarits de l’équipe ? Les boîtes existantes conserveront leur format.`)) return;
-          const r = await agir("supprimer_gabarit_boite", {gabarit:g.id});
-          if (r?.applique) { editionGabaritBoite = null; dessiner(); }
-        } }, "Supprimer") : null,
-        h("button", { disabled: Boolean(g.boites), title: g.boites ? "Copiez ce format avant de le modifier." : null,
-          onclick: () => { editionGabaritBoite = g; dessiner(); } }, "Modifier"),
-        h("button", { onclick: () => { editionGabaritBoite = {
-          ...g, id: "", noms: ["Copie " + (g.noms?.[0] || g.nom), "Copy " + (g.noms?.[1] || g.nom)],
-        }; dessiner(); } }, "Copier pour personnaliser")))),
-      h("p", { class: "aide" }, "Les formats modifiables s'appliquent aux boîtes futures. Les boîtes existantes gardent leur format."),
-      editionGabaritBoite ? formulaireEditionGabaritBoite(editionGabaritBoite) : null,
-      h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => {
-        editionGabaritBoite = { id: "", noms: ["", ""], genre: "grille", lignes: 9, colonnes: 9,
-          capacite: null, hauteur: "", types_codes: ["TT01"] };
-        dessiner();
-      } }, "＋ Ajouter un gabarit de boîte"))));
-}
-
-function formulaireEditionGabaritBoite(g) {
-  const noms = g.noms || [g.nom || "", g.nom || ""];
-  const types = cfg().types_tubes_catalogue || [];
-  const apercu = h("div", { class:"apercu-gabarit" }, grilleApercuParametrage(g.lignes, g.colonnes, g.types_codes));
-  return h("div", { class: "bloc editeur-gabarit-boite" },
-    h("h3", {}, g.id ? "Modifier le gabarit de boîte" : "Créer un gabarit de boîte"),
-    h("p", { class: "aide" }, "Grille personnalisée : 1 à 26 lignes et colonnes ; compartiments : jusqu'à 60 positions."),
-    apercu,
-    h("form", { oninput: (e) => {
-      const valeurs = new FormData(e.currentTarget);
-      apercu.replaceChildren(grilleApercuParametrage(valeurs.get("lignes"), valeurs.get("colonnes"), valeurs.getAll("types")));
-    }, onsubmit: (e) => {
-      e.preventDefault();
-      const formulaire = e.currentTarget;
-      const donnees = Object.fromEntries(new FormData(formulaire));
-      donnees.types = [...formulaire.querySelectorAll('input[name="types"]:checked')].map((x) => x.value);
-      if (donnees.genre === "grille") delete donnees.capacite;
-      const action = donnees.id ? "modifier_gabarit_boite" : "ajouter_gabarit_boite";
-      if (!donnees.id) delete donnees.id;
-      editionGabaritBoite = null;
-      agir(action, donnees);
-    } },
-      h("input", { type: "hidden", name: "id", value: g.id || "" }),
-      h("div", { class: "colonnes" },
-        champ("Nom français", h("input", { name: "nom_fr", value: noms[0] || "", required: true })),
-        champ("Nom anglais", h("input", { name: "nom_en", value: noms[1] || "", placeholder: noms[0] || "" })),
-        champ("Genre", h("select", { name: "genre", value: g.genre || "grille" },
-          [["grille", "Grille"], ["compartiments", "Compartimentée"], ["libre", "Non ordonnée"]]
-            .filter(([v]) => v === "grille" || v === g.genre)   // anciens genres : seulement pour les relire
-            .map(([v, lib]) => h("option", { value: v, selected: (g.genre || "grille") === v || null }, lib)))),
-        molette("Lignes", h("input", { "aria-label":"Lignes", name: "lignes", type: "number", min: 1, max: 26, value: g.lignes ?? "" })),
-        molette("Colonnes", h("input", { "aria-label":"Colonnes", name: "colonnes", type: "number", min: 1, max: 26, value: g.colonnes ?? "" })),
-        champ("Capacité (compartiments max. 60)", h("input", { name: "capacite", type: "number", min: 1, max: 1600,
-          value: g.genre === "grille" ? "" : g.capacite ?? "" })),
-        champ("Hauteur (cm)", h("input", { name: "hauteur", type: "number", min: 0.1, step: "any", value: g.hauteur ?? "" }))),
-      h("fieldset", { class: "types-gabarit" }, h("legend", {}, "Types de tubes acceptés"),
-        h("div", { class: "colonnes" }, types.map((t) => h("label", { class: "coche" },
-          h("input", { type: "checkbox", name: "types", value: t.id,
-            checked: (g.types_codes || []).includes(t.id) || null }), terme(t.nom))))),
-      h("div", { class: "actions" },
-        h("button", { class: "principal" }, "Enregistrer le gabarit"),
-        h("button", { type: "button", onclick: () => { editionGabaritBoite = null; dessiner(); } }, "Annuler"))));
 }
 
 async function exporterGabarit(type, id) {

@@ -275,6 +275,7 @@ COLS_APPAREILS = [
     Col("emplacement_cle", "Emplacement de la clé", "Key location", 18),
     Col("consigne_panne", "Consigne en cas de panne", "Failure instructions", 36),
     Col("allure", "Forme 3D", "3D shape", 14),
+    Col("ordre", "Ordre", "Order", 8),
     Col("archive", "Archivé", "Archived", 8),
 ] + SUIVI + [Col("id", "ID", "ID", 8)]
 
@@ -479,6 +480,7 @@ LISTES = {
         "etagere": ("Étagère à boîtes", "Box shelf"),
         "falcon": ("Tiroirs Falcon", "Falcon drawers"),
         "etagere_falcon": ("Étagère à Falcon", "Falcon shelf"),
+        "pile": ("Pile libre", "Free stack"),
     },
     "genre_boite": {
         "grille": ("Grille", "Grid"),

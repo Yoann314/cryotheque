@@ -63,7 +63,10 @@ _TOUS = [
             "tags": {"type": "array", "items": {"type": "string"}}, **_ECRITURE}, ("contenu", "ou")),
     _outil("cryo_deplacer", "Prépare ou enregistre le déplacement d'une boîte. Écriture protégée par aperçu.",
            {"boite": {"type": "string"}, "vers": {"type": "string"},
-            "echanger": {"type": "boolean"}, **_ECRITURE}, ("boite", "vers")),
+            "echanger": {"type": "boolean"},
+            "empiler": {"type": "boolean", "description": "Sur une étagère : poser au-dessus de ce qui est déjà à cette place"},
+            "avec_dessus": {"type": "boolean", "description": "Emporter aussi ce qui est empilé sur la boîte"},
+            **_ECRITURE}, ("boite", "vers")),
     _outil("cryo_taguer", "Ajoute des tags à des boîtes ou des tubes. Écriture protégée par aperçu.",
            {"objets": {"type": "array", "items": {"type": "string"}},
             "tags": {"type": "array", "items": {"type": "string"}}, **_ECRITURE}, ("objets", "tags")),
@@ -310,7 +313,8 @@ def _appeler(dossier, auteur, nom, args, session=None):
                                                      "tags": ", ".join(tags)}, args, session)
     if nom == "cryo_deplacer":
         return _ecrire(dossier, auteur, "deplacer", {"boite": args["boite"], "vers": args["vers"],
-                                                       "echanger": bool(args.get("echanger"))}, args, session)
+                                                       **{k: bool(args.get(k)) for k in ("echanger", "empiler", "avec_dessus")}},
+                       args, session)
     if nom == "cryo_taguer":
         if not isinstance(args["objets"], list) or not isinstance(args["tags"], list):
             raise Erreur("USAGE", "objets et tags doivent être des listes de textes.")

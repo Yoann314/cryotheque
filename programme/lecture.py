@@ -8,7 +8,10 @@ from __future__ import annotations  # « X | None » avec Python 3.9
 
 import hashlib
 import json
+import io
+import os
 import re
+import sys
 import unicodedata
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -31,6 +34,7 @@ from .erreurs import Erreur
 
 ROLES = ("plans", "details", "configuration")     # inventaires d'avant : trois classeurs
 SOUS_DOSSIERS = ("Cryothèque (logiciel)", "Cryothèque (software)", "Cryotheque (software)")
+INTERIEUR = ("logiciel", "inventaire")      # dans le dossier du logiciel, là où sont Détails, Configuration et l'historique
 
 
 def normaliser(texte):
@@ -232,43 +236,111 @@ def _candidats(dossier, i):
 
 
 def dossier_inventaire(dossier):
-    """Dossier du logiciel, même quand on désigne le dossier de l'équipe qui ne contient que Cryothèque.xlsx.
-
-    Disposition « plans à part » : l'équipe voit Cryothèque.xlsx ; Détails.xlsx, Configuration.xlsx,
-    l'historique et le programme sont dans un seul sous-dossier.
-    """
+    """Dossier de Détails.xlsx et Configuration.xlsx, même quand on désigne celui du logiciel ou celui de l'équipe."""
     dossier = Path(dossier)
-    if any(c.exists() for c in _candidats(dossier, ROLES.index("configuration"))):
-        return dossier
+    trouve = _inventaire_de(dossier)
+    if trouve:
+        return trouve
     try:
-        sous = [d for d in dossier.iterdir() if d.is_dir() and not d.name.startswith(".")
-                and any(c.exists() for c in _candidats(d, ROLES.index("configuration")))]
+        sous = [i for i in (_inventaire_de(d) for d in dossier.iterdir() if d.is_dir() and not d.name.startswith(".")) if i]
     except OSError:
         return dossier
     return sous[0] if len(sous) == 1 else dossier
 
 
-def _chercher(dossier, role):
-    i = ROLES.index(role)
-    candidats = _candidats(dossier, i)
-    if role == "plans":
-        candidats += _candidats(dossier.parent, i)
-    trouve = next((c for c in candidats if c.exists()), None)
+def _inventaire_de(dossier):
+    """Celui de ce dossier : rangé dans logiciel/inventaire/, ou posé directement dedans (avant la version 0.5, ou à plat)."""
+    def porte(d):
+        present = _presents(d)
+        return any(present(c.name) for c in _candidats(d, ROLES.index("configuration")))
+    range_, a_plat = dossier.joinpath(*INTERIEUR), porte(dossier)
+    if not porte(range_):
+        return dossier if a_plat else None
+    # Les deux : un paquet neuf a été décompressé par-dessus une installation. Celui qui a servi est le bon.
+    if a_plat and _servi(dossier) and not _servi(range_):
+        return dossier
+    return range_
+
+
+def _servi(dossier):
+    """Vrai si quelque chose a déjà été enregistré dans cet inventaire."""
+    try:
+        return any(not n.startswith(".") for n in os.listdir(dossier / "historique" / "sauvegardes"))
+    except OSError:
+        return False
+
+
+def dossier_logiciel(dossier):
+    """Dossier « Cryothèque (logiciel) » de cet inventaire : le même qu'avant et après son rangement."""
+    dossier = Path(dossier)
+    return dossier.parent.parent if dossier.parts[-2:] == INTERIEUR else dossier
+
+
+def _presents(dossier):
+    """Dit si un nom est dans ce dossier, en ne le listant qu'une fois : sur un serveur, chaque question coûte."""
+    try:
+        noms = os.listdir(dossier)
+    except OSError:
+        return lambda nom: False
+    if sys.platform == "darwin":            # le disque d'un Mac ignore la casse et la forme des accents
+        forme = fichiers.plat
+    elif os.name == "nt":
+        forme = str.casefold
+    else:
+        forme = str
+    connus = {forme(n) for n in noms}
+    return lambda nom: forme(nom) in connus
+
+
+def _chercher(dossier, role, present=None):
+    i, present = ROLES.index(role), present or _presents(dossier)
+    trouve = next((c for c in _candidats(dossier, i) if present(c.name)), None)
+    if not trouve and role == "plans":
+        ailleurs = _presents(dossier.parent)
+        trouve = next((c for c in _candidats(dossier.parent, i) if ailleurs(c.name)), None)
     if not trouve:
         raise Erreur("FICHIERS_INVALIDES", f"« {NOMS_FICHIERS['fr'][i]} » introuvable dans {dossier}.")
     return trouve
 
 
+_dispositions = {}      # inventaire → (repère de Détails.xlsx, chemins, registre, dossier de l'équipe)
+
+
+def retenir_disposition(dossier, trouves, registre, racine):
+    """Où sont les classeurs, tant que Détails.xlsx ne change pas et qu'aucun ne disparaît."""
+    if not any(fichiers.est_appareil(r) for r in registre):
+        return          # sans appareil, rien ne trahirait un dossier déplacé
+    try:
+        _dispositions[str(dossier)] = (fichiers.repere(trouves["details"]), dict(trouves), registre, racine)
+    except OSError:
+        _dispositions.pop(str(dossier), None)
+
+
 def disposition(dossier):
     """(chemins, registre, dossier de l'équipe). Registre vide : inventaire d'avant, aux plans réunis."""
     dossier = Path(dossier)
-    details = _chercher(dossier, "details")
+    connue = _dispositions.get(str(dossier))
+    if connue:
+        try:
+            if fichiers.repere(connue[1]["details"]) == connue[0] and fichiers.existent(connue[1].values()):
+                return dict(connue[1]), connue[2], connue[3]
+        except OSError:
+            pass
+        _dispositions.pop(str(dossier), None)
+    resultat = _disposition(dossier)
+    retenir_disposition(dossier, *resultat)
+    return resultat
+
+
+def _disposition(dossier):
+    present = _presents(dossier)
+    details = _chercher(dossier, "details", present)
     registre = fichiers.lire_registre(details)
     if registre is None:
-        trouves = {role: details if role == "details" else _chercher(dossier, role) for role in ROLES}
+        trouves = {role: details if role == "details" else _chercher(dossier, role, present) for role in ROLES}
         return trouves, {}, trouves["plans"].parent
-    racine = fichiers.racine_equipe(dossier, registre, [NOMS_FICHIERS[L][0] for L in ("fr", "en")], SOUS_DOSSIERS)
-    return {"details": details, "configuration": _chercher(dossier, "configuration"),
+    racine = fichiers.racine_equipe(dossier, dossier_logiciel(dossier), registre, [NOMS_FICHIERS[L][0] for L in ("fr", "en")], SOUS_DOSSIERS)
+    return {"details": details, "configuration": _chercher(dossier, "configuration", present),
             **fichiers.localiser(racine, registre)}, registre, racine
 
 
@@ -285,7 +357,7 @@ def lire_parametres_configuration(dossier):
     """Lit les réglages nécessaires au verrou sans ouvrir les plans ni les tubes."""
     chemin = _chercher(Path(dossier), "configuration")
     try:
-        wb = load_workbook(chemin, read_only=True, data_only=True)
+        wb = load_workbook(io.BytesIO(fichiers.lire_octets(chemin)[1]), read_only=True, data_only=True)
     except Exception as e:
         raise Erreur("FICHIERS_INVALIDES", f"{chemin.name} est illisible : {e}") from e
     try:
@@ -313,6 +385,7 @@ class Lot:
     parametres: list = field(default_factory=list)
     journal: list = field(default_factory=list)
     reference: dict | None = None
+    octets_reference: bytes | None = None
     photos_boites: dict = field(default_factory=dict)  # {ID boîte: data URI}
     photos_appareils: dict = field(default_factory=dict)  # {ID appareil: data URI}
     delai_verrou: int = 15
@@ -490,13 +563,13 @@ def _analyser(octets, nom):
 
 def _lire_classeur(chemin):
     """(octets, empreinte, technique, extrait), gardés en mémoire tant que le fichier ne change pas."""
-    cle, marque = str(chemin), fichiers.repere(chemin)
+    cle = str(chemin)
+    marque, octets = fichiers.lire_octets(chemin)
     with _verrou_extraits:
         connu = _extraits.get(cle)
         if connu and connu[0] == marque:
             _extraits.move_to_end(cle)
             return connu[1:]
-    octets = Path(chemin).read_bytes()
     resultat = (octets, empreinte(octets), *_analyser(octets, Path(chemin).name))
     retenir_classeur(chemin, marque, resultat)
     return resultat
@@ -592,7 +665,16 @@ def lire(dossier):
     dossier = Path(dossier)
     p, registre, racine = disposition(dossier)
     roles = ("details", "configuration") if registre else ROLES
-    octets = {role: p[role].read_bytes() for role in roles}
+    fichier_ref = dossier / "historique" / "reference.json"
+    a_lire = [*(p[role] for role in roles), fichier_ref, *(p[r] for r in registre if fichiers.est_appareil(r))]
+
+    def precharger(chemin):         # ce qui manque ou ne se lit pas est dit plus loin, fichier par fichier
+        try:
+            return fichiers.lire_octets(chemin)[1]
+        except OSError:
+            return None
+    lus = dict(zip(a_lire, fichiers.ensemble(precharger, a_lire)))
+    octets = {role: lus[p[role]] if lus[p[role]] is not None else p[role].read_bytes() for role in roles}
     try:
         wb = {role: classeur_rapide.valeurs(o) for role, o in octets.items()}
     except Exception as e:  # fichier tronqué ou illisible
@@ -676,7 +758,8 @@ def lire(dossier):
     else:
         vues = []
     inv.vues_colonnes_boites = vues
-    for cle, type_attendu in (("bibliotheque_variables", dict), ("variables_fusionnees", list), ("modeles_tubes", list)):
+    for cle, type_attendu in (("bibliotheque_variables", dict), ("variables_fusionnees", list), ("modeles_tubes", list),
+                              ("liens_fournisseurs", dict)):
         if cle not in params:
             continue
         try:
@@ -813,10 +896,9 @@ def lire(dossier):
         journal = []
 
     reference = None
-    fichier_ref = dossier / "historique" / "reference.json"
-    if fichier_ref.exists():
+    if lus[fichier_ref] is not None:
         try:
-            reference = json.loads(fichier_ref.read_text(encoding="utf-8"))
+            reference = json.loads(lus[fichier_ref].decode("utf-8"))
         except ValueError:
             reference = None
         if reference and reference.get("inventaire_id") != inv.id:
@@ -865,6 +947,7 @@ def lire(dossier):
                lignes_boites=lignes_boites, cases=cases, grilles=grilles, corbeille=corbeille, mouvements=mouvements,
                rangs_mouvements=[n for n, _ in lignes_mouvements],
                a_verifier=a_verifier, parametres=parametres, journal=journal, reference=reference,
+               octets_reference=lus[fichier_ref],
                photos_boites=photos_boites, photos_appareils=photos_appareils,
                delai_verrou=delai if isinstance(delai, int) and delai > 0 else 15)
 
@@ -991,7 +1074,9 @@ def _lire_appareils(conf, inv):
             dernier_degivrage=date_appareil(l, "dernier_degivrage"),
             prochaine_maintenance=date_appareil(l, "prochaine_maintenance"),
             contact_alarme=texte(l.get("contact_alarme")), emplacement_cle=texte(l.get("emplacement_cle")),
-            consigne_panne=texte(l.get("consigne_panne")), allure=texte(l.get("allure"))))
+            consigne_panne=texte(l.get("consigne_panne")), allure=texte(l.get("allure")),
+            ordre=max(0, entier(l.get("ordre")) or 0)))
+    inv.appareils.sort(key=lambda a: (not a.ordre, a.ordre))     # jamais rangé : à la suite, dans l'ordre du classeur
 
     for _, l in lire_tableau(feuille(conf, "structure"), schema.COLS_STRUCTURE):
         niveau = cle_valeur("niveau_structure", l.get("niveau"), "")
@@ -1012,7 +1097,10 @@ def _lire_appareils(conf, inv):
         elif niveau == "tiroir":
             inv.tiroirs.append(Tiroir(ident, parent, app, entier(l.get("numero")),
                                       entier(l.get("capacite")) or 0, tags=liste_tags(l.get("tags")),
-                                      heriter_tags=cle_valeur("oui_non", l.get("heriter_tags"), "oui") == "oui"))
+                                      heriter_tags=cle_valeur("oui_non", l.get("heriter_tags"), "oui") == "oui",
+                                      remarques=texte(l.get("remarques")), nom=texte(l.get("nom")),
+                                      disposition="ouverte" if cle_valeur("disposition", l.get("disposition"), "") == "ouverte"
+                                      else "", hauteur_utile=nombre(l.get("hauteur_utile")) or 0))
         elif niveau == "contenant":
             appareil_obj = next(a for a in inv.appareils if a.id == app)
             if not appareil_obj.hierarchie_libre:

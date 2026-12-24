@@ -27,7 +27,7 @@ class FamillesBoitesTest(unittest.TestCase):
 
     def test_saisie_conservee_depuis_le_catalogue_des_objets(self):
         # Le nom et les tags saisis suivent, ainsi que la famille de la vitrine pour y revenir.
-        self.assertIn('cliquerPlace(c.place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } })', APP)
+        self.assertIn('cliquerPlace(place, g, { nom: v.nom, tags: v.tags, vitrine: { c, famille } })', APP)
         self.assertIn('attente?.contenu || valeurs?.nom', APP)
         self.assertIn('attente?.tags || valeurs?.tags', APP)
         self.assertIn('nouvelleValeurs: null', APP)

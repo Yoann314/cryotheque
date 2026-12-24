@@ -85,7 +85,7 @@ function bornes(m, d) {
   const k = d.k;
   if (famille(m) === "facade") return numerosFacade(m).map((numeros) => {
     const e = d.etages[0], racks = numeros.map((q) => e.racks.find((r) => r.cle.endsWith(`:T${q}`))).filter(Boolean);
-    const y0 = e.y + racks[0].tiroirs[0].y * k;
+    const y0 = e.y + ((racks[0].y || 0) + racks[0].tiroirs[0].y) * k;
     return { racks, y0, y1: y0 + racks[0].hauteur * k };
   });
   // Un étage va jusqu'au dessous du suivant ; le dernier s'arrête sous le plafond.

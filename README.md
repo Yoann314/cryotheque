@@ -82,7 +82,7 @@ Mac, Windows and Linux side by side, so everyone opens the same inventory from t
 It has passed the automatic tests but has not been tried out for long.
 
 1. Unzip the **whole** file and keep its contents together.
-2. Open the folder `Cryotheque`, then `Open Cryothèque`. It holds the launchers and nothing else.
+2. Open the folder `Cryotheque`, then `Cryothèque (software)`. The launchers are there, next to a single folder for the rest.
 3. Double-click the file shown in the table. Close the window to stop the program.
 
 <details>

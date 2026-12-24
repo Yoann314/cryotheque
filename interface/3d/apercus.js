@@ -91,13 +91,14 @@ function ouvertFerme(nom, type) {
   return rangee([ferme, ouvert], 0.35);
 }
 
-/** Rack garni d'un des autres genres : étagère à boîtes (4 niveaux) ou tiroirs à Falcon (2 niveaux). */
+/** Rack garni d'un des autres genres : étagère à boîtes (4 niveaux), tiroirs à Falcon (2 niveaux), pile libre. */
 function rackDeGenre(ex, genre, options) {
-  const falcon = genre === "falcon" || genre === "etagere_falcon", niveaux = falcon ? 2 : 4, profondeur = 3;
+  const falcon = genre === "falcon" || genre === "etagere_falcon", pile = genre === "pile", niveaux = falcon ? 2 : 4, profondeur = pile ? 2 : 3;
   const modeles = (falcon ? ["falcon15", "falcon50"] : ["grille9", "grille10"]).map((k) => ex.boites[ex.boites_galerie[k]]);
   const place = (t, p) => {
     const n = t * profondeur + p;
-    return !options.vide && n % 5 !== 4 ? { boite: modeles[n % modeles.length].id, adresse: "" } : { boite: null, adresse: "" };
+    const plein = pile ? t < 4 - p : n % 5 !== 4;       // une pile n'a pas de trou : 4 boîtes devant, 3 derrière
+    return !options.vide && plein ? { boite: modeles[n % modeles.length].id, adresse: "" } : { boite: null, adresse: "" };
   };
   const a = { id: "APERCU", nom: "", type: "vertical", genre: "vertical", temperature: "-80 °C",
     racks: [{ id: "RK", etage: 1, position: 1, genre }], etages: [{ numero: 1, disposition: "racks", niveaux }],
@@ -108,7 +109,7 @@ function rackDeGenre(ex, genre, options) {
   // Un tiroir à moitié sorti montre ce qu'il contient.
   if (genre === "falcon") r.tiroirs[1].groupe.position.z = 1.35;
   // Une étagère se montre par son côté ouvert, une boîte à moitié sortie.
-  if (r.lateral) {
+  if (r.lateral && !pile) {
     const sortie = r.tiroirs[1].boites.find((x) => x.b);
     if (sortie) sortie.mesh.position.x -= 0.45;
     const tourne = new THREE.Group();
@@ -169,6 +170,7 @@ export const apercus = {
   "rack-tablettes": (ex, options = {}) => rackDeGenre(ex, "etagere", options),
   "rack-tablettes-falcon": (ex, options = {}) => rackDeGenre(ex, "etagere_falcon", options),
   "rack-falcon": (ex, options = {}) => rackDeGenre(ex, "falcon", options),
+  "rack-pile": (ex) => rackDeGenre(ex, "pile", {}),
   "tiroir": (ex) => {
     // Le tiroir le plus garni de la démo, sorti seul avec ses boîtes.
     const d = decrireAppareil(ex.appareils.find((x) => x.genre !== "azote"));

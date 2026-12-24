@@ -23,16 +23,16 @@ These actions have different effects: **Back up** by copying the complete invent
 ## Open an inventory
 
 1. Copy the Cryothèque folder supplied by your team to the location where you want to keep the inventory. Do not open the same inventory from multiple copies at once.
-2. In that folder, open **Open Cryothèque** and double-click the launcher for your system:
+2. In that folder, open **Cryothèque (software)** and double-click the launcher for your system:
    - Mac: `Cryothèque (Mac).app`;
    - Windows: `Cryothèque (Windows).vbs`;
    - Linux: `Cryothèque (Linux).desktop` (right-click, then **Run as a Program** if double-clicking shows text).
-3. Cryothèque opens in its own window if Edge, Chrome or a similar browser is present, otherwise in a tab of your usual browser. No terminal appears. The very first opening from a server can take a few minutes: a message says so. Later openings, and those of colleagues, are much faster. Close the window to stop the program.
+3. Cryothèque opens in its own window, like any application. On a Mac it has its icon in the Dock and its menus (**File › Open in Browser** if you prefer). On Windows the window comes from Edge, already installed; on Linux from Chrome or Chromium, otherwise a tab opens. No terminal appears. The very first opening from a server can take a few minutes: a message says so. Later openings, and those of colleagues, are much faster. Close the window to stop the program.
 4. To open it from your desktop, create a shortcut (Mac: an alias) of the launcher. The launcher itself stays in its folder.
 
 ### First launch
 
-The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Open Cryothèque**, or if macOS says “python3.14” was not opened, the whole folder carries the download mark. If you trust this folder, remove the mark once for the whole team: open Terminal, type `xattr -dr com.apple.quarantine ` (with a trailing space), drag the Cryothèque folder into the window, then press Return. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
+The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Cryothèque (software)**, or if macOS says “python3.14” was not opened, the whole folder carries the download mark. If you trust this folder, remove the mark once for the whole team: open Terminal, type `xattr -dr com.apple.quarantine ` (with a trailing space), drag the Cryothèque folder into the window, then press Return. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
 
 On first launch, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
 
@@ -95,7 +95,7 @@ the inventory. Each computer has its own setting.
 - **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. The QR code holds the inventory ID and the item ID, never the contents.
 - **Scan** opens the record of a label, with the live camera or a photo. **Take out** and **Return** save each scanned tube, one after the other. The ID can also be typed.
 - **Small tubes in a Falcon:** the Falcon's record shows them as squares in the colour of their cap. Tap one or more, then **Take out**, **Return** or **Labels**. Search finds them by name.
-- **☰ › Write to the author** prepares a message to report a problem or suggest an idea. It opens in GitHub, where you submit it; nothing from your inventory is sent.
+- **☰ › Write to the author** sends a message to report a problem or suggest an idea. Nothing from your inventory is sent.
 - The **spreadsheet view** lets you edit several rows and review changes before saving.
 - **Consultation PDF** creates a printable plan that can also be opened on a phone.
 - The **Biological hazards** filter shows flagged boxes and tubes. **Biosafety register** exports their locations, quantities, and responsible people as CSV.
@@ -118,7 +118,7 @@ Labels and available options can vary with the installed version and the type of
 
 - Make a full copy of the inventory folder before first use.
 - Only one person should edit an inventory at a time. Wait for a save to finish before changing the same workbooks in Excel.
-- **One folder per room, one Excel file per device.** In the team folder, each room has its folder and each device its file: `B414/FIFI.xlsx`. Next to them, `Cryotheque.xlsx` is for finding things. The “Cryotheque (software)” folder holds the rest (`Details.xlsx`, `Configuration.xlsx`, `historique`): leave it alone. Always move or back up the complete folder.
+- **One folder per room, one Excel file per device.** In the team folder, each room has its folder and each device its file: `B414/FIFI.xlsx`. Next to them, `Cryotheque.xlsx` is for finding things. The “Cryothèque (software)” folder holds the apps to launch and one folder, `logiciel`, for everything that belongs to the program (guides, `inventaire/Details.xlsx`, `inventaire/Configuration.xlsx`, history): do not move anything in it. Always move or back up the complete folder.
 - **Find without the program**: open `Cryotheque.xlsx` and type one or more words in the yellow cell (contents, person, tag, room…). Matching boxes and tubes appear below; one click opens the right file at the right cell. The **Rooms** sheet shows each device from the front, **Devices** gives the free space, **All boxes** and **All tubes** can be filtered. The program recalculates this file: nothing is typed there except the search.
 - **Write without the program**: open the file of the device. The map shows the boxes where they really are, shelf by shelf. Type a box name in an empty cell, or its tags just below. Boxes whose tubes are recorded have a grid in the **Tubes…** sheets; click the fill level of a box to get there. Type a new tube in an empty cell or correct its name; clearing a cell never removes a tube. You can also retype a shelf title (“Shelf 3 — Antibodies”) or a rack header.
 - **Nothing breaks by mistake**: only the intended cells can be typed in, everything else is locked. The key is `cryotheque`: it is not a secret, it prevents slips. A renamed or moved file is found and put back at the next save. A deleted or damaged file is rebuilt from the last saved version, and the damaged original is kept in the backups.
@@ -212,7 +212,7 @@ Use your Files app or team file share to open `Plans (consultation).pdf` and loo
 - Check that the folder was copied completely and that `Details.xlsx`, `Configuration.xlsx` and the room folders are present.
 - On macOS or Windows, follow your institution's security procedure before allowing downloaded software to run.
 - If no standalone executable is included, the fallback launcher needs Python 3.9 or later. Ask your IT team before installing software.
-- If the browser displays an error, close the tab, wait a few seconds, and relaunch the program. Do not start a second copy while the first one is still open.
+- If the page displays an error, close the window, wait a few seconds, and relaunch the program. Do not start a second copy while the first one is still open.
 - For workbook, conflict, or lock errors, note the message and contact the person who manages the inventory. Do not edit technical files by hand.
 
 ## For AI assistants

@@ -44,6 +44,15 @@ export function decrireAppareil(a) {
   /** Hauteur libre demandée pour un étage (cm), en unités ; 0 si elle n'est pas réglée. */
   const hauteurReglee = (k) => { const cm = Number(a.description?.etages?.[k]?.hauteur_utile);
     return Number.isFinite(cm) && cm > 0 ? Math.max(0, cm / UNITE_CM - ECART_ETAGE) : 0; };
+  // Étagère : ses cases au sol, chacune suivie des boîtes empilées dessus (a.empiles).
+  const empiles = new Map();
+  for (const e of a.empiles || []) empiles.set(e.sur, [...(empiles.get(e.sur) || []), e]);
+  const placesEtagere = (places, colonnes, decalage = 0) => places.flatMap((p, i) => {
+    const col = i % colonnes, rang = Math.floor(i / colonnes);
+    const ici = { x: decalage + col * PAS_PLACE, z: rang * PAS_PLACE, colonne: col + 1, rangee: rang + 1 };
+    return [{ place: p, ...ici, couche: 0 }, ...(empiles.get(p.adresse) || []).map((e) =>
+      ({ place: { adresse: e.adresse, boite: e.boite, compatibles: p.compatibles }, ...ici, couche: e.couche }))];
+  });
 
   let largeur = LARGEUR_RACK, profondeur = PAS_PLACE;
   const etages = [];
@@ -61,7 +70,9 @@ export function decrireAppareil(a) {
     const etage = { numero: 1, y: 0, racks: [], titre: "" };
     const COUCHE = BOITE.h + 0.07;
     const rangees = a.rangees_tiroirs;
-    const hauteurs = rangees.map((r) => Math.max(...r.map((t) => t.couches)) * COUCHE + 0.2);
+    // Un tiroir peut être plus haut que ses couches de boîtes : trois boîtes de haut sans plateau, pour des Falcon.
+    const boitesDeHaut = (t) => Math.max(t.etagere ? 1 : t.couches || 1, Number(t.hauteur) || 0);
+    const hauteurs = rangees.map((r) => Math.max(...r.map(boitesDeHaut)) * COUCHE + 0.2);
     let yRangee = hauteurs.reduce((s, h) => s + h, 0);
     // Une rangée moins fournie que les autres occupe quand même toute la façade : ses tiroirs s'élargissent.
     const naturelle = (t) => t.largeur * LARGEUR_RACK + (t.largeur - 1) * ECART_RACK;
@@ -72,27 +83,35 @@ export function decrireAppareil(a) {
       let x = 0;
       for (const t of r) {
         const places = parTiroir.get(t.numero) || [];
-        const parCouche = Math.max(1, Math.ceil(places.length / t.couches));
-        const nx = t.largeur;
+        const nbCouches = t.etagere ? 1 : t.couches || 1;
+        const parCouche = Math.max(1, Math.ceil(places.length / nbCouches));
+        const nx = t.etagere ? Math.max(1, Math.min(t.largeur, places.length)) : t.largeur;
         const w = naturelle(t) * (facade - jeux(r)) / somme(r);
         const decalage = (w - nx * PAS_PLACE) / 2;
-        const positions = places.map((p, k) => {
+        const positions = t.etagere ? placesEtagere(places, nx, decalage) : places.map((p, k) => {
           const j = k % parCouche;
           return { place: p, x: decalage + (j % nx) * PAS_PLACE, z: Math.floor(j / nx) * PAS_PLACE,
                    couche: Math.floor(k / parCouche) };
         });
+        // Chaque tiroir a sa propre profondeur ; l'appareil prend celle du plus profond.
         const prof = (Math.ceil(parCouche / nx) || 1) * PAS_PLACE;
         profondeur = Math.max(profondeur, prof);
+        if (t.etagere) {
+          etage.racks.push({ cle: `${a.id}:1:T${t.numero}`, x, y: yRangee, ouvert: true, deTiroir: true, plateau: t.numero,
+            largeur: w, decalage, nom: t.nom || "", numero: t.numero, tags: [], grille: { colonnes: nx, rangees: prof / PAS_PLACE },
+            tiroirs: [{ cle: `${a.id}:1:T${t.numero}:0`, y: 0, places: positions, libelle: "" }],
+            profondeur: prof, hauteur: hauteurs[i], pasTiroir: hauteurs[i] });
+          x += w + ECART_RACK;
+          continue;
+        }
         etage.racks.push({ cle: `${a.id}:1:T${t.numero}`, x, fixe: true, largeur: w, nom: "", tags: [],
           tiroirs: [{ cle: `${a.id}:1:T${t.numero}`, y: yRangee, places: positions, libelle: String(t.numero),
-                      couches: t.couches, hauteurRangee: hauteurs[i] }],
+                      nom: t.nom || "", numero: t.numero, couches: nbCouches, hauteurRangee: hauteurs[i] }],
           profondeur: prof, hauteur: hauteurs[i], pasTiroir: hauteurs[i] });
         x += w + ECART_RACK;
       }
       largeur = Math.max(largeur, x - ECART_RACK);
     });
-    // Tous les bacs d'une même façade ont la même profondeur, comme dans un vrai frigo.
-    for (const r of etage.racks) r.profondeur = profondeur;
     etage.hauteur = hauteurs.reduce((s, h) => s + h, 0);
     etages.push(etage);
     y = etage.hauteur + PLATEAU + ECART_ETAGE;
@@ -160,13 +179,13 @@ export function decrireAppareil(a) {
       etage.racks.push({
         cle: `${a.id}:${numero}:etagere`, ouvert:true,x:0,nom:etage.titre,profondeur:rangees * PAS_PLACE,
         largeur: colonnes * PAS_PLACE, grille: grille?.colonnes_plateau ? { colonnes, rangees } : null,
-        tiroirs: [{ cle: `${a.id}:${numero}:etagere:0`, y: 0, libelle: "",
-                    places: places.map((p, i) => ({ place: p, x: (i % colonnes) * PAS_PLACE,
-                      z: Math.floor(i / colonnes) * PAS_PLACE })) }],
+        plateau: numero,
+        tiroirs: [{ cle: `${a.id}:${numero}:etagere:0`, y: 0, libelle: "", places: placesEtagere(places, colonnes) }],
       });
-      // Meubles : 35 cm entre deux plateaux, de quoi poser bouteilles et cartons comme en vrai ; 22 cm dans un frigo.
-      etage.hauteur = (paillasse || frigo || combine) && hauteurReglee(k)
-        || (paillasse ? 35 / UNITE_CM - ECART_ETAGE - PLATEAU : frigo || combine ? 1.6 : BOITE.h + 0.25);
+      // Meubles : 35 cm entre deux plateaux, de quoi poser bouteilles et cartons comme en vrai ; 22 cm dans un
+      // frigo, 25 cm dans un congélateur (mêmes valeurs que modeles/generateur/supports.py).
+      etage.hauteur = hauteurReglee(k)
+        || (paillasse ? 35 / UNITE_CM - ECART_ETAGE - PLATEAU : frigo || combine ? 1.6 : 25 / UNITE_CM - ECART_ETAGE);
     } else {
       const nb = bloc.lignes.length;
       bloc.lignes[0].groupes.forEach((_, g) => {
@@ -189,7 +208,15 @@ export function decrireAppareil(a) {
         }
         const x=g*(pasRack+ECART_RACK);
         const entete = (bloc.entetes[g] || "").split("·");
-        if (tiroirs.length) {
+        if (tiroirs.length && fiche?.genre === "pile") {
+          // Place libre : aucun métal, des boîtes posées à même l'étage. Une colonne de boîtes par rangée de fond.
+          const places = tiroirs.flatMap((t, couche) => t.places.map((p) => ({ ...p, couche })));
+          etage.racks.push({ cle: `${a.id}:${numero}:${g}`, x, pile: true, lateral: true, largeur: pasRack, id: fiche.id,
+            genre: "pile", nom: entete[0].trim(), tags: entete.slice(1).map((t) => t.trim()).filter(Boolean),
+            tiroirs: [{ cle: `${a.id}:${numero}:${g}:0`, y: 0, places, libelle: "" }], couches: tiroirs.length,
+            profondeur: Math.max(...places.map((p) => p.z)) + PAS_PLACE,
+            hauteur: tiroirs.length * (BOITE.h + 0.07), pasTiroir: BOITE.h + 0.07 });
+        } else if (tiroirs.length) {
           etage.racks.push({
             cle: `${a.id}:${numero}:${g}`, x, fixe, tiroirs, largeur:pasRack,
             id: fiche?.id, genre: fiche?.genre || "tiroirs",
@@ -225,6 +252,11 @@ export function decrireAppareil(a) {
   // saisie ne sert qu'à réduire l'échelle si elle est plus petite que les racks.
   let H = k*plan[1];
   etages.forEach((e)=>{ e.y = (e.y+PLATEAU+0.009)*k; });
+  // Une étagère moins profonde que les autres reste contre le fond, comme en vrai ; ses voisines gardent leur place.
+  if (!paillasse && !coffre) for (const e of etages) {
+    const r = e.racks.length === 1 && e.racks[0].ouvert && !e.racks[0].deTiroir ? e.racks[0] : null;
+    if (r && r.profondeur < profondeur) e.recul = recul * k + (profondeur - r.profondeur) * k;
+  }
   if (paillasse && allure === "paillasse" && etages.length) {
     // Paillasse : le premier étage est le plan de travail (90 cm du sol), les suivants sont les
     // tablettes à réactifs de la rehausse, comme sur le modèle de la galerie.

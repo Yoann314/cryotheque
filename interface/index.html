@@ -23,30 +23,38 @@
     </div>
     <button id="filtres-bouton" class="bouton-filtres" aria-expanded="false" aria-controls="tags" title="Tags, risques, filtres détaillés et couleurs des tubes" data-i18n-title="Tags, risques, filtres détaillés et couleurs des tubes"><span class="icone-texte" aria-hidden="true">⚲</span> <span class="libelle" data-i18n="Filtres">Filtres</span><b id="filtres-compte" class="pastille-compte" hidden></b></button>
     <span class="groupe-boutons" role="group">
-      <button id="annuler" class="icone" aria-label="Annuler" data-i18n-aria-label="Annuler" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action">↶</button>
+      <button id="annuler" class="icone" aria-label="Annuler la dernière action" data-i18n-aria-label="Annuler la dernière action" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action">↶</button>
       <button id="retablir" class="icone" aria-label="Rétablir" data-i18n-aria-label="Rétablir" title="Rétablir la dernière action annulée" data-i18n-title="Rétablir la dernière action annulée">↷</button>
     </span>
     <details id="menu-principal" class="menu-principal">
       <summary title="Plus d'actions" data-i18n-title="Plus d'actions" aria-label="Plus d'actions" data-i18n-aria-label="Plus d'actions"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><b id="menu-compte" class="pastille-compte" hidden></b><span id="menu-maj" class="point-maj" hidden></span></summary>
       <div class="menu-contenu">
-        <button id="salle-attente" data-i18n="📥 Salle d'attente">📥 Salle d'attente (0)</button>
-        <button id="scanner" title="Lire un code QR avec la webcam" data-i18n-title="Lire un code QR avec la webcam" data-i18n="⌖ Scanner">⌖ Scanner</button>
-        <button id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><span data-i18n="⇧ Importer">⇧ Importer</span></button>
-        <button id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits">⚙ <span data-i18n="Configuration">Configuration</span></button>
-        <button id="sauvegarde"><span data-i18n="Sauvegarde">Sauvegarde</span><span id="entree-sauvegarde" class="point-maj" hidden></span></button>
-        <button id="etiquettes"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM6.500 9H10v3.500H6.500zM6.500 15.500H10M13 9.500h4.500M13 12.500h4.500M13 15.500h2.500"/></svg> <span data-i18n="Étiquettes">Étiquettes</span></button>
-        <button id="labguru"><img class="logo-labguru" src="labguru.svg" alt=""> Labguru</button>
-        <button id="telephones"><span data-i18n="Téléphone">Téléphone</span></button>
-        <button id="mise-a-jour"><span data-i18n="Mise à jour">Mise à jour</span><span id="entree-maj" class="point-maj" hidden></span></button>
-        <button id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 9a8 8 0 1 1 .5 7M12 7v5l3 2"/></svg> <span data-i18n="Historique">Historique</span></button>
-        <button id="corbeille" data-i18n="Corbeille">Corbeille</button>
-        <button id="visite-guidee" title="Revoir la présentation des gestes de base" data-i18n-title="Revoir la présentation des gestes de base">🎓 <span data-i18n="Visite guidée">Visite guidée</span></button>
-        <button id="ecrire-auteur"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg> <span data-i18n="Écrire à l'auteur">Écrire à l'auteur</span></button>
-        <button id="actualiser" title="Relire les fichiers Excel" data-i18n-title="Relire les fichiers Excel">⟳ <span data-i18n="Actualiser">Actualiser</span></button>
-        <hr>
-        <div class="preferences-affichage">
+        <div class="menu-volet" id="menu-actions">
+          <div class="menu-tuiles">
+            <button type="button" id="salle-attente"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2.500-8h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h5l1 2.500h4l1-2.500h5"/></svg><span class="menu-libelle" data-i18n="Salle d'attente">Salle d'attente</span><b class="menu-nombre" hidden></b></button>
+            <button type="button" id="scanner" title="Lire un code QR avec la webcam" data-i18n-title="Lire un code QR avec la webcam"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7.500 12h9"/></svg><span class="menu-libelle" data-i18n="Scanner">Scanner</span></button>
+            <button type="button" id="etiquettes"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.800 4H19a1 1 0 0 1 1 1v6.200L11.500 19.700a1 1 0 0 1-1.400 0L4.300 13.900a1 1 0 0 1 0-1.400zM16 8h.01"/></svg><span class="menu-libelle" data-i18n="Étiquettes">Étiquettes</span></button>
+            <button type="button" id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.500M8 10.800l4 4 4-4M5 19.500h14"/></svg><span class="menu-libelle" data-i18n="Importer">Importer</span></button>
+          </div>
+          <p class="menu-titre" data-i18n="Inventaire">Inventaire</p>
+          <button type="button" id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 5v4M10 15v4"/></svg><span class="menu-libelle" data-i18n="Configuration">Configuration</span></button>
+          <button type="button" id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.600 9a8 8 0 1 1 .5 7M12 7.500V12l3 2"/></svg><span class="menu-libelle" data-i18n="Historique">Historique</span></button>
+          <button type="button" id="corbeille"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 4h4M7 7l.8 12a1 1 0 0 0 1 1h6.400a1 1 0 0 0 1-1L17 7M10.500 11v5M13.500 11v5"/></svg><span class="menu-libelle" data-i18n="Corbeille">Corbeille</span><b class="menu-nombre" hidden></b></button>
+          <button type="button" id="sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10.500L19 7.500V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8.500 4v4.500h6V4M8.500 20v-6h7v6"/></svg><span class="menu-libelle" data-i18n="Sauvegarde">Sauvegarde</span><span id="entree-sauvegarde" class="point-maj" hidden></span></button>
+          <button type="button" id="actualiser" title="Relire les fichiers Excel" data-i18n-title="Relire les fichiers Excel"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 4v4.200h-4.200"/></svg><span class="menu-libelle" data-i18n="Actualiser">Actualiser</span></button>
+          <p class="menu-titre" data-i18n="Relier">Relier</p>
+          <button type="button" id="labguru"><img class="logo-labguru" src="labguru.svg" alt=""><span class="menu-libelle">Labguru</span></button>
+          <button type="button" id="telephones"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/></svg><span class="menu-libelle" data-i18n="Téléphone">Téléphone</span></button>
+          <p class="menu-titre" data-i18n="Application">Application</p>
+          <button type="button" id="menu-affichage" data-garde><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 4v16M12 8.500h6M12 12h7.800M12 15.500h6"/></svg><span class="menu-libelle" data-i18n="Affichage et langue">Affichage et langue</span><small></small><svg class="icone-interface menu-suite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.500 6l6 6-6 6"/></svg></button>
+          <button type="button" id="mise-a-jour"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 16V8.500M8.800 11.500L12 8.300l3.200 3.200"/></svg><span class="menu-libelle" data-i18n="Mise à jour">Mise à jour</span><span id="entree-maj" class="point-maj" hidden></span></button>
+          <button type="button" id="visite-guidee" title="Revoir la présentation des gestes de base" data-i18n-title="Revoir la présentation des gestes de base"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.500L2.500 10l9.500 4.500L21.500 10zM6.500 12.200v4c0 1.300 2.500 2.300 5.500 2.300s5.500-1 5.500-2.300v-4"/></svg><span class="menu-libelle" data-i18n="Visite guidée">Visite guidée</span></button>
+          <button type="button" id="ecrire-auteur"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-5 4V6a1 1 0 0 1 1-1M8.500 9.200h7M8.500 12.200h4.500"/></svg><span class="menu-libelle" data-i18n="Écrire à l'auteur">Écrire à l'auteur</span></button>
+        </div>
+        <div class="menu-volet preferences-affichage" id="menu-preferences" hidden>
+          <button type="button" id="menu-retour" data-garde><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 6l-6 6 6 6"/></svg><strong data-i18n="Affichage et langue">Affichage et langue</strong></button>
           <label class="choix-langue"><span data-i18n="Langue">Langue</span><select id="langue" aria-label="Langue" data-i18n-aria-label="Langue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="zh">中文（简体）</option><option value="ko">한국어</option></select></label>
-          <label><span data-i18n="Thème">Thème</span>
+          <label class="en-segments"><span data-i18n="Thème">Thème</span>
             <select id="theme-affichage" aria-label="Thème" data-i18n-aria-label="Thème">
               <option value="systeme" data-i18n="Système">Système</option>
               <option value="clair" data-i18n="Clair">Clair</option>
@@ -55,13 +63,13 @@
           <label><span data-i18n="Palette">Palette</span>
             <select id="palette-interface" aria-label="Palette de couleurs" data-i18n-aria-label="Palette de couleurs"></select></label>
           <a class="lien-palettes" href="palettes.html" target="_blank" rel="noopener" data-i18n="Comparer les palettes">Comparer les palettes</a>
-          <label><span data-i18n="Taille du texte">Taille du texte</span>
+          <label class="en-segments"><span data-i18n="Taille du texte">Taille du texte</span>
             <select id="taille-texte" aria-label="Taille du texte" data-i18n-aria-label="Taille du texte">
               <option value="1" data-i18n="Standard">Standard</option>
               <option value="1.15" data-i18n="Grand">Grand</option>
               <option value="1.3" data-i18n="Très grand">Très grand</option>
             </select></label>
-          <label><span data-i18n="Unité de température">Unité de température</span>
+          <label class="en-segments"><span data-i18n="Unité de température">Unité de température</span>
             <select id="unite-temperature" aria-label="Unité de température" data-i18n-aria-label="Unité de température">
               <option value="C" data-i18n="Celsius (°C)">Celsius (°C)</option>
               <option value="F" data-i18n="Fahrenheit (°F)">Fahrenheit (°F)</option>
@@ -83,7 +91,7 @@
       title="Glisser pour agrandir la fiche ou la vue · double-clic : taille normale" data-i18n-title="Glisser pour agrandir la fiche ou la vue · double-clic : taille normale"></div>
     <aside id="fiche" hidden></aside>
   </main>
-  <div id="message" role="status" hidden></div>
+  <div id="message" role="status" popover="manual" hidden></div>
   <dialog id="dialogue"></dialog>
   <dialog id="boite-dialogue" aria-labelledby="boite-dialogue-titre"></dialog>
   <script src="preferences.js"></script>
@@ -96,8 +104,11 @@
   <script src="importation.js"></script>
   <script src="couleurs.js"></script>
   <script src="scanner.js"></script>
+  <script src="piles.js"></script>
+  <script src="deplacer.js"></script>
   <script src="app.js"></script>
   <script src="configuration.js"></script>
+  <script src="reglages.js"></script>
   <script src="rangement.js"></script>
   <script src="tableur.js"></script>
   <script src="vue-excel.js"></script>

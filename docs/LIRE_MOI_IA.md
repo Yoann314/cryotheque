@@ -128,6 +128,7 @@ Configuration (appareils, racks, tiroirs, gabarits, tags, types d'échantillons)
 ./cryotheque action dupliquer_appareil --parametres '{"appareil": "FIFI", "nom": "FIFI 2"}'
 ./cryotheque action ajouter_rack --parametres '{"appareil": "FIFI", "etage": 2}'
 ./cryotheque action retirer_rack --parametres '{"rack": "FIFI-2-5"}'   # refusé s'il contient des boîtes
+./cryotheque action ajouter_tag --parametres '{"nom": "Alice Martin", "categorie": "Personne", "synonymes": "AM"}'
 ./cryotheque action modifier_tag --parametres '{"tag": "Alice M", "nom": "Alice Martin"}'
 ./cryotheque action fusionner_tags --parametres '{"garder": "Alice Martin", "absorber": "AM"}'
 ./cryotheque action ajouter_champ --parametres '{"type": "Tissu animal", "libelle": "Poids", "genre": "nombre", "unite": "g"}'

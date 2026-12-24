@@ -13,7 +13,7 @@ from datetime import date
 
 from modeles.generateur.schema import valeur as valeur_schema
 
-from . import metier, objets_poses, temperature
+from . import metier, objets_poses, piles, temperature
 from .erreurs import Erreur
 from .lecture import boite_depuis_ligne, entier, normaliser, texte
 from .migration import plusieurs_boites
@@ -326,6 +326,8 @@ def rapprocher(lot, resolutions=None):
     _rattacher_emprunts(avant, [])
     _rattacher_emprunts(apres, avert)
     _reprendre_grilles(lot, apres, avert, conflit, resolutions)
+    if not conflits:
+        piles.tout_tasser(apres)    # une boîte effacée dans Excel laisse descendre ce qu'elle portait
     objets_poses.rapprocher(apres, lot.reference, avert, conflits)
 
     # Changements = ce qu'Excel apporte par rapport à la publication.

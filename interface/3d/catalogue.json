@@ -604,6 +604,25 @@
       }
     },
     {
+      "id": "rack-pile",
+      "nom": "Pile libre de boîtes",
+      "famille": "Rangement dans les appareils",
+      "statut": "fait",
+      "peutContenir": [
+        "boite-grille",
+        "boite-falcon",
+        "boite-falcon-couches",
+        "boite-lames",
+        "boite-3-pouces"
+      ],
+      "encombrement": {
+        "largeur": 1,
+        "profondeur": 1,
+        "hauteur": 1,
+        "unite": "cases"
+      }
+    },
+    {
       "id": "tiroir",
       "nom": "Tiroir de rack",
       "famille": "Rangement dans les appareils",

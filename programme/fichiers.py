@@ -2,9 +2,10 @@
 
     Cryothèque/
     ├── Cryothèque.xlsx              page d'entrée, calculée (voir accueil.py) ; jamais relue
-    ├── Ouvrir Cryothèque/           les lanceurs, seuls (voir installation.py)
     ├── <pièce>/<APPAREIL>.xlsx      là où l'équipe écrit ; chaque fichier se suffit à lui-même
-    └── Cryothèque (logiciel)/       Détails.xlsx, Configuration.xlsx, historique/, programme
+    └── Cryothèque (logiciel)/       les lanceurs, et un seul dossier (voir installation.py)
+        └── logiciel/                programme, guides
+            └── inventaire/          Détails.xlsx, Configuration.xlsx, historique/
 
 Le registre (onglet masqué « _Fichiers » de Détails.xlsx) dit quel fichier porte quel appareil, avec sa
 révision et son empreinte. Un fichier renommé ou changé de dossier se retrouve grâce à l'identifiant
@@ -16,7 +17,11 @@ import io
 import json
 import os
 import re
+import sys
+import threading
 import unicodedata
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from threading import Lock
 
@@ -33,6 +38,77 @@ LONGUEUR = 60          # Excel refuse un chemin de plus de 218 caractères, doss
 _registres = {}        # chemin de Détails.xlsx → (repère du fichier, registre)
 _identites = {}        # chemin d'un classeur égaré → (repère, (inventaire, appareil))
 _verrou = Lock()
+_octets = OrderedDict()     # chemin → (repère du fichier, contenu)
+MEMOIRE = 400               # fichiers gardés en mémoire
+_equipe = None
+
+
+def ensemble(geste, elements):
+    """Le même geste sur plusieurs fichiers à la fois ; rend les résultats dans l'ordre.
+
+    Sur le serveur de l'équipe, un aller-retour prend de 30 à 150 ms quelle que soit la taille du fichier : dix
+    fichiers l'un après l'autre coûtent dix fois plus cher que dix ensemble. Une erreur n'est rendue qu'une fois
+    tous les gestes finis : rien ne continue d'écrire dans le dos de l'appelant.
+    """
+    global _equipe
+    elements = list(elements)
+    if (len(elements) > 1 and sys.platform != "emscripten"
+            and not threading.current_thread().name.startswith("fichiers-")):
+        try:
+            if _equipe is None:
+                _equipe = ThreadPoolExecutor(max_workers=12, thread_name_prefix="fichiers-")
+            taches = [_equipe.submit(geste, e) for e in elements]
+        except RuntimeError:        # le programme se ferme, ou l'ordinateur refuse un fil de plus
+            pass
+        else:
+            wait(taches)
+            return [t.result() for t in taches]
+    return [geste(e) for e in elements]
+
+
+def lire_octets(chemin):
+    """(repère, contenu) d'un fichier ; gardé en mémoire tant que sa date, sa taille et son numéro ne changent pas."""
+    cle, marque = str(chemin), repere(chemin)
+    with _verrou:
+        connu = _octets.get(cle)
+        if connu and connu[0] == marque:
+            _octets.move_to_end(cle)
+            return connu
+    return _garder(cle, marque, Path(chemin).read_bytes())
+
+
+def retenir_octets(chemin, contenu):
+    """Ce qu'on vient d'écrire n'a pas à être relu. À appeler sous le verrou d'écriture, une fois le fichier en place."""
+    try:
+        marque = repere(chemin)
+    except OSError:
+        return
+    if marque[1] == len(contenu):
+        _garder(str(chemin), marque, contenu)
+
+
+def existent(chemins):
+    """Vrai si tous ces fichiers sont là, demandé en une seule salve."""
+    return all(ensemble(os.path.exists, chemins))
+
+
+def retenir_registre(details, registre):
+    """Registre qu'on vient d'écrire dans Détails.xlsx."""
+    try:
+        marque = repere(details)
+    except OSError:
+        return
+    with _verrou:
+        _registres[str(details)] = (marque, registre)
+
+
+def _garder(cle, marque, contenu):
+    with _verrou:
+        _octets[cle] = (marque, contenu)
+        _octets.move_to_end(cle)
+        while len(_octets) > MEMOIRE:
+            _octets.popitem(last=False)
+    return marque, contenu
 
 
 def role(ident):
@@ -165,7 +241,7 @@ def contenu_configuration(inv, parametres):
         return {k: v for k, v in d.items() if not k.endswith(("_lu", "_lue")) and k != "photo"}
     parts = [inv.id, inv.nom, inv.langue, inv.labo, inv.notation_positions, inv.ordre_remplissage, inv.sauter_i,
              inv.vues_colonnes_boites, inv.bibliotheque_variables, inv.variables_fusionnees, inv.modeles_tubes,
-             inv.catalogue_objets, inv.palettes, inv.archives, list(parametres)]
+             inv.catalogue_objets, inv.liens_fournisseurs, inv.palettes, inv.archives, list(parametres)]
     for genre in ("appareils", "etages", "tiroirs", "contenants", "tags", "categories", "glossaire"):
         parts.append([champs(o) for o in getattr(inv, genre)])
     parts.append([dict(ty, champs=[champs(c) for c in ty["champs"]]) for ty in inv.types])
@@ -180,7 +256,8 @@ def contenus(inv):
                inv.bibliotheque_variables]
     tags = {t.nom: (t.categorie, t.couleur) for t in inv.tags}
     hotes = {b.id: b.appareil for b in inv.boites}
-    parts = {a.id: [vars(a)] for a in inv.appareils}
+    # Le rang d'un appareil parmi les autres ne se voit pas dans son classeur : le changer n'en réécrit aucun.
+    parts = {a.id: [{k: v for k, v in vars(a).items() if k != "ordre"}] for a in inv.appareils}
     utiles = {a.id: set(a.tags) for a in inv.appareils}
     gabarits = {a.id: set() for a in inv.appareils}
     for genre in ("etages", "racks", "tiroirs", "contenants", "boites", "objets_poses", "tubes"):
@@ -226,7 +303,7 @@ def lire_registre(details):
     if connu and connu[0] == marque:
         return connu[1]
     try:
-        lignes = classeur_rapide.lignes_d_un_onglet(Path(details).read_bytes(), ONGLETS["fichiers"])
+        lignes = classeur_rapide.lignes_d_un_onglet(lire_octets(details)[1], ONGLETS["fichiers"])
     except Exception:
         return None     # classeur illisible : la lecture complète dira pourquoi
     registre = None if lignes is None else registre_depuis_lignes(lignes)
@@ -253,16 +330,17 @@ def registre_depuis_lignes(lignes):
     return registre
 
 
-def racine_equipe(dossier, registre, noms_accueil, noms_sous_dossier):
-    """Dossier qui contient les pièces : celui du logiciel, ou son parent quand le logiciel est à part."""
-    dossier = Path(dossier)
-    for base in (dossier, dossier.parent):
+def racine_equipe(inventaire, dossier, registre, noms_accueil, noms_sous_dossier):
+    """Dossier qui contient les pièces : celui du logiciel (`dossier`), ou son parent quand le logiciel est à part."""
+    inventaire, dossier = Path(inventaire), Path(dossier)
+    a_part = dossier != inventaire or plat(dossier.name) in {plat(n) for n in noms_sous_dossier}
+    for base in ((dossier.parent, dossier) if a_part else (dossier, dossier.parent)):
         if any(est_appareil(r) and (base / f["chemin"]).exists() for r, f in registre.items()):
             return base
     for base in (dossier, dossier.parent):
         if any((base / n).exists() for n in noms_accueil):
             return base
-    return dossier.parent if plat(dossier.name) in {plat(n) for n in noms_sous_dossier} else dossier
+    return dossier.parent if a_part else dossier
 
 
 def _identite(chemin):
@@ -304,16 +382,19 @@ def retrouver(racine, registre, manquants, inventaire_id=None):
 
 def localiser(racine, registre):
     """{rôle: chemin sur le disque} des classeurs d'appareil ; un absent garde son chemin attendu."""
-    racine, res, contenus = Path(racine), {}, {}
+    racine, res = Path(racine), {}
+
+    def contenu(piece):
+        try:
+            return {plat(n): n for n in os.listdir(racine / piece)}
+        except OSError:
+            return {}
+    pieces = list(dict.fromkeys(f["chemin"].split("/")[0] for r, f in registre.items() if est_appareil(r)))
+    contenus = dict(zip(pieces, ensemble(contenu, pieces)))
     for nom_role, f in registre.items():
         if not est_appareil(nom_role):
             continue
         piece, fichier = f["chemin"].split("/")
-        if piece not in contenus:
-            try:
-                contenus[piece] = {plat(n): n for n in os.listdir(racine / piece)}
-            except OSError:
-                contenus[piece] = {}
         reel = contenus[piece].get(plat(fichier))
         res[nom_role] = racine / piece / (reel or fichier)
         if not reel:

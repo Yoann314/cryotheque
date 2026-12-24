@@ -448,7 +448,7 @@ def consultation(inv, unite="C"):
     doc.page()  # l'index, rempli à la fin quand les numéros de pages sont connus
     pages_app = []
     for a in inv.appareils:
-        rendu = rendu_appareil(inv, a)
+        rendu = rendu_appareil(inv, a, couches=True)
         p = _plans(doc, inv, a, rendu, unite)
         if p is not None:
             pages_app.append((a, rendu, p))

@@ -154,7 +154,7 @@ assert.ok(!tableauModele.all().some((e) => e.text() === "Enregistrer comme modè
 async function verifierModelePersonnel() {
   const body = new Element("body");
   const operations = [];
-  const contexte = { h, document: { body }, etat: donnees, traduire: (s) => s, texteBrut: (s) => s,
+  const contexte = { h, document: { body }, etat: donnees, lienFournisseur: () => null, plusDActions: () => null, traduire: (s) => s, texteBrut: (s) => s,
     agir: async (...args) => { operations.push(args); return { applique: true }; } };
   const sourceModeles = fs.readFileSync(`${racine}/interface/modeles-tubes.js`, "utf8");
   vm.runInNewContext(sourceModeles + "\nouvrirModelesTubes(prefill);", { ...contexte,

@@ -195,11 +195,11 @@ def analyseur():
     c.add_argument("--groupe", help="un seul groupe, par exemple tubes")
     lecture("configuration", "appareils (description), gabarits, tags, catégories, types et champs, modèles")
     lecture("reparer", "achever un enregistrement interrompu")
-    c = lecture("ouvrir", "ouvrir l'interface dans le navigateur")
+    c = lecture("ouvrir", "ouvrir l'interface, dans le navigateur ou dans sa propre fenêtre")
     c.add_argument("--auteur", default=os.environ.get("CRYOTHEQUE_AUTEUR") or getpass.getuser())
     c.add_argument("--port", type=int, default=0)
     c.add_argument("--sans-navigateur", action="store_true")
-    c.add_argument("--arret-auto", action="store_true", help="s'arrêter quand l'onglet est fermé")
+    c.add_argument("--arret-auto", action="store_true", help="s'arrêter quand la page est fermée")
     c.add_argument("--fenetre", action="store_true",
                    help="s'ouvrir comme une application : fenêtre sans barre d'adresse, erreurs dans une boîte de dialogue")
     c.add_argument("--entretien", action="store_true",
@@ -511,6 +511,10 @@ def lancer(a):
         if a.entretien:
             serveur.entretenir(dossier, a.auteur)
             return 0
+        if a.fenetre and sys.platform == "darwin" and not (a.sans_navigateur or a.port or a.essai):
+            from . import fenetre_mac
+            if fenetre_mac.montrer(dossier, a.auteur):
+                return 0
         serveur.ouvrir(dossier, a.auteur, a.port, not a.sans_navigateur, a.arret_auto, a.fenetre, a.essai)
         return 0
 

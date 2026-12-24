@@ -57,15 +57,17 @@ export function construireAppareil(d) {
     if (!d.surfacesFournies) {
       const jeu = d.frigo || d.allure === "incubateur" ? 0.05 : 0;
       const ep = PLATEAU*k;
+      // Étagère moins profonde que les autres : sa tablette s'arrête plus tôt, contre le fond.
+      const retrait = Math.max(0, (e.recul || 0) - (d.recul || 0));
       const plateau = d.allure === "incubateur"
         ? plateauPerfore(W - jeu, D - jeu, ep)
-        : pave(W - jeu, ep, D - jeu, matPlateau, { rayon: 0.018 });
-      plateau.position.set(W / 2, e.y - PLATEAU*k / 2, -D / 2);
+        : pave(W - jeu, ep, D - jeu - retrait, matPlateau, { rayon: 0.018 });
+      plateau.position.set(W / 2, e.y - PLATEAU*k / 2, -(D + retrait) / 2);
       plateau.userData.etage = e.numero;
       groupe.add(plateau);
       e.plateauFixe = plateau;
     }
-    const longueur=Math.max(0,...e.racks.map(r=>r.ouvert?r.largeur:r.x+r.largeur),
+    const longueur=Math.max(0,...e.racks.map(r=>r.x+r.largeur),
       ...(e.vides||[]).map(v=>v.x+LARGEUR_RACK));
     const decalage=(W-longueur*k)/2;
     for (const r of e.racks) {
@@ -73,7 +75,7 @@ export function construireAppareil(d) {
       r.groupe.scale.setScalar(k);
       // Position de repos : contre le fond pour les tablettes reculées (paillasse) et les clayettes de frigo.
       r.zBase = -(e.recul ?? d.recul ?? 0);
-      r.groupe.position.set(decalage+r.x*k, e.y, r.zBase);
+      r.groupe.position.set(decalage+r.x*k, e.y+(r.y||0)*k, r.zBase);
       groupe.add(r.groupe);
       // Quadrillage invisible : les cases n'apparaissent que pendant un dépôt (vue3d.js).
       if (r.grille && d.quadrillageVisible) {
@@ -97,7 +99,7 @@ export function construireAppareil(d) {
     }
     // Étiquette de l'étage. Un étage qui se tire la porte sur sa réglette et l'emmène avec lui ; sinon
     // elle tient dans l'épaisseur libre sous l'étage, sans mordre sur les racks que l'on sort.
-    const tirable = e.racks.find((r) => r.reglette);
+    const tirable = e.racks.find((r) => r.reglette && !r.deTiroir);
     if (tirable) {
       const { reglette } = tirable;
       if (reglette.userData.etiquette) reglette.remove(reglette.userData.etiquette);

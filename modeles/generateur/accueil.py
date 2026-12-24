@@ -18,10 +18,11 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 
 from . import textes
 from .ecriture import (BLEU, BORD, ENCRE, FIN, FOND_BOITE_SANS_TAG, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GRIS, HACHURE,
-                       STATUTS_DANS_LA_BOITE, compter_tubes, encre_sur, feuille_technique, lier, mise_en_page, nom_de_tiroir,
-                       place_en_clair, police, proteger_classeur, proteger_feuille, remplir)
+                       STATUTS_DANS_LA_BOITE, compter_tubes, encre_sur, feuille_technique, lier, lignes_fondues, mise_en_page,
+                       nom_de_tiroir, place_en_clair, police, proteger_classeur, proteger_feuille, remplir)
 from .modele import CHAMP_MICROTUBES, etiquette, microtubes
 from .schema import onglet, valeur
+from .supports import Reperes
 from .texte_securise import ecrire_cellule
 
 CADRE = Side(style="medium", color="475569")
@@ -43,13 +44,13 @@ def _teinte(pris, total):
 def _zones(blocs, type_appareil):
     """Lignes de la façade, de haut en bas : [(libellé, {colonne: (titre, cases)})]."""
     if len(blocs) == 1 and not blocs[0]["entetes"]:
-        lignes = [(lib, {g: ("", c) for g, c in enumerate(rangee)}) for lib, rangee in blocs[0]["lignes"]]
+        lignes = [(lib, {g: ("", c) for g, c in enumerate(rangee)}) for lib, rangee in lignes_fondues(blocs[0])]
         # Les tiroirs arrivent déjà de haut en bas ; ailleurs le premier niveau est en bas.
         return lignes if type_appareil == "tiroirs" else lignes[::-1]
     res = []
     for bloc in reversed(blocs):
         colonnes = {}
-        for _lib, rangee in bloc["lignes"]:
+        for _lib, rangee in lignes_fondues(bloc):
             for g, cases in enumerate(rangee):
                 colonnes.setdefault(g, []).extend(cases)
         if bloc.get("racks"):
@@ -86,6 +87,7 @@ class _Page:
     def __init__(self, inv, registre, cases, grilles):
         from programme import objets_poses
         self.inv, self.L = inv, inv.langue
+        self.supports_de = Reperes(inv)
         self.wb = Workbook()
         self.wb.remove(self.wb.active)
         self.chemins = {r.partition(":")[2]: f["chemin"] for r, f in registre.items() if r.startswith("appareil:")}
@@ -117,11 +119,13 @@ class _Page:
         self.objets, self.sous_objets, self.etage_ou = {}, {}, {}
         for o in inv.objets_poses:
             self.objets.setdefault(o.appareil, []).append(o)
-        for app, _cle in objets_poses.places_boites_occupees(inv):
-            self.sous_objets[app] = self.sous_objets.get(app, 0) + 1
+        for app, cle in objets_poses.places_boites_occupees(inv):
+            if self.supports_de(app, cle)[1] == 0:      # seul le sol compte : une case libre est toujours au sol
+                self.sous_objets[app] = self.sous_objets.get(app, 0) + 1
         for c in cases:     # la première case de chaque étage : un objet posé y mène
-            if c.get("etage") not in (None, ""):
-                self.etage_ou.setdefault((c["appareil"], int(c["etage"])), (c.get("feuille") or c["onglet"], c["cellule"]))
+            niveau = next((c[k] for k in ("etage", "tiroir") if c.get(k) not in (None, "")), None)
+            if niveau is not None:
+                self.etage_ou.setdefault((c["appareil"], int(niveau)), (c.get("feuille") or c["onglet"], c["cellule"]))
         vide = "Sans pièce" if self.L == "fr" else "No room"
         self.pieces = {}
         for a in inv.appareils:
@@ -307,7 +311,8 @@ class _Page:
             premiere = rr = r + 2 + haut - len(zones)
             for libelle, cs in zones:
                 c = ws.cell(rr, c0)
-                ecrire_cellule(c, nom_de_tiroir(libelle, a, self.L) if a.type == "tiroirs" else libelle)
+                ecrire_cellule(c, nom_de_tiroir(libelle, a, self.L, self.inv.tiroirs_de(a.id)).replace("\n", " — ")
+                               if a.type == "tiroirs" else libelle)
                 c.font, c.fill = police(size=9, bold=True), remplir(FOND_RACK)
                 c.alignment = Alignment(vertical="center", shrink_to_fit=True)
                 # Deux racks larges plutôt que deux petits et du vide.
@@ -323,7 +328,7 @@ class _Page:
                         continue
                     m = sum(1 for x in cases if x.boite)
                     # Une étagère se partage entre boîtes et objets posés ; elle est seule sur sa ligne.
-                    k = 0 if a.hierarchie_libre or cases[0].cle[1] is not None else poses.get(cases[0].cle[0], 0)
+                    k = 0 if a.hierarchie_libre or cases[0].cle[1] is not None else poses.get(cases[0].cle[0] or cases[0].cle[2], 0)
                     objets = self.t("compte_objets" if k > 1 else "compte_objet").format(n=k)
                     c.value = " · ".join(x for x in (f"{m} / {len(cases)}" if m or not k else "", objets if k else "") if x)
                     c.fill = _teinte(min(m + k, len(cases)), len(cases))
@@ -431,7 +436,7 @@ class _Page:
             piece, adresse, tags = self.piece_de[a.id], inv.adresse_boite(b), b.tags + inv.tags_herites_boite(b)
             cle = (a.id, " › ".join(map(str, b.chemin))) if b.chemin else (a.id, b.etage, b.rack, b.tiroir, b.place)
             lieu, chemin = self.ou.get(cle, (onglet("plan", L), "A1")), self.chemins[a.id]
-            self._ligne(ws, r, [b.contenu, piece, a.nom, place_en_clair(a, b, L), adresse,
+            self._ligne(ws, r, [b.contenu, piece, a.nom, place_en_clair(a, b, L, self.supports_de(a.id, b.cle)), adresse,
                                 inv.remplissage(b, self.comptes[b.id]) or None, ", ".join(dict.fromkeys(tags)) or None,
                                 " · ".join(alertes) or None, b.date_entree, b.remarques or None, self.t("nature_boite")],
                         (chemin, *lieu), (b.contenu, piece, a.nom, adresse, *tags, *alertes, b.remarques, inv.format_cherchable(b),
@@ -447,7 +452,7 @@ class _Page:
                         key=lambda o: (self.rang[o.appareil], o.plateau, o.rangee, o.colonne)):
             a = self.apps[o.appareil]
             nom, piece = o.nom + (f" × {o.quantite}" if (o.quantite or 1) > 1 else ""), self.piece_de[a.id]
-            ou = f"{etiquette(etage if a.type != 'paillasse' else 'etagere', L, a.type, a.libelles_niveaux)} {o.plateau}"
+            ou = f"{etiquette(etage if a.type not in ('paillasse', 'tiroirs') else 'etagere', L, a.type, a.libelles_niveaux)} {o.plateau}"
             lieu = self.etage_ou.get((a.id, o.plateau), (onglet("plan", L), "A1"))
             self._ligne(ws, r, [nom, piece, a.nom, ou, None, None, ", ".join(o.tags) or None, None, None,
                                 self.t("objet_pose").format(rang=o.rangee, col=o.colonne), self.t("nature_objet")],
@@ -470,7 +475,7 @@ class _Page:
                 t.ligne or 0, t.colonne or 0)):
             b, a = boites[t.boite]
             if b.id not in connus:
-                connus[b.id] = (self.piece_de[a.id], place_en_clair(a, b, L), inv.adresse_boite(b), inv.tags_herites_boite(b))
+                connus[b.id] = (self.piece_de[a.id], place_en_clair(a, b, L, self.supports_de(a.id, b.cle)), inv.adresse_boite(b), inv.tags_herites_boite(b))
             piece, ou, adresse, herites = connus[b.id]
             tags = list(dict.fromkeys([*t.tags, *b.tags, *herites]))     # à qui est ce tube : souvent, la boîte le dit
             position = metier.texte_position(inv, b.gabarit, t.ligne, t.colonne, b)

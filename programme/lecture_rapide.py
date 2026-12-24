@@ -4,33 +4,47 @@ from copy import deepcopy
 from pathlib import Path
 from threading import RLock
 
-from . import lecture, stockage
+from . import fichiers, lecture, stockage
 from .erreurs import Erreur
+from .stockage import absolu
 
 _cache = OrderedDict()
 _lots = OrderedDict()
 _verrou = RLock()
+_chemins, _details = {}, {}     # inventaire → ses classeurs, et le repère de Détails.xlsx quand on les a cherchés
 _partage = OrderedDict()
 
 
+def _repere(chemin):
+    try:
+        return str(chemin), *fichiers.repere(chemin)
+    except FileNotFoundError:
+        return str(chemin), None
+
+
 def signature(dossier):
-    dossier = Path(dossier).resolve()
-    stockage.exiger_aucune_transaction(dossier)
-    chemins = list(lecture.chemins(dossier).values())
-    chemins += [dossier / "historique" / "reference.json", dossier / "historique" / "journal.csv",
-                dossier / "historique" / "journal-operations"]
-    def etat(p):
-        try:
-            s = p.stat()
-            return str(p), s.st_mtime_ns, s.st_size, s.st_ino
-        except FileNotFoundError:
-            return str(p), None
-    return tuple(etat(p) for p in chemins)
+    """Ce qui change dès qu'un fichier de l'inventaire change. Une seule salve de questions quand rien n'a bougé."""
+    dossier = Path(dossier)
+    historique = dossier / "historique"
+    fixes = [historique / "transaction.json", historique / "reference.json", historique / "journal.csv",
+             historique / "journal-operations"]
+    connus = _chemins.get(dossier, ())
+    reperes = fichiers.ensemble(_repere, [*fixes, *connus])
+    if reperes[0][1] is not None:
+        stockage.exiger_aucune_transaction(dossier)
+    classeurs = reperes[len(fixes):]
+    # Détails.xlsx, le premier, dit où sont les autres. S'il a changé ou si l'un manque, on les cherche de nouveau.
+    if not connus or reperes[0][1] is not None or any(r[1] is None for r in classeurs) or classeurs[0] != _details.get(dossier):
+        connus = _chemins[dossier] = tuple(lecture.chemins(dossier).values())
+        reperes = [reperes[0], *fichiers.ensemble(_repere, [*fixes[1:], *connus])]
+        classeurs = reperes[len(fixes):]
+        _details[dossier] = classeurs[0]
+    return tuple(classeurs + reperes[1:len(fixes)])
 
 
 def lire_lot(dossier):
     """Réutilise une lecture validée et rend une copie indépendante à chaque appel."""
-    cle = str(Path(dossier).resolve())
+    cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
         entree = _lots.get(cle)
@@ -58,11 +72,17 @@ def lire_lot(dossier):
         raise Erreur("VERROUILLE", "D'autres personnes enregistrent sans arrêt. Réessayez dans un instant.")
 
 
+def dernier_lot(dossier):
+    """Copie de la dernière lecture, sans rien demander au serveur ; None s'il n'y en a pas encore."""
+    entree = _lots.get(str(absolu(str(dossier))))
+    return deepcopy(entree[1]) if entree else None
+
+
 def consulter(dossier):
     """Lot et état rapproché partagés entre toutes les lectures : ne rien y modifier.
     Une opération qui écrit passe par application.consulter, qui lui donne sa propre copie."""
     from . import application
-    cle = str(Path(dossier).resolve())
+    cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
         entree = _partage.get(cle)
@@ -79,7 +99,7 @@ def consulter(dossier):
 
 def etat(dossier, annulation=None):
     from . import api, pdf_differe
-    cle = str(Path(dossier).resolve())
+    cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
         entree = _cache.get(cle)

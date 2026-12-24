@@ -34,8 +34,9 @@ def main(logiciel):
         labo, installation, publication = (racine / n for n in ("labo", "installation", "publication/downloads"))
         for dossier in (labo, installation, publication):
             dossier.mkdir(parents=True)
-        for fichier in [*logiciel.parent.glob("*.xlsx"), *logiciel.parent.glob("*/*.xlsx")]:
-            piece = "" if fichier.parent in (logiciel, logiciel.parent) else fichier.parent.name
+        interieur = logiciel / "logiciel" / "inventaire"
+        for fichier in [*logiciel.parent.glob("*.xlsx"), *logiciel.parent.glob("*/*.xlsx"), *interieur.glob("*.xlsx")]:
+            piece = "" if fichier.parent in (interieur, logiciel.parent) else fichier.parent.name
             (labo / piece).mkdir(exist_ok=True)
             shutil.copy2(fichier, labo / piece / fichier.name)
         nouveau = publication / maj.PROGRAMME

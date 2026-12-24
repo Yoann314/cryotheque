@@ -91,51 +91,60 @@ function teinteModele(texte) {
   return [...String(texte)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 360, 7);
 }
 
-function ouvrirModelesTubes(prefill = null) {
+const modelesDeColonnes = () => [...(etat.configuration.modeles_tubes || []), ...(etat.configuration.vues_colonnes_boites || [])];
+
+const nomColonne = (k, definitions = []) => k === "nom" ? traduire("Nom")
+  : definitions.find((x) => x.key === k || (k.startsWith("perso:") && x.key === `personnel_${k.slice(6)}`))?.label || libVariable(k);
+
+/** En-tête de tableur miniature : les colonnes du modèle telles qu'elles apparaîtront. */
+const apercuColonnes = (cols, definitions = [], max = 7) => h("div", { class: "modeles-apercu", "aria-hidden": "true" },
+  h("span", { class: "modeles-apercu-pos" }, "Pos"),
+  cols.slice(0, max).map((k) => h("span", {}, nomColonne(k, definitions))),
+  cols.length > max ? h("span", { class: "modeles-apercu-plus" }, `+${cols.length - max}`) : null);
+
+/** Un modèle en carte, dans la bibliothèque comme dans Configuration ; supprime() suit une suppression. */
+function carteModeleColonnes(m, i, editer, supprime = () => {}) {
+  return h("article", { class: "modele-carte", style: `--teinte:${teinteModele(m.nom || m.id)};--rang:${i}` },
+    h("button", { type: "button", class: "modele-carte-corps", onclick: () => editer(m) },
+      h("span", { class: "modele-carte-nom" }, nomModeleColonnes(m)),
+      h("span", { class: "modele-carte-compte" }, `${(m.ordre || []).length} ${traduire("colonnes")}`),
+      apercuColonnes(m.ordre || [], m.definitions)),
+    h("div", { class: "modele-carte-actions" }, lienFournisseur(`modele:${m.id}`, nomModeleColonnes(m)),
+      h("button", { type: "button", onclick: () => editer(m) }, traduire("Modifier")),
+      plusDActions(m.nom, () => [["⧉ Dupliquer…", () => editer({ ...m, id: "", nom: m.nom + " (2)" })],
+        ["🗑 Supprimer…", async () => {
+        const n = Object.values(etat.boites).filter((b) => {
+          try { return JSON.parse(localStorage.getItem("cryotheque-tableau-boite:" + b.id) || "{}").vueActive === m.id; } catch { return false; }
+        }).length;
+        if (!(await confirmer(traduire("Supprimer le modèle ?"), [m.nom, `${n} ${traduire("boîte(s) l'utilisent sur cet appareil")}`], "Supprimer"))) return;
+        const ancien = (etat.configuration.vues_colonnes_boites || []).some((v) => v.id === m.id);
+        const r = await agir(ancien ? "supprimer_vue_colonnes_boite" : "supprimer_modele_tubes", { id: m.id, attendu: m });
+        if (r?.applique) supprime();
+      }, { classe: "danger" }]])));
+}
+
+/** seul : la fenêtre ne sert qu'à ce modèle et se ferme avec lui (page Configuration). */
+function ouvrirModelesTubes(prefill = null, seul = false) {
   const { d } = dialogueModeles();
   d.className = "dialogue-objet-pose bibliotheque-modeles";
   const zone = h("div", {}); d.append(zone);
-  const modeles = () => [...(etat.configuration.modeles_tubes || []), ...(etat.configuration.vues_colonnes_boites || [])];
-  const nomColonne = (k, definitions = []) => k === "nom" ? traduire("Nom")
-    : definitions.find((x) => x.key === k || (k.startsWith("perso:") && x.key === `personnel_${k.slice(6)}`))?.label || libVariable(k);
   const entete = (surtitre, titre, retour = null) => h("header", { class: "modeles-entete" },
     h("div", {}, h("p", { class: "modeles-surtitre" }, surtitre), h("h2", {}, titre)),
     h("div", { class: "modeles-entete-actions" },
       retour ? h("button", { type: "button", class: "modeles-pastille", onclick: retour }, "← ", traduire("Modèles")) : null,
       h("button", { type: "button", class: "modeles-pastille modeles-fermer", "aria-label": traduire("Fermer"), onclick: () => d.close() }, "×")));
-  /** En-tête de tableur miniature : les colonnes du modèle telles qu'elles apparaîtront. */
-  const apercuColonnes = (cols, definitions = [], max = 7) => h("div", { class: "modeles-apercu", "aria-hidden": "true" },
-    h("span", { class: "modeles-apercu-pos" }, "Pos"),
-    cols.slice(0, max).map((k) => h("span", {}, nomColonne(k, definitions))),
-    cols.length > max ? h("span", { class: "modeles-apercu-plus" }, `+${cols.length - max}`) : null);
   function liste() {
-    const tous = modeles();
     zone.replaceChildren(entete(traduire("Tableur des boîtes"), traduire("Modèles de colonnes")),
       h("p", { class: "modeles-intro" }, traduire("Un modèle choisit les colonnes du tableur et leur ordre. Il se partage avec toute l'équipe.")),
       h("div", { class: "modeles-grille" },
         h("button", { type: "button", class: "modele-carte modele-carte-nouveau", onclick: () => editer({}) },
           h("span", { class: "modele-carte-plus", "aria-hidden": "true" }, "＋"), h("strong", {}, traduire("Créer un modèle"))),
-        ...tous.map((m, i) => h("article", { class: "modele-carte", style: `--teinte:${teinteModele(m.nom || m.id)};--rang:${i}` },
-          h("button", { type: "button", class: "modele-carte-corps", onclick: () => editer(m) },
-            h("span", { class: "modele-carte-nom" }, nomModeleColonnes(m)),
-            h("span", { class: "modele-carte-compte" }, `${(m.ordre || []).length} ${traduire("colonnes")}`),
-            apercuColonnes(m.ordre || [], m.definitions)),
-          h("div", { class: "modele-carte-actions" },
-            h("button", { type: "button", onclick: () => editer(m) }, traduire("Modifier")),
-            h("button", { type: "button", onclick: () => editer({ ...m, id: "", nom: m.nom + " (2)" }) }, traduire("Dupliquer")),
-        h("button", { type: "button", class: "modele-supprimer", onclick: async () => {
-          const n = Object.values(etat.boites).filter((b) => {
-            try { return JSON.parse(localStorage.getItem("cryotheque-tableau-boite:" + b.id) || "{}").vueActive === m.id; } catch { return false; }
-          }).length;
-          if (!(await confirmer(traduire("Supprimer le modèle ?"), [m.nom, `${n} ${traduire("boîte(s) l'utilisent sur cet appareil")}`], "Supprimer"))) return;
-          const ancien = (etat.configuration.vues_colonnes_boites || []).some((v) => v.id === m.id);
-          const r = await agir(ancien ? "supprimer_vue_colonnes_boite" : "supprimer_modele_tubes", { id: m.id, attendu: m });
-          if (r?.applique) liste();
-        } }, traduire("Supprimer")))))),
+        ...modelesDeColonnes().map((m, i) => carteModeleColonnes(m, i, editer, liste))),
       h("footer", { class: "modeles-pied" },
         h("button", { type: "button", class: "modeles-pastille", onclick: () => ouvrirBibliothequeVariables() }, "📚 ", traduire("Bibliothèque de variables")),
         h("button", { type: "button", class: "modeles-pastille", onclick: () => d.close() }, traduire("Fermer"))));
   }
+  const finir = seul ? () => d.close() : liste;
   function editer(m) {
     let cols = [...new Set(["nom", ...(m.ordre || []).filter((c) => c !== "nom" && c !== "position")])];
     const definitions = m.definitions || [];
@@ -180,15 +189,15 @@ function ouvrirModelesTubes(prefill = null) {
           h("button", { type:"button", onclick: () => ouvrirBibliothequeVariables(ajouter) }, traduire("Chercher une variable"))),
         lignes),
       apercu);
-    zone.replaceChildren(entete(traduire("Modèles de colonnes"), m.id ? nomModeleColonnes(m) : traduire("Nouveau modèle"), liste), cadre,
-      h("footer", { class: "modeles-pied" }, h("button", { type: "button", class: "modeles-pastille", onclick: liste }, traduire("Retour")),
+    zone.replaceChildren(entete(traduire("Modèles de colonnes"), m.id ? nomModeleColonnes(m) : traduire("Nouveau modèle"), seul ? null : liste), cadre,
+      h("footer", { class: "modeles-pied" }, h("button", { type: "button", class: "modeles-pastille", onclick: finir }, traduire(seul ? "Annuler" : "Retour")),
       h("button", { class: "principal", onclick: async () => {
         const ancien = (etat.configuration.vues_colonnes_boites || []).some((v) => v.id === m.id);
         const vuePersonnelle = ancien || definitions.length > 0;
         const r = await agir(vuePersonnelle ? "enregistrer_vue_colonnes_boite" : "enregistrer_modele_tubes", {
           id: m.id || "", ...(m.id ? { attendu: m } : {}), nom: nom.value, colonnes: cols, ordre: cols,
           definitions: definitions.filter((d) => cols.some((c) => definition(c) === d)) });
-        if (r?.applique) liste();
+        if (r?.applique) finir();
       } }, traduire("Enregistrer"))));
     afficher();
   }

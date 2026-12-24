@@ -602,7 +602,8 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
         elif cle in {"sauvegardes_journalieres_jours", "sauvegardes_hebdomadaires_semaines"} \
                 and cle not in presentes:
             derniere = _ajouter(ws, pos, derniere, ligne)
-        elif cle in {"vues_colonnes_boites", "convention_niveaux", "catalogue_objets", "bibliotheque_variables", "variables_fusionnees", "modeles_tubes"}:
+        elif cle in {"vues_colonnes_boites", "convention_niveaux", "catalogue_objets", "bibliotheque_variables", "variables_fusionnees", "modeles_tubes",
+                     "liens_fournisseurs"}:
             if len(ligne["valeur"].encode("utf-16-le")) > 2 * 32767:
                 raise Erreur("USAGE", "Les vues partagées dépassent la taille d’une cellule Excel. "
                              "Réduisez le nombre de colonnes ou de vues.")
@@ -639,15 +640,15 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                     contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
                     prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
                     emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-                    archive=_oui(False, L), id=a.id)
+                    ordre=a.ordre or "", archive=_oui(False, L), id=a.id)
 
     ws = feuille(wb, "appareils")
     # Colonne apparue avec les frigos à tiroirs en grille : ajoutée en fin d'onglet au premier besoin,
     # pour ne pas décaler les colonnes d'un classeur déjà rempli.
     for cle, besoin in (("colonnes_tiroirs", lambda a: a.colonnes_tiroirs > 1),
                         ("facade_tiroirs", lambda a: bool(a.facade_tiroirs)),
-                        ("allure", lambda a: bool(a.allure))):
-        if any((a.type == "tiroirs" or cle == "allure") and besoin(a) for a in inv.appareils) and \
+                        ("allure", lambda a: bool(a.allure)), ("ordre", lambda a: bool(a.ordre))):
+        if any((a.type == "tiroirs" or cle in ("allure", "ordre")) and besoin(a) for a in inv.appareils) and \
                 cle not in entetes(ws, schema.COLS_APPAREILS):
             col = next(c for c in schema.COLS_APPAREILS if c.cle == cle)
             derniere_col = max((c.column for c in ws[1] if c.value not in (None, "")), default=0)
@@ -676,9 +677,10 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                         capacite=o.capacite, disposition="", tags=", ".join(o.tags),
                         heriter_tags=_oui(o.heriter_tags, L), remarques=o.remarques, id=o.id)
         return dict(niveau=schema.valeur("niveau_structure", "tiroir", L),
-                    appareil=metier.nom_appareil(inv, o.appareil), parent=o.parent, numero=o.numero,
-                    capacite=o.places, disposition="", tags=", ".join(o.tags),
-                    heriter_tags=_oui(o.heriter_tags, L), remarques=o.remarques, id=o.id)
+                    appareil=metier.nom_appareil(inv, o.appareil), parent=o.parent, numero=o.numero, nom=o.nom,
+                    capacite=o.places, disposition=schema.valeur("disposition", "ouverte", L) if o.etagere else "",
+                    tags=", ".join(o.tags), heriter_tags=_oui(o.heriter_tags, L), remarques=o.remarques, id=o.id,
+                    hauteur_utile=o.hauteur_utile or "")
 
     def cles_structure(o):
         parent = o.appareil if isinstance(o, Etage) else o.parent

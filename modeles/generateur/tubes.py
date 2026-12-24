@@ -20,6 +20,7 @@ from .ecriture import (BORD, ENCRE, FIN, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GR
                        remplir, tags_texte, tous_onglets_tubes)
 from .modele import CHAMP_MICROTUBES, etiquette, lettre_ligne, microtubes
 from .schema import onglet, valeur
+from .supports import Reperes
 from .texte_securise import ecrire_cellule
 
 COTE = 76                   # points : entre ce que Windows et le Mac affichent pour la largeur ci-dessous
@@ -78,7 +79,7 @@ def _en_deux_tailles(cellule, texte, encre, petite, italique=False):
 class _Feuilles:
     def __init__(self, wb, inv, app, places, reperes):
         self.wb, self.inv, self.app, self.L = wb, inv, app, inv.langue
-        self.places, self.reperes = places, reperes
+        self.places, self.reperes, self.reperes_places = places, reperes, Reperes(inv, app.id)
         self.modeles, self.grilles, self.titres = {}, [], []
         self.teintes = catalogue.teintes_bouchons(inv.palettes)
         self.cellule_du_tube = {}       # tube → (onglet, cellule), pour la liste
@@ -206,7 +207,7 @@ class _Feuilles:
         if b.id in self.places:
             lier(c, *self.places[b.id], style=False)
         r += 1
-        self.bandeau(ws, r, " · ".join(x for x in (place_en_clair(app, b, L), inv.adresse_boite(b),
+        self.bandeau(ws, r, " · ".join(x for x in (place_en_clair(app, b, L, self.reperes_places(app.id, b.cle)), inv.adresse_boite(b),
                      textes.t("tubes_ranges", L).format(n=inv.remplissage(b, len(dedans)))) if x),
                      "D6E2EF", ENCRE, 11, 20, fin, gras=False)
         r += 1
@@ -341,7 +342,7 @@ class _Feuilles:
             lier(ws.cell(row=r, column=rangs["position"]), *cible, bold=True, size=11)
 
         for b in boites:
-            ou = place_en_clair(self.app, b, L)
+            ou = place_en_clair(self.app, b, L, self.reperes_places(self.app.id, b.cle))
             de_la_boite = tags_texte(dict.fromkeys([*b.tags, *inv.tags_herites_boite(b)]))
             siennes = {k: len(COLONNES_LISTE) + 1 + i for i, k in enumerate(cles) if k in par_boite[b.id]}
             ranges = self.dedans[b.id].values()
