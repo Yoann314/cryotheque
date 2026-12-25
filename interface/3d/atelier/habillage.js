@@ -1,6 +1,6 @@
 /* Ce qui se pose par-dessus la 3D et suit la caméra : contours des pièces, numéros d'étage, cotes. */
 import * as THREE from "../../lib/three.module.min.js";
-import { cotes, enCm, famille, hautDe, parDessus } from "./modele.js";
+import { LIMITES, cotes, enCm, famille, hautDe, parDessus } from "./modele.js";
 
 const V = THREE.Vector3, SVG = "http://www.w3.org/2000/svg";
 const trace = (nom, classe) => { const e = document.createElementNS(SVG, nom); e.setAttribute("class", classe); return e; };
@@ -11,9 +11,11 @@ const cadreDe = (points) => { const xs = points.map((p) => p[0]), ys = points.ma
 const AXES = { largeur: ["Largeur", "ew"], hauteur: ["Hauteur", "ns"], profondeur: ["Profondeur", "ew"] };
 
 export class Habillage {
-  /** surTirer(axe, e), surCompter(axe, delta), surEtage(id, e) : appui sur une poignée, un − ou +, un numéro. */
-  constructor(vue, { surTirer, surCompter, surEtage, surTouche }) {
+  /** surTirer(axe, e), surCompter(axe, delta), surEtage(id, e) : appui sur une poignée, un − ou +, un numéro.
+   *  surMesure({ axe } ou { id }, valeur) : une mesure saisie au clavier. */
+  constructor(vue, { surTirer, surCompter, surEtage, surTouche, surMesure }) {
     this.vue = vue;
+    this.surMesure = surMesure;
     this.surEtage = surEtage;
     this.surTouche = surTouche;
     this.traits = trace("svg", "atelier-traits");
@@ -39,6 +41,31 @@ export class Habillage {
     this.survole = this.choisi = this.tenu = this.bulle = null;
   }
 
+  /** Mesure grise et son crayon : un clic la remplace par un champ. */
+  mesure(texte, quoi, valeur, [min, max], nom) {
+    const ouvrir = (e) => { e.preventDefault(); e.stopPropagation(); this.saisir(el, quoi, valeur, [min, max], nom); };
+    const el = h("small", { class: "mesure", role: "button", tabindex: quoi.axe ? 0 : null, title: "Cliquez pour taper la mesure", onpointerdown: (e) => e.stopPropagation(),
+      onclick: ouvrir, onkeydown: (e) => { if (e.key === "Enter") ouvrir(e); } }, texteBrut(texte), h("i", { "aria-hidden": "true" }, "✎"));
+    return el;
+  }
+  saisir(el, quoi, valeur, [min, max], nom) {
+    const r = el.getBoundingClientRect(), ici = this.couche.getBoundingClientRect();
+    let fini = false;
+    const finir = (garder) => {
+      if (fini) return;
+      fini = true;
+      const v = Math.round(Number(champ.value.replace(",", ".")));
+      champ.remove();
+      if (garder && v && v !== valeur) this.surMesure(quoi, Math.min(max, Math.max(min, v)));
+    };
+    const champ = h("input", { class: "mesure-saisie", type: "text", inputmode: "numeric", value: valeur, "aria-label": nom, onblur: () => finir(true),
+      onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finir(e.key === "Enter"); } } });
+    champ.style.left = `${r.left - ici.left + r.width / 2}px`;
+    champ.style.top = `${r.top - ici.top + r.height / 2}px`;
+    this.couche.append(champ);
+    champ.select();
+  }
+
   /** Accorde numéros et cotes au modèle montré. */
   composer(m) {
     this.m = m;
@@ -48,8 +75,8 @@ export class Habillage {
       c.puce.hidden = !v;
       c.poignee.hidden = !v || f === "azote";
       if (!v) continue;
-      const mesure = f === "azote" ? "" : ` · ${cm[axe]} cm`;
-      c.texte.replaceChildren(h("b", {}, `${v.n} ${traduire(v.unite[v.n > 1 ? 1 : 0])}`), h("small", {}, `${traduire(AXES[axe][0])}${mesure}`));
+      c.texte.replaceChildren(h("b", {}, `${v.n} ${traduire(v.unite[v.n > 1 ? 1 : 0])}`), f === "azote" ? h("small", {}, AXES[axe][0])
+        : this.mesure(`${traduire(AXES[axe][0])} · ${cm[axe]} cm`, { axe }, cm[axe], [10, 400], `${traduire(AXES[axe][0])} (cm)`));
       c.moins.disabled = v.n <= v.min;
       c.plus.disabled = v.n >= v.max;
     }
@@ -66,8 +93,10 @@ export class Habillage {
       const numero = m.niveaux.indexOf(n) + 1, hauteur = this.vue.montage.pieces.get(n.id)?.hauteur;
       const cmLibres = n.genre === "tablette" && hauteur ? `${enCm(hauteur)} cm` : "";
       const haut = f === "facade" && hautDe(n);
-      b.replaceChildren(...(haut ? [h("small", {}, `${haut} ${traduire(haut > 1 ? "boîtes" : "boîte")}`)]
-        : [h("span", {}, String(numero)), ...(cmLibres ? [h("small", {}, cmLibres)] : [])]));
+      const mini = this.vue.montage.pieces.get(n.id)?.mini;
+      b.replaceChildren(...(haut ? [this.mesure(`${haut} ${traduire(haut > 1 ? "boîtes" : "boîte")}`, { id: n.id }, haut, [1, LIMITES.boitesDeHaut], "Boîtes de haut")]
+        : [h("span", {}, String(numero)), ...(n.nom ? [h("span", { class: "repere-nom" }, texteBrut(n.nom))] : []),
+          ...(cmLibres ? [this.mesure(cmLibres, { id: n.id }, enCm(hauteur), [enCm(mini), 120], "Hauteur libre (cm)")] : [])]));
       b.setAttribute("aria-label", `${traduire(f === "facade" ? "Rangée" : "Étage")} ${numero}${cmLibres ? `, ${cmLibres}` : ""}`);
     }
     this.marquer();
@@ -108,6 +137,12 @@ export class Habillage {
     return { sens: [(b[0] - a[0]) / l, (b[1] - a[1]) / l], pas: Math.max(12, l / cotes(this.m)[axe].n / (axe === "largeur" ? 2 : 1)) };
   }
 
+  /** Milieu de la puce, ramené à l'intérieur du cadre : sur un téléphone, ses deux boutons restent sous le doigt. */
+  dansLeCadre(puce, x) {
+    const demi = puce.offsetWidth / 2 + 6, { l } = this.vue.cadre;
+    return Math.min(l - demi, Math.max(demi, x));
+  }
+
   /** Replace tout après chaque image. */
   placer() {
     const { vue } = this, { montage, cadre } = vue;
@@ -139,7 +174,8 @@ export class Habillage {
       en(b, x - 8, y);
     }
     const centre = vue.ecran(new V((min.x + max.x) / 2, 0, (min.z + max.z) / 2));
-    for (const axe of ["largeur", "profondeur"]) {
+    let voisine = null;                                               // la puce de profondeur, posée d'abord
+    for (const axe of ["profondeur", "largeur"]) {
       const c = this.cotes[axe], montree = !c.puce.hidden;
       this.lignes[axe].style.display = montree ? "" : "none";
       if (!montree) continue;
@@ -152,13 +188,17 @@ export class Habillage {
       en(c.poignee, q[0], q[1]);
       // La puce de largeur se centre sous sa ligne ; celle de profondeur se tient dehors, contre la sienne.
       const demi = axe === "largeur" ? 0 : c.puce.offsetWidth / 2 + 12;
-      enPuce(c.puce, Math.min(cadre.l - 60, Math.max(60, milieu[0] + Math.sign(n[0]) * demi)), milieu[1] + (axe === "largeur" ? 26 : 6));
+      const large = c.puce.offsetWidth, x = this.dansLeCadre(c.puce, milieu[0] + Math.sign(n[0]) * demi);
+      let y = milieu[1] + (axe === "largeur" ? 26 : 6);
+      if (voisine && Math.abs(voisine.x - x) < (voisine.large + large) / 2 + 4) y = Math.max(y, voisine.y + c.puce.offsetHeight + 4);
+      voisine = { x, y, large };
+      enPuce(c.puce, x, y);
     }
     const h0 = this.cotes.hauteur, [bas, haut] = this.bouts("hauteur");
     if (dessus) {
       const dehors = haut[0] < centre[0] ? -1 : 1;
       en(h0.poignee, haut[0], haut[1]);
-      enPuce(h0.puce, Math.min(cadre.l - 60, Math.max(60, (haut[0] + bas[0]) / 2 + dehors * (h0.puce.offsetWidth / 2 + 14))), (haut[1] + bas[1]) / 2);
+      enPuce(h0.puce, this.dansLeCadre(h0.puce, (haut[0] + bas[0]) / 2 + dehors * (h0.puce.offsetWidth / 2 + 14)), (haut[1] + bas[1]) / 2);
     } else {
       en(h0.poignee, haut[0], haut[1] - 2);
       enPuce(h0.puce, haut[0], haut[1] - 34);

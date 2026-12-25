@@ -7,7 +7,8 @@ import re
 import zipfile
 from datetime import date
 
-from modeles.generateur import catalogue, schema
+from modeles.generateur import catalogue, ecrivain, schema
+from modeles.generateur.ecriture import date_ecrite, encre_sur
 from modeles.generateur.modele import CHAMP_MICROTUBES, microtubes
 from modeles.generateur.texte_securise import ecrire_cellule, proteger_csv
 
@@ -106,11 +107,10 @@ def _nom_feuille(texte, pris):
 
 
 def en_excel(inv, tubes, titre="Inventaire", unite="C"):
-    import openpyxl
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
-    wb = openpyxl.Workbook()
+    wb = ecrivain.classeur_neuf()
     ws = wb.active
     ws.title = "Échantillons" if inv.langue == "fr" else "Samples"
     entetes, res = lignes(inv, tubes, unite)
@@ -144,7 +144,7 @@ def en_excel(inv, tubes, titre="Inventaire", unite="C"):
         p = wb.create_sheet(_nom_feuille(f"{metier.adresse(inv, b)}", pris))
         ecrire_cellule(p["A1"], f"{metier.adresse(inv, b)} — {b.contenu}")
         p["A1"].font = Font(bold=True, size=13)
-        p["A2"] = f"{b.id} · exporté le {date.today().strftime('%d/%m/%Y')}"
+        p["A2"] = f"{b.id} · {'exporté le' if inv.langue == 'fr' else 'exported'} {date_ecrite(date.today(), inv.langue)}"
         lettres = metier.lettres_lignes(inv)
         for c in range(1, g["colonnes"] + 1):
             x = p.cell(4, c + 1, c)
@@ -166,9 +166,8 @@ def en_excel(inv, tubes, titre="Inventaire", unite="C"):
                 teinte = t and (couleurs.get(t.bouchon) or (t.bouchon if catalogue.couleur_libre(t.bouchon) else ""))
                 if teinte:
                     x.fill = PatternFill("solid", fgColor=teinte.lstrip("#"))
-    f = io.BytesIO()
-    wb.save(f)
-    return f.getvalue()
+                    x.font = Font(size=8, color=encre_sur(teinte.lstrip("#")))
+    return ecrivain.enregistrer(wb)
 
 
 def nom_fichier(titre, extension):

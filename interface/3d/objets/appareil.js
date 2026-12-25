@@ -161,7 +161,7 @@ export function construireAppareil(d) {
   }
   {
     const theme = teintesTheme();
-    const titre = panneau(d.nom, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne });
+    const titre = panneau(d.nom, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne, rayon: 16 });
     titre.userData.enseigne = true;
     // Au-dessus du meuble : au-dessus de la rehausse d'une paillasse, du chapeau d'une armoire.
     titre.position.set(W / 2, d.hauteur + (d.allure === "paillasse" ? 3.9 : d.ep ? 1.4 + d.ep : 0.5), -D / 2);

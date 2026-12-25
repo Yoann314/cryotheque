@@ -1,9 +1,5 @@
 "use strict";
-// Rangement avancé (J6) : ranger plusieurs tubes, série, suggestions, plan de placement,
-// impression (couvercle, porte, liste) et exports Excel / CSV.
-
-/** replaceChildren qui ignore les absents et aplatit les listes (comme h()). */
-const remplir = (el, ...x) => el.replaceChildren(...x.flat(Infinity).filter((e) => e !== null && e !== undefined && e !== false));
+// Ajouter plusieurs tubes d'un coup dans une boîte (liste, série, tableau Excel), impression et exports Excel / CSV.
 
 // --- Impression ------------------------------------------------------------------
 
@@ -20,39 +16,20 @@ function imprimer(titre, ...contenu) {
   window.print();
 }
 
-/** Plan de boîte au format couvercle (environ 13 cm de large). nouveaux : Map position → n°. */
-function papierBoite(b, nouveaux = new Map(), noms = new Map()) {
-  const tubes = Object.values(etat.tubes).filter((t) => t.boite === b.id && ["present", "sorti"].includes(t.statut));
-  const parPosition = new Map(tubes.map((t) => [t.position, t]));
-  const colonnes = b.genre === "grille" ? b.colonnes : 5;
-  const cote = Math.min(1.6, 13 / colonnes);
-  const lettres = b.genre === "grille" ? [...new Set(b.positions.map((p) => p.texte.replace(/\d+$/, "")))] : [];
-  return h("section", { class: "papier-boite" },
-    h("h2", {}, `${b.contenu}`), h("div", { class: "adresse" }, `${b.adresse} · ${b.id}`),
-    h("div", { class: "couvercle" + (b.genre === "grille" ? " reperee" : ""), style: `--n:${colonnes};--cote:${cote}cm` },
-      b.genre === "grille" ? [h("span"), Array.from({ length: colonnes }, (_, i) => h("span", { class: "repere" }, i + 1))] : null,
-      b.positions.map((p, i) => {
-        const t = parPosition.get(p.texte);
-        const n = nouveaux.get(p.texte);
-        const nom = n ? noms.get(p.texte) : t?.nom;
-        const couleur = t && teinteBouchon(t.bouchon);
-        return [
-          b.genre === "grille" && i % colonnes === 0 ? h("span", { class: "repere" }, lettres[i / colonnes]) : null,
-          h("div", { class: "alveole" + (n ? " nouvelle" : t ? " pleine" : ""), style: couleur ? `border-color:${couleur}` : null },
-            h("small", {}, texteBrut(p.texte)), n ? h("b", {}, n) : null, h("span", {}, texteBrut(nom || ""))),
-        ];
-      })));
-}
-
 function listePapier(lignes, entetes) {
-  return h("table", { class: "liste-papier" }, h("tr", {}, entetes.map((e) => h("th", {}, e))),
-    lignes.map((l) => h("tr", {}, l.map((c) => h("td", {}, texteBrut(c ?? ""))))));
+  return h("table", { class: "liste-papier" }, h("thead", {}, h("tr", {}, entetes.map((e) => h("th", {}, e)))),
+    h("tbody", {}, lignes.map((l) => h("tr", {}, l.map((c) => h("td", {}, texteBrut(c ?? "")))))));
 }
 
 function imprimerListe(titre, boites, tubes) {
+  // Une colonne vide pour toutes les lignes ne prend pas de place sur la feuille.
+  const tableau = (lignes, titres) => {
+    const utiles = titres.map((_, i) => i).filter((i) => lignes.some((l) => l[i]));
+    return lignes.length ? listePapier(lignes.map((l) => utiles.map((i) => l[i])), utiles.map((i) => titres[i])) : null;
+  };
   imprimer(titre,
-    boites.length ? listePapier(boites.map((b) => [b.adresse, b.contenu, b.tags.join(", ")]), ["Adresse", "Boîte", "Tags"]) : null,
-    tubes.length ? listePapier(tubes.map((t) => [t.adresse, t.nom, t.type, t.tags.join(", ")]), ["Adresse", "Tube", "Type", "Tags"]) : null);
+    tableau(boites.map((b) => [b.adresse, b.contenu, b.tags.join(", ")]), ["Adresse", "Boîte", "Tags"]),
+    tableau(tubes.map((t) => [t.adresse, t.nom, etat.boites[t.boite]?.contenu, t.type, t.tags.join(", ")]), ["Adresse", "Tube", "Boîte", "Type", "Tags"]));
 }
 
 // --- Exports ----------------------------------------------------------------------
@@ -97,7 +74,7 @@ function bandeauMouvements(liste) {
   const choisis = new Set(liste.map((m) => m.ligne));
   const motifs = {};
   return h("div", { class: "bandeau mouvements" },
-    h("strong", {}, `${liste.length} ${traduire("mouvement(s) demandé(s) dans")} Détails.xlsx › Mouvements :`),
+    h("strong", {}, `${liste.length} ${traduire("mouvement(s) demandé(s) dans")} ${dansExcel("Détails.xlsx › Mouvements", "Details.xlsx › Movements")} :`),
     h("table", { class: "tableau" },
       h("tr", {}, ["", "Date", "Par", "Action", "Objet", "Vers / valeur", "Commentaire", "Refuser (motif)"].map((t) => h("th", {}, t))),
       liste.map((m) => h("tr", {},
@@ -120,237 +97,117 @@ function bandeauMouvements(liste) {
       h("span", { class: "aide" }, "Décochez une ligne et écrivez un motif pour la refuser. Le résultat est noté dans l'onglet.")));
 }
 
-/** Boutons Imprimer / Excel / CSV / Tableur pour une portée. */
-function barreExport(portee, imprimerFn) {
-  return h("div", { class: "barre-export" },
-    imprimerFn ? h("button", { onclick: imprimerFn, title: "Imprimer sans l'interface" }, "🖨 Imprimer") : null,
-    h("button", { onclick: () => exporter("xlsx", portee), title: "Liste des tubes + un plan par boîte" }, "Excel"),
-    h("button", { onclick: () => exporter("csv", portee) }, "CSV"),
-    Object.keys(portee || {}).length === 0
-      ? h("button", { onclick: () => exporter("archive"), title: "Copie complète de tous les classeurs Excel" }, "Archive Cryothèque") : null,
-    h("button", { onclick: () => ouvrirTableur(portee), title: "Modifier comme dans Excel" }, "Tableur"));
+// --- Ajouter plusieurs tubes d'un coup --------------------------------------------------
+
+/** Titres de colonnes compris dans un tableau collé : français, sinon anglais. */
+const COLONNES_AJOUT = [["Nom", "Name"], ["Type", "Type"], ["Tags", "Tags"], ["Congelé le", "Frozen on"], ["Quantité", "Quantity"], ["Notes", "Notes"],
+  ["Nombre de tubes", "Number of tubes"], ["Position", "Position"], ["Boîte", "Box"], ["Groupe", "Group"], ["Code-barres", "Barcode"], ["À garder jusqu'au", "Keep until"],
+  ["Précieux", "Precious"], ["Risque", "Hazard"], ["Issu de", "Derived from"], ["Provenance", "Source"]];
+const TITRES_PLAN = { type_echantillon: "Type", type_tube: "Type de tube", tags: "Tags", date_congelation: "Congelé le", quantite: "Quantité", notes: "Notes", groupe: "Groupe",
+  code: "Code-barres", garder_jusqu_au: "À garder jusqu'au", precieux: "Précieux", risque: "Risque", issu_de: "Issu de", provenance: "Provenance", bouchon: "Bouchon", lien: "Lien" };
+const titreColonne = (c) => c.startsWith("champ:")
+  ? termeFourni((etat.configuration?.types || []).flatMap((t) => t.champs).find((x) => x.cle === c.slice(6))?.libelle || c.slice(6)) : TITRES_PLAN[c] || c;
+
+/** Un tableau (colonnes séparées par des tabulations, « ; » ou « , ») part tel quel ; sinon chaque ligne est un nom, virgules comprises. */
+function lireSaisieTubes(texte) {
+  const lignes = String(texte).split(/\r?\n/).filter((l) => l.trim());
+  const reguliere = (s) => lignes.length > 1 && lignes[0].includes(s) && new Set(lignes.map((l) => l.split(s).length)).size === 1;
+  return { noms: { lignes: lignes.map((l) => [l.trim()]) },
+    tableau: lignes.some((l) => l.includes("\t")) ? "sûr" : reguliere(";") || reguliere(",") ? "peut-être" : "", texte: lignes.join("\n"), nombre: lignes.length };
 }
 
-// --- Ranger plusieurs tubes -----------------------------------------------------------
+/** Prévoit où ira chaque tube. Un « tableau » sans titres reconnus n'en est pas un : « Cerveau, PFA » reste un nom. */
+async function prevoirAjout(texte, reglages) {
+  const lu = lireSaisieTubes(texte);
+  const prevoir = async (saisie) => ({ saisie, plan: await appel("/api/calcul", { calcul: "plan_placement", parametres: { ...saisie, ...reglages } }) });
+  if (lu.tableau) {
+    const r = await prevoir({ texte: lu.texte });
+    if (lu.tableau === "sûr" || r.plan.colonnes.length > 1) return r;
+  }
+  return prevoir(lu.noms);
+}
 
-function ouvrirRangement(boite = null, position = null) {
-  fermerFiche();
-  ui.rapportPersonne = null;
-  ui.statistiques = null;
-  ui.revueAnnuelle = null;
-  ui.config = null;
-  ui.tableur = null;
-  ui.rangement = {
-    mode: "liste", texte: "", boite, position, nouvelle_ligne: false,
-    communs: { type: "", tags: "", congele: "", champs: {} },
-    serie: { modele: "", premier: 1, nombre: 10, chiffres: 0 },
-    plan: null, suggestions: [], fait: null,
+/**
+ * La saisie de l'onglet « Ajout en série » : noms, tableau Excel ou fichier, avec l'aperçu de ce qui sera rangé.
+ * `brouillon` (texte, suite) survit à un redessin de la fiche. Rend { champs, valeurs() }.
+ */
+function saisieAjout(b, brouillon, libres, position) {
+  const { noms, compteur, serie, compter } = saisieNomsTubes(Object.values(etat.tubes).filter((t) => t.boite === b.id).map((t) => t.nom), libres);
+  const apercu = h("div", { class: "ajout-apercu", "aria-live": "polite" });
+  noms.placeholder = traduire("Un nom par ligne, ou un tableau copié dans Excel\nPLAS-31\nPLAS-32 ×3");
+  noms.value = brouillon.texte;
+  noms.spellcheck = false;
+  let minuteur, tour = 0, prevu = null;
+  const relire = (delai = 250) => {
+    brouillon.texte = noms.value;
+    compter();
+    clearTimeout(minuteur);
+    const ce = ++tour;
+    if (!noms.value.trim()) { prevu = null; return montrer(); }
+    minuteur = setTimeout(async () => {
+      try { prevu = await prevoirAjout(noms.value, { boite: b.id, position, suite: brouillon.suite || null }); } catch (e) { prevu = { erreur: e.message }; }
+      if (ce === tour) montrer();
+    }, delai);
   };
-  dessiner();
-  actualiserPlan();
-  window.scrollTo(0, 0);
-}
-
-function texteSerie(s) {
-  if (!s.modele.trim() || !(s.nombre > 0)) return "";
-  const modele = s.modele.includes("{n}") ? s.modele : `${s.modele}{n}`;
-  return Array.from({ length: Math.min(s.nombre, 500) },
-    (_, i) => modele.replace("{n}", String(Number(s.premier) + i).padStart(Number(s.chiffres) || 0, "0"))).join("\n");
-}
-
-function parametresRangement() {
-  const r = ui.rangement;
-  return { texte: r.mode === "serie" ? texteSerie(r.serie) : r.texte, boite: r.boite, position: r.position,
-           nouvelle_ligne: r.nouvelle_ligne, communs: r.communs };
-}
-
-function actualiserPlan() {
-  clearTimeout(actualiserPlan.minuteur);
-  actualiserPlan.minuteur = setTimeout(async () => {
-    const r = ui.rangement;
-    if (!r) return;
-    const p = parametresRangement();
+  function montrer() {
+    const plan = prevu?.plan;
+    serie.hidden = plan?.colonnes.length > 1;       // un tableau collé a déjà ses noms
+    if (prevu?.erreur) return apercu.replaceChildren(h("p", { class: "alerte-urgence", role: "alert" }, prevu.erreur));
+    if (!plan) return apercu.replaceChildren();
+    const fautes = plan.erreurs.filter((e) => !e.place), autres = plan.colonnes.filter((c) => !["nom", "boite", "position", "nombre", "adresse"].includes(c));
+    const riche = plan.colonnes.length > 1 || plan.demandes !== lireSaisieTubes(noms.value).nombre || Object.keys(plan.boites).some((id) => id !== b.id);
+    compteur.textContent = `${plan.demandes} ${traduire(plan.demandes > 1 ? "tubes" : "tube")}` + (libres !== null ? ` · ${libres} ${traduire("places libres")}` : "");
+    compteur.classList.toggle("trop", plan.manque > 0);
+    const valeur = (x, c) => { const v = c.startsWith("champ:") ? x.champs?.[c.slice(6)] : x[c]; return /^\d{4}-\d\d-\d\d$/.test(v || "") ? window.formaterDateLocale(v) : v || ""; };
+    const ailleurs = brouillon.suite && etat.boites[brouillon.suite];
+    const vus = plan.tubes.slice(0, 6), suite = plan.tubes.slice(6);
+    const ligne = (x) => h("tr", {}, h("td", { class: "ajout-place" }, texteBrut(x.boite === b.id ? x.position || "—" : `${etat.boites[x.boite]?.contenu || x.boite} ${x.position}`)),
+      h("td", {}, h("b", {}, texteBrut(x.nom))), autres.map((c) => h("td", {}, texteBrut(valeur(x, c)))));
+    const corps = h("tbody", {}, vus.map(ligne));
+    apercu.replaceChildren(...[
+      fautes.length ? h("div", { class: "alerte-urgence", role: "alert" }, h("b", {}, traduire(fautes.length > 1 ? "Lignes à corriger" : "Ligne à corriger")),
+        h("ul", {}, fautes.slice(0, 8).map((e) => h("li", {}, texteBrut(`${traduire("Ligne")} ${e.ligne} : ${traduire(e.message)}`))))) : null,
+      plan.ignorees.length ? h("p", { class: "aide" }, traduire("Colonnes non reconnues, laissées de côté :"), " ", texteBrut(plan.ignorees.join(", "))) : null,
+      riche && plan.tubes.length ? h("div", { class: "ajout-tableau" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Place"), h("th", {}, "Nom"), autres.map((c) => h("th", {}, titreColonne(c))))), corps),
+        suite.length ? h("button", { type: "button", class: "lien-action", onclick: (e) => { corps.append(...suite.map(ligne)); e.currentTarget.remove(); } }, `Voir les ${suite.length} autres`) : null) : null,
+      plan.manque || ailleurs ? h("fieldset", { class: "ajout-suite" },
+        h("legend", {}, plan.manque ? plan.manque > 1 ? `${plan.manque} tubes n'ont pas de place ici. Les ranger dans :` : `${plan.manque} tube n'a pas de place ici. Le ranger dans :` : "La suite est rangée dans :"),
+        ailleurs ? h("button", { type: "button", class: "ajout-boite choisie", "aria-pressed": "true", onclick: () => { brouillon.suite = ""; relire(0); } },
+          h("b", {}, texteBrut(ailleurs.contenu)), h("small", {}, texteBrut(ailleurs.adresse)), h("span", {}, "Changer")) : null,
+        ailleurs ? null : plan.suggestions.slice(0, 3).map((s) => h("button", { type: "button", class: "ajout-boite", "aria-pressed": "false", onclick: () => { brouillon.suite = s.boite; relire(0); } },
+          h("b", {}, texteBrut(s.contenu || s.boite)), h("small", {}, texteBrut(s.adresse)), h("span", {}, s.libres > 1 ? `${s.libres} places libres` : `${s.libres} place libre`))),
+        plan.manque && !ailleurs && !plan.suggestions.length ? h("p", { class: "aide" }, "Aucune autre boîte n'a de place libre : créez-en une d'abord.") : null) : null,
+    ].filter(Boolean));
+  }
+  const lireFichier = async (f) => {
+    if (!f) return;
+    if (f.size > 5_000_000) return message("Fichier trop gros (5 Mo au plus).", true);
     try {
-      // Les suggestions viennent du plan lui-même (tags et types des lignes collées compris).
-      const plan = p.texte.trim() ? await appel("/api/calcul", { calcul: "plan_placement", parametres: p }) : null;
-      r.plan = plan;
-      r.suggestions = plan ? plan.suggestions : (await appel("/api/calcul", { calcul: "suggestions",
-        parametres: { nombre: 1, tags: r.communs.tags, type: r.communs.type } })).suggestions;
-      r.erreur = null;
-    } catch (e) {
-      r.plan = null;
-      r.erreur = e.message;
-    }
-    if (ui.rangement === r) dessinerPlanRangement();
-  }, 250);
-}
-
-function changerRangement(modif) {
-  Object.assign(ui.rangement, modif);
-  ui.rangement.fait = null;
-  actualiserPlan();
-}
-
-async function chargerFichier(fichier) {
-  if (!fichier) return;
-  if (fichier.size > 5_000_000) return message("Fichier trop gros (5 Mo au plus).", true);
-  const octets = new Uint8Array(await fichier.arrayBuffer());
-  let binaire = "";
-  for (let i = 0; i < octets.length; i += 0x8000) binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
-  try {
-    const r = await appel("/api/calcul", { calcul: "lire_fichier", parametres: { nom: fichier.name, contenu: btoa(binaire) } });
-    ui.rangement.mode = "liste";
-    changerRangement({ texte: r.lignes.map((l) => l.join("\t")).join("\n") });
-    dessiner();
-  } catch (e) {
-    message(e.message, true);
-  }
-}
-
-function dessinerRangement() {
-  const r = ui.rangement;
-  $("vue").className = "";
-  const type = etat.configuration?.types.find((t) => t.nom === r.communs.type);
-  const boites = Object.values(etat.boites).filter((b) => b.positions.length)
-    .sort((x, y) => x.adresse.localeCompare(y.adresse, "fr", { numeric: true }));
-  const onglet = (mode, libelle) => h("button", { role: "tab", "aria-selected": String(r.mode === mode),
-    onclick: () => { changerRangement({ mode }); dessiner(); } }, libelle);
-  const saisie = r.mode === "liste"
-    ? [champ("Coller ici les cellules copiées dans Excel (avec ou sans ligne d'en-tête), ou un nom par ligne. « ×3 » : 3 aliquots.",
-        h("textarea", { rows: 10, class: "collage", placeholder: "Nom\tType\tTags\nLEC2-S1 ×3\tSérum\tAlice\nLEC2-S2\tSérum\tAlice",
-                        oninput: (e) => changerRangement({ texte: e.target.value }) }, r.texte)),
-       h("div", { class: "ligne" },
-         h("label", { class: "bouton-fichier" }, "Charger un fichier .xlsx ou .csv…",
-           h("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt", onchange: (e) => chargerFichier(e.target.files[0]) })),
-         r.texte ? h("button", { onclick: () => { changerRangement({ texte: "" }); dessiner(); } }, "Vider") : null)]
-    : [h("div", { class: "colonnes" },
-        champ("Modèle de nom ({n} = numéro)", h("input", { value: r.serie.modele, placeholder: "LEC2-S{n}",
-          oninput: (e) => changerRangement({ serie: { ...r.serie, modele: e.target.value } }) })),
-        champ("Premier numéro", h("input", { type: "number", value: r.serie.premier,
-          oninput: (e) => changerRangement({ serie: { ...r.serie, premier: Number(e.target.value) || 0 } }) })),
-        champ("Nombre de tubes", h("input", { type: "number", min: 1, max: 500, value: r.serie.nombre,
-          oninput: (e) => changerRangement({ serie: { ...r.serie, nombre: Number(e.target.value) || 0 } }) })),
-        champ("Chiffres (015 → 3)", h("input", { type: "number", min: 0, max: 6, value: r.serie.chiffres,
-          oninput: (e) => changerRangement({ serie: { ...r.serie, chiffres: Number(e.target.value) || 0 } }) }))),
-       h("p", { class: "aide" }, texteSerie(r.serie).split("\n").slice(0, 4).join(", ") + (r.serie.nombre > 4 ? "…" : ""))];
-
-  $("vue").replaceChildren(h("div", { class: "rangement" },
-    h("div", { class: "bloc" },
-      h("h2", {}, "Ranger des tubes"),
-      h("div", { class: "onglets", role: "tablist" }, onglet("liste", "Coller une liste"), onglet("serie", "Remplir une série")),
-      saisie,
-      h("h3", {}, "Où ?"),
-      h("div", { class: "colonnes" },
-        champ("Boîte", h("select", { onchange: (e) => { changerRangement({ boite: e.target.value || null, position: null }); dessiner(); } },
-          h("option", { value: "" }, "Automatique (suggestions ci-dessous)"),
-          boites.map((b) => h("option", { value: b.id, selected: b.id === r.boite || null },
-            texteBrut(`${b.adresse} — ${b.contenu} (${b.remplissage || traduire("vide")})`))))),
-        r.boite ? champ("À partir de", h("select", { onchange: (e) => changerRangement({ position: e.target.value || null }) },
-          h("option", { value: "" }, "première place libre"),
-          etat.boites[r.boite].positions.map((p) => h("option", { value: p.texte, selected: p.texte === r.position || null }, p.texte))))
-          : null),
-      h("label", { class: "coche" }, h("input", { type: "checkbox", checked: r.nouvelle_ligne || null,
-        onchange: (e) => changerRangement({ nouvelle_ligne: e.target.checked }) }), " Commencer chaque groupe (aliquots, colonne Groupe) sur une nouvelle rangée"),
-      r.boite ? null : h("div", { id: "suggestions" }),
-      h("h3", {}, "Pour tous ces tubes"),
-      h("p", { class: "aide" }, "Une colonne du collage l'emporte sur ces valeurs communes."),
-      h("div", { class: "colonnes" },
-        champ("Type d'échantillon", h("select", { onchange: (e) => {
-          changerRangement({ communs: { ...r.communs, type: e.target.value, champs: {} } }); dessiner(); } },
-          h("option", { value: "" }, "—"), etat.types.map((t) => h("option", { value: t, selected: t === r.communs.type || null }, terme(t))))),
-        champ("Tags", h("input", { value: r.communs.tags, list: "liste-tags", placeholder: "Alice, LEC2",
-          oninput: (e) => changerRangement({ communs: { ...r.communs, tags: e.target.value } }) })),
-        champ("Congelé le", h("input", { type: "date", value: r.communs.congele,
-          oninput: (e) => changerRangement({ communs: { ...r.communs, congele: e.target.value } }) }))),
-      type ? h("div", { class: "colonnes", oninput: (e) => {
-        const cle = e.target.name?.slice(6);
-        if (cle) changerRangement({ communs: { ...r.communs, champs: { ...r.communs.champs, [cle]: e.target.value } } });
-      } }, type.champs.filter((c) => c.visible).map((c) => saisieChamp(c, r.communs.champs[c.cle]))) : null,
-      h("datalist", { id: "liste-tags" }, etat.tags.map((t) => h("option", { value: t.nom })))),
-    h("div", { class: "bloc plan-rangement", id: "plan-rangement" })));
-  dessinerPlanRangement();
-}
-
-function dessinerPlanRangement() {
-  const r = ui.rangement;
-  const zone = $("plan-rangement");
-  if (!zone) return;
-  const sugg = $("suggestions");
-  if (sugg) sugg.replaceChildren(r.suggestions.length || !r.plan?.tubes.length
-    ? h("div", {}, h("div", { class: "aide" }, "Boîtes proposées (cliquer pour choisir) :"),
-        h("ol", { class: "suggestions" }, r.suggestions.slice(0, 5).map((s) => h("li", {},
-          h("button", { onclick: () => { changerRangement({ boite: s.boite, position: null }); dessiner(); } },
-            h("b", {}, `${s.adresse} — ${s.contenu}`), ` · ${s.libres} libre(s) dès ${s.position}`,
-            h("div", { class: "raisons" }, texteBrut(s.raisons.map((x) => traduire(x)).join(" · "))))))))
-    : h("p", { class: "aide" }, "Aucune boîte détaillée n'a de place libre : choisissez une boîte ou créez-en une."));
-
-  const plan = r.plan;
-  if (r.fait) {
-    return remplir(zone, h("h2", {}, `✓ ${r.fait.tubes.length} tube(s) rangé(s)`),
-      h("div", { class: "actions" },
-        h("button", { class: "principal", onclick: () => imprimerPlacement(r.fait) }, "🖨 Imprimer le plan de placement"),
-        h("button", { onclick: () => ouvrirRangement() }, "Ranger d'autres tubes"),
-        h("button", { onclick: () => { const b = Object.keys(r.fait.boites)[0]; ui.rangement = null; aller(etat.boites[b]?.appareil); ouvrirBoite(b); } }, "Voir la boîte")),
-      visuelPlacement(r.fait));
-  }
-  if (r.erreur) return remplir(zone, h("h2", {}, "Plan de placement"), h("p", { class: "erreur-texte" }, r.erreur));
-  if (!plan) return remplir(zone, h("h2", {}, "Plan de placement"),
-    h("p", { class: "aide" }, "Collez une liste ou décrivez une série : le plan s'affiche ici en direct, avant d'enregistrer."));
-  const n = plan.tubes.length;
-  remplir(zone, 
-    h("h2", {}, `Plan de placement : ${n} tube(s)` + (plan.demandes !== n ? ` sur ${plan.demandes}` : "")),
-    plan.colonnes.length > 1 ? h("p", { class: "aide" }, "Colonnes reconnues : " + plan.colonnes.map(libelleColonne).join(", ")) : null,
-    plan.erreurs.length ? h("div", { class: "erreurs" }, h("b", {}, `${plan.erreurs.length} ligne(s) à corriger :`),
-      h("ul", {}, plan.erreurs.slice(0, 12).map((e) => h("li", {}, `ligne ${e.ligne} : ${e.message}`)))) : null,
-    h("div", { class: "actions" },
-      h("button", { class: "principal", disabled: !n || plan.erreurs.length ? true : null, onclick: async () => {
-        const res = await agir("placer_tubes", parametresRangement());
-        if (res?.applique) { r.fait = plan; dessinerPlanRangement(); }
-      } }, `Ranger les ${n} tube(s)`),
-      h("button", { disabled: !n || null, onclick: () => imprimerPlacement(plan) }, "🖨 Imprimer"),
-      h("button", { disabled: !n || null, onclick: () => copierPlan(plan) }, "Copier pour Excel"),
-      h("button", { disabled: !n || null, onclick: () => telecharger("plan-de-placement.csv", new Blob(
-        ["﻿" + lignesPlan(plan).map((l) => l.map(csvCellule).join(";")).join("\r\n")], { type: "text/csv" })) }, "CSV")),
-    visuelPlacement(plan));
-}
-
-const LIBELLES = { nom: "Nom", type_echantillon: "Type", tags: "Tags", notes: "Notes", boite: "Boîte",
-  position: "Position", date_congelation: "Congelé le", bouchon: "Bouchon", quantite: "Quantité", groupe: "Groupe",
-  precieux: "Précieux", provenance: "Provenance", lien: "Lien", issu_de: "Issu de", nombre: "Nombre", adresse: "Adresse" };
-function libelleColonne(c) {
-  if (c.startsWith("champ:")) {
-    const cle = c.slice(6);
-    for (const t of etat.configuration?.types || []) { const x = t.champs.find((y) => y.cle === cle); if (x) return termeFourni(x.libelle); }
-    return cle;
-  }
-  return LIBELLES[c] || c;
-}
-
-function lignesPlan(plan) {
-  return [["N°", "Adresse", "Boîte", "Position", "Nom"], ...plan.tubes.map((t, i) =>
-    [i + 1, t.adresse, plan.boites[t.boite].contenu, t.position, t.nom])];
-}
-const csvCellule = (v) => /[;"\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v);
-
-async function copierPlan(plan) {
-  try {
-    await navigator.clipboard.writeText(lignesPlan(plan).map((l) => l.join("\t")).join("\n"));
-    message("Plan copié : collez-le dans Excel.");
-  } catch {
-    message("Copie refusée par le navigateur.", true);
-  }
-}
-
-function visuelPlacement(plan) {
-  return Object.values(plan.boites).map((x) => {
-    const b = etat.boites[x.id];
-    const nouveaux = new Map(), noms = new Map();
-    plan.tubes.forEach((t, i) => { if (t.boite === x.id) { nouveaux.set(t.position, i + 1); noms.set(t.position, t.nom); } });
-    return papierBoite(b, nouveaux, noms);
-  });
-}
-
-function imprimerPlacement(plan) {
-  imprimer(`Plan de placement — ${plan.tubes.length} tube(s)`, ...visuelPlacement(plan),
-    listePapier(lignesPlan(plan).slice(1).map((l) => [l[0], l[1], l[4], "☐"]), ["N°", "Adresse", "Nom", "Rangé"]));
+      const r = await appel("/api/calcul", { calcul: "lire_fichier", parametres: { nom: f.name, contenu: await fichierEnBase64(f) } });
+      noms.value = r.lignes.map((l) => l.map((c) => String(c).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+      relire(0);
+    } catch (e) { message(e.message, true); }
+  };
+  const fichier = h("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt,.tsv", hidden: true, onchange: (e) => { lireFichier(e.target.files?.[0]); e.target.value = ""; } });
+  noms.addEventListener("input", () => relire());
+  noms.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); noms.classList.add("survol"); } });
+  noms.addEventListener("dragleave", () => noms.classList.remove("survol"));
+  noms.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0]; noms.classList.remove("survol"); if (f) { e.preventDefault(); lireFichier(f); } });
+  serie.querySelector("button").addEventListener("click", () => relire(0));
+  const variables = [...new Set((etat.configuration?.types || []).flatMap((t) => t.champs).filter((c) => c.visible !== false).map((c) => c.libelle))];
+  const titres = COLONNES_AJOUT.map(([fr, en]) => dansExcel(fr, en));
+  const outils = h("div", { class: "ajout-outils" }, h("button", { type: "button", onclick: () => fichier.click() }, "Charger un fichier Excel ou CSV…"), fichier,
+    h("details", { class: "ajout-colonnes" }, h("summary", {}, "Colonnes reconnues"),
+      h("p", { class: "aide" }, "La première ligne porte les titres. Seul le nom est obligatoire ; l'ordre est libre. « ×3 » après un nom : trois tubes identiques."),
+      h("ul", {}, [...titres, ...variables].map((t) => h("li", {}, texteBrut(t)))),
+      h("button", { type: "button", onclick: async () => {
+        try { await navigator.clipboard.writeText(titres.join("\t")); message("Titres copiés : collez-les dans Excel."); } catch { message("Copie refusée par le navigateur.", true); }
+      } }, "Copier les titres")));
+  if (noms.value) relire(0);
+  return { champs: [compteur, outils, serie, apercu], noms,
+    /** Ce qui part à l'enregistrement : l'aperçu montré, ou la même lecture s'il n'est pas encore arrivé. */
+    async valeurs() {
+      const r = prevu?.plan && brouillon.texte === noms.value ? prevu : await prevoirAjout(noms.value, { boite: b.id, position, suite: brouillon.suite || null });
+      return { ...r.saisie, boite: b.id, position, suite: brouillon.suite || null, plan: r.plan };
+    } };
 }

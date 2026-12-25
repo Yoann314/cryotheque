@@ -26,20 +26,24 @@ function pageReglage(titre, aide, actions, ...contenu) {
     contenu);
 }
 
-/** Bouton « ⋯ » : entrees() rend [texte, geste, { classe, actif }], « - » pour un trait, « # Titre » pour un intertitre. */
+/** Menu accroché à un bouton : [texte, geste, { classe, actif }], « - » pour un trait, « # Titre » pour un intertitre. */
+function menuFlottant(titre, entrees, ancre) {
+  document.getElementById("menu-reglage")?.remove();
+  const pop = h("div", { popover: "auto", class: "menu-flottant", id: "menu-reglage" },
+    h("p", { class: "menu-titre" }, titre),
+    entrees.filter(Boolean).map((x) => x === "-" ? h("hr") : typeof x === "string" ? h("p", { class: "menu-titre" }, x.slice(2))
+      : h("button", { type: "button", class: x[2]?.classe || null, "aria-pressed": x[2]?.actif === undefined ? null : String(x[2].actif),
+        onclick: () => { pop.hidePopover(); x[1](); } }, x[0])));
+  // Derrière une fenêtre modale, le reste de la page ne répond plus : le menu s'ouvre dedans.
+  (ancre.closest("dialog") || document.body).append(pop);
+  ouvrirPopover(pop, ancre);
+}
+
+/** Bouton « ⋯ » : entrees() rend les lignes de menuFlottant. */
 function plusDActions(titre, entrees) {
   return h("button", { type: "button", class: "reglages-plus", title: "Autres actions", "aria-haspopup": "menu",
-    "aria-label": texteBrut(`${traduire("Autres actions")} : ${titre}`), onclick: (e) => {
-      document.getElementById("menu-reglage")?.remove();
-      const pop = h("div", { popover: "auto", class: "menu-flottant", id: "menu-reglage" },
-        h("p", { class: "menu-titre" }, texteBrut(titre)),
-        entrees().filter(Boolean).map((x) => x === "-" ? h("hr") : typeof x === "string" ? h("p", { class: "menu-titre" }, x.slice(2))
-          : h("button", { type: "button", class: x[2]?.classe || null, "aria-pressed": x[2]?.actif === undefined ? null : String(x[2].actif),
-            onclick: () => { pop.hidePopover(); x[1](); } }, x[0])));
-      // Derrière une fenêtre modale, le reste de la page ne répond plus : le menu s'ouvre dedans.
-      (e.currentTarget.closest("dialog") || document.body).append(pop);
-      ouvrirPopover(pop, e.currentTarget);
-    } }, "⋯");
+    "aria-label": texteBrut(`${traduire("Autres actions")} : ${titre}`),
+    onclick: (e) => { e.preventDefault(); menuFlottant(texteBrut(titre), entrees(), e.currentTarget); } }, "⋯");
 }
 
 /** Petite fenêtre de création ou de modification ; envoyer(valeurs, form) rend le résultat d'agir : refusé, elle reste ouverte. */
@@ -105,14 +109,7 @@ function dessinerConfiguration() {
 
 // --- Appareils ------------------------------------------------------------------------------
 
-const ficheCourte = (a) => texteBrut(`${traduire(NOMS_ALLURES[a.allure] || a.type)} · ${afficherTemperature(a.temperature)}`);
-
-function alerteMaintenance(a) {
-  if (!a.alerte_maintenance) return null;
-  const date = window.formaterDateLocale(a.prochaine_maintenance);
-  return h("span", { class: "reglages-badge alerte" },
-    a.alerte_maintenance === "en_retard" ? `Maintenance en retard : ${date}` : `Maintenance à prévoir : ${date}`);
-}
+const ficheCourte = (a) => texteBrut(`${traduire(natureAppareil(a))} · ${afficherTemperature(a.temperature)}`);
 
 function remplissageAppareil(a) {
   const part = a.places ? Math.min(100, Math.round(100 * a.boites / a.places)) : 0;
@@ -127,6 +124,7 @@ function actionsAppareil(a) {
       const nom = await demanderTexte("Renommer l'appareil", "Le nom sert d'adresse : les étiquettes déjà imprimées garderont l'ancien.", a.nom, "Renommer");
       if (nom && nom !== a.nom) agir("modifier_appareil", { appareil: a.id, nom });
     }], "-",
+    ["🔧 Noter un entretien…", () => dialogueEntretien({ appareil: a.id })],
     ["⧉ Dupliquer…", () => dupliquer(a)],
     ["➕ Nouveau à partir de celui-ci…", () => ouvrirNouvelAppareil(a, true)],
     ["📤 Exporter comme gabarit partageable", () => exporterGabarit("appareil", a.id)], "-",
@@ -139,7 +137,7 @@ function carteAppareil(a) {
     h("button", { type: "button", class: "reglages-carte-corps", title: "Fiche technique, maintenance et réglages", onclick: ouvrirFiche },
       vignetteReglage("un-appareil", { appareil: a.id }),
       h("span", { class: "reglages-carte-texte" }, h("strong", {}, texteBrut(a.nom)), h("small", {}, ficheCourte(a)),
-        remplissageAppareil(a), alerteMaintenance(a))),
+        remplissageAppareil(a), alerteEntretien(a))),
     h("footer", {}, h("button", { type: "button", onclick: () => editerAppareil(a) }, "✎ Modifier"),
       h("button", { type: "button", onclick: ouvrirFiche }, "Fiche"),
       plusDActions(a.nom, () => actionsAppareil(a))));
@@ -165,7 +163,7 @@ function ficheAppareil(a) {
     h("button", { type: "button", class: "reglages-retour", onclick: () => { ui.configAppareil = null; dessiner(); } }, "← Tous les appareils"),
     h("div", { class: "reglages-entete" },
       h("div", {}, h("h2", {}, texteBrut(a.nom)), h("p", { class: "aide" }, ficheCourte(a)),
-        h("p", { class: "aide" }, "Chaque champ s'enregistre dès que vous en sortez."), alerteMaintenance(a)),
+        h("p", { class: "aide" }, "Chaque champ s'enregistre dès que vous en sortez."), alerteEntretien(a)),
       h("div", { class: "reglages-actions" }, h("button", { onclick: () => aller(a.id) }, "📂 Ouvrir"),
         h("button", { class: "principal", onclick: () => editerAppareil(a) }, "✎ Modifier la structure"),
         plusDActions(a.nom, () => actionsAppareil(a).slice(1)))),
@@ -178,15 +176,13 @@ function ficheAppareil(a) {
             texte("piece", "Salle", { list: "liste-salles", placeholder: "ex. Salle 204" }),
             champ("Température", h("input", { name: "temperature", list: "liste-temperatures", value: afficherTemperature(a.temperature) || "" }))),
           listesCommunes())),
-        h("section", { class: "bloc" }, h("h3", {}, "Maintenance"),
-          formulaireAuto(`appareil:${a.id}:maintenance`, envoyer, h("div", { class: "colonnes" },
-            texte("prochaine_maintenance", "Prochaine maintenance", { type: "date" }), texte("dernier_degivrage", "Dernier dégivrage", { type: "date" }),
-            texte("contrat_maintenance", "Contrat de maintenance")))),
+        sectionEntretien(a, formulaireAuto(`appareil:${a.id}:maintenance`, envoyer, h("div", { class: "colonnes" },
+          texte("prochaine_maintenance", "Prochaine visite de maintenance", { type: "date" }), texte("contrat_maintenance", "Contrat de maintenance")))),
         h("section", { class: "bloc" }, h("h3", {}, "En cas de panne"),
           formulaireAuto(`appareil:${a.id}:panne`, envoyer, h("div", { class: "colonnes" },
             texte("contact_alarme", "Contact en cas d'alarme"), texte("emplacement_cle", "Emplacement de la clé")),
           champ("Consigne en cas de panne", h("textarea", { name: "consigne_panne", rows: 3 }, texteBrut(a.consigne_panne || "")))),
-          a.consigne_panne ? h("div", { class: "actions" }, h("button", { type: "button", onclick: () => imprimerConsigne(a) }, "🖨 Imprimer la consigne panne")) : null),
+          h("div", { class: "actions" }, h("button", { type: "button", onclick: () => imprimerConsigne(etat.appareils.find((x) => x.id === a.id) || a) }, "🖨 Affiche pour la porte"))),
         h("section", { class: "bloc" }, h("h3", {}, "Fiche technique"),
           formulaireAuto(`appareil:${a.id}:technique`, envoyer, h("div", { class: "colonnes" },
             texte("marque", "Marque"), texte("modele", "Modèle"), texte("numero_serie", "N° de série"), texte("numero_inventaire", "N° d'inventaire"),
@@ -253,7 +249,7 @@ function ligneTag(t, categories) {
     saisie("synonymes", { "aria-label": `Synonymes de ${t.nom}`, placeholder: "＋ synonymes" }),
     h("small", { class: "reglages-compte" }, `${t.objets} objet(s)`),
     plusDActions(t.nom, () => [
-      estPersonne(t.categorie) ? ["📊 Rapport de cette personne", () => ouvrirRapportPersonne(t.nom)] : null,
+      estPersonne(t.categorie) ? ["👤 Voir ce qui est à cette personne", () => ouvrirPersonne(t.nom)] : null,
       ["🔀 Fusionner avec un autre tag…", () => dialogueFusionTag(t)],
       [archive ? "↩ Réactiver" : "📥 Archiver", () => envoyer({ etat: archive ? "actif" : "archive" })],
       "# Catégorie",
@@ -301,14 +297,15 @@ function dialogueChamp(ty) {
 
 function configTypes() {
   return pageReglage("Types d'échantillons", "Chaque type a ses champs, proposés dans la fiche des tubes de ce type. Masquer un champ ne perd aucune valeur.",
-    h("button", { class: "principal", onclick: () => dialogueReglage("Nouveau type d'échantillon", "Ajouter le type", (v) => agir("ajouter_type", v),
-      champ("Nom", h("input", { name: "nom", required: true, placeholder: "ex. Organoïde" }))) }, "＋ Nouveau type"),
+    [h("button", { onclick: dialogueTypesPrets }, "🧪 Types tout prêts…"),
+      h("button", { class: "principal", onclick: () => dialogueReglage("Nouveau type d'échantillon", "Ajouter le type", (v) => agir("ajouter_type", v),
+        champ("Nom", h("input", { name: "nom", required: true, placeholder: "ex. Organoïde" }))) }, "＋ Nouveau type")],
     h("div", { class: "reglages-accordeon" }, cfg().types.map((ty) => {
       const visibles = ty.champs.filter((c) => c.visible);
       const d = detailsMemorise(`type:${ty.nom}`,
         h("summary", {}, h("strong", {}, terme(ty.nom)),
           h("span", { class: "reglages-extrait" }, texteBrut(visibles.slice(0, 5).map((c) => termeFourni(c.libelle)).join(" · "))),
-          h("small", {}, `${visibles.length} champ(s)`)),
+          h("small", {}, texteBrut([`${visibles.length} champ(s)`, nombreTubesType(ty)].filter(Boolean).map(traduire).join(" · "))), menuType(ty)),
         ty.champs.length ? h("ul", { class: "reglages-champs" }, ty.champs.map((c) => h("li", { class: c.visible ? null : "archive" },
           interrupteur(`${traduire("Afficher")} ${termeFourni(c.libelle)}`, c.visible, (visible) => agir("modifier_champ", { type: ty.nom, cle: c.cle, visible })),
           h("span", {}, terme(c.libelle), c.unite ? h("small", {}, texteBrut(` (${c.unite})`)) : null),
@@ -317,7 +314,8 @@ function configTypes() {
           : h("p", { class: "aide" }, "Aucun champ : nom et notes seulement."),
         h("div", { class: "reglages-pied" }, h("button", { type: "button", onclick: () => dialogueChamp(ty) }, "＋ Ajouter un champ"),
           formulaireAuto(`type:${ty.nom}:seuil`, (v) => agir("modifier_seuil_cycles", { type: ty.nom, seuil_cycles: v.seuil_cycles }),
-            champ("Alerter après combien de décongélations", h("input", { name: "seuil_cycles", type: "number", min: 0, step: 1, value: ty.seuil_cycles ?? "", placeholder: "Jamais" })))));
+            champ("Alerter après combien de décongélations", h("input", { name: "seuil_cycles", type: "number", min: 0, step: 1, value: ty.seuil_cycles ?? "", placeholder: "Jamais" }))),
+          h("label", {}, "Durée de garde", champDuree(ty))));
       d.classList.add("bloc");
       return d;
     })));

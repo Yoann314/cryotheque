@@ -2,7 +2,7 @@
 
 from openpyxl import load_workbook
 
-from programme import api, application, objets_poses, stockage
+from programme import api, objets_poses, stockage
 from programme.erreurs import Erreur
 from tests.test_socle import Base
 

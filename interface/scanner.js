@@ -19,7 +19,11 @@ function objetDuCode(valeur) {
   if (boite) return { boite, sur: Boolean(code), identifiant };
   if (tube && etat.boites[tube.boite]) return { tube, petit: petit || null, sur: Boolean(code), identifiant };
   if (code) throw new Error("Objet introuvable dans cet inventaire.");
-  return null;
+  // Un code-barres du fabricant ou du laboratoire, associé à un tube ou à une boîte.
+  const cle = identifiant.replace(/\s+/g, " ").toLocaleLowerCase(), porte = (x) => x.code && x.code.toLocaleLowerCase() === cle;
+  const sien = Object.values(etat.tubes).find((t) => porte(t) && etat.boites[t.boite]), sienne = sien ? null : Object.values(etat.boites).find(porte);
+  if (sien) return { tube: sien, petit: null, sur: true, identifiant };
+  return sienne ? { boite: sienne, sur: true, identifiant } : null;
 }
 
 async function ouvrirCodeScanne(valeur) {
@@ -35,28 +39,32 @@ async function ouvrirCodeScanne(valeur) {
     texteBrut(o.identifiant), "Vérifiez que l’étiquette appartient à cet inventaire avant de continuer."
   ], "Ouvrir l'objet"))) return;
   if (o.petit) PetitsTubes.retenir([{ id: o.tube.id, microtubes: [{ id: o.petit }] }]);
+  if (ui.controle) return allerControle((o.boite || etat.boites[o.tube.boite]).id);
   if (o.boite) ouvrirBoite(o.boite.id); else ouvrirBoite(o.tube.boite, o.tube.id);
 }
 
-/** Lit une étiquette dans une image : le lecteur du navigateur s'il en a un, sinon le nôtre (iPhone). */
+/** Lit une étiquette dans une image : le lecteur du navigateur s'il en a un (QR, Data Matrix, codes à barres), sinon le nôtre (QR seulement). */
+const FORMATS_CODES = ["qr_code", "data_matrix", "code_128", "code_39", "code_93", "ean_13", "ean_8", "itf", "codabar", "upc_a", "upc_e", "aztec", "pdf417"];
 let detecteurQR;
 async function lireEtiquette(source, cote) {
   if (detecteurQR === undefined) detecteurQR = window.BarcodeDetector
     ? await window.BarcodeDetector.getSupportedFormats().then((f) => f.includes("qr_code")
-      ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null).catch(() => null) : null;
+      ? new window.BarcodeDetector({ formats: FORMATS_CODES.filter((x) => f.includes(x)) }) : null).catch(() => null) : null;
   const vu = detecteurQR && await detecteurQR.detect(source).catch(() => []);
   return vu?.[0]?.rawValue || CryoLecteurQR.lireImage(source, cote);
 }
 
-async function ouvrirScanner() {
+/** `recevoir(code)` : lit un seul code et le rend, sans ouvrir l'objet. */
+async function ouvrirScanner(recevoir = null) {
   if (document.querySelector("#scanner-plein")) return;
+  if (typeof recevoir !== "function") recevoir = null;      // appelé par un clic
   let mode = "ouvrir", flux = null, termine = false, occupe = false, dernier = { valeur: "", quand: 0 };
   const video = h("video", { autoplay: true, muted: true, playsinline: true });
   const statut = h("p", { class: "scanner-statut", role: "status", "aria-live": "polite" }, "Ouverture de la caméra…");
   const faits = h("ul", { class: "scanner-faits" });
   const cadre = h("div", { class: "scanner-cadre", "aria-hidden": "true" });
   const dire = (texte) => { statut.textContent = traduire(texte); };
-  const consigne = () => dire(mode === "ouvrir" ? "Visez l'étiquette d'une boîte ou d'un tube."
+  const consigne = () => dire(recevoir ? "Visez le code-barres à associer." : mode === "ouvrir" ? "Visez l'étiquette d'une boîte ou d'un tube."
     : mode === "sorti" ? "Scannez les tubes que vous sortez, l'un après l'autre." : "Scannez les tubes que vous remettez, l'un après l'autre.");
 
   /** À la chaîne : chaque tube scanné est sorti ou remis, la caméra reste ouverte. */
@@ -85,7 +93,7 @@ async function ouvrirScanner() {
     if (encore) return;
     cadre.classList.add("vu");
     setTimeout(() => cadre.classList.remove("vu"), 450);
-    if (mode === "ouvrir") { navigator.vibrate?.(30); d.close(); return ouvrirCodeScanne(valeur); }
+    if (mode === "ouvrir") { navigator.vibrate?.(30); d.close(); return recevoir ? recevoir(String(valeur).trim()) : ouvrirCodeScanne(valeur); }
     occupe = true;
     try { await poser(valeur, tape); } catch (e) { dire(e.message); }
     occupe = false;
@@ -105,7 +113,7 @@ async function ouvrirScanner() {
   const champId = h("input", { name: "id", required: true, autocomplete: "off", autocapitalize: "characters", placeholder: "BX17 ou TU42", "aria-label": "ID de boîte ou de tube" });
   const saisie = formulaire((v) => { recu(v.id, true); champId.value = ""; }, champId, h("button", { class: "principal" }, "Valider"));
   saisie.classList.add("scanner-saisie");
-  const modes = h("div", { class: "segments scanner-modes", role: "group", "aria-label": "Que faire du tube scanné ?" },
+  const modes = h("div", { class: "segments scanner-modes", hidden: Boolean(recevoir), role: "group", "aria-label": "Que faire du tube scanné ?" },
     [["ouvrir", "Ouvrir"], ["sorti", "Sortir"], ["present", "Remettre"]].map(([v, nom]) => h("button", { type: "button", "data-mode": v,
       "aria-pressed": String(v === mode), onclick: (e) => {
         mode = v;

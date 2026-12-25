@@ -55,6 +55,7 @@ CHAMPS = {
     "lien_cle": ("lien cle", "lien labguru", "lien cle labguru", "cle link", "cle labguru link",
                  "labguru link", "cle url", "labguru url"),
     "issu_de": ("issu de", "parent tube", "parent id", "derived from"),
+    "code": ("code barres", "code barre", "code", "barcode", "2d barcode", "tube barcode", "code 2d", "datamatrix"),
 }
 
 
@@ -217,7 +218,7 @@ def _archive_fichiers(fichiers):
         raise Erreur("FICHIERS_INVALIDES", "Plusieurs classeurs « Détails.xlsx » ont été fournis.")
     with tempfile.TemporaryDirectory(prefix="cryo-import-") as temp:
         dossier = _disposer(fichiers, Path(temp)) or _disposer_ancien(fichiers, Path(temp))
-        return _lire_dossier(dossier)
+        return lire_dossier(dossier)
 
 
 def _disposer_ancien(fichiers, dossier):
@@ -242,7 +243,7 @@ def _disposer_ancien(fichiers, dossier):
     return dossier
 
 
-def _lire_dossier(dossier):
+def lire_dossier(dossier):
     from .numerotation import convertir_source
     from .rapprochement import rapprocher
     lot = lecture.lire(dossier)
@@ -366,7 +367,7 @@ def _premiere_place_rack(inv, rack_ref, appareil):
         raise Erreur("INTROUVABLE", f"Rack « {rack_ref} » introuvable ou ambigu ; précisez l'appareil.")
     rack = choix[0]
     libres = metier.places_libres(inv, rack.appareil)
-    place = next((cle for app, cle in libres if cle[0] == rack.etage and cle[1] == rack.position), None)
+    place = next((cle for _, cle in libres if cle[0] == rack.etage and cle[1] == rack.position), None)
     if place is None:
         raise Erreur("PLACE_OCCUPEE", f"Aucune place libre dans le rack « {rack_ref} ».")
     return metier.adresse_de(inv, rack.appareil, place)
@@ -475,7 +476,8 @@ def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees, mois_en_premier=False
                              precieux=_bool(ligne.get("precieux")) if ligne.get("precieux") else None,
                              issu_de=texte(ligne.get("issu_de")) if ligne.get("issu_de") else None,
                              lien_b414=texte(ligne.get("lien_b414")) if ligne.get("lien_b414") else None,
-                             lien_cle=texte(ligne.get("lien_cle")) if ligne.get("lien_cle") else None)
+                             lien_cle=texte(ligne.get("lien_cle")) if ligne.get("lien_cle") else None,
+                             code=texte(ligne.get("code")) if ligne.get("code") else None)
         tube.provenance = texte(ligne.get("provenance"))
         tube.lien = texte(ligne.get("lien"))
     except Erreur:
@@ -484,6 +486,23 @@ def _ajouter_ligne(ctx, inv, ligne, p, num, boites_creees, mois_en_premier=False
         del inv.tags[tags_avant:]
         raise
     return dict(etat="cree", ligne=num, objet=tube.id, nom=tube.nom, adresse=inv.adresse_tube(tube), type_objet="tube")
+
+
+def remplacer(ctx, lot, empreinte_source):
+    """L'inventaire lu ailleurs prend la place de celui-ci, qui garde son identité."""
+    nouvel = deepcopy(lot.inv)
+    nouvel.id = ctx.inv.id
+    ctx.inv.__dict__.clear()
+    ctx.inv.__dict__.update(nouvel.__dict__)
+    ctx.remplacer_corbeille = deepcopy(lot.corbeille)
+    ctx.remplacer_mouvements = deepcopy(lot.mouvements)
+    ctx.remplacer_a_verifier = deepcopy(lot.a_verifier)
+    ctx.remplacer_parametres = deepcopy(lot.parametres)
+    ctx.remplacer_tubes = True
+    ctx.source_lot = lot
+    ctx.signature_details.append(dict(mode="remplacer", empreinte=empreinte_source))
+    return dict(mode="remplacer", cree=dict(appareils=len(nouvel.appareils), boites=len(nouvel.boites), tubes=len(nouvel.tubes)),
+                ignores=0, erreurs=[], a_verifier=len(lot.a_verifier), inventaire=nouvel.nom)
 
 
 def appliquer(ctx, parametres):
@@ -495,22 +514,8 @@ def appliquer(ctx, parametres):
         lot = (_archive_fichiers([(f["nom"], f["contenu"]) for f in parametres["fichiers"]])
                if parametres.get("fichiers")
                else _archive(nom_fichier, contenu))
-        ancien_id = ctx.inv.id
-        nouvel = deepcopy(lot.inv)
-        nouvel.id = ancien_id
-        ctx.inv.__dict__.clear()
-        ctx.inv.__dict__.update(nouvel.__dict__)
-        ctx.remplacer_corbeille = deepcopy(lot.corbeille)
-        ctx.remplacer_mouvements = deepcopy(lot.mouvements)
-        ctx.remplacer_a_verifier = deepcopy(lot.a_verifier)
-        ctx.remplacer_parametres = deepcopy(lot.parametres)
-        ctx.remplacer_tubes = True
-        ctx.source_lot = lot
-        empreinte_source = (_empreinte_fichiers([(f["nom"], f["contenu"]) for f in parametres["fichiers"]])
-                            if parametres.get("fichiers") else _empreinte(contenu))
-        ctx.signature_details.append(dict(mode=mode, empreinte=empreinte_source))
-        return dict(mode=mode, cree=dict(appareils=len(nouvel.appareils), boites=len(nouvel.boites), tubes=len(nouvel.tubes)),
-                    ignores=0, erreurs=[], a_verifier=len(lot.a_verifier), inventaire=nouvel.nom)
+        return remplacer(ctx, lot, _empreinte_fichiers([(f["nom"], f["contenu"]) for f in parametres["fichiers"]])
+                         if parametres.get("fichiers") else _empreinte(contenu))
 
     lignes = parametres.get("lignes")
     if not isinstance(lignes, list):
@@ -528,7 +533,6 @@ def appliquer(ctx, parametres):
     mois_en_premier = _mois_en_premier(ligne.get("date_congelation") for ligne in donnees)
     travail = deepcopy(ctx.inv)
     boites_initiales = len(travail.boites)
-    lignes_verifiees = []
     boites_creees = {}
     rapport = []
     for num, ligne in enumerate(donnees, start=2):

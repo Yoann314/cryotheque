@@ -1,7 +1,17 @@
-"""Sauvegarde portable complète et restauration dans un dossier neuf."""
+"""Sauvegarde portable complète et restauration dans un dossier neuf.
+
+Une archive faite à la main contient tout. Les copies automatiques, faites toutes les quatre heures, laissent dans un
+dossier voisin les états d'avant, un fichier chacun : ils ne changent plus une fois faits, donc ne partent qu'une fois.
+Les relire tous à chaque copie prendrait, sur un serveur, un peu plus de temps chaque jour.
+"""
 import hashlib
+import io
 import json
+import os
 import re
+import shutil
+import time
+import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -15,8 +25,10 @@ NOMS_CLASSEURS = {n for noms in NOMS_FICHIERS.values() for n in noms} | set(NOMS
 
 
 HISTORIQUE = ("journal.csv", "reference.json", "rotations.csv", "labguru.json", "tournees.json", "origines.json")
+NOM_ETAT = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}_[\w.-]+")
 COPIE = re.compile(r"(configuration|appareil-[\w-]{1,40})\.xlsx")
 VERSION = 2         # 1 : trois classeurs réunis
+ETATS = "historique"        # à côté des copies automatiques
 
 
 def est_classeur(nom):
@@ -52,11 +64,12 @@ def creer(source, destination):
     return ecrire(destination, *contenu)
 
 
-def rassembler(source, telle_quelle=False):
+def rassembler(source, telle_quelle=False, etats=True):
     """Contenu de l'archive et son manifeste, lus sous le verrou de l'inventaire.
 
     telle_quelle : les classeurs partent comme ils sont enregistrés, même ouverts dans Excel ou avec des
     saisies encore à confirmer. Une sauvegarde automatique ne doit pas attendre que quelqu'un ferme Excel.
+    etats : joint les états d'avant ; sinon, le manifeste les nomme et copier_etats les range à côté.
     """
     source = Path(source)
     with stockage.Verrou(source, "sauvegarde", reprendre=True):
@@ -76,24 +89,122 @@ def rassembler(source, telle_quelle=False):
             raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")
         if operations.exists():
             candidats.extend(operations.iterdir())
-        sauvegardes = historique / "sauvegardes"
-        if sauvegardes.exists():
+        sauvegardes, noms_etats = historique / "sauvegardes", []
+        if not etats:       # sous le verrou : aucun n'est en train de s'écrire
+            noms_etats = _etats_presents(source)
+        elif sauvegardes.exists():
             candidats.extend(p for dossier in sauvegardes.iterdir() if dossier.is_dir() and not dossier.is_symlink()
                              for p in dossier.rglob("*"))
         # Une copie de contrôle identique au classeur courant se refait à la restauration : inutile de la joindre.
         presentes = {hashlib.sha256(b).hexdigest() for b in fichiers.values()}
         copies = historique / "copies"
         if copies.is_dir() and not copies.is_symlink():
-            candidats.extend(p for p in copies.iterdir() if stockage.empreinte_fichier(p) not in presentes)
-        for p in candidats:
-            nom = p.relative_to(source).as_posix()
-            if _autorise(nom) and p.is_file() and not p.is_symlink():
-                fichiers[nom] = p.read_bytes()
+            presents = [p for p in copies.iterdir() if COPIE.fullmatch(p.name)]
+            empreintes = fichiers_classeurs.ensemble(stockage.empreinte_fichier, presents)
+            candidats.extend(p for p, e in zip(presents, empreintes) if e not in presentes)
+        noms = {p.relative_to(source).as_posix(): p for p in candidats}
+        lus = fichiers_classeurs.ensemble(_lire, [p for n, p in noms.items() if _autorise(n)])
+        fichiers.update((n, b) for n, b in zip((n for n in noms if _autorise(n)), lus) if b is not None)
         manifeste = dict(format="CryothequeSauvegarde", version=VERSION, inventaire=lot.inv.id, revision=lot.revision,
+                         contenu=dict(nom=lot.inv.nom, appareils=len(lot.inv.appareils), boites=len(lot.inv.boites),
+                                      tubes=len(lot.inv.tubes)),
+                         etats=noms_etats,
                          fichiers={n: hashlib.sha256(b).hexdigest() for n, b in fichiers.items()})
         if any(stockage.empreinte_fichier(p) != lot.empreintes.get(r) for r, p in lot.chemins.items()):
             raise Erreur("SOURCE_MODIFIEE", "Un classeur a changé pendant la sauvegarde.")
     return fichiers, manifeste
+
+
+def _lire(chemin):
+    try:
+        return chemin.read_bytes() if chemin.is_file() and not chemin.is_symlink() else None
+    except FileNotFoundError:
+        return None
+
+
+def _etats_presents(source):
+    racine = Path(source) / "historique" / "sauvegardes"
+    try:
+        with os.scandir(racine) as entrees:
+            return sorted(e.name for e in entrees if NOM_ETAT.fullmatch(e.name) and e.is_dir(follow_symlinks=False))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def copier_etats(source, rangement, noms, delai=None):
+    """Range à côté des archives les états d'avant qui n'y sont pas encore. Vrai si tout y est.
+
+    Un état ne part de la sauvegarde que si l'inventaire l'a lui-même retiré à la date prévue : un historique effacé
+    par accident y reste entier. delai : le reste partira la prochaine fois."""
+    source, cible = Path(source), Path(rangement) / ETATS
+    cible.mkdir(parents=True, exist_ok=True)
+    limite = time.monotonic() + delai if delai else None
+    ranges = {p.name[:-4] for p in cible.iterdir() if NOM_ETAT.fullmatch(p.name[:-4]) and p.suffix == ".zip"}
+    retires = (ranges - set(noms)) & _etats_retires(source)
+    a_faire = [n for n in noms if n not in ranges]
+    if retires:     # avant de partir, un état rend à ceux qui restent les classeurs qu'il était seul à garder
+        a_faire += [n for n in noms if n in ranges and n < max(retires) and _incomplet(source, cible, n)]
+    for nom in a_faire:
+        if limite and time.monotonic() > limite:
+            return False
+        _ranger_etat(source / "historique" / "sauvegardes" / nom, cible / f"{nom}.zip")
+    for nom in retires:
+        (cible / f"{nom}.zip").unlink(missing_ok=True)
+    return True
+
+
+def _etats_retires(source):
+    """Noms des états que la rotation de l'inventaire a supprimés."""
+    try:
+        journal = (source / "historique" / "rotations.csv").read_text(encoding="utf-8-sig")
+    except OSError:
+        return set()
+    return {l.split(";")[1] for l in journal.splitlines() if l.count(";") >= 2 and l.split(";")[2] == "supprimée"}
+
+
+def _incomplet(source, cible, nom):
+    try:
+        with zipfile.ZipFile(cible / f"{nom}.zip") as z:
+            return z.read(stockage.MANIFESTE_SAUVEGARDE) != (
+                source / "historique" / "sauvegardes" / nom / stockage.MANIFESTE_SAUVEGARDE).read_bytes()
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return True
+
+
+def _ranger_etat(etat, archive):
+    noms = [p for p in etat.rglob("*") if _autorise(f"historique/sauvegardes/{etat.name}/{p.relative_to(etat).as_posix()}")]
+    contenus = [(p, b) for p, b in zip(noms, fichiers_classeurs.ensemble(_lire, noms)) if b is not None]
+    if not contenus or not etat.is_dir():        # retiré entre-temps par la rotation
+        return
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
+        for p, octets in contenus:
+            z.writestr(p.relative_to(etat).as_posix(), octets)
+    partiel = archive.with_name(f".{uuid.uuid4().hex}.partiel")
+    try:
+        partiel.write_bytes(tampon.getvalue())
+        stockage.remplacer(partiel, archive)
+    finally:
+        partiel.unlink(missing_ok=True)
+
+
+def deballer_etat(archive, cible):
+    """Un état rangé par copier_etats, remis en dossier."""
+    with zipfile.ZipFile(archive) as z:
+        noms = z.namelist()
+        if any(not _autorise(f"historique/sauvegardes/{cible.name}/{n}") for n in noms) or sum(i.file_size for i in z.infolist()) > 2 * 1024**3:
+            raise ValueError("état d'avant invalide")
+        contenus = {n: z.read(n) for n in noms}
+    for nom, octets in contenus.items():
+        (cible / nom).parent.mkdir(parents=True, exist_ok=True)
+        (cible / nom).write_bytes(octets)
+
+
+def etats_voisins(archive, manifeste):
+    """{nom: fichier} des états d'avant d'une copie automatique qui sont bien rangés à côté d'elle."""
+    voisins = Path(archive).parent / ETATS
+    noms = [n for n in manifeste.get("etats") or [] if isinstance(n, str) and NOM_ETAT.fullmatch(n)]
+    return {n: voisins / f"{n}.zip" for n in noms if (voisins / f"{n}.zip").is_file()} if noms and voisins.is_dir() else {}
 
 
 def ecrire(destination, fichiers, manifeste):
@@ -110,8 +221,8 @@ def ecrire(destination, fichiers, manifeste):
     return destination
 
 
-def restaurer(archive, destination):
-    """Vérifie l’archive avant de créer une destination qui doit être neuve."""
+def restaurer(archive, destination, etats=True):
+    """Vérifie l’archive avant de créer une destination qui doit être neuve. etats : avec les états d'avant rangés à côté."""
     destination = Path(destination).absolute()
     if destination.exists():
         raise Erreur("NON_VIDE", "Le dossier de restauration doit être neuf.")
@@ -148,6 +259,12 @@ def restaurer(archive, destination):
         with chemin.open("xb") as f:
             f.write(contenu)
     _refaire_copies(destination)
+    for nom, voisin in etats_voisins(archive, m).items() if etats else ():
+        cible = destination / "historique" / "sauvegardes" / nom
+        try:
+            deballer_etat(voisin, cible)
+        except (OSError, ValueError, zipfile.BadZipFile):     # un état abîmé ne prive pas du reste
+            shutil.rmtree(cible, ignore_errors=True)
     lot = lecture.lire(destination)
     if lot.inv.id != m["inventaire"] or lot.revision != m["revision"]:
         raise Erreur("FICHIERS_INVALIDES", "Identité ou révision inattendue dans la copie restaurée.")

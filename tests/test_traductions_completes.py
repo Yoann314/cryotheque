@@ -3,6 +3,8 @@
 import ast
 import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -61,6 +63,35 @@ class TraductionsCompletes(unittest.TestCase):
             self.assertEqual(5, len(valeurs), source)
             for valeur in filter(None, valeurs):
                 self.assertEqual(len(re.findall(r"\{#?\}", source)), len(re.findall(r"\{\d?\}", valeur)), source)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
+    def test_phrases_variables_vraiment_traduites(self):
+        """Chaque phrase à trous, remplie, sort traduite ; un signe en tête (＋, ✓) ne l'empêche pas."""
+        script = """
+const fs = require('fs'), vm = require('vm');
+const c = {navigator: {language: 'en'}, localStorage: {getItem: () => 'en'}, window: {},
+  document: {documentElement: {}, querySelectorAll: () => [], getElementById: () => null}};
+vm.createContext(c);
+for (const f of ['interface/langues.js', 'interface/langues-v2.js', 'interface/langues-complement.js']) vm.runInContext(fs.readFileSync(f, 'utf8'), c);
+const {cles, signes} = JSON.parse(fs.readFileSync(0, 'utf8')), restes = [];
+for (const k of cles) {
+  const plein = k.replace(/\\{#?\\}/g, '12');
+  c.x = plein;
+  if (vm.runInContext('traduirePhrase(x)', c) === undefined) restes.push(k);
+}
+for (const [signe, k] of signes) { c.x = signe + ' ' + k; const r = vm.runInContext('traduire(x)', c); if (r === c.x || !r.startsWith(signe)) restes.push(c.x); }
+console.log(JSON.stringify(restes));
+"""
+        source = (RACINE / "interface/langues-complement.js").read_text(encoding="utf-8")
+        cles = [json.loads(k) for k in re.findall(r'^    ' + CLE + r' \[', source, re.M)]
+        cles = [k for k in cles if re.search(r"\{#?\}", k)]
+        source_termes = source.split("window.CryoTermes = {", 1)[1].split("\n  };", 1)[0]
+        cles = [k for k in cles if json.dumps(k, ensure_ascii=False) + ":" not in source_termes]
+        self.assertGreater(len(cles), 400)
+        r = subprocess.run([shutil.which("node"), "-e", script], cwd=RACINE, text=True, encoding="utf-8", capture_output=True,
+                           input=json.dumps(dict(cles=cles, signes=[["✓", "Tout est là"], ["＋", "Suivre une boîte"]])))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual([], json.loads(r.stdout))
 
 
 if __name__ == "__main__":

@@ -203,8 +203,8 @@ export function textureEcran(d, accent, l, h, { tuiles = null, compact = false }
   const temp = /^\d/.test(nombre) && Number.parseFloat(nombre.replace(",", ".")) > 0 && Number.parseFloat(nombre.replace(",", ".")) < 15
     ? `+${nombre}` : nombre;
   const capacite = Number(d.a?.places), boites = Number(d.a?.boites) || 0;
-  const alerte = d.a?.alerte_maintenance
-    ? dire(d.a.alerte_maintenance === "en_retard" ? "Maintenance en retard" : "Maintenance à prévoir") : "";
+  const alerte = d.a?.panne ? dire("Panne en cours") : d.a?.alerte_entretien
+    ? dire(d.a.alerte_entretien === "en_retard" ? "Entretien en retard" : "Entretien à prévoir") : "";
   const listeTuiles = (tuiles || [[dire("Boîtes"), capacite > 0 ? `${boites} / ${capacite}` : String(boites),
     capacite > 0 ? Math.min(1, boites / capacite) : null]]).slice(0, compact ? 1 : 2);
   return toile(JSON.stringify(["ecran-epure", temp, unite, listeTuiles, alerte, accent, compact, Hc]), W, Hc, (g) => {

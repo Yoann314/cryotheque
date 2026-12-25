@@ -21,13 +21,13 @@ from modeles.generateur.texte_securise import ecrire_cellule
 
 from . import classeur_rapide, fichiers, lecture, metier
 from .erreurs import Erreur
-from .lecture import entetes, entier, feuille, normaliser, texte
+from .lecture import cle_champ, entetes, entier, feuille, normaliser, texte
 
 JOURNAL_RECENT = 500
 ONGLETS_ANCIENS = ("Sommaire", "Overview", "Trouver", "Find", "Légende", "Legend", "media_boites", "media_appareils")
 # Champs communs d'un tube dont la colonne est repliée tant que personne ne s'en sert.
 COLONNES_FICHE = {"type_tube", "provenance", "bouchon", "groupe", "lien", "lien_b414", "lien_cle", "precieux",
-                  "risque", "cycles", "issu_de", "variables_modele"}
+                  "risque", "cycles", "issu_de", "variables_modele", "code", "garder_jusqu_au"}
 
 
 def _comparable(v):
@@ -48,11 +48,9 @@ def _ecrire(ws, ligne, colonne, v):
 
 
 def _lignes_remplies(ws, pos):
-    res = []
-    for n in range(2, ws.max_row + 1):
-        if any(texte(ws.cell(row=n, column=j).value) for j in pos.values()):
-            res.append(n)
-    return res
+    colonnes = list(pos.values())
+    return [n for n in sorted({n for n, _ in ws._cells if n > 1})
+            if any(texte(ws._cells[n, j].value) for j in colonnes if (n, j) in ws._cells)]
 
 
 def _ajouter(ws, pos, apres_ligne, valeurs):
@@ -112,6 +110,18 @@ def _synchroniser(ws, colonnes, objets, valeurs, cles_objet, cles_ligne, retires
                 apres_ecriture(ws, derniere, pos, o)
     _ajuster_filtre(ws, derniere)
     return pos
+
+
+def _ordonner(ws, colonne, voulu):
+    """Remet les lignes dans l'ordre voulu (les autres à la fin) ; ne touche à rien si elles y sont déjà."""
+    rang = {n: i for i, n in enumerate(voulu)}
+    lignes = [[c.value for c in ligne] for ligne in ws.iter_rows(min_row=2)]
+    rangs = [rang.get(normaliser(l[colonne - 1]), len(rang)) for l in lignes]
+    if rangs == sorted(rangs):
+        return
+    for n, (_r, ligne) in enumerate(sorted(zip(rangs, lignes), key=lambda x: x[0]), start=2):
+        for j, v in enumerate(ligne, start=1):
+            _ecrire(ws, n, j, v)
 
 
 def _completer_colonnes(ws, colonnes, cles, L):
@@ -334,12 +344,73 @@ def _migrer_cellules(ws, colonnes, anciennes, nouvelles):
                 _ecrire(ws, n, pos[cle], valeur)
 
 
+def _tubes_a_relire(brutes, inv, modifies, suivi):
+    """Lignes de l'onglet des tubes à rouvrir (en-tête, tubes modifiés ou dont l'adresse a changé) et tubes des autres
+    lignes ; None quand il faut relire tout l'onglet."""
+    entete = brutes.entetes()
+    pos = entetes(entete, schema.COLS_TUBES_COMMUNES + [schema.Col("id", "ID", "ID")] + schema.SUIVI)
+    if not {"id", "adresse", "tags_herites"} <= pos.keys():
+        return None
+    ident, adresse, herites = (get_column_letter(pos[c]) for c in ("id", "adresse", "tags_herites"))
+    tubes, connues = {t.id: t for t in inv.tubes}, {get_column_letter(j) for j in range(1, entete.max_column + 1)}
+    a_relire, presents, lire = {1}, set(), brutes.lire
+    for n, xml in brutes.rangees.items():
+        derniere = xml.rfind('<c r="')
+        if n == 1:
+            continue
+        if derniere < 0 or ("<v>" not in xml and "<t" not in xml):
+            a_relire.add(n)
+            continue
+        if xml[derniere + 6:xml.index('"', derniere + 6)].rstrip("0123456789") not in connues:
+            return None
+        i = lire(xml, f"{ident}{n}")
+        t = tubes.get(texte(i))
+        if i is None or t and (t.id in modifies or [lire(xml, f"{adresse}{n}"), lire(xml, f"{herites}{n}")] != suivi(t)):
+            a_relire.add(n)
+        elif t:
+            presents.add(t.id)
+    return a_relire, presents
+
+
+def _ecrire_entretiens(wb, inv, L, retires, tout=False):
+    """Le carnet d'entretien : son onglet apparaît à la première ligne d'un inventaire plus ancien que lui."""
+    try:
+        ws = feuille(wb, "entretiens")
+    except Erreur:
+        if not inv.entretiens:
+            return
+        ws = wb.create_sheet(schema.onglet("entretiens", L))
+        ecrire_tableau(ws, schema.COLS_ENTRETIENS, [], L)
+    if tout and ws.max_row > 1:
+        ws.delete_rows(2, ws.max_row - 1)
+    noms = {a.id: a.nom for a in inv.appareils}
+    _synchroniser(ws, schema.COLS_ENTRETIENS, inv.entretiens,
+                  lambda e: dict(e, nom=noms.get(e["appareil"]) or e["nom"], genre=schema.valeur("entretien", e["genre"], L)),
+                  lambda e: [("id", e["id"])], lambda l: [("id", texte(l.get("id")))], retires)
+
+
 def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, revision, auteur,
                        mouvements=None, ajouts_mouvements=None, remplacer_corbeille=None,
                        remplacer_mouvements=None, ajouts_a_verifier=None, remplacer_a_verifier=None,
-                       remplacer_tubes=False, supprimer_tubes=(), migration=False, registre=None):
-    wb = lot.classeur("details")
+                       remplacer_tubes=False, supprimer_tubes=(), emprunts_retires=(), entretiens_retires=(), migration=False, registre=None):
     L = inv.langue
+    boites, chaines_boites = {b.id: b for b in inv.boites}, {}
+
+    def suivi_tube(t):
+        """Ce que le logiciel tient à jour sur la ligne d'un tube : son adresse et les tags de ses contenants."""
+        if t.boite not in boites:
+            return ["", ""]
+        if t.boite not in chaines_boites:
+            b = boites[t.boite]
+            chaines_boites[t.boite] = inv.chaine_boite(b) + [(b, b.contenu)]
+        return [photo["tubes"][t.id]["adresse"], ", ".join(inv._herites(chaines_boites[t.boite], t.tags, t.heriter_tags))]
+
+    # Un inventaire compte des milliers de tubes et un geste n'en change que quelques-uns.
+    brutes = tri = None
+    if not (remplacer_tubes or supprimer_tubes or lot.ancien):
+        brutes = classeur_rapide.rangees_brutes(lot.octets["details"], schema.ONGLETS["tubes"])
+        tri = brutes and _tubes_a_relire(brutes, inv, modifies, suivi_tube)
+    wb = lot.classeur("details", remplacees={brutes.titre: brutes.xml(tri[0])} if tri else None)
 
     try:
         ws_objets = feuille(wb, "objets_poses")
@@ -372,8 +443,12 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
     _ajuster_filtre(ws_objets, derniere_objet)
 
     ws = feuille(wb, "tubes")
+    if tri:
+        ws._rangees_pretes = {n: xml for n, xml in brutes.rangees.items() if n not in tri[0]}
     if remplacer_tubes and ws.max_row > 1:
         ws.delete_rows(2, ws.max_row - 1)
+    # Un inventaire créé avant les codes-barres reçoit leur colonne au premier code.
+    _completer_colonnes(ws, schema.COLS_TUBES_COMMUNES, {c for c in ("code", "garder_jusqu_au") if any(getattr(t, c) for t in inv.tubes)}, L)
     champs = lecture.colonnes_champs(inv, ws)
     cols_champs = [schema.Col(cle, lib, lib) for cle, libs in champs.items() for lib in libs]
     pos = entetes(ws, schema.COLS_TUBES_COMMUNES + [schema.Col("id", "ID", "ID")] + schema.SUIVI + cols_champs)
@@ -399,17 +474,9 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
     if a_ouvrir:
         replier_colonnes(ws, a_ouvrir, False)
     tubes = {t.id: t for t in inv.tubes}
-    boites = {b.id: b for b in inv.boites}
-    chaines_boites = {}
 
     def valeurs_tube(t, complet):
-        v = {}
-        if t.boite in boites:
-            if t.boite not in chaines_boites:
-                b = boites[t.boite]
-                chaines_boites[t.boite] = inv.chaine_boite(b) + [(b, b.contenu)]
-            v["adresse"] = photo["tubes"][t.id]["adresse"]
-            v["tags_herites"] = ", ".join(inv._herites(chaines_boites[t.boite], t.tags, t.heriter_tags))
+        v = dict(zip(("adresse", "tags_herites"), suivi_tube(t))) if t.boite in boites else {}
         if complet:
             v.update(boite=t.boite, position=photo["tubes"][t.id]["position"], ligne=t.ligne,
                      colonne=t.colonne, nom=t.nom, tags=", ".join(t.tags),
@@ -419,7 +486,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
                      bouchon=t.bouchon, date_congelation=t.date_congelation, quantite=t.quantite,
                      lien=t.lien, lien_b414=t.lien_b414, lien_cle=t.lien_cle,
                      risque="" if t.risque == "aucun" else schema.valeur("risque", t.risque, L),
-                     cycles=t.cycles or 0, issu_de=t.issu_de,
+                     cycles=t.cycles or 0, issu_de=t.issu_de, code=t.code, garder_jusqu_au=t.garder_jusqu_au,
                      precieux=schema.valeur("oui_non", "oui", L) if t.precieux else "",
                      variables_modele=json.dumps(t.variables_modele, ensure_ascii=False) if t.variables_modele else "",
                      modifie_le=date.today(), modifie_par=auteur)
@@ -428,7 +495,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
                     v[cle] = t.champs.get(cle, "")
         return v
 
-    presents = set()
+    presents = set(tri[1]) if tri else set()
     for n in _lignes_remplies(ws, pos):
         t = tubes.get(texte(ws.cell(row=n, column=pos["id"]).value))
         if not t:
@@ -437,7 +504,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
         for cle, v in valeurs_tube(t, t.id in modifies).items():
             if cle in pos:
                 _ecrire(ws, n, pos[cle], v)
-    derniere = max(_lignes_remplies(ws, pos), default=1)
+    derniere = max([1, *_lignes_remplies(ws, pos), *getattr(ws, "_rangees_pretes", ())])
     for t in inv.tubes:
         if t.id in modifies and t.id not in presents:
             valeurs = valeurs_tube(t, True)
@@ -486,7 +553,8 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
             ("objet-date", normaliser(l.get("objet")), _comparable(l.get("sorti_le")))]
 
     _synchroniser(ws, schema.COLS_EMPRUNTS, inv.emprunts, valeurs_emprunt,
-                  cle_emprunt, cles_emprunt_ligne)
+                  cle_emprunt, cles_emprunt_ligne, emprunts_retires)
+    _ecrire_entretiens(wb, inv, L, entretiens_retires, tout=remplacer_tubes)
 
     if migration and remplacer_mouvements is not None:
         _migrer_cellules(feuille(wb, "mouvements"), schema.COLS_MOUVEMENTS, lot.mouvements, remplacer_mouvements)
@@ -640,15 +708,16 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                     contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
                     prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
                     emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-                    ordre=a.ordre or "", archive=_oui(False, L), id=a.id)
+                    rythmes_entretien=a.rythmes_entretien, ordre=a.ordre or "", archive=_oui(False, L), id=a.id)
 
     ws = feuille(wb, "appareils")
     # Colonne apparue avec les frigos à tiroirs en grille : ajoutée en fin d'onglet au premier besoin,
     # pour ne pas décaler les colonnes d'un classeur déjà rempli.
     for cle, besoin in (("colonnes_tiroirs", lambda a: a.colonnes_tiroirs > 1),
                         ("facade_tiroirs", lambda a: bool(a.facade_tiroirs)),
-                        ("allure", lambda a: bool(a.allure)), ("ordre", lambda a: bool(a.ordre))):
-        if any((a.type == "tiroirs" or cle in ("allure", "ordre")) and besoin(a) for a in inv.appareils) and \
+                        ("allure", lambda a: bool(a.allure)), ("ordre", lambda a: bool(a.ordre)),
+                        ("rythmes_entretien", lambda a: bool(a.rythmes_entretien))):
+        if any((a.type == "tiroirs" or cle in ("allure", "ordre", "rythmes_entretien")) and besoin(a) for a in inv.appareils) and \
                 cle not in entetes(ws, schema.COLS_APPAREILS):
             col = next(c for c in schema.COLS_APPAREILS if c.cle == cle)
             derniere_col = max((c.column for c in ws[1] if c.value not in (None, "")), default=0)
@@ -756,6 +825,12 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
     # Catégories de tags.
     ws = _feuille_ou_rien(wb, "categories_tags")
     if ws is not None and inv.categories:
+        parties = {r[10:] for r in retires if r.startswith("categorie:")}
+        if parties:
+            j = entetes(ws, schema.COLS_CATEGORIES_TAGS)["nom"]
+            for n in range(ws.max_row, 1, -1):
+                if normaliser(ws.cell(row=n, column=j).value) in parties:
+                    ws.delete_rows(n)
         _synchroniser(ws, schema.COLS_CATEGORIES_TAGS, inv.categories,
                       lambda c: dict(nom=c["nom"], icone=c["icone"], un_seul=_oui(c["un_seul"], L),
                                      obligatoire=_oui(c["obligatoire"], L), description=c["description"]),
@@ -765,12 +840,14 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
     # Types d'échantillons : une ligne par champ, une ligne seule pour un type sans champ.
     ws = _feuille_ou_rien(wb, "types_echantillons")
     if ws is not None and inv.types:
-        if "seuil_cycles" not in entetes(ws, schema.COLS_TYPES_ECHANTILLONS):
+        for col in schema.COLS_TYPES_ECHANTILLONS:
+            if col.cle not in ("seuil_cycles", "garde_mois") or col.cle in entetes(ws, schema.COLS_TYPES_ECHANTILLONS):
+                continue
             j = ws.max_column + 1
-            entete = ws.cell(row=1, column=j, value=schema.COLS_TYPES_ECHANTILLONS[-1].libelle(L))
+            entete = ws.cell(row=1, column=j, value=col.libelle(L))
             if j > 1:
                 entete._style = copy(ws.cell(row=1, column=j - 1)._style)
-            ws.column_dimensions[get_column_letter(j)].width = schema.COLS_TYPES_ECHANTILLONS[-1].largeur
+            ws.column_dimensions[get_column_letter(j)].width = col.largeur
             if ws.auto_filter.ref:
                 debut = ws.auto_filter.ref.split(":")[0]
                 ws.auto_filter.ref = f"{debut}:{get_column_letter(j)}{max(2, ws.max_row)}"
@@ -778,13 +855,14 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
 
         def val_type(o):
             ty, c = o
+            communs = {k: "" if ty.get(k) is None else ty[k] for k in ("seuil_cycles", "garde_mois")}
             if c is None:
-                return dict(type=ty["nom"], seuil_cycles="" if ty.get("seuil_cycles") is None else ty["seuil_cycles"])
+                return dict(type=ty["nom"], **communs)
             return dict(type=ty["nom"], ordre=c.get("ordre") or ty["champs"].index(c) + 1, libelle=c["libelle"],
                         genre=schema.valeur("genre_champ", c["genre"], L), unite=c["unite"], choix=c["choix"],
                         obligatoire=_oui(c["obligatoire"], L), defaut=c["defaut"], aide=c["aide"],
                         visible=_oui(c["visible"], L), cle=c["cle"],
-                        seuil_cycles="" if ty.get("seuil_cycles") is None else ty["seuil_cycles"])
+                        **communs)
 
         def cles_type(o):
             ty, c = o
@@ -801,7 +879,16 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
             return ([("cle", t, texte(l.get("cle")))] if texte(l.get("cle")) else []) + \
                 [("lib", t, normaliser(l.get("libelle")))]
 
-        _synchroniser(ws, schema.COLS_TYPES_ECHANTILLONS, objets, val_type, cles_type, lignes_type)
+        partis = {r[5:] for r in retires if r.startswith("type:")}
+        champs_partis = {r for r in retires if r.startswith("champ:")}
+        if partis or champs_partis:
+            place = entetes(ws, schema.COLS_TYPES_ECHANTILLONS)
+            for n in range(ws.max_row, 1, -1):
+                ty, libelle, cle = (texte(ws.cell(row=n, column=place[k]).value) if k in place else "" for k in ("type", "libelle", "cle"))
+                if normaliser(ty) in partis or libelle and f"champ:{normaliser(ty)}:{cle or cle_champ(libelle)}" in champs_partis:
+                    ws.delete_rows(n)
+        pos = _synchroniser(ws, schema.COLS_TYPES_ECHANTILLONS, objets, val_type, cles_type, lignes_type)
+        _ordonner(ws, pos["type"], [normaliser(ty["nom"]) for ty in inv.types])
 
     # Glossaire : les lignes fournies peuvent être désactivées, les lignes du labo supprimées.
     ws = _feuille_ou_rien(wb, "glossaire")

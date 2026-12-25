@@ -18,16 +18,13 @@ const COLONNES_FIXES = [
   { cle: "lien_b414", titre: "Lien B414" },
   { cle: "lien_cle", titre: "Lien CLÉ / Labguru" },
   { cle: "issu_de", titre: "Issu de" },
+  { cle: "code", titre: "Code-barres" },
   { cle: "notes", titre: "Notes" },
 ];
 
 function ouvrirTableur(portee = {}) {
   fermerFiche();
-  ui.rapportPersonne = null;
-  ui.statistiques = null;
-  ui.revueAnnuelle = null;
-  ui.config = null;
-  ui.rangement = null;
+  fermerPages();
   const masquees = new Set(JSON.parse(localStorage.getItem("cryotheque-tableur-masquees") || "[]"));
   ui.tableur = { portee, modifs: new Map(), sel: { r0: 0, c0: 1, r1: 0, c1: 1 }, edition: null, masquees, ordre: null };
   dessiner();

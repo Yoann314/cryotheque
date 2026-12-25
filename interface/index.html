@@ -7,6 +7,7 @@
   <meta name="partage" content="__PARTAGE__">
   <meta name="inventaire" content="__INVENTAIRE_ID__">
   <meta name="contexte-utilisateur" content="__CONTEXTE_UTILISATEUR__">
+  <script src="chargement.js"></script>
   <title>Cryothèque</title>
   <link rel="icon" type="image/png" href="logo.png">
   <link rel="apple-touch-icon" href="icone-ecran.png">
@@ -19,7 +20,8 @@
     <button id="accueil" class="titre" title="Vue d'ensemble" data-i18n-title="Vue d'ensemble"><img class="logo" src="logo.png" alt="" width="28" height="28"><span id="nom">Cryothèque</span></button>
     <button id="renommer-labo" class="renommer-labo" type="button" title="Renommer le labo" aria-label="Renommer le labo" data-i18n-title="Renommer le labo" data-i18n-aria-label="Renommer le labo">✎</button>
     <div class="zone-recherche">
-      <input id="recherche" type="search" placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" aria-label="Chercher" data-i18n-placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" data-i18n-aria-label="Chercher" autocomplete="off">
+      <input id="recherche" type="search" placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" aria-label="Chercher" data-i18n-placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" data-i18n-aria-label="Chercher" autocomplete="off" aria-keyshortcuts="/ Meta+K Control+K">
+      <kbd class="touche-recherche" aria-hidden="true">/</kbd>
     </div>
     <button id="filtres-bouton" class="bouton-filtres" aria-expanded="false" aria-controls="tags" title="Tags, risques, filtres détaillés et couleurs des tubes" data-i18n-title="Tags, risques, filtres détaillés et couleurs des tubes"><span class="icone-texte" aria-hidden="true">⚲</span> <span class="libelle" data-i18n="Filtres">Filtres</span><b id="filtres-compte" class="pastille-compte" hidden></b></button>
     <span class="groupe-boutons" role="group">
@@ -37,11 +39,21 @@
             <button type="button" id="importer" title="Importer des données depuis CSV, Excel ou une archive Cryothèque" data-i18n-title="Importer des données depuis CSV, Excel ou une archive Cryothèque"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.500M8 10.800l4 4 4-4M5 19.500h14"/></svg><span class="menu-libelle" data-i18n="Importer">Importer</span></button>
           </div>
           <p class="menu-titre" data-i18n="Inventaire">Inventaire</p>
-          <button type="button" id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 5v4M10 15v4"/></svg><span class="menu-libelle" data-i18n="Configuration">Configuration</span></button>
-          <button type="button" id="historique" title="Consulter un état antérieur et restaurer depuis une sauvegarde" data-i18n-title="Consulter un état antérieur et restaurer depuis une sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.600 9a8 8 0 1 1 .5 7M12 7.500V12l3 2"/></svg><span class="menu-libelle" data-i18n="Historique">Historique</span></button>
-          <button type="button" id="corbeille"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 4h4M7 7l.8 12a1 1 0 0 0 1 1h6.400a1 1 0 0 0 1-1L17 7M10.500 11v5M13.500 11v5"/></svg><span class="menu-libelle" data-i18n="Corbeille">Corbeille</span><b class="menu-nombre" hidden></b></button>
-          <button type="button" id="sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10.500L19 7.500V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8.500 4v4.500h6V4M8.500 20v-6h7v6"/></svg><span class="menu-libelle" data-i18n="Sauvegarde">Sauvegarde</span><span id="entree-sauvegarde" class="point-maj" hidden></span></button>
-          <button type="button" id="actualiser" title="Relire les fichiers Excel" data-i18n-title="Relire les fichiers Excel"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 4v4.200h-4.200"/></svg><span class="menu-libelle" data-i18n="Actualiser">Actualiser</span></button>
+          <div class="menu-duo">
+            <button type="button" id="configuration" title="Appareils, tags, types d'échantillons, gabarits" data-i18n-title="Appareils, tags, types d'échantillons, gabarits"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 5v4M10 15v4"/></svg><span class="menu-libelle" data-i18n="Configuration">Configuration</span></button>
+            <button type="button" id="historique" title="Ce qui a changé, et retour à un état antérieur" data-i18n-title="Ce qui a changé, et retour à un état antérieur"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.600 9a8 8 0 1 1 .5 7M12 7.500V12l3 2"/></svg><span class="menu-libelle" data-i18n="Historique">Historique</span></button>
+            <button type="button" id="emprunts" title="Ce qui est sorti chez quelqu'un" data-i18n-title="Ce qui est sorti chez quelqu'un"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-4 2-6 6-6 1.500 0 2.700.3 3.700.9M14.500 18H21m-2.500-2.500L21 18l-2.500 2.500"/></svg><span class="menu-libelle" data-i18n="Prêts">Prêts</span></button>
+            <button type="button" id="corbeille"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 4h4M7 7l.8 12a1 1 0 0 0 1 1h6.400a1 1 0 0 0 1-1L17 7M10.500 11v5M13.500 11v5"/></svg><span class="menu-libelle" data-i18n="Corbeille">Corbeille</span><b class="menu-nombre" hidden></b></button>
+            <button type="button" id="controle" title="Vérifier les boîtes devant l'appareil" data-i18n-title="Vérifier les boîtes devant l'appareil"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 3h6v4H9zM9 14l2 2 4-4"/></svg><span class="menu-libelle" data-i18n="Contrôle">Contrôle</span></button>
+            <button type="button" id="personnes" title="À qui appartient chaque boîte" data-i18n-title="À qui appartient chaque boîte"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7m-6 8c0-4 2-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 7m1 2c3 .500 4 2.500 4 6"/></svg><span class="menu-libelle" data-i18n="Personnes">Personnes</span></button>
+            <button type="button" id="statistiques" title="Remplissage, tags et évolution" data-i18n-title="Remplissage, tags et évolution"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h17M6 17v-5h3v5m3 0V6h3v11m3 0v-8h3v8"/></svg><span class="menu-libelle" data-i18n="Statistiques">Statistiques</span></button>
+            <button type="button" id="stocks" title="Être prévenu quand une boîte se vide" data-i18n-title="Être prévenu quand une boîte se vide"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2.500l2 11h10l2-8H6.200M9 20h.01M16.500 20h.01"/></svg><span class="menu-libelle" data-i18n="Stocks">Stocks</span></button>
+            <button type="button" id="garde" title="Ce dont la durée de garde est passée" data-i18n-title="Ce dont la durée de garde est passée"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></svg><span class="menu-libelle" data-i18n="À éliminer">À éliminer</span></button>
+            <button type="button" id="place" title="Boîtes vides à retirer, boîtes peu remplies à réunir" data-i18n-title="Boîtes vides à retirer, boîtes peu remplies à réunir"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l6 6M10 5.500V10H5.500M20 4l-6 6M14 5.500V10h4.500M4 20l6-6M10 18.500V14H5.500M20 20l-6-6M14 18.500V14h4.500"/></svg><span class="menu-libelle" data-i18n="Faire de la place">Faire de la place</span></button>
+            <button type="button" id="entretien" title="Dégivrages, pleins d'azote, visites et pannes" data-i18n-title="Dégivrages, pleins d'azote, visites et pannes"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 6.500a4.500 4.500 0 0 1 5.600-2.200l-2.800 2.800 1.600 1.600 2.800-2.800a4.500 4.500 0 0 1-6 5.700L8 19.300a2.100 2.100 0 0 1-3-3l7.700-7.700a4.500 4.500 0 0 1 1.800-2.100z"/></svg><span class="menu-libelle" data-i18n="Entretien">Entretien</span></button>
+            <button type="button" id="sauvegarde"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10.500L19 7.500V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8.500 4v4.500h6V4M8.500 20v-6h7v6"/></svg><span class="menu-libelle" data-i18n="Sauvegarde">Sauvegarde</span><span id="entree-sauvegarde" class="point-maj" hidden></span></button>
+            <button type="button" id="actualiser" title="Relire les fichiers Excel" data-i18n-title="Relire les fichiers Excel"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 4v4.200h-4.200"/></svg><span class="menu-libelle" data-i18n="Actualiser">Actualiser</span></button>
+          </div>
           <p class="menu-titre" data-i18n="Relier">Relier</p>
           <button type="button" id="labguru"><img class="logo-labguru" src="labguru.svg" alt=""><span class="menu-libelle">Labguru</span></button>
           <button type="button" id="telephones"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/></svg><span class="menu-libelle" data-i18n="Téléphone">Téléphone</span></button>
@@ -109,10 +121,21 @@
   <script src="app.js"></script>
   <script src="configuration.js"></script>
   <script src="reglages.js"></script>
+  <script src="pages.js"></script>
+  <script src="controle.js"></script>
+  <script src="codes-externes.js"></script>
+  <script src="liste.js"></script>
+  <script src="personnes.js"></script>
+  <script src="garde.js"></script>
+  <script src="faire-place.js"></script>
+  <script src="entretien.js"></script>
+  <script src="depart.js"></script>
+  <script src="urgence.js"></script>
   <script src="rangement.js"></script>
   <script src="tableur.js"></script>
   <script src="vue-excel.js"></script>
   <script src="modeles-tubes.js"></script>
+  <script src="saisies.js"></script>
   <script src="tableau-boite.js"></script>
   <script src="petits-tubes.js"></script>
   <script src="sauvegarde.js"></script>

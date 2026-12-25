@@ -2,9 +2,15 @@
 
 ## Automatique, depuis le logiciel
 
-Ouvrez **☰ › Sauvegarde** et choisissez un dossier sur un autre disque ou un serveur. La copie part à l'ouverture, toutes les quatre heures et à la fermeture, seulement si un classeur a changé. Elle prend les classeurs tels qu'ils sont enregistrés, même ouverts dans Excel. Les archives vont dans un sous-dossier « Cryotheque … » : une par jour pendant 30 jours, puis une par mois pendant un an. Les autres fichiers du dossier ne sont jamais touchés.
+Ouvrez **☰ › Sauvegarde** et choisissez un dossier sur un autre disque ou un serveur. La copie part à l'ouverture, toutes les quatre heures et à la fermeture, seulement si un classeur a changé. Elle prend les classeurs tels qu'ils sont enregistrés, même ouverts dans Excel. Les archives vont dans un sous-dossier « Cryotheque … » : une par jour pendant 30 jours, puis une par mois pendant un an. Les états d'avant chaque enregistrement sont rangés à côté, dans « historique » : chacun ne part qu'une fois. Gardez ce dossier avec les archives. Les autres fichiers du dossier ne sont jamais touchés.
 
-Si le disque est absent, la copie est retentée tous les quarts d'heure ; un point rouge apparaît dans le menu quand l'échec dure plus de trois jours. **Restaurer…** ouvre la copie dans la page d'import, avec un aperçu. Le réglage est propre à chaque ordinateur : une personne de l'équipe suffit.
+Si le disque est absent, la copie est retentée tous les quarts d'heure ; un point rouge apparaît dans le menu quand l'échec dure plus de trois jours. Le réglage est propre à chaque ordinateur : une personne de l'équipe suffit.
+
+## Reprendre une copie
+
+Dans **☰ › Sauvegarde**, **Reprendre…** montre ce que contient la copie, puis remplace l'inventaire. Son journal et ses états d'avant reviennent avec elle si elle vient du même inventaire, ou si celui-ci est encore vide. L'état remplacé reste dans l'historique.
+
+Le dossier de l'équipe est perdu, ou l'ordinateur est neuf : installez Cryothèque, ouvrez-la, puis choisissez **Reprendre une sauvegarde** en bas de la première page et désignez le dossier des copies. En ligne de commande : `cryotheque -d DOSSIER reprendre-copie --fichier ARCHIVE.zip --appliquer`.
 
 ## Complète, à la main
 
@@ -27,7 +33,13 @@ Le laboratoire désigne un responsable et fixe la fréquence et le délai de rep
 
 ## Automatic, from the program
 
-Open **☰ › Backup** and choose a folder on another disk or a server. Copies are made on opening, every four hours and on closing, only if a workbook has changed, even while it is open in Excel. One archive per day is kept for 30 days, then one per month for a year. Other files in the folder are never touched. If the disk is missing, the copy is retried every 15 minutes; a red dot appears in the menu after three days of failure. **Restore…** opens the copy in the import page with a preview. The setting belongs to each computer: one person in the team is enough.
+Open **☰ › Backup** and choose a folder on another disk or a server. Copies are made on opening, every four hours and on closing, only if a workbook has changed, even while it is open in Excel. One archive per day is kept for 30 days, then one per month for a year. The states before each save sit next to them, in “historique”: each one is copied only once. Keep that folder with the archives. Other files in the folder are never touched. If the disk is missing, the copy is retried every 15 minutes; a red dot appears in the menu after three days of failure. The setting belongs to each computer: one person in the team is enough.
+
+## Restore a copy
+
+In **☰ › Backup**, **Restore…** shows what the copy contains, then replaces the inventory. Its journal and earlier states come back with it if it comes from the same inventory, or if the current one is still empty. The replaced state stays in the history.
+
+The team folder is lost, or the computer is new: install Cryothèque, open it, then choose **Restore a backup** at the bottom of the first page and point to the folder of the copies. On the command line: `cryotheque -d FOLDER reprendre-copie --fichier ARCHIVE.zip --appliquer`.
 
 ## Complete, by hand
 

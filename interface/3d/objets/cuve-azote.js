@@ -227,8 +227,8 @@ export function construireCuveAzote(d) {
   for (const e of d.etages) {
     e.canister = new THREE.Group();
     const hauteur = Math.max(1.1, ...e.racks.map((r) => r.hauteur || 1));
-    const nom = panneau(e.titre || `Canister ${e.numero}`, { taille: 0.13, encre: "#d8fbf8", fond: "#1b3e50" });
-    nom.position.set(0, hauteur + 0.2, e.rayonCanister + 0.03); e.canister.add(nom);
+    const nom = panneau(`${e.titre || `Canister ${e.numero}`} ✎`, { taille: 0.13, encre: "#d8fbf8", fond: "#1b3e50" });
+    nom.position.set(0, hauteur + 0.2, e.rayonCanister + 0.03); e.canister.add(cliquable(nom, { type: "renommer_etage", id: d.id, numero: e.numero, texte: "Renommer ce canister" }));
     e.canister.position.set(e.centreX, e.y, e.centreZ); groupe.add(e.canister);
     for (const r of e.racks) {
       r.groupe = construirePortoirAzote(d, r);
@@ -238,7 +238,7 @@ export function construireCuveAzote(d) {
   // Nom flottant au-dessus de la cuve, comme pour les autres appareils de la salle.
   // Même pastille que les autres (taille constante à l'écran, réglée par vue3d.js).
   const theme = teintesTheme();
-  const titre = panneau(d.nom, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne });
+  const titre = panneau(d.nom, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne, rayon: 16 });
   titre.userData.enseigne = true;
   titre.position.set(cx, haut + yc + 0.39 + 2 * rm + 1.5, cz);
   titre.userData.aspect = titre.scale.x / titre.scale.y;

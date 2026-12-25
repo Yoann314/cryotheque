@@ -163,9 +163,10 @@ export function decrireAppareil(a) {
         const positions = liste.map((p, i) => { const q = i % f.parCouche;
           return { place: p, x: decalage + (q % f.nx) * PAS_PLACE, z: Math.floor(q / f.nx) * PAS_PLACE, couche: Math.floor(i / f.parCouche) }; });
         f.largeur = w;
-        if (liste.length) etage.racks.push({ cle, x, fixe: true, largeur: f.largeur, nom: "", tags: [],
-          id: a.racks?.find((rack) => rack.etage === numero && rack.position === j + 1)?.id,
+        const fiche = a.racks?.find((rack) => rack.etage === numero && rack.position === j + 1);
+        if (liste.length) etage.racks.push({ cle, x, fixe: true, largeur: f.largeur, nom: "", tags: [], id: fiche?.id,
           tiroirs: [{ cle: `${cle}:0`, y: 0, places: positions, libelle: bloc.lignes[0].libelle || "", numero: j + 1,
+            nom: /^(?:Rack|Tiroir|Drawer) \d+$/.test(fiche?.nom || "") ? "" : fiche?.nom || "",
             couches: f.couches, hauteurRangee: f.hauteur }],
           profondeur: Math.ceil(f.parCouche / f.nx) * PAS_PLACE, hauteur: f.hauteur, pasTiroir: f.hauteur });
         x += f.largeur + ECART_RACK;
@@ -204,7 +205,7 @@ export function decrireAppareil(a) {
           const lib = bloc.lignes[t].libelle, premier = /^T(\d+)/.exec(lib || "");
           const libelle = fixe && bloc.lignes[0].groupes.length > 1 && premier ? `T${Number(premier[1]) + g}` : lib;
           if (places.length) tiroirs.push({ cle: `${a.id}:${numero}:${g}:${t}`, y: t * pas,
-                                            places, libelle });
+                                            places, libelle, numero: fixe ? undefined : t + 1, nom: fiche?.noms?.[t] || "" });
         }
         const x=g*(pasRack+ECART_RACK);
         const entete = (bloc.entetes[g] || "").split("·");

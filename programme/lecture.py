@@ -16,6 +16,7 @@ import unicodedata
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
@@ -39,7 +40,13 @@ INTERIEUR = ("logiciel", "inventaire")      # dans le dossier du logiciel, là o
 
 def normaliser(texte):
     """Minuscules, sans accents ni espaces superflus."""
-    t = unicodedata.normalize("NFKD", str(texte or ""))
+    return _normaliser(str(texte or ""))
+
+
+# Les mêmes mots reviennent des milliers de fois dans un inventaire (statut, type, date) : un seul calcul pour chacun.
+@lru_cache(maxsize=50000)
+def _normaliser(t):
+    t = unicodedata.normalize("NFKD", t)
     t = "".join(c for c in t if not unicodedata.combining(c))
     return " ".join(t.casefold().split())
 
@@ -67,18 +74,29 @@ def jour(v):
         return v.date()
     if isinstance(v, date):
         return v
-    t = texte(v)
+    return _jour(texte(v))
+
+
+@lru_cache(maxsize=20000)
+def _jour(t):
+    if not t:
+        return None
     for forme in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
         try:
             return datetime.strptime(t, forme).date()
         except ValueError:
             pass
-    return t or None
+    return t
 
 
 def liste_tags(v):
+    return list(_liste_tags(texte(v)))
+
+
+@lru_cache(maxsize=20000)
+def _liste_tags(t):
     res, vus = [], set()
-    for morceau in texte(v).replace(";", ",").split(","):
+    for morceau in t.replace(";", ",").split(","):
         m = morceau.strip()
         if m and normaliser(m) not in vus:
             vus.add(normaliser(m))
@@ -88,6 +106,11 @@ def liste_tags(v):
 
 def cle_valeur(liste, v, defaut):
     """Libellé d'une liste de choix (toutes langues) → clé interne."""
+    return _cle_valeur(liste, v, defaut) if v is None or isinstance(v, str) else _cle_valeur.__wrapped__(liste, v, defaut)
+
+
+@lru_cache(maxsize=5000)
+def _cle_valeur(liste, v, defaut):
     n = normaliser(v)
     if not n:
         return defaut
@@ -220,12 +243,6 @@ def empreinte_fichier(chemin):
         return empreinte(Path(chemin).read_bytes())
     except FileNotFoundError:
         return None
-
-
-def noms_acceptes():
-    """Tous les noms de classeur reconnus (actuels et anciens), normalisés."""
-    return {normaliser(n) for L in ("fr", "en") for n in NOMS_FICHIERS[L]} | \
-        {normaliser(n) for noms in NOMS_ANCIENS.values() for n in noms}
 
 
 def _candidats(dossier, i):
@@ -400,10 +417,10 @@ class Lot:
         """Vrai pour la disposition d'avant : tous les plans dans Cryothèque.xlsx."""
         return not self.registre
 
-    def classeur(self, role, sans=()):
+    def classeur(self, role, sans=(), remplacees=None):
         """Classeur openpyxl complet, rouvert depuis les octets lus. Les onglets `sans` (clés de schema.ONGLETS)
-        y sont vides : ceux que l'appelant va remplacer en entier."""
-        return classeur_rapide.modifiable(self.octets[role], {n for cle in sans for n in schema.ONGLETS[cle]})
+        y sont vides : ceux que l'appelant va remplacer en entier. remplacees : voir classeur_rapide.modifiable."""
+        return classeur_rapide.modifiable(self.octets[role], {n for cle in sans for n in schema.ONGLETS[cle]}, remplacees)
 
 
 def _version_entiere(valeur):
@@ -421,6 +438,22 @@ def _technique(classeur, nom):
         plus = " Mettez Cryothèque à jour sur cet ordinateur." if (version or 0) > schema.VERSION_SCHEMA else ""
         raise Erreur("FICHIERS_INVALIDES", f"{nom} : version de format {t.get('version_schema')} inconnue.{plus}")
     return t
+
+
+def saisies_de_grille(g):
+    """(texte écrit par le logiciel, texte lu, {colonne: valeur} changées dans le tableau) d'une position de tube."""
+    avant = json.loads(texte(g.get("valeurs_tableau")) or "{}")
+    return (texte(g.get("texte_ecrit")).replace("\r\n", "\n"), texte(g.get("valeur")).replace("\r\n", "\n"), avant,
+            {k: v for k, v in (g.get("saisies_tableau") or {}).items() if v != texte(avant.get(k))})
+
+
+def _grille_intacte(g):
+    """Personne n'y a touché dans Excel : le rapprochement peut passer tout de suite à la suivante."""
+    try:
+        ecrit, saisi, _, changements = saisies_de_grille(g)
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return saisi == ecrit and not changements
 
 
 def _extraire(plans, prefixe="", appareils=None):
@@ -504,6 +537,8 @@ def _extraire(plans, prefixe="", appareils=None):
                     tableau["lignes"].append((g, ws[next(iter(refs.values()))].row))
             except (ValueError, TypeError, KeyError) as e:
                 raise Erreur("FICHIERS_INVALIDES", f"Repères de tableau invalides : {onglet}.") from e
+        if _grille_intacte(g):
+            g["intacte"] = g["valeur"]
         grilles.append(g)
 
     # Une colonne ajoutée à droite d'un tableau ne doit pas disparaître à la publication.
@@ -553,8 +588,19 @@ def _textes(octets):
     return res
 
 
-def _analyser(octets, nom):
-    w = classeur_rapide.valeurs(octets)
+_memoires = OrderedDict()   # chemin → lignes de ses grands onglets, pour les derniers fichiers modifiés
+
+
+def _memoire(chemin):
+    memoire = _memoires.pop(str(chemin), None) or classeur_rapide.Memoire()
+    _memoires[str(chemin)] = memoire
+    while len(_memoires) > 4:
+        _memoires.popitem(last=False)
+    return memoire
+
+
+def _analyser(octets, nom, memoire=None):
+    w = classeur_rapide.valeurs(octets, memoire)
     t = _technique(w, nom)
     if normaliser(t.get("classeur")) != "appareil":
         raise Erreur("FICHIERS_INVALIDES", f"{nom} n'est pas le classeur d'un appareil.")
@@ -570,7 +616,7 @@ def _lire_classeur(chemin):
         if connu and connu[0] == marque:
             _extraits.move_to_end(cle)
             return connu[1:]
-    resultat = (octets, empreinte(octets), *_analyser(octets, Path(chemin).name))
+    resultat = (octets, empreinte(octets), *_analyser(octets, Path(chemin).name, _memoire(cle)))
     retenir_classeur(chemin, marque, resultat)
     return resultat
 
@@ -676,7 +722,7 @@ def lire(dossier):
     lus = dict(zip(a_lire, fichiers.ensemble(precharger, a_lire)))
     octets = {role: lus[p[role]] if lus[p[role]] is not None else p[role].read_bytes() for role in roles}
     try:
-        wb = {role: classeur_rapide.valeurs(o) for role, o in octets.items()}
+        wb = {role: classeur_rapide.valeurs(o, _memoire(p[role])) for role, o in octets.items()}
     except Exception as e:  # fichier tronqué ou illisible
         raise Erreur("FICHIERS_INVALIDES", f"Un classeur est illisible : {e}")
 
@@ -848,6 +894,7 @@ def lire(dossier):
     _lire_tubes(wb["details"], inv)
     _lire_objets_poses(wb["details"], inv)
     _lire_emprunts(wb["details"], inv, {normaliser(l.get("id")): texte(l.get("id")) for _, l in lignes_boites if l.get("id")})
+    _lire_entretiens(wb["details"], inv)
     corbeille = [l for _, l in lire_tableau(feuille(wb["details"], "corbeille"), schema.COLS_CORBEILLE)]
     ids_reserves = {texte(l.get("objet")) for l in corbeille if texte(l.get("objet"))}
     for ligne in corbeille:
@@ -1075,7 +1122,7 @@ def _lire_appareils(conf, inv):
             prochaine_maintenance=date_appareil(l, "prochaine_maintenance"),
             contact_alarme=texte(l.get("contact_alarme")), emplacement_cle=texte(l.get("emplacement_cle")),
             consigne_panne=texte(l.get("consigne_panne")), allure=texte(l.get("allure")),
-            ordre=max(0, entier(l.get("ordre")) or 0)))
+            rythmes_entretien=texte(l.get("rythmes_entretien")), ordre=max(0, entier(l.get("ordre")) or 0)))
     inv.appareils.sort(key=lambda a: (not a.ordre, a.ordre))     # jamais rangé : à la suite, dans l'ordre du classeur
 
     for _, l in lire_tableau(feuille(conf, "structure"), schema.COLS_STRUCTURE):
@@ -1211,7 +1258,7 @@ def _lire_types(conf, inv):
             continue
         ty = par_nom.get(normaliser(nom))
         if not ty:
-            ty = par_nom[normaliser(nom)] = dict(nom=nom, champs=[])
+            ty = par_nom[normaliser(nom)] = dict(nom=nom, nom_lu=nom, champs=[])
             inv.types.append(ty)
         seuil = texte(l.get("seuil_cycles"))
         if seuil:
@@ -1221,6 +1268,9 @@ def _lire_types(conf, inv):
                 raise Erreur("FICHIERS_INVALIDES", f"Seuil de cycles invalide pour le type « {nom} » : « {seuil} ».")
             if ty["seuil_cycles"] < 0:
                 raise Erreur("FICHIERS_INVALIDES", f"Le seuil de cycles du type « {nom} » ne peut pas être négatif.")
+        mois = entier(l.get("garde_mois"))
+        if isinstance(mois, int) and mois > 0:
+            ty["garde_mois"] = mois
         libelle = texte(l.get("libelle"))
         if not libelle:
             continue
@@ -1429,11 +1479,12 @@ def _lire_tubes(details, inv):
             date_congelation=jour(l.get("date_congelation")), bouchon=texte(l.get("bouchon")),
             notes=texte(l.get("notes")), provenance=texte(l.get("provenance")),
             quantite=texte(l.get("quantite")), cycles=entier(l.get("cycles")),
-            precieux=cle_valeur("oui_non", l.get("precieux"), "non") == "oui",
+            precieux=cle_valeur("oui_non", l.get("precieux"), "non") == "oui", risque=cle_valeur("risque", l.get("risque"), "aucun"),
             issu_de=texte(l.get("issu_de")), groupe=texte(l.get("groupe")), lien=texte(l.get("lien")),
             lien_b414=texte(l.get("lien_b414")), lien_cle=texte(l.get("lien_cle")),
             date_ajout=jour(l.get("date_ajout")), champs=champs_tube,
-            variables_modele=_variables_modele(l.get("variables_modele"))))
+            variables_modele=_variables_modele(l.get("variables_modele")), code=texte(l.get("code")),
+            garder_jusqu_au=jour(l.get("garder_jusqu_au"))))
 
 
 def _lire_emprunts(details, inv, ids_boites):
@@ -1475,6 +1526,25 @@ def _lire_emprunts(details, inv, ids_boites):
             sorti_le=sorti_le, retour_prevu=retour_prevu,
             rendu_le=rendu_le, remarques=texte(l.get("remarques")), adresse_origine=texte(l.get("adresse_origine")),
             boite_origine=texte(l.get("boite_origine")), position_origine=texte(l.get("position_origine"))))
+
+
+def _lire_entretiens(details, inv):
+    """Le carnet d'entretien. Une ligne dont l'appareil est parti garde le nom qu'il avait."""
+    try:
+        ws = feuille(details, "entretiens")
+    except Erreur:
+        return
+    deja, par_nom = set(), {normaliser(a.nom): a.id for a in inv.appareils}
+    for _, l in lire_tableau(ws, schema.COLS_ENTRETIENS):
+        ident, jour_, fin = texte(l.get("id")), jour(l.get("date")), jour(l.get("termine_le"))
+        if not ident or ident in deja:
+            continue
+        deja.add(ident)
+        genre = cle_valeur("entretien", l.get("genre"), "autre")
+        inv.entretiens.append(dict(
+            id=ident, appareil=texte(l.get("appareil")) or par_nom.get(normaliser(l.get("nom")), ""), nom=texte(l.get("nom")),
+            genre=genre, date=jour_ if isinstance(jour_, date) else None, mesure=texte(l.get("mesure")), par=texte(l.get("par")),
+            remarques=texte(l.get("remarques")), termine_le=fin if genre == "panne" and isinstance(fin, date) else None))
 
 
 def boite_depuis_ligne(inv, l, ident):
@@ -1523,7 +1593,9 @@ def boite_depuis_ligne(inv, l, ident):
         detaillee=cle_valeur("niveau_boite", l.get("niveau"), "simple") == "detaillee",
         date_entree=jour(l.get("date_entree")), etat=cle_valeur("etat_boite", l.get("etat"), "occupee"),
         risque=cle_valeur("risque", l.get("risque"), "aucun"), remarques=texte(l.get("remarques")),
-        groupes_positions=groupes)
+        verifiee_le=jour(l.get("verifiee_le")), verifiee_par=texte(l.get("verifiee_par")),
+        constat=cle_valeur("constat", l.get("constat"), ""), groupes_positions=groupes,
+        code=texte(l.get("code")), garder_jusqu_au=jour(l.get("garder_jusqu_au")), stock_min=next((n for n in [entier(l.get("stock_min"))] if isinstance(n, int) and n > 0), None))
     if groupes:
         from . import groupes_positions as groupes_boite
         groupes_boite.valider(inv, boite)

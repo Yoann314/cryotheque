@@ -7,6 +7,7 @@ Personnes, projets et échantillons sont inventés. Tout passe par les mêmes ac
 import json
 import random
 import sys
+from datetime import date, timedelta
 
 from modeles.generateur import catalogue
 from programme import api, application, initialisation, metier
@@ -172,6 +173,15 @@ def remplir(ctx, dossier):
     poser(froid20, 5, 1, 1, "portoir-ouvert", "Working aliquots", champs=dict(nx=8, nz=4, puits={"A1": "Control", "A2": "KO", "B1": "WT"}))
     poser(froid20, 5, 3, 1, "carton-petit", "New delivery")
     poser(froid20, 5, 5, 1, "bidon-2-5", "Cold ethanol")
+
+    # Le carnet d'entretien : une cuve suivie, un dégivrage qui approche (le site n'est refait qu'à chaque version).
+    il_y_a = lambda jours: (date.today() - timedelta(days=jours)).isoformat()    # noqa: E731
+    cuve = next(a for a in ctx.inv.appareils if a.nom == CUVE)
+    agir("regler_entretien", appareil=cuve.id, genre="azote", tous_les="1m")
+    for jours, niveau in ((45, 21), (38, 26.5), (31, 22), (24, 25), (17, 19), (10, 27), (4, 24)):
+        agir("noter_entretien", appareil=cuve.id, genre="azote", date=il_y_a(jours), mesure=f"{niveau:g} cm", par="Boris")
+    agir("regler_entretien", appareil=froid20.id, genre="degivrage", tous_les="1a")
+    agir("noter_entretien", appareil=froid20.id, genre="degivrage", date=il_y_a(325), par="Dalia", remarques="Boxes kept on dry ice for 3 hours")
 
 
 def creer(destination):

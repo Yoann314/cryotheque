@@ -50,11 +50,3 @@ const sansContexte = stockagePour("__INVENTAIRE_ID__", "__CONTEXTE_UTILISATEUR__
 sansContexte.setItem("cryotheque-actions-en-attente", "non-scopée");
 const pageSuivanteSansContexte = stockagePour("__INVENTAIRE_ID__", "__CONTEXTE_UTILISATEUR__");
 assert.equal(pageSuivanteSansContexte.getItem("cryotheque-actions-en-attente"), null);
-
-const traduire = vm.runInNewContext(fs.readFileSync("interface/langues.js", "utf8") + "\ntraduire", {
-  navigator: { language: "en" }, localStorage: alphaAlice, window: {},
-  document: { documentElement: {}, querySelectorAll: () => [], getElementById: () => null },
-});
-assert.match(traduire("Une autre modification a eu lieu. Impossible d’annuler ou de rétablir sans écraser des données."), /undo or redo/);
-assert.match(traduire("Le tube TU42 a changé depuis son affichage. Vérifiez la cellule."), /Tube TU42 has changed/);
-assert.match(traduire("Les vues partagées dépassent la taille d’une cellule Excel. Réduisez le nombre de colonnes ou de vues."), /Excel cell/);

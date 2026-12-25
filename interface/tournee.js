@@ -55,7 +55,7 @@ const choisirFichier = (recevoir) => h("input", { type: "file", accept: ".txt,te
 // --- Sur l'ordinateur ---------------------------------------------------------------------------------------
 
 function configTournee() {
-  const zone = h("section", { class: "bloc page-tournee", id: "page-tournee" }, h("h2", {}, "Au congélateur, sans réseau"));
+  const zone = h("section", { class: "bloc page-carte page-tournee", id: "page-tournee" }, h("h3", {}, "Au congélateur, sans réseau"));
   remplirTournee(zone);
   return zone;
 }
@@ -83,21 +83,21 @@ async function remplirTournee(zone) {
   const colle = h("textarea", { rows: 3, "aria-label": "Texte du retour", placeholder: "Collez ici le texte du retour" });
   const recues = s.tournees.filter((t) => t.recus);
   zone.replaceChildren(
-    h("h2", {}, "Au congélateur, sans réseau"),
+    h("h3", {}, "Au congélateur, sans réseau"),
     h("p", { class: "aide" }, "Le téléphone emporte une copie de l'inventaire. Vous sortez, rangez et déplacez les tubes devant les congélateurs, puis l'ordinateur refait vos mouvements."),
     h("ol", { class: "etapes-tournee" },
-      h("li", {}, h("h3", {}, "Une seule fois : scannez ce code"),
+      h("li", {}, h("h4", {}, "Une seule fois : scannez ce code"),
         CryoCodes.svg(`${s.adresse}#c=${s.cle}`),
         h("p", {}, "Le téléphone garde le programme, et la clé qui ouvre vos fichiers.")),
-      h("li", {}, h("h3", {}, "Avant de partir : emportez l'inventaire"),
+      h("li", {}, h("h4", {}, "Avant de partir : emportez l'inventaire"),
         h("p", {}, "Préparez la copie, puis envoyez-la au téléphone par mail ou messagerie. Elle est chiffrée : seul un téléphone qui a scanné le code peut l'ouvrir."),
         h("div", { class: "actions" }, preparer)),
-      h("li", {}, h("h3", {}, "Au retour : recevez les mouvements"),
+      h("li", {}, h("h4", {}, "Au retour : recevez les mouvements"),
         h("p", {}, "Le téléphone vous envoie un petit fichier. Vous vérifiez chaque mouvement avant de l'enregistrer."),
         h("div", { class: "actions" }, fichier, h("button", { onclick: () => fichier.click() }, "Ouvrir le retour")),
         h("details", {}, h("summary", {}, "Coller le texte"), colle,
           h("div", { class: "actions" }, h("button", { onclick: () => colle.value.trim() && recevoir(colle.value) }, "Lire ce texte"))))),
-    ...(recues.length ? [h("h3", {}, "Tournées reçues"), h("ul", { class: "liste-copies" }, recues.map((t) => h("li", {},
+    ...(recues.length ? [h("h4", {}, "Tournées reçues"), h("ul", { class: "liste-copies" }, recues.map((t) => h("li", {},
       h("span", {}, texteBrut(dateTournee(t.dernier || t.prepare))),
       h("span", {}, texteBrut([t.auteur, nombreMouvements(t.recus)].filter(Boolean).join(" · "))))))] : []));
 }

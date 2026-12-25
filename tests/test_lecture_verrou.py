@@ -7,7 +7,7 @@ from unittest import mock
 
 from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import application, metier
+from programme import application, lecture_rapide, metier
 
 
 class LectureVerrou(unittest.TestCase):
@@ -15,7 +15,7 @@ class LectureVerrou(unittest.TestCase):
         inv, details = demos.exemple_fifi()
         with TemporaryDirectory() as dossier:
             ecrire_inventaire(inv, Path(dossier), **details)
-            with mock.patch.object(application, "lire", wraps=application.lire) as lecture:
+            with mock.patch.object(lecture_rapide, "lire_lot", wraps=lecture_rapide.lire_lot) as lecture:
                 application.executer(dossier, lambda c: metier.modifier_tube(c.inv, "TU40", nom="Témoin"),
                                      appliquer=True, auteur="test")
             self.assertEqual(lecture.call_count, 1)

@@ -50,7 +50,7 @@ export function construireEmplacementAjout(largeur) {
   plus.rotation.x = -Math.PI / 2; plus.position.set(largeur / 2, 0.025, -prof / 2);
   g.add(plus);
   // Pastille au-dessus, comme le nom des appareils (taille constante à l'écran : vue3d.js).
-  const titre = panneau(`+  ${traduire("Ajouter un appareil")}`, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne });
+  const titre = panneau(`+  ${traduire("Ajouter un appareil")}`, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne, rayon: 16 });
   // Ancrée par son bord gauche au-dessus de la dalle : elle s'étend vers la droite, dans le vide,
   // et ne chevauche jamais l'étiquette de l'appareil voisin (à gauche).
   titre.center.set(0, 0.5);

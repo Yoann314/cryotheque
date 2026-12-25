@@ -3,13 +3,13 @@
  * On choisit un appareil au salon, on glisse des pièces de la réserve jusque dans l'appareil, on les
  * déplace, on tire ses cotes. Une seule fenêtre et un seul moteur 3D, gardés d'une ouverture à l'autre. */
 import { bilan, contenuDe, cotes, deplacable, deplacer, depuisAppareil, dupliquer, etirer, famille, inserer, niveauDe, placeNaturelle,
-  porteObjets, poserRack, premierePlace, rack, retirable, tiroirOccupe, versDescription } from "./modele.js";
+  porteObjets, poserRack, premierePlace, rack, reglerHauteur, reglerTiroirs, retirable, tiroirOccupe, versDescription } from "./modele.js";
 import { fondDegrade } from "../lumiere.js";
 import { etirerCote, oter, porter, suivre, tourner } from "./gestes.js";
 import { Habillage } from "./habillage.js";
 import { bulle, reserve } from "./reglages.js";
 import { Salon, TYPES } from "./salon.js";
-import { Theatre, Vue, angleDe, mouvementReduit } from "./scene.js";
+import { Theatre, Vue, angleDe, desserrer, mouvementReduit, reglerCote } from "./scene.js";
 
 const CLE_VU = "cryo-atelier-vu";
 const MAX_HISTORIQUE = 60;
@@ -91,7 +91,8 @@ class Atelier {
   marges() {
     const haut = this.etabli.querySelector(".atelier-haut").getBoundingClientRect().bottom, bas = this.h - this.conseil.getBoundingClientRect().top;
     const cote = this.l > 900 ? 330 : this.l > 640 ? 90 : 34;
-    return [haut + 58, cote, bas + 62, this.l > 900 ? 230 : this.l > 640 ? 110 : 64];
+    // En étroit, les cotes de profondeur et de largeur se posent l'une sous l'autre : il leur faut deux lignes.
+    return [haut + 58, cote, bas + (this.l > 640 ? 62 : 100), this.l > 900 ? 230 : this.l > 640 ? 110 : 64];
   }
   cadrer(options) { this.vue.cadrer(this.l, this.h, this.marges(), options); }
 
@@ -150,7 +151,7 @@ class Atelier {
     const m = structuredClone(c.m);
     m.piece ||= ui.salle || "";
     m.nom ||= nomLibre(c.base);
-    this.composer(m, null, { depart, angle: { ...c.vue.angle }, ouverture: c.vue.ouverture });
+    this.composer(m, null, { depart, angle: { ...c.vue.angle }, ouverture: c.vue.ouverture * 0.78 });   // la même porte, qui s'ouvrira plus grand
   }
   copier(a) {
     const m = depuisAppareil(a, etat.configuration.gabarits_racks, true), type = TYPES.find(([t, , , allure]) => t === m.type && allure === m.allure);
@@ -187,13 +188,14 @@ class Atelier {
     this.vue.ouverture = arrivee?.ouverture || 0;
     this.vue.ouvertureVoulue = 1;
     this.habillage = new Habillage(this.vue, { surTirer: (axe, e) => this.tirer(axe, e), surCompter: (axe, delta) => this.compter(axe, delta),
-      surEtage: (id, e) => (e ? this.saisir(id, e) : this.choisir(id === this.choisi ? null : id)), surTouche: (id, e) => this.touche(id, e) });
+      surEtage: (id, e) => (e ? this.saisir(id, e) : this.choisir(id === this.choisi ? null : id)), surTouche: (id, e) => this.touche(id, e),
+      surMesure: (quoi, valeur) => this.mesurer(quoi, valeur) });
     this.surface.after(this.habillage.traits, this.habillage.couche);
     this.nom.value = m.nom;
     this.ajusterNom();
     this.rafraichir();
     theatre.effacer();
-    if (arrivee) { this.vue.cadrer(this.l, this.h, arrivee.depart, { aussitot: true }); this.cadrer(); }
+    if (arrivee) { this.vue.cadrer(this.l, this.h, arrivee.depart, { aussitot: true }); this.vue.angle.zoom = 1; this.cadrer(); }
     else { this.vue.angle.zoom = 1.18; this.cadrer({ aussitot: true }); this.vue.angle.zoom = 1; this.vue.recadrer(); }
     if (!localStorage.getItem(CLE_VU)) this.montrerGeste();
     this.surface.focus({ preventScroll: true });
@@ -238,10 +240,12 @@ class Atelier {
   }
   /** Fin d'un geste : adopte `m` s'il change quelque chose, et choisit la pièce `id`. */
   conclure(m = null, id = undefined) {
+    if (!this.vue) return;                       // la réponse à une question arrive après la fermeture
     const porte = this.dialogue.classList.contains("en-port"), avant = pieces(this.m);
     this.vue.fige = false;
     this.dialogue.classList.remove("en-port", "retirable");
     this.habillage.porter(null);
+    if (m && m !== this.m) desserrer(m);
     if (m && m !== this.m && signature(m) !== signature(this.m)) {
       this.passe.push(this.m);
       if (this.passe.length > MAX_HISTORIQUE) this.passe.shift();
@@ -336,6 +340,14 @@ class Atelier {
     e.preventDefault();
     if (e.button) return;
     suivre(this.surface, e, () => { this.vue.fige = true; this.oublierGeste(); this.zoneBulle.replaceChildren(); return etirerCote(this, axe, e.clientX, e.clientY); });
+  }
+  /** Mesure saisie au clavier : { axe } pour l'appareil, { id } pour un étage ou une rangée. */
+  mesurer({ axe, id }, valeur) {
+    if (axe) this.regler((t) => reglerCote(t, axe, valeur));
+    else if (famille(this.m) === "facade") this.regler((t) => reglerTiroirs(t, id, { hauteur: valeur }, this.occupe));
+    else this.regler((t) => reglerHauteur(t, id, valeur));
+    const obtenu = axe && this.vue.montage.cm[axe];
+    if (axe && Math.abs(obtenu - valeur) > 1) this.dire(texteBrut(traduire("Au plus près, avec ces pièces : {} cm.").replace("{}", obtenu)));
   }
   compter(axe, delta) { this.regler((t) => etirer(t, axe, cotes(t)[axe].n + delta)); }
 

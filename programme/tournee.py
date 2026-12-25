@@ -22,7 +22,7 @@ FICHIER = "tournees.json"
 ADRESSE = re.sub(r"https://github\.com/([^/]+)/([^/]+)/.*", lambda m: f"https://{m[1].lower()}.github.io/{m[2]}/tournee/",
                  mise_a_jour.DEPOT)
 # Ce qui remplace l'inventaire entier ne se refait pas sur un inventaire qui a vécu entre-temps.
-INTERDITES = {"annuler", "retablir", "recevoir_tournee", "recevoir_labguru", "importer_donnees", "restaurer_historique",
+INTERDITES = {"annuler", "retablir", "recevoir_tournee", "recevoir_labguru", "importer_donnees", "reprendre_sauvegarde", "restaurer_historique",
               "synchroniser", "traiter_mouvements", "traiter_revue_annuelle"}
 MAX_MOUVEMENTS = 2000
 ENTETE = "CRYOTOURNEE1 "

@@ -1,6 +1,7 @@
 """Tableau d'étiquettes pour les imprimantes de laboratoire : une ligne par étiquette, champs en première ligne."""
 
 import base64
+import csv
 import io
 
 import openpyxl
@@ -40,6 +41,17 @@ class EtiquettesExcel(Base):
         self.assertFalse(ws[0].merged_cells.ranges)
         self.assertEqual({c.number_format for ligne in ws[0].iter_rows() for c in ligne}, {"@"})
         self.assertTrue(r["nom"].endswith(".xlsx"))
+
+    def test_csv_pour_brady(self):
+        """Virgules, UTF-8 signé, champs en première ligne ; un texte avec une virgule reste une seule colonne."""
+        etat = api.etat(self.d)
+        t = next(t for t in etat["tubes"].values() if t["statut"] == "present")
+        r = self.calcul(ids=[t["id"]], colonnes=[{"cle": "nom", "titre": "Échantillon, nom"}, {"cle": "id"}], csv=True)
+        brut = base64.b64decode(r["csv"])
+        self.assertTrue(brut.startswith(b"\xef\xbb\xbf"))
+        self.assertEqual(list(csv.reader(io.StringIO(brut.decode("utf-8-sig")))), [["Échantillon, nom", "Identifiant"], [t["nom"], t["id"]]])
+        self.assertTrue(r["nom"].endswith(".csv"))
+        self.assertNotIn("classeur", r)
 
     def test_refus(self):
         for p in (dict(colonnes="inconnue"), dict(ids=["X999"]), dict(quoi="racks"), dict(exemplaires="deux")):

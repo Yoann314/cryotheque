@@ -3,6 +3,78 @@
   "version": "",
   "notes": [
    {
+    "fr": "Ajout en série : copiez un tableau dans Excel et collez-le dans une boîte. Les colonnes sont reconnues, l'aperçu montre ce qui sera rangé, et le trop-plein va dans une autre boîte.",
+    "en": "Batch add: copy a table in Excel and paste it into a box. The columns are recognised, the preview shows what will be stored, and what does not fit goes into another box.",
+    "de": "Serienweise hinzufügen: Kopieren Sie eine Tabelle aus Excel und fügen Sie sie in eine Box ein. Die Spalten werden erkannt, die Vorschau zeigt, was eingeräumt wird, und der Rest kommt in eine andere Box.",
+    "es": "Añadir en serie: copie una tabla en Excel y péguela en una caja. Las columnas se reconocen, la vista previa muestra lo que se guardará y lo que no cabe va a otra caja.",
+    "zh": "批量添加：在 Excel 中复制表格并粘贴到盒子里。系统会识别各列，预览将要存放的内容，放不下的管可放入另一个盒子。",
+    "ko": "일괄 추가: Excel에서 표를 복사해 상자에 붙여넣으세요. 열을 자동으로 인식하고, 저장될 내용을 미리 보여 주며, 넘치는 튜브는 다른 상자로 보냅니다."
+   },
+   {
+    "fr": "Contrôle de l'inventaire : devant l'appareil, ouvrez chaque boîte et dites ce qui manque ou ce que vous trouvez. La date et le constat sont gardés, aussi dans Excel. Menu ☰ › Contrôle.",
+    "en": "Stock check: at the freezer, open each box and say what is missing or what you find. The date and the finding are kept, in Excel too. Menu ☰ › Stock check.",
+    "de": "Bestandsprüfung: Öffnen Sie am Gerät jede Box und geben Sie an, was fehlt oder was Sie finden. Datum und Befund bleiben erhalten, auch in Excel. Menü ☰ › Kontrolle.",
+    "es": "Control del inventario: ante el equipo, abra cada caja e indique lo que falta o lo que encuentra. La fecha y el resultado se conservan, también en Excel. Menú ☰ › Control.",
+    "zh": "库存核查:在设备前打开每个盒子,标出缺少或多出的管。日期和结果会保存,也写入 Excel。菜单 ☰ › 盘点。",
+    "ko": "재고 점검: 장비 앞에서 각 박스를 열고 없는 튜브나 발견한 튜브를 표시하세요. 날짜와 결과가 Excel에도 남습니다. 메뉴 ☰ › 점검."
+   },
+   {
+    "fr": "Faire de la place : boîtes vides à retirer, boîtes peu remplies à réunir, avec la feuille à emporter. « À éliminer » liste ce qui est à jeter et « Stocks » prévient quand une boîte se vide. Menu ☰.",
+    "en": "Make room: empty boxes to remove, half-empty boxes to merge, with a sheet to take along. “To discard” lists what has expired and “Stock levels” warns you when a box runs low. ☰ menu.",
+    "de": "Platz schaffen: leere Boxen entfernen, wenig gefüllte zusammenlegen, mit Blatt zum Mitnehmen. „Zu entsorgen“ zeigt, was weg kann, „Vorräte“ warnt, wenn eine Box leer wird. Menü ☰.",
+    "es": "Hacer sitio: cajas vacías para retirar, cajas poco llenas para reunir, con una hoja para llevar. «Por eliminar» lista lo que hay que desechar y «Existencias» avisa cuando una caja se vacía. Menú ☰.",
+    "zh": "腾出空间：取出空盒、合并低填充的盒子，并可打印随身清单。“待销毁”列出过期样本，“库存”在盒子快用完时提醒。菜单 ☰。",
+    "ko": "공간 확보: 빈 박스를 빼고 적게 찬 박스를 합치며, 가져갈 시트를 인쇄합니다. ‘폐기 대상’은 버릴 시료를, ‘재고’는 비어 가는 박스를 알려 줍니다. 메뉴 ☰."
+   },
+   {
+    "fr": "Entretien des appareils : notez dégivrages, pleins d'azote, visites et pannes, choisissez un rythme et soyez prévenu à temps. Une feuille s'affiche sur l'appareil. Menu ☰ › Entretien.",
+    "en": "Device upkeep: log defrosting, nitrogen refills, visits and failures, choose a schedule and be reminded in time. A sheet can be posted on the device. Menu ☰ › Upkeep.",
+    "de": "Gerätepflege: Tragen Sie Abtauen, Stickstoff, Wartungsbesuche und Störungen ein, wählen Sie einen Rhythmus und werden Sie rechtzeitig erinnert. Mit Blatt zum Aushängen. Menü ☰ › Gerätepflege.",
+    "es": "Cuidado de equipos: anote descongelaciones, recargas de nitrógeno, visitas y averías, elija una periodicidad y reciba avisos a tiempo. Incluye una hoja para colgar. Menú ☰ › Cuidado de equipos.",
+    "zh": "设备维护：记录除霜、补液氮、维保和故障，设定周期并按时收到提醒，还可打印表格贴在设备上。菜单 ☰ › 设备维护。",
+    "ko": "장비 관리: 제상, 질소 보충, 방문 점검, 고장을 기록하고 주기를 정하면 제때 알려 줍니다. 장비에 붙일 기록지도 인쇄할 수 있습니다. 메뉴 ☰ › 장비 관리."
+   },
+   {
+    "fr": "Codes-barres du fabricant : associez-les à vos tubes, retrouvez-les avec une douchette, ou lisez tout un rack avec le fichier de votre lecteur 2D. Fiche d'une boîte › Plus › Scan de rack.",
+    "en": "Manufacturer barcodes: link them to your tubes, find them with a handheld scanner, or read a whole rack from your 2D reader's file. Box record › More › Rack scan.",
+    "de": "Hersteller-Barcodes: den Röhrchen zuordnen, mit dem Handscanner finden oder ein ganzes Rack über die Datei Ihres 2D-Lesers einlesen. Box › Mehr › Rack-Scan.",
+    "es": "Códigos de barras del fabricante: asócielos a sus tubos, encuéntrelos con un lector de mano o lea un rack entero con el archivo de su lector 2D. Ficha de una caja › Más › Escaneo de rack.",
+    "zh": "厂家条码:关联到管,用扫描枪查找,或用 2D 读码器的文件一次读取整个架子。盒子详情 › 更多 › 架位扫描。",
+    "ko": "제조사 바코드: 튜브에 연결하고, 휴대용 스캐너로 찾거나, 2D 리더 파일로 랙 전체를 읽으세요. 박스 정보 › 더 보기 › 랙 스캔."
+   },
+   {
+    "fr": "Pages refaites : accueil, menu ☰, Configuration, historique avec retour en arrière, listes où cocher plusieurs boîtes, prêts, personnes, plan d'urgence, statistiques, import et sauvegarde.",
+    "en": "Redesigned pages: home, ☰ menu, Configuration, history with going back in time, lists where you tick several boxes, loans, people, emergency plan, statistics, import and backup.",
+    "de": "Neu gestaltete Seiten: Startseite, Menü ☰, Konfiguration, Verlauf mit Zurücksetzen, Listen zum Ankreuzen mehrerer Boxen, Ausleihen, Personen, Notfallplan, Statistik, Import und Sicherung.",
+    "es": "Páginas renovadas: inicio, menú ☰, Configuración, historial con vuelta atrás, listas para marcar varias cajas, préstamos, personas, plan de emergencia, estadísticas, importación y copia de seguridad.",
+    "zh": "重新设计的页面：首页、☰ 菜单、配置、可回溯的历史记录、可勾选多个盒子的列表、借用、人员、应急计划、统计、导入和备份。",
+    "ko": "새로 디자인한 페이지: 홈, ☰ 메뉴, 구성, 되돌리기가 있는 기록, 여러 상자를 선택하는 목록, 대여, 사람, 비상 계획, 통계, 가져오기와 백업."
+   },
+   {
+    "fr": "Premiers pas : un inventaire neuf se prépare en quelques minutes, avec le nom du labo, l'équipe, les types d'échantillons de votre activité et le premier appareil.",
+    "en": "First steps: a new inventory is ready in a few minutes, with the lab name, the team, the sample types for your activity and the first piece of equipment.",
+    "de": "Erste Schritte: Ein neuer Bestand ist in wenigen Minuten bereit, mit Laborname, Team, den Probentypen Ihres Fachgebiets und dem ersten Gerät.",
+    "es": "Primeros pasos: un inventario nuevo se prepara en unos minutos, con el nombre del laboratorio, el equipo de personas, los tipos de muestras de su actividad y el primer aparato.",
+    "zh": "入门步骤：几分钟即可准备好新的库存，包括实验室名称、团队、适合您工作的样本类型和第一台设备。",
+    "ko": "첫 단계: 실험실 이름, 팀, 연구 분야에 맞는 시료 유형, 첫 장비까지 몇 분이면 새 재고를 준비할 수 있습니다."
+   },
+   {
+    "fr": "Gestes plus courts : « ＋ Boîte » puis un clic sur la place voulue, « Déplacer ailleurs » se fait dans une liste, « / » puis ↓ et Entrée ouvrent un résultat, Alt+↑ et Alt+↓ la boîte voisine.",
+    "en": "Shorter steps: “＋ Box”, then click the place you want, “Move elsewhere” works from a list, “/” then ↓ and Enter open a result, Alt+↑ and Alt+↓ the neighbouring box.",
+    "de": "Kürzere Wege: „＋ Box“, dann ein Klick auf den gewünschten Platz, „Woandershin verschieben“ geht per Liste, „/“ dann ↓ und Enter öffnen einen Treffer, Alt+↑ und Alt+↓ die Nachbarbox.",
+    "es": "Gestos más cortos: «＋ Caja» y un clic en el lugar deseado, «Mover a otro lugar» se hace en una lista, «/» y luego ↓ e Intro abren un resultado, Alt+↑ y Alt+↓ la caja vecina.",
+    "zh": "操作更少：点“＋ 盒子”后点击所需位置，“移到别处”可从列表选择；按“/”再按 ↓ 和回车打开结果，Alt+↑ 和 Alt+↓ 切换相邻盒子。",
+    "ko": "더 짧은 조작: ‘＋ 박스’ 다음 원하는 자리를 클릭하고, ‘다른 곳으로 이동’은 목록에서 고릅니다. ‘/’ 다음 ↓와 Enter로 결과를 열고, Alt+↑·Alt+↓로 옆 박스로 갑니다."
+   },
+   {
+    "fr": "Retrouver et imprimer : la recherche accepte les tirets oubliés et propose des mots proches. Le PDF des plans montre chaque appareil sur une page. Une affiche « En cas de panne » se colle sur la porte (en 3D : menu ☰ de l'appareil). Un texte en cours n'est plus perdu.",
+    "en": "Find and print: search accepts missing hyphens and suggests similar words. The PDF of the maps shows each unit on one page. An “In case of breakdown” poster goes on the door (in 3D: the unit's ☰ menu). Text you are typing is no longer lost.",
+    "de": "Finden und drucken: Die Suche akzeptiert fehlende Bindestriche und schlägt ähnliche Wörter vor. Das PDF der Pläne zeigt jedes Gerät auf einer Seite. Ein Aushang „Bei einer Störung“ kommt an die Tür (in 3D: Menü ☰ des Geräts). Angefangener Text geht nicht mehr verloren.",
+    "es": "Buscar e imprimir: la búsqueda acepta guiones olvidados y propone palabras parecidas. El PDF de los planos muestra cada equipo en una página. Un cartel «En caso de avería» se pega en la puerta (en 3D: menú ☰ del equipo). El texto que escribe ya no se pierde.",
+    "zh": "查找与打印：搜索时可省略连字符，并会推荐相近的词。平面图 PDF 每页显示一台设备。可打印“发生故障时”告示贴在门上（3D 视图：设备的 ☰ 菜单）。正在输入的文字不会再丢失。",
+    "ko": "찾기와 인쇄: 검색에서 하이픈을 빠뜨려도 되고 비슷한 단어를 제안합니다. 도면 PDF는 장비마다 한 페이지로 보여 줍니다. ‘고장 시’ 안내문을 문에 붙일 수 있습니다(3D: 장비의 ☰ 메뉴). 입력 중인 글이 더 이상 사라지지 않습니다."
+   },
+   {
     "fr": "Cryothèque s'ouvre comme une application, dans sa propre fenêtre. Sur Mac, elle a son icône, ses menus et n'utilise plus le navigateur.",
     "en": "Cryothèque opens like an application, in its own window. On a Mac it has its icon and menus and no longer uses the browser.",
     "de": "Cryothèque öffnet sich wie ein Programm, im eigenen Fenster. Auf dem Mac mit eigenem Symbol und Menüs, ohne Browser.",
@@ -11,148 +83,76 @@
     "ko": "Cryothèque가 일반 앱처럼 자체 창에서 열립니다. Mac에서는 고유 아이콘과 메뉴가 있으며 더 이상 브라우저를 쓰지 않습니다."
    },
    {
-    "fr": "Beaucoup plus rapide sur un serveur : créer, supprimer ou déplacer s'affiche tout de suite, l'enregistrement se termine derrière.",
-    "en": "Much faster on a server: creating, deleting or moving shows at once, and saving finishes in the background.",
-    "de": "Viel schneller auf einem Server: Anlegen, Löschen oder Verschieben ist sofort sichtbar, gespeichert wird im Hintergrund.",
-    "es": "Mucho más rápido en un servidor: crear, eliminar o mover se ve al instante y el guardado termina en segundo plano.",
-    "zh": "在服务器上快得多：新建、删除或移动立即显示，保存在后台完成。",
-    "ko": "서버에서 훨씬 빨라졌습니다. 만들기, 삭제, 이동이 바로 표시되고 저장은 뒤에서 끝납니다."
+    "fr": "Beaucoup plus rapide, sur un serveur comme avec 50 000 tubes : créer, supprimer ou déplacer s'affiche tout de suite, l'enregistrement se termine derrière. La 3D des boîtes pleines est plus légère.",
+    "en": "Much faster, on a server or with 50,000 tubes: creating, deleting or moving shows at once, and saving finishes in the background. The 3D of full boxes is lighter.",
+    "de": "Viel schneller, auf einem Server wie mit 50 000 Röhrchen: Erstellen, Löschen oder Verschieben erscheint sofort, das Speichern läuft im Hintergrund. Die 3D-Ansicht voller Boxen ist leichter.",
+    "es": "Mucho más rápido, en un servidor o con 50 000 tubos: crear, eliminar o mover se ve al instante y el guardado termina después. La vista 3D de las cajas llenas es más ligera.",
+    "zh": "快得多，无论在服务器上还是有 50 000 支管：创建、删除或移动会立即显示，保存在后台完成。装满的盒子的 3D 显示也更轻快。",
+    "ko": "서버에서도, 튜브가 50,000개여도 훨씬 빠릅니다. 만들기, 삭제, 이동이 바로 보이고 저장은 뒤에서 끝납니다. 가득 찬 상자의 3D도 가벼워졌습니다."
    },
    {
-    "fr": "Empilez boîtes, cartons et objets, même au −80. Un clic soulève ce qui est au-dessus ; vous choisissez alors quoi ouvrir ou déplacer.",
-    "en": "Stack boxes, cartons and objects, even at −80. A click lifts whatever is above; you then choose what to open or move.",
-    "de": "Stapeln Sie Boxen, Kartons und Gegenstände, auch bei −80. Ein Klick hebt an, was darüber liegt; dann wählen Sie, was geöffnet oder verschoben wird.",
-    "es": "Apile cajas, cartones y objetos, también a −80. Un clic levanta lo que está encima; después elige qué abrir o mover.",
-    "zh": "盒子、纸箱和物品都可以堆叠，−80 冰箱也可以。点击即可抬起上方的物品，再选择要打开或移动的。",
-    "ko": "−80에서도 박스, 상자, 물건을 쌓을 수 있습니다. 클릭하면 위에 있는 것이 들리고, 열거나 옮길 것을 고릅니다."
+    "fr": "Empilez boîtes, cartons et objets, même au −80 : un clic soulève la boîte et ce qui est au-dessus. Déplacez ou échangez un rack, un tiroir, un canister ; glissez les appareils d'une salle pour changer leur ordre.",
+    "en": "Stack boxes, cartons and objects, even at −80: a click lifts the box and whatever is above. Move or swap a rack, a drawer or a canister; drag the devices of a room to change their order.",
+    "de": "Stapeln Sie Boxen, Kartons und Gegenstände, auch bei −80: Ein Klick hebt die Box und alles darüber an. Verschieben oder tauschen Sie Rack, Schublade oder Kanister; die Reihenfolge der Geräte ändern Sie durch Ziehen.",
+    "es": "Apile cajas, cartones y objetos, también a −80: un clic levanta la caja y lo que está encima. Mueva o intercambie un rack, un cajón o un canister; arrastre los equipos de una sala para cambiar su orden.",
+    "zh": "盒子、纸箱和物品都可以堆叠，−80 冰箱也可以：点击即可抬起该盒子及其上方的物品。可移动或互换冻存架、抽屉和提筒；拖动即可更改房间内设备的顺序。",
+    "ko": "−80에서도 박스, 상자, 물건을 쌓을 수 있습니다. 클릭하면 그 박스와 위에 있는 것이 함께 들립니다. 랙, 서랍, 캐니스터를 옮기거나 서로 바꾸고, 방의 장비 순서는 끌어서 바꿉니다."
    },
    {
-    "fr": "Appareils sur mesure : plus d'étages, étagères et tiroirs mélangés au −20, tiroirs hauts, nommés, plus ou moins profonds, largeur et profondeur du frigo en boîtes.",
-    "en": "Made-to-measure devices: more shelves, shelves and drawers mixed at −20, tall, named, deeper or shallower drawers, fridge width and depth in boxes.",
-    "de": "Geräte nach Maß: mehr Ebenen, Böden und Schubladen gemischt bei −20, hohe, benannte, unterschiedlich tiefe Schubladen, Breite und Tiefe des Kühlschranks in Boxen.",
-    "es": "Equipos a medida: más niveles, estantes y cajones mezclados a −20, cajones altos, con nombre y de distinta profundidad, ancho y fondo de la nevera en cajas.",
-    "zh": "设备可自由定制：更多层数，−20 冰箱可混用层架和抽屉，抽屉可加高、命名、深浅不一，冰箱的宽度和深度以盒子数计。",
-    "ko": "맞춤 장비: 더 많은 단, −20에서 선반과 서랍 혼합, 높고 이름을 붙일 수 있으며 깊이가 다른 서랍, 박스 수로 정하는 냉장고 너비와 깊이."
+    "fr": "Appareils sur mesure : plus d'étages, étagères et tiroirs mélangés au −20, tiroirs hauts, nommés, plus ou moins profonds, largeur et profondeur du frigo en boîtes. Cliquez une mesure (✎) pour la taper, un nom pour le changer, aussi en 3D.",
+    "en": "Made-to-measure devices: more shelves, shelves and drawers mixed at −20, tall, named, deeper or shallower drawers, fridge width and depth in boxes. Click a measurement (✎) to type it, a name to change it, in 3D too.",
+    "de": "Geräte nach Maß: mehr Ebenen, Böden und Schubladen gemischt bei −20, hohe, benannte, unterschiedlich tiefe Schubladen, Breite und Tiefe des Kühlschranks in Boxen. Klicken Sie auf ein Maß (✎), um es einzugeben, auf einen Namen, um ihn zu ändern, auch in 3D.",
+    "es": "Equipos a medida: más niveles, estantes y cajones mezclados a −20, cajones altos, con nombre y de distinta profundidad, ancho y fondo de la nevera en cajas. Haga clic en una medida (✎) para escribirla y en un nombre para cambiarlo, también en 3D.",
+    "zh": "设备可自由定制：更多层数，−20 冰箱可混用层架和抽屉，抽屉可加高、命名、深浅不一，冰箱的宽度和深度以盒子数计。点击尺寸（✎）即可输入，点击名称即可修改，3D 视图中也可以。",
+    "ko": "맞춤 장비: 더 많은 단, −20에서 선반과 서랍 혼합, 높고 이름을 붙일 수 있으며 깊이가 다른 서랍, 박스 수로 정하는 냉장고 너비와 깊이. 치수(✎)를 클릭하면 직접 입력하고, 이름을 클릭하면 바꿉니다. 3D에서도 됩니다."
    },
    {
-    "fr": "Déplacez un rack, un tiroir ou un canister, ou échangez-le avec un autre. L'ordre des appareils d'une salle se change en les glissant.",
-    "en": "Move a rack, a drawer or a canister, or swap it with another. Drag the devices of a room to change their order.",
-    "de": "Verschieben Sie ein Rack, eine Schublade oder einen Kanister oder tauschen Sie sie. Die Reihenfolge der Geräte eines Raums ändern Sie durch Ziehen.",
-    "es": "Mueva un rack, un cajón o un canister, o cámbielo por otro. Arrastre los equipos de una sala para cambiar su orden.",
-    "zh": "移动冻存架、抽屉或提筒，或与另一个互换。拖动即可更改房间内设备的顺序。",
-    "ko": "랙, 서랍, 캐니스터를 옮기거나 다른 것과 바꿀 수 있습니다. 방의 장비 순서는 끌어서 바꿉니다."
+    "fr": "Sauvegarde : reprenez en deux clics une copie faite ailleurs, avec son historique, après une panne ou sur un nouvel ordinateur. Les copies automatiques sont aussi bien plus légères. Menu ☰ › Sauvegarde.",
+    "en": "Backup: restore a copy made elsewhere in two clicks, history included, after a failure or on a new computer. Automatic copies are also much lighter. Menu ☰ › Backup.",
+    "de": "Sicherung: Übernehmen Sie mit zwei Klicks eine anderswo erstellte Kopie samt Verlauf, nach einem Ausfall oder auf einem neuen Computer. Automatische Kopien sind zudem viel kleiner. Menü ☰ › Sicherung.",
+    "es": "Copia de seguridad: recupere en dos clics una copia hecha en otro lugar, con su historial, tras una avería o en un ordenador nuevo. Las copias automáticas ocupan además mucho menos. Menú ☰ › Copia de seguridad.",
+    "zh": "备份：故障后或在新电脑上，点击两下即可恢复在别处制作的备份，包括历史记录。自动备份也小得多。菜单 ☰ › 备份。",
+    "ko": "백업: 고장 후나 새 컴퓨터에서 다른 곳에 만든 사본을 기록까지 두 번의 클릭으로 복원합니다. 자동 사본도 훨씬 가벼워졌습니다. 메뉴 ☰ › 백업."
    },
    {
-    "fr": "Étiquettes dans un fichier Excel, pour le logiciel de votre imprimante de laboratoire. Et un lien vers le fournisseur sur les modèles, les boîtes et les objets.",
-    "en": "Labels in an Excel file, for your laboratory printer's software. And a link to the supplier on templates, boxes and objects.",
-    "de": "Etiketten als Excel-Datei für die Software Ihres Labordruckers. Dazu ein Link zum Lieferanten bei Vorlagen, Boxen und Gegenständen.",
-    "es": "Etiquetas en un archivo Excel, para el programa de su impresora de laboratorio. Y un enlace al proveedor en plantillas, cajas y objetos.",
-    "zh": "标签可导出为 Excel 文件，供实验室打印机软件使用。模板、盒子和物品上可添加供应商链接。",
-    "ko": "실험실 프린터 소프트웨어용 Excel 라벨 파일. 템플릿, 박스, 물건에 공급업체 링크도 넣을 수 있습니다."
+    "fr": "Étiquettes : un atelier pour choisir les tubes, le format et le contenu, avec la feuille telle qu'elle sera imprimée, ou un fichier Excel pour Brady Workstation, Zebra, Dymo….",
+    "en": "Labels: a workshop to choose the tubes, the format and the content, with the sheet exactly as it will print, or an Excel file for Brady Workstation, Zebra, Dymo….",
+    "de": "Etiketten: eine Werkstatt für Röhrchen, Format und Inhalt, mit dem Blatt genau so, wie es gedruckt wird, oder eine Excel-Datei für Brady Workstation, Zebra, Dymo ….",
+    "es": "Etiquetas: un taller para elegir los tubos, el formato y el contenido, con la hoja tal como se imprimirá, o un archivo Excel para Brady Workstation, Zebra, Dymo….",
+    "zh": "标签：在标签工坊中选择管、规格和内容，所见即所印；也可导出 Excel 文件，供 Brady Workstation、Zebra、Dymo 等使用。",
+    "ko": "라벨: 튜브, 규격, 내용을 고르고 인쇄될 모습을 그대로 보여 주는 작업실, 또는 Brady Workstation, Zebra, Dymo 등에 쓰는 Excel 파일."
    },
    {
-    "fr": "Menu ☰ et page Configuration refaits : tout est rangé par sujet, et chaque réglage s'enregistre dès que vous le changez.",
-    "en": "Redesigned ☰ menu and Configuration page: everything is sorted by topic, and each setting is saved as soon as you change it.",
-    "de": "Menü ☰ und Seite Konfiguration neu gestaltet: alles nach Themen geordnet, und jede Einstellung wird sofort gespeichert.",
-    "es": "Menú ☰ y página Configuración renovados: todo ordenado por temas, y cada ajuste se guarda al cambiarlo.",
-    "zh": "重新设计的 ☰ 菜单和“配置”页面：按主题整理，每项设置更改后立即保存。",
-    "ko": "새로워진 ☰ 메뉴와 설정 페이지: 주제별로 정리되었고, 바꾸는 즉시 저장됩니다."
+    "fr": "Dossier rangé : vos pièces d'un côté, « Cryothèque (logiciel) » de l'autre, avec les applications à lancer. Fermez Cryothèque sur chaque ordinateur, rouvrez-la et refaites vos raccourcis. Sur Mac, elle s'ouvre même si macOS l'a isolée.",
+    "en": "Tidy folder: your rooms on one side, “Cryothèque (software)” on the other, with the applications to launch. Close Cryothèque on every computer, reopen it and redo your shortcuts. On Mac, it opens even if macOS has quarantined it.",
+    "de": "Aufgeräumter Ordner: Ihre Räume auf der einen Seite, „Cryothèque (Software)“ mit den Startprogrammen auf der anderen. Schließen Sie Cryothèque auf jedem Computer, öffnen Sie es neu und legen Sie Ihre Verknüpfungen neu an. Auf dem Mac startet es auch, wenn macOS es unter Quarantäne gestellt hat.",
+    "es": "Carpeta ordenada: sus salas a un lado y «Cryothèque (programa)» al otro, con las aplicaciones que se abren. Cierre Cryothèque en cada ordenador, vuelva a abrirla y rehaga sus accesos directos. En Mac se abre aunque macOS la haya aislado.",
+    "zh": "文件夹更整洁：一边是您的房间，另一边是“Cryothèque（软件）”和启动程序。请在每台电脑上关闭 Cryothèque，重新打开并重建快捷方式。在 Mac 上，即使被 macOS 隔离也能打开。",
+    "ko": "정돈된 폴더: 한쪽에는 방, 다른 쪽에는 실행 앱이 든 ‘Cryothèque(소프트웨어)’가 있습니다. 모든 컴퓨터에서 Cryothèque를 닫고 다시 연 뒤 바로가기를 새로 만드세요. Mac에서는 macOS가 격리해도 열립니다."
    },
    {
-    "fr": "Dossier rangé : vos pièces d'un côté, « Cryothèque (logiciel) » de l'autre, avec les applications à lancer. Fermez Cryothèque sur chaque ordinateur, rouvrez-la et refaites vos raccourcis.",
-    "en": "Tidy folder: your rooms on one side, “Cryothèque (software)” on the other, with the apps to launch. Close Cryothèque on each computer, open it again and make your shortcuts again.",
-    "de": "Aufgeräumter Ordner: Ihre Räume auf der einen Seite, „Cryothèque (software)“ mit den Startprogrammen auf der anderen. Schließen Sie Cryothèque auf jedem Computer, öffnen Sie es erneut und legen Sie Ihre Verknüpfungen neu an.",
-    "es": "Carpeta ordenada: sus salas por un lado y «Cryothèque (software)» por otro, con las aplicaciones para abrir. Cierre Cryothèque en cada ordenador, vuelva a abrirla y rehaga sus accesos directos.",
-    "zh": "文件夹更整齐：一边是各房间，另一边是包含启动程序的“Cryothèque (software)”。请在每台电脑上关闭并重新打开 Cryothèque，然后重新创建快捷方式。",
-    "ko": "정리된 폴더: 한쪽에는 방별 폴더, 다른 쪽에는 실행 파일이 있는 ‘Cryothèque (software)’. 각 컴퓨터에서 Cryothèque를 닫았다가 다시 열고 바로가기를 새로 만드세요."
+    "fr": "Excel : un dossier par pièce, un fichier par appareil. Cryothèque.xlsx trouve une boîte ou un tube : tapez un mot, cliquez. Chaque tube est un carré de la couleur de son bouchon. Vos classeurs sont refaits à l'ouverture, les anciens sont gardés.",
+    "en": "Excel: one folder per room, one file per unit. Cryotheque.xlsx finds a box or a tube: type a word, click. Each tube is a square in the colour of its cap. Your workbooks are redrawn on opening and the former ones are kept.",
+    "de": "Excel: ein Ordner pro Raum, eine Datei pro Gerät. Cryotheque.xlsx findet eine Box oder ein Röhrchen: Wort eingeben, klicken. Jedes Röhrchen ist ein Quadrat in der Farbe seines Deckels. Ihre Arbeitsmappen werden beim Öffnen neu gezeichnet, die alten bleiben erhalten.",
+    "es": "Excel: una carpeta por sala, un archivo por equipo. Cryotheque.xlsx encuentra una caja o un tubo: escriba una palabra y haga clic. Cada tubo es un cuadrado del color de su tapón. Sus libros se rehacen al abrir y los antiguos se conservan.",
+    "zh": "Excel：每个房间一个文件夹，每台设备一个文件。在 Cryotheque.xlsx 中输入一个词即可找到盒子或试管。每支试管显示为与管盖同色的方块。打开时会重绘您的工作簿，原文件会保留。",
+    "ko": "Excel: 방마다 폴더 하나, 장비마다 파일 하나. Cryotheque.xlsx에서 단어를 입력하고 클릭하면 박스나 튜브를 찾습니다. 각 튜브는 뚜껑 색의 정사각형으로 표시됩니다. 열 때 통합 문서를 다시 그리며 이전 파일은 보관됩니다."
    },
    {
-    "fr": "Mac et serveur : Cryothèque s'ouvre même si macOS l'a isolée, et propose d'autoriser le Python livré. Les noms accentués du serveur sont retrouvés, et les ouvertures suivantes sont plus rapides.",
-    "en": "Mac and server: Cryothèque opens even when macOS has isolated it, and offers to allow the supplied Python. Accented names on the server are found, and later openings are faster.",
-    "de": "Mac und Server: Cryothèque öffnet sich auch, wenn macOS es isoliert hat, und bietet an, das mitgelieferte Python zuzulassen. Namen mit Akzenten auf dem Server werden gefunden, spätere Starts sind schneller.",
-    "es": "Mac y servidor: Cryothèque se abre aunque macOS la haya aislado y propone autorizar el Python incluido. Se encuentran los nombres con acentos del servidor y las siguientes aperturas son más rápidas.",
-    "zh": "Mac 与服务器：即使被 macOS 隔离，Cryothèque 也能打开，并会询问是否允许随附的 Python。可正确找到服务器上带重音符号的名称，之后的启动更快。",
-    "ko": "Mac 및 서버: macOS가 격리해도 Cryothèque가 열리며, 함께 제공된 Python을 허용할지 묻습니다. 서버의 악센트가 있는 이름을 찾고, 이후 실행이 더 빨라집니다."
+    "fr": "Téléphone refait : tubes en couleur, choix de plusieurs tubes, scanner pour sortir ou remettre à la chaîne. Sans réseau, emportez une copie devant les congélateurs, puis rapportez vos mouvements. Menu ☰ › Téléphone.",
+    "en": "Phone version rebuilt: coloured tubes, selection of several tubes, scanner to take out or return in a row. Without a network, take a copy to the freezers, then bring back your changes. Menu ☰ › Phone.",
+    "de": "Telefonversion neu: farbige Röhrchen, Mehrfachauswahl, Scanner zum Entnehmen oder Zurücklegen in Serie. Ohne Netz nehmen Sie eine Kopie mit zu den Gefrierschränken und bringen die Änderungen zurück. Menü ☰ › Telefon.",
+    "es": "Versión para teléfono renovada: tubos en color, selección de varios tubos, escáner para sacar o devolver en serie. Sin red, llévese una copia a los congeladores y traiga después sus movimientos. Menú ☰ › Teléfono.",
+    "zh": "手机版全新改版:彩色管、多选、连续扫描取出或放回。无网络时可携带一份副本到冰箱前,再把改动带回。菜单 ☰ › 手机。",
+    "ko": "휴대폰 버전을 새로 만들었습니다: 색상 튜브, 여러 개 선택, 연속 스캔으로 꺼내기·돌려놓기. 네트워크가 없으면 사본을 가지고 냉동고 앞에서 작업한 뒤 변경 사항을 가져오세요. 메뉴 ☰ › 휴대전화."
    },
    {
-    "fr": "Excel : chaque tube est un carré de la couleur de son bouchon. Les petits tubes d'un Falcon se lisent un par un, et une « Liste des tubes » se filtre. Vos classeurs sont refaits à l'ouverture, les anciens sont gardés.",
-    "en": "Excel: each tube is a square in the colour of its cap. The small tubes in a Falcon can be read one by one, and a “Tube list” can be filtered. Your workbooks are redrawn on opening and the former ones are kept.",
-    "de": "Excel: Jedes Röhrchen ist ein Quadrat in der Farbe seines Deckels. Die kleinen Röhrchen eines Falcons sind einzeln lesbar, und eine „Röhrchenliste“ lässt sich filtern. Ihre Arbeitsmappen werden beim Öffnen neu gezeichnet, die alten bleiben erhalten.",
-    "es": "Excel: cada tubo es un cuadrado del color de su tapón. Los tubos pequeños de un Falcon se leen uno a uno y una «Lista de tubos» se puede filtrar. Sus libros se rehacen al abrir y los antiguos se conservan.",
-    "zh": "Excel：每支试管显示为与管盖同色的方块。Falcon 管中的小试管可逐一查看，“试管列表”可筛选。打开时会重绘您的工作簿，原文件会保留。",
-    "ko": "Excel: 각 튜브가 뚜껑 색의 정사각형으로 표시됩니다. 팔콘 안의 작은 튜브를 하나씩 읽을 수 있고 ‘튜브 목록’을 필터링할 수 있습니다. 열 때 통합 문서를 다시 그리며 이전 파일은 보관됩니다."
-   },
-   {
-    "fr": "Étiquettes : un atelier pour choisir les tubes, le format et le contenu, avec la feuille telle qu'elle sera imprimée. Petits tubes d'un Falcon : à prendre et à remettre un par un.",
-    "en": "Labels: a workshop to choose the tubes, the format and the contents, showing the sheet as it will print. Small tubes in a Falcon: take them out and return them one by one.",
-    "de": "Etiketten: eine Werkstatt für Röhrchen, Format und Inhalt, mit dem Blatt, wie es gedruckt wird. Kleine Röhrchen eines Falcons: einzeln entnehmen und zurücklegen.",
-    "es": "Etiquetas: un taller para elegir los tubos, el formato y el contenido, con la hoja tal como se imprimirá. Tubos pequeños de un Falcon: se sacan y se devuelven uno a uno.",
-    "zh": "标签：在标签工坊中选择试管、规格和内容，并预览打印效果。Falcon 管中的小试管可逐支取出和放回。",
-    "ko": "라벨: 튜브, 규격, 내용을 고르고 인쇄될 용지를 그대로 볼 수 있습니다. 팔콘 안의 작은 튜브: 하나씩 꺼내고 돌려놓을 수 있습니다."
-   },
-   {
-    "fr": "Téléphone refait : barre en bas de l'écran, tubes en couleur, choix de plusieurs tubes, scanner pour sortir ou remettre à la chaîne, liste de ce qui est sorti.",
-    "en": "Redesigned phone version: bar at the bottom of the screen, coloured tubes, selection of several tubes, scanner to take out or return one after the other, list of what is out.",
-    "de": "Neue Telefonversion: Leiste unten am Bildschirm, farbige Röhrchen, Auswahl mehrerer Röhrchen, Scanner zum Entnehmen oder Zurücklegen nacheinander, Liste der entnommenen Röhrchen.",
-    "es": "Versión para teléfono renovada: barra en la parte inferior, tubos en color, selección de varios tubos, escáner para sacar o devolver uno tras otro, lista de lo que está fuera.",
-    "zh": "手机版重新设计：底部导航栏、彩色试管、多选、连续扫描取出或放回、已取出清单。",
-    "ko": "새로워진 휴대전화 버전: 화면 아래 메뉴, 색으로 표시된 튜브, 여러 튜브 선택, 연달아 꺼내거나 돌려놓는 스캐너, 꺼낸 튜브 목록."
-   },
-   {
-    "fr": "Un dossier par pièce, un Excel par appareil. Cryothèque.xlsx trouve une boîte ou un tube : tapez un mot, cliquez. Vos classeurs sont rangés à la première ouverture, les anciens sont gardés.",
-    "en": "One folder per room, one Excel file per device. Cryotheque.xlsx finds a box or a tube: type a word, click. Your workbooks are rearranged on first opening and the former ones are kept.",
-    "de": "Ein Ordner pro Raum, eine Excel-Datei pro Gerät. Cryothèque.xlsx findet eine Box oder ein Röhrchen: Wort eingeben, klicken. Ihre Arbeitsmappen werden beim ersten Öffnen neu geordnet, die alten bleiben erhalten.",
-    "es": "Una carpeta por sala, un Excel por equipo. Cryothèque.xlsx encuentra una caja o un tubo: escriba una palabra y haga clic. Sus libros se ordenan en la primera apertura y los antiguos se conservan.",
-    "zh": "每个房间一个文件夹，每台设备一个 Excel 文件。在 Cryothèque.xlsx 中输入一个词并点击，即可找到盒子或试管。首次打开时会整理您的工作簿，原文件会保留。",
-    "ko": "방마다 폴더 하나, 장비마다 Excel 파일 하나. Cryothèque.xlsx에서 단어를 입력하고 클릭하면 상자나 튜브를 찾을 수 있습니다. 처음 열 때 통합 문서가 정리되며 이전 파일은 보관됩니다."
-   },
-   {
-    "fr": "Dans Excel, seules les cases prévues s'écrivent. Un fichier déplacé, supprimé ou abîmé est retrouvé ou refait.",
-    "en": "In Excel, only the intended cells can be typed in. A moved, deleted or damaged file is found again or rebuilt.",
-    "de": "In Excel sind nur die vorgesehenen Zellen beschreibbar. Eine verschobene, gelöschte oder beschädigte Datei wird wiedergefunden oder neu erstellt.",
-    "es": "En Excel solo se puede escribir en las celdas previstas. Un archivo movido, eliminado o dañado se vuelve a encontrar o se rehace.",
-    "zh": "在 Excel 中只能填写指定的单元格。被移动、删除或损坏的文件会被找回或重建。",
-    "ko": "Excel에서는 지정된 셀에만 입력할 수 있습니다. 이동, 삭제 또는 손상된 파일은 다시 찾거나 새로 만듭니다."
-   },
-   {
-    "fr": "Un fichier ouvert dans Excel ne bloque plus que son appareil, pas tout l'inventaire.",
-    "en": "A file open in Excel now only blocks its own device, not the whole inventory.",
-    "de": "Eine in Excel geöffnete Datei sperrt nur noch ihr Gerät, nicht mehr das ganze Inventar.",
-    "es": "Un archivo abierto en Excel ya solo bloquea su equipo, no todo el inventario.",
-    "zh": "在 Excel 中打开的文件只会锁定对应的设备，不再锁定整个库存。",
-    "ko": "Excel에서 열린 파일은 이제 해당 장비만 잠그며 전체 재고를 잠그지 않습니다."
-   },
-   {
-    "fr": "Mise à jour en un clic : « Installer et relancer ». Le programme s'ouvre trois fois plus vite.",
-    "en": "One-click update: “Install and restart”. The program opens three times faster.",
-    "de": "Aktualisierung mit einem Klick: „Installieren und neu starten“. Das Programm öffnet sich dreimal schneller.",
-    "es": "Actualización con un clic: «Instalar y reiniciar». El programa se abre tres veces más rápido.",
-    "zh": "一键更新：“安装并重新启动”。程序打开速度提高到三倍。",
-    "ko": "한 번 클릭으로 업데이트: “설치 후 다시 시작”. 프로그램이 세 배 빠르게 열립니다."
-   },
-   {
-    "fr": "Mises à jour automatiques : choisissez les versions stables, les dernières versions ou aucune. Menu ☰ › Mise à jour.",
-    "en": "Automatic updates: choose stable versions, the latest versions or none. ☰ menu › Updates.",
-    "de": "Automatische Updates: Wählen Sie stabile Versionen, die neuesten Versionen oder keine. Menü ☰ › Updates.",
-    "es": "Actualizaciones automáticas: elija las versiones estables, las últimas o ninguna. Menú ☰ › Actualizaciones.",
-    "zh": "自动更新：可选择稳定版、最新版本或不自动更新。菜单 ☰ › 更新。",
-    "ko": "자동 업데이트: 안정 버전, 최신 버전 또는 사용 안 함 중에서 선택합니다. 메뉴 ☰ › 업데이트."
-   },
-   {
-    "fr": "Téléphone sans réseau : emportez une copie de l'inventaire devant les congélateurs, puis rapportez vos mouvements. Menu ☰ › Téléphone.",
-    "en": "Phone without a network: take a copy of the inventory to the freezers, then bring your movements back. ☰ menu › Phone.",
-    "de": "Telefon ohne Netz: Nehmen Sie eine Kopie des Inventars mit zu den Gefrierschränken und bringen Sie Ihre Bewegungen zurück. Menü ☰ › Telefon.",
-    "es": "Teléfono sin red: lleve una copia del inventario a los congeladores y devuelva después sus movimientos. Menú ☰ › Teléfono.",
-    "zh": "手机离线使用：带上库存副本到冰箱前操作，然后带回您的操作记录。菜单 ☰ › 手机。",
-    "ko": "네트워크 없는 휴대전화: 인벤토리 사본을 냉동고 앞으로 가져가고, 작업 내용을 다시 가져옵니다. 메뉴 ☰ › 휴대전화."
-   },
-   {
-    "fr": "Téléphone : cherchez, scannez, sortez et rangez des tubes devant le congélateur, avec la 3D. Menu ☰ › Téléphone.",
-    "en": "Phone: find, scan, take out and store tubes in front of the freezer, with 3D. ☰ menu › Phone.",
-    "de": "Telefon: Röhrchen vor dem Gefrierschrank suchen, scannen, entnehmen und einlagern, mit 3D. Menü ☰ › Telefon.",
-    "es": "Teléfono: busque, escanee, saque y guarde tubos delante del congelador, con 3D. Menú ☰ › Teléfono.",
-    "zh": "手机：在冰箱前查找、扫描、取出和存放样管，并带有 3D 视图。菜单 ☰ › 手机。",
-    "ko": "휴대전화: 냉동고 앞에서 튜브를 찾고, 스캔하고, 꺼내고, 보관할 수 있으며 3D도 됩니다. 메뉴 ☰ › 휴대전화."
+    "fr": "Mise à jour en un clic, ou automatique : versions stables, dernières versions ou aucune. Menu ☰ › Mise à jour.",
+    "en": "One-click or automatic updates: stable versions, latest versions or none. Menu ☰ › Updates.",
+    "de": "Aktualisierung mit einem Klick oder automatisch: stabile Versionen, neueste Versionen oder keine. Menü ☰ › Updates.",
+    "es": "Actualización con un clic o automática: versiones estables, últimas versiones o ninguna. Menú ☰ › Actualizaciones.",
+    "zh": "一键更新或自动更新：稳定版、最新版或不更新。菜单 ☰ › 更新。",
+    "ko": "한 번의 클릭 또는 자동 업데이트: 안정 버전, 최신 버전 또는 없음. 메뉴 ☰ › 업데이트."
    },
    {
     "fr": "Labguru, dans les deux sens : reliez une boîte à la sienne, voyez ce qui a changé de chaque côté et mettez les deux d'accord. Menu ☰ › Labguru.",

@@ -15,6 +15,9 @@
  */
 import { ECART_ETAGE, PLATEAU, UNITE_CM } from "../dimensions.js";
 
+/** « Rack 2 » n'est qu'un nom de départ : l'atelier ne montre que les noms donnés. */
+const nomDonne = (nom) => (/^(?:Rack|Pile|Stack|Tiroir|Drawer|Portoir|Canne|Cane) \d+$/.test(nom || "") ? "" : nom || "");
+
 let compteur = 0;
 const id = (prefixe) => `${prefixe}${++compteur}`;
 const borner = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -87,7 +90,7 @@ const MEUBLES = {
 
 /** Un appareil neuf, déjà utilisable tel quel. */
 export function modeleNeuf(type, allure, temperature) {
-  const m = { type, allure, temperature, nom: "", piece: "", tags: [], gabarit_boite: "GB01", dimensions: [null, null, null],
+  const m = { type, allure, temperature, nom: "", piece: "", tags: [], gabarit_boite: "GB01", dimensions: [null, null, null], voulu: [null, null, null],
     colonnes: 4, rangees: 3, rackChoisi: { ...RACK }, niveaux: [], origine: null, edition: null };
   const f = famille(m), repeter = (n, creer) => Array.from({ length: n }, creer);
   if (f === "facade") { m.colonnes = 2; m.niveaux = repeter(5, () => rangeeTiroirs(m, 2, 3)); }
@@ -113,7 +116,9 @@ export function depuisAppareil(a, gabarits, copie = false) {
   const m = { type: o.type, allure: o.allure || "", temperature: o.temperature, nom: a.nom, piece: o.piece || "", tags: o.tags || [],
     gabarit_boite: o.gabarit_boite, dimensions: o.dimensions || [null, null, null], colonnes: 0, rangees: 0,
     rackChoisi: { ...RACK }, niveaux: [], origine: o, edition: copie ? null : a.id };
+  m.voulu = [m.dimensions[0], null, m.dimensions[2]];
   const garde = (x) => (copie ? {} : x);
+  const nomme = (i, position) => { const nom = !copie && nomDonne(a.racks?.find((r) => r.etage === i + 1 && r.position === position)?.nom); return nom ? { nom } : {}; };
   if (o.type === "tiroirs") {
     m.niveaux = [...(a.rangees_tiroirs || o.rangees || [])].reverse().map((r) => ({ id: id("n"), genre: "tiroirs", hauteur: null, mesure: true,
       tiroirs: r.map((t) => ({ id: id("t"), colonnes: t.largeur, couches: t.couches, boites: t.places, hauteur: t.hauteur || t.couches,
@@ -124,7 +129,7 @@ export function depuisAppareil(a, gabarits, copie = false) {
     for (const t of tous) if (fond(t) < m.rangees) t.rangees = fond(t);
   } else {
     m.niveaux = (o.etages || []).map((e, i) => {
-      const commun = { id: id("n"), hauteur: e.hauteur_utile || null, ...(e.nom ? { nom: e.nom } : {}), ...garde({ depuis: i + 1 }) };
+      const commun = { id: id("n"), hauteur: e.hauteur_utile || null, ...(e.nom && !copie ? { nom: e.nom } : {}), ...garde({ depuis: i + 1 }) };
       if (e.disposition === "vide") return { ...commun, genre: "cloison" };
       if (e.disposition === "ouverte") {
         const colonnes = e.colonnes_plateau || e.places, rangees = e.rangees_plateau || 1;
@@ -136,13 +141,13 @@ export function depuisAppareil(a, gabarits, copie = false) {
         return { ...commun, genre: "tiroirs", mesure: Boolean(e.colonnes_plateau), tiroirs: poses.map((p) => {
           const boites = fiche(p.gabarit).places, colonnes = e.colonnes_plateau || (Math.ceil(boites / (boites >= 4 ? 2 : 1)) > 8 ? 3 : Math.ceil(boites / (boites >= 4 ? 2 : 1)) > 4 ? 2 : 1);
           return { id: id("t"), boites, colonnes, couches: e.colonnes_plateau ? Math.max(1, Math.ceil(boites / (colonnes * (e.rangees_plateau || 1)))) : boites >= 4 ? 2 : 1,
-            gabarit: p.gabarit, ...garde({ depuis: [i + 1, p.position] }) };
+            gabarit: p.gabarit, ...nomme(i, p.position), ...garde({ depuis: [i + 1, p.position] }) };
         }) };
       }
       return { ...commun, genre: "racks", places: e.racks, gabarit: e.gabarit, racks: poses.map((p) => {
         const g = fiche(p.gabarit);
         return { id: id("r"), position: p.position, modele: g.genre || "tiroirs", tiroirs: g.tiroirs || 1, boites: g.places || 1, gabarit: p.gabarit,
-          ...garde({ depuis: [i + 1, p.position] }) };
+          ...(o.type === "azote" ? {} : nomme(i, p.position)), ...garde({ depuis: [i + 1, p.position] }) };
       }) };
     });
     const tablettes = m.niveaux.filter((n) => n.genre === "tablette"), bacs = m.niveaux.filter((n) => n.genre === "tiroirs");
@@ -172,7 +177,7 @@ export function versDescription(m) {
     d.etages = [];
     d.rangees_tiroirs = [...m.niveaux].reverse().map((n) => n.tiroirs.map((t) => ({ ...(t.numero ? { numero: t.numero } : {}),
       places: t.boites, largeur: t.colonnes, couches: t.couches, hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), nom: t.nom || "" })));
-  } else d.etages = m.niveaux.map((n) => ({ ...etageDecrit(m, n), ...(m.edition ? { depuis: n.depuis || 0 } : {}) }));
+  } else d.etages = m.niveaux.map((n) => ({ ...etageDecrit(m, n), nom: n.nom || "", ...(m.edition ? { depuis: n.depuis || 0 } : {}) }));
   return d;
 }
 
@@ -183,12 +188,12 @@ function etageDecrit(m, n) {
     : { disposition: "ouverte", places: n.colonnes * n.rangees, colonnes_plateau: n.colonnes, rangees_plateau: n.rangees, taille_carreau_cm: n.taille, ...hauteur };
   if (n.genre === "tiroirs") return { disposition: "racks", racks: n.tiroirs.length, gabarit: n.tiroirs[0].gabarit || "GR04", tiroirs: 1, places_tiroir: n.tiroirs[0].boites,
     ...(n.mesure ? { colonnes_plateau: n.tiroirs[0].colonnes, rangees_plateau: n.tiroirs[0].rangees || m.rangees } : {}), ...hauteur,
-    poses: n.tiroirs.map((t, i) => ({ position: i + 1, tiroirs: 1, places_tiroir: t.boites, genre: "tiroirs",
+    poses: n.tiroirs.map((t, i) => ({ position: i + 1, tiroirs: 1, places_tiroir: t.boites, genre: "tiroirs", nom: t.nom || "",
       ...(t.gabarit ? { gabarit: t.gabarit } : {}), ...(t.depuis ? { depuis: t.depuis } : {}) })) };
   const premier = n.racks[0] || { modele: m.rackChoisi.modele, tiroirs: m.rackChoisi.tiroirs, boites: m.rackChoisi.boites, gabarit: n.gabarit };
   return { disposition: "racks", racks: n.places, genre: premier.modele, tiroirs: premier.tiroirs, places_tiroir: premier.boites, ...(premier.gabarit ? { gabarit: premier.gabarit } : {}),
     poses: n.racks.map((r) => ({ position: r.position, genre: r.modele, tiroirs: r.tiroirs, places_tiroir: r.boites,
-      ...(r.gabarit ? { gabarit: r.gabarit } : {}), ...(r.depuis ? { depuis: r.depuis } : {}) })) };
+      ...(m.type === "azote" ? {} : { nom: r.nom || "" }), ...(r.gabarit ? { gabarit: r.gabarit } : {}), ...(r.depuis ? { depuis: r.depuis } : {}) })) };
 }
 
 // --- Contenu d'un appareil existant ---------------------------------------------------------------------
@@ -332,13 +337,14 @@ export function planLocal(m, contenu = null) {
     }
     const pieces = n.tiroirs ? n.tiroirs.map((t, j) => ({ position: j + 1, tiroirs: 1, boites: t.boites, depuis: t.depuis })) : n.racks;
     const parPosition = new Map(pieces.map((p) => [p.position, p])), hauts = Math.max(1, ...pieces.map((p) => p.tiroirs));
-    for (const r of n.racks || []) a.racks.push({ etage: numero, position: r.position, genre: r.modele, nom: "", tags: [] });
+    for (const r of n.racks || []) a.racks.push({ etage: numero, position: r.position, genre: r.modele, nom: r.nom || "", tags: [] });
+    (n.tiroirs || []).forEach((t, j) => a.racks.push({ etage: numero, position: j + 1, genre: "tiroirs", nom: t.nom || "", tags: [] }));
     const lignes = Array.from({ length: hauts }, (_, t) => ({ libelle: `T${t + 1}`, groupes: Array.from({ length: Math.max(1, positions) }, (_, g) => {
       const p = parPosition.get(g + 1);
       if (!p || t >= p.tiroirs) return Array(p ? p.boites : f === "racks" || f === "coffre" ? m.rackChoisi.boites : 1).fill(null);
       return Array.from({ length: p.boites }, (_, q) => ({ adresse: `${nom}-${numero}-${g + 1}-${t + 1}-${q + 1}`, boite: p.depuis ? boiteDe(contenu, ...p.depuis, t + 1, q + 1) : null }));
     }) }));
-    return { titre, entetes: Array.from({ length: positions }, (_, g) => (parPosition.has(g + 1) ? f === "azote" ? `${mot("Portoir")} ${g + 1}` : `Rack ${g + 1}` : "")), lignes };
+    return { titre, entetes: Array.from({ length: positions }, (_, g) => (parPosition.has(g + 1) ? f === "azote" ? `${mot("Portoir")} ${g + 1}` : parPosition.get(g + 1).nom || `Rack ${g + 1}` : "")), lignes };
   });
   // Un étage n'a pas plus de positions que ses places : au-delà, ce n'est pas une place libre.
   m.niveaux.forEach((n, i) => { if (n.genre === "racks") for (const l of a.blocs[i].lignes) l.groupes.length = Math.max(1, n.places); });
@@ -347,7 +353,16 @@ export function planLocal(m, contenu = null) {
 
 // --- Gestes : chacun modifie le modèle reçu (une copie) et rend l'identifiant concerné, ou null --------------
 
-const ajuste = (m) => { m.dimensions = [null, null, null]; };   // l'appareil reprend la taille de son contenu
+/** L'appareil reprend la taille de son contenu, sauf les cotes saisies en centimètres. */
+const ajuste = (m) => { m.dimensions = [...(m.voulu || [null, null, null])]; };
+/** Nom libre d'un étage, d'un canister, d'un rack ou d'un tiroir ; son numéro reste l'adresse. */
+export function nommerPiece(m, piece, nom) {
+  const n = niveauDe(m, piece) || m.niveaux.find((x) => x.tiroirs?.some((t) => t.id === piece));
+  const cible = [n, ...(n?.racks || []), ...(n?.tiroirs || [])].find((x) => x?.id === piece);
+  if (!cible || (cible.nom || "") === nom) return null;
+  if (nom) cible.nom = nom; else delete cible.nom;
+  return n.id;
+}
 
 /** Où une pièce cliquée dans la réserve va se ranger d'elle-même. */
 export function placeNaturelle(m, genre) {
@@ -444,7 +459,7 @@ export function dupliquer(m, piece) {
   const c = n.genre === "tablette" ? tablette(m, comme(m, n)) : structuredClone(n);
   c.id = id("n"); delete c.depuis; delete c.nom;
   for (const t of c.tiroirs || []) { t.id = id("t"); delete t.depuis; delete t.numero; delete t.avant; delete t.nom; }
-  for (const r of c.racks || []) { r.id = id("r"); delete r.depuis; }
+  for (const r of c.racks || []) { r.id = id("r"); delete r.depuis; delete r.nom; }
   return inserer(m, c, m.niveaux.indexOf(n) + 1);
 }
 
@@ -575,6 +590,7 @@ export function etirer(m, axe, voulu) {
   if (!c) return null;
   const n = borner(voulu, c.min, Math.max(c.max, c.n));
   if (n === c.n) return null;
+  if (m.voulu && axe !== "hauteur") m.voulu[axe === "largeur" ? 0 : 2] = null;
   if (axe === "hauteur" && c.unite[0] === "niveau") return pourTousLesRacks(m, "tiroirs", c.n, n);
   if (axe === "hauteur") return etagerEnHauteur(m, n - c.n);
   if (f === "azote") return etagerEnHauteur(m, n - c.n);

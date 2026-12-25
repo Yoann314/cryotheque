@@ -7,11 +7,12 @@ import uuid
 from copy import deepcopy
 from datetime import date, datetime
 from dataclasses import asdict, replace
+from functools import cached_property
 
 from . import accueil_differe, excel, fichiers, fournisseurs, metier, pdf, stockage, structure
 from .erreurs import Erreur
-from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, retenir_disposition, texte
-from .lecture_rapide import lire_lot as lire
+from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, normaliser, retenir_disposition, texte
+from .lecture_rapide import lire_lot as lire, lire_rapproche
 from .rapprochement import rapprocher
 
 
@@ -56,6 +57,12 @@ def _normaliser_tags(inv, objets):
 def consulter(dossier, resolutions=None):
     """Lecture seule : état courant, saisies Excel comprises. Ne modifie rien."""
     stockage.exiger_aucune_transaction(dossier)
+    return _lire_et_rapprocher(dossier, resolutions)
+
+
+def _lire_et_rapprocher(dossier, resolutions):
+    if not resolutions:
+        return lire_rapproche(dossier)
     lot = lire(dossier)
     return lot, rapprocher(lot, resolutions)
 
@@ -239,7 +246,9 @@ class Contexte:
                             (contenant.parent != appareil.id and contenant.parent not in contenants_ids)):
                         raise Erreur("FICHIERS_INVALIDES", f"Les contenants de « {ident} » sont incohérents.")
                 self.inv.archives[:] = [i for i in self.inv.archives if i != appareil.id]
-                self.inv.appareils.append(appareil)
+                # Il reprend sa place, qui est restée la sienne dans le classeur.
+                suivants = [i for i, a in enumerate(self.inv.appareils) if _rang_appareil(a) > _rang_appareil(appareil)]
+                self.inv.appareils.insert(suivants[0] if suivants else len(self.inv.appareils), appareil)
                 self.inv.etages.extend(etages)
                 self.inv.racks.extend(racks)
                 self.inv.tiroirs.extend(tiroirs)
@@ -622,10 +631,10 @@ class Imprevisible(Exception):
     """L'aperçu de ce geste doit attendre la fin des écritures en route. Jamais montré à personne."""
 
 
-def prevoir(dossier, lot, precedentes, operation, auteur, photographier=None):
-    """Aperçu d'une opération sur l'inventaire tel qu'il sera une fois les précédentes écrites. Ne lit ni n'écrit rien."""
+def prevoir(dossier, lu, precedentes, operation, auteur, photographier=None):
+    """lu : (lot, rapprochement). Aperçu d'une opération sur l'inventaire tel qu'il sera une fois les précédentes écrites. Ne lit ni n'écrit rien."""
     return _derouler(dossier, operation, None, auteur, None, None, "interface", photographier=photographier,
-                     lot=lot, precedentes=precedentes)
+                     lu=lu, precedentes=precedentes)
 
 
 def _lignes_retirees(ctx, auteur, operation):
@@ -636,6 +645,16 @@ def _lignes_retirees(ctx, auteur, operation):
             + [dict(commun, objet=x["objet"], type_objet=x["type_objet"], nom=x["nom"], origine=x["origine"],
                     donnees=json.dumps(x["donnees"], ensure_ascii=False, default=str))
                for x in ctx.ajouts_corbeille])
+
+
+def _rang_appareil(a):
+    numero = "".join(x for x in a.id if x.isdigit())
+    return not a.ordre, a.ordre or 0, int(numero or 0)
+
+
+def _champs_de(inv):
+    """{(type tel qu'il est écrit, clé de la variable)} : ce qui en disparaît perd sa ligne dans Configuration.xlsx."""
+    return {(normaliser(ty.get("nom_lu", ty["nom"])), c["cle"]) for ty in inv.types for c in ty["champs"]}
 
 
 def _corbeille_prevue(ctx, auteur):
@@ -653,8 +672,8 @@ def reference_de(inv, revision, photo=None):
 
 
 def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False,
-              photographier=None, lot=None, precedentes=()):
-    lot = lot or lire(dossier)
+              photographier=None, lu=None, precedentes=()):
+    lot, r = lu or _lire_et_rapprocher(dossier, resolutions)
     if verrou:
         if origine != "migration":
             from .numerotation import convention_lot
@@ -662,7 +681,6 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
                 raise Erreur("FICHIERS_INVALIDES", "La numérotation des niveaux doit être mise à niveau avant toute écriture.")
         # Seuls les classeurs que l'écriture va toucher doivent être fermés : publier() le vérifie. Ici, ceux de toujours.
         stockage.exiger_excel_ferme({role: c for role, c in lot.chemins.items() if not fichiers.est_appareil(role)})
-    r = rapprocher(lot, resolutions)
     if r.conflits:
         raise Erreur("CONFLIT", f"{len(r.conflits)} point(s) à trancher avant de pouvoir écrire. "
                      "Rien n'a été modifié.", r.conflits)
@@ -679,8 +697,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     if lot.ancien:
         ctx.ajouts_a_verifier += excel.ajouts_anciens(lot)
     inv = ctx.inv
-    photo_avant_excel = metier.photo(r.avant)
-    depuis_excel = metier.differences(photo_avant_excel, metier.photo(inv))
+    avant_op = r.prendre_photo()
+    depuis_excel = metier.differences(metier.photo(r.avant), avant_op) if r.retraits else list(r.changements)
     if lot.reference and isinstance(lot.reference.get("configuration"), dict):
         depuis_excel.extend(metier.differences_configuration(
             lot.reference["configuration"], metier.photo_config(inv)))
@@ -692,7 +710,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
                                                ctx.remplacer_a_verifier, ctx.remplacer_parametres))):
             raise Imprevisible()
         depuis_excel = []       # l'écriture en route les emporte
-    avant_op = metier.photo(inv)
+        avant_op = metier.photo(inv)
+    champs_avant = _champs_de(inv)
     resultat = operation(ctx) if operation else None
     from . import objets_poses, piles
     piles.tout_tasser(inv)      # rien ne flotte : ce qui était dessus descend
@@ -702,6 +721,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             objets_poses.verifier(inv, objet, cat)
     apres_op = metier.photo(inv)
     par_commande = metier.differences(avant_op, apres_op)
+
+    champs_partis = champs_avant - _champs_de(inv)
 
     du_catalogue = getattr(lot.inv, "gabarits_du_catalogue", set())
     effets = ([dict(e, origine="catalogue" if e["objet"] in du_catalogue else "Excel") for e in depuis_excel]
@@ -757,6 +778,7 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         if photographier and effets and not (ctx.mouvements or ctx.ajouts_mouvements
                                              or ctx.remplacer_mouvements not in (None, lot.mouvements)):
             # Les saisies faites dans Excel sont enregistrées par la même écriture : plus aucune en attente.
+            r.photo = apres_op
             reponse["etat"] = dict(photographier(replace(lot, corbeille=_corbeille_prevue(ctx, auteur)), r),
                                    changements=[])
         return reponse
@@ -780,10 +802,17 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
     modifiees = {e["objet"] for e in effets}
     retraits_lignes = _lignes_retirees(ctx, auteur, op)
 
-    # Objets de configuration retirés par l'opération (rack vide, tag fusionné…) : leur ligne part.
-    retires = {i for section in ("structure", "tags", "gabarits", "glossaire")
-               for i in avant_op["config"][section] if i not in apres_op["config"][section]}
+    # Objets de configuration retirés par l'opération (rack vide, tag fusionné, création annulée…) : leur ligne part.
+    # Un appareil archivé garde la sienne, marquée « archivé ».
+    retires = {i for section in ("structure", "tags", "gabarits", "glossaire", "appareils")
+               for i in avant_op["config"][section] if i not in apres_op["config"][section]} - set(inv.archives)
     retires.update(ctx.retires_config)
+    # Un type n'a pas d'identifiant : ses lignes se reconnaissent à son nom. Renommé, il garde les siennes.
+    gardes = {normaliser(ty.get("nom_lu", ty["nom"])) for ty in inv.types}
+    retires.update(f"type:{n}" for n in map(normaliser, avant_op["config"]["types"]) if n not in gardes)
+    retires.update(f"champ:{ty}:{cle}" for ty, cle in champs_partis if ty in gardes)
+    gardees = {normaliser(c.get("nom_lu") or c["nom"]) for c in inv.categories}
+    retires.update(f"categorie:{n}" for n in map(normaliser, avant_op["config"]["categories"]) if n not in gardees)
     base = ctx.source_lot or lot
     racine = lot.racine or lot.dossier
     classeurs, registre, cases, grilles = excel.construire_appareils(lot, base, inv, modifiees, revision, auteur)
@@ -816,7 +845,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         remplacer_corbeille=ctx.remplacer_corbeille, remplacer_mouvements=ctx.remplacer_mouvements,
         ajouts_a_verifier=ctx.ajouts_a_verifier, remplacer_a_verifier=ctx.remplacer_a_verifier,
         remplacer_tubes=ctx.remplacer_tubes and ctx.source_lot is None, supprimer_tubes=ctx.supprimer_tubes,
-        migration=origine == "migration", registre=registre))
+        emprunts_retires=set(avant_op["emprunts"]) - set(apres_op["emprunts"]),
+        entretiens_retires=set(avant_op.get("entretiens") or ()) - set(apres_op["entretiens"]), migration=origine == "migration", registre=registre))
     _, avertissements_rotation = stockage.publier(lot, nouveaux, retraits, reference_de(inv, revision, apres_op),
                                                   journal, op, verrou)
     # Où sont les classeurs, on le sait : inutile de fouiller les dossiers du serveur à la prochaine lecture.
@@ -872,18 +902,25 @@ class InstantaneSession:
     """État métier et lignes de travail nécessaires pour annuler une écriture."""
 
     def __init__(self, inv, corbeille, mouvements, a_verifier=(), lot=None, conserver_classeurs=False):
-        self.inv = deepcopy(inv)
-        self.corbeille = deepcopy(corbeille)
-        self.mouvements = deepcopy(mouvements)
-        self.a_verifier = deepcopy(a_verifier)
-        self.source_lot = deepcopy(lot) if conserver_classeurs and lot is not None else None
-        empreintes_lot = ({cle: hashlib.sha256(valeur).hexdigest() for cle, valeur in lot.octets.items()}
-                          if conserver_classeurs and lot is not None else {})
-        self.empreinte = self.calculer_empreinte(inv, corbeille, mouvements, a_verifier, empreintes_lot)
+        # L'état vient de la lecture partagée, que personne ne modifie : inutile d'en faire une copie de plus.
+        self.inv, self.corbeille, self.mouvements, self.a_verifier = inv, corbeille, mouvements, a_verifier
+        self.source_lot = lot if conserver_classeurs else None
+
+    @cached_property
+    def empreinte(self):
+        """Calculée seulement si on en a besoin : elle parcourt tout l'inventaire."""
+        return self.calculer_empreinte(self.inv, self.corbeille, self.mouvements, self.a_verifier,
+                                       {cle: hashlib.sha256(o).hexdigest() for cle, o in self.source_lot.octets.items()}
+                                       if self.source_lot is not None else {})
+
+    def identique(self, autre):
+        return self.inv is autre.inv and self.source_lot is autre.source_lot or self.empreinte == autre.empreinte
 
     @staticmethod
     def calculer_empreinte(inv, corbeille, mouvements, a_verifier, empreintes_lot=None):
-        brut = json.dumps([inv.id, metier.photo(inv), corbeille, mouvements, a_verifier, empreintes_lot or {}],
+        photo = metier.photo(inv)
+        photo["tags"] = sorted(photo["tags"])       # un tag rendu par une annulation revient en bas de l'onglet
+        brut = json.dumps([inv.id, photo, corbeille, mouvements, a_verifier, empreintes_lot or {}],
                           ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
         return hashlib.sha256(brut).hexdigest()
 
@@ -907,7 +944,7 @@ class SessionAnnulation:
             self.operations_client.pop(next(iter(self.operations_client)))
 
     def enregistrer(self, avant, apres, description):
-        if self.courant and self.courant.empreinte == avant.empreinte:
+        if self.courant and self.courant.identique(avant):
             avant = self.courant
         self.annulations.append(dict(avant=avant, apres=apres, description=description))
         self.retablissements.clear()

@@ -38,7 +38,8 @@ const impression = app.slice(app.indexOf("function placesParTiroir(a)"), app.ind
 const dialogue = new Element("dialog");
 const temperaturesRecues = [];
 const imprimerPlan = vm.runInNewContext(impression + "\nimprimerPlanPorte", {
-  h, texteBrut: (s) => s, $: () => dialogue, imprimer: () => {},
+  h, texteBrut: (s) => s, traduire: (s) => s, objetsParAdresse: () => new Map(), plateauDe: () => null, titreBloc: (bloc) => bloc.titre[0], terme: (s) => s,
+  document: { createElement: () => ({ getContext: () => ({ measureText: (mot) => ({ width: mot.length * 55 }) }) }) }, $: () => dialogue, imprimer: () => {},
   afficherTemperature: (temperature) => { temperaturesRecues.push(temperature); return "−4 °F"; },
   etat: { boites: { B1: { contenu: "Échantillon alpha" }, B2: { contenu: "Échantillon bêta" } } },
   Math, Array,
@@ -61,7 +62,7 @@ assert.deepEqual(temperaturesRecues, ["−20 °C"]);
 assert.match(feuille.text(), /Niveau 3/);
 const blocs = [1, 2].map((n) => ({ titre: ["Étage " + n], entetes: [],
   lignes: [1, 2].map((t) => ({ libelle: "T" + t, groupes: [[]] })) }));
-imprimerPlan({ ...appareil, genre: "vertical", blocs });
+imprimerPlan({ ...appareil, genre: "vertical", blocs, etages: [] });
 const porte = dialogue.all().find((e) => e.attrs.class === "plan-porte").text();
 assert.ok(porte.indexOf("Étage 2") < porte.indexOf("Étage 1"));
 assert.ok(porte.indexOf("T2") < porte.indexOf("T1"));
@@ -82,7 +83,7 @@ assert.equal(nomUtilisateur.text(), "🗑 Nom personnel");
 assert.equal(nomUtilisateur.all().filter((e) => e.tag === "svg").length, 0);
 const vue3d = fs.readFileSync("interface/vue3d.js", "utf8");
 (async () => {
-const { decrireAppareil } = await import("../interface/3d/objets/plan-appareil.js");
+const { decrireAppareil } = await import(require("node:url").pathToFileURL("interface/3d/objets/plan-appareil.js"));
 const paillettes = { id: "AZ", nom: "Azote", genre: "azote", type: "Cuve d’azote", temperature: "-196 °C",
   description: {}, racks: [{ id: "R1", etage: 1, position: 1 }, { id: "R2", etage: 1, position: 2 }],
   blocs: [{ titre: ["Canister 1"], entetes: ["Portoir 1", "Portoir 2"], lignes: [
@@ -108,18 +109,18 @@ const deuxCanisters = decrireAppareil({ ...paillettes, blocs: [paillettes.blocs[
 const [premier, second] = deuxCanisters.etages;
 assert.ok(Math.hypot(premier.centreX - second.centreX, premier.centreZ - second.centreZ)
   > premier.rayonCanister + second.rayonCanister, "Les canisters ne se chevauchent pas");
-const geometrie = vue3d.slice(vue3d.indexOf("function sortieTiroir(r)"), vue3d.indexOf("function niveau()"));
-const { sortieTiroir, ecartCouches } = vm.runInNewContext(geometrie + "\n({ sortieTiroir, ecartCouches })",
+const geometrie = vue3d.slice(vue3d.indexOf("function sortieTiroir(r, d)"), vue3d.indexOf("function niveau()"));
+const { sortieTiroir, retraitTiroir, ecartCouches } = vm.runInNewContext(geometrie + "\n({ sortieTiroir, retraitTiroir, ecartCouches })",
   { PAS_PLACE: 1, ECLAT_COUCHE: 0.42, Math });
-for (const profondeur of [1, 4, 10]) {
-  const tiroir = { fixe: true, profondeur };
+for (const profondeur of [1, 4, 10]) for (const recul of [0, -30]) {
+  const tiroir = { fixe: true, profondeur, zBase: recul, tiroirs: [{ couches: 4 }] }, d = { k: 10, porteP: 5 };
   for (let i = 0; i <= 100; i++) {
     const ouverture = i / 100;
-    if (ecartCouches(ouverture, tiroir, 4) > 0)
-      assert.ok(sortieTiroir(tiroir) * ouverture >= profondeur - 1e-9,
+    if (ecartCouches(ouverture, tiroir, 4, d) > 0)
+      assert.ok(sortieTiroir(tiroir, d) * ouverture >= retraitTiroir(tiroir, d) + profondeur - 1e-9,
         "Les niveaux ne doivent pas se relever à l'intérieur du frigo");
   }
-  assert.ok(ecartCouches(1, tiroir, 4) > 0);
+  assert.ok(ecartCouches(1, tiroir, 4, d) > 0);
 }
 process.stdout.write("Façade et plan imprimable : contrôles réussis.\n");
 })().catch(err => { console.error(err); process.exitCode = 1; });

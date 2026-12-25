@@ -14,8 +14,8 @@ from openpyxl.styles import Alignment, Border, PatternFill, Protection, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.pagebreak import Break
 
-from . import catalogue, textes
-from .ecriture import (BORD, ENCRE, FIN, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GRIS, POLICE, ROUGE, STATUTS_DANS_LA_BOITE,
+from . import catalogue, ecrivain, textes
+from .ecriture import (BLEU, BORD, ENCRE, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GRIS, POLICE, ROUGE, STATUTS_DANS_LA_BOITE,
                        details_tube, encre_sur, habiller, lier, niveau_grille, normaliser_simple, place_en_clair, police,
                        remplir, tags_texte, tous_onglets_tubes)
 from .modele import CHAMP_MICROTUBES, etiquette, lettre_ligne, microtubes
@@ -54,7 +54,7 @@ def _taille(nom, petite):
 
 def texte_case(t, langue, contenu=0):
     """Texte complet d'une case : le nom, puis les détails tenus par le logiciel."""
-    lignes = [t.nom, details_tube(t)]
+    lignes = [t.nom, details_tube(t, langue)]
     if _contamine(t):
         lignes.append("⚠ contaminé" if langue == "fr" else "⚠ contaminated")
     if contenu:
@@ -243,6 +243,7 @@ class _Feuilles:
         ws.row_dimensions[r].height = 20
         r += 1
         for li in range(1, g["lignes"] + 1):
+            ecrivain.ceder()
             c = ws.cell(row=r, column=1, value=(lettre_ligne(li, sauter_i) if notation != "numerique"
                                                 else (li - 1) * g["colonnes"] + 1))
             habiller(c, self.modeles, "numero", font=police(bold=True, size=12), alignment=CENTRE, fill=remplir(FOND_RACK))
@@ -325,21 +326,23 @@ class _Feuilles:
         ws.row_dimensions[LIGNE_ENTETE_LISTE].height = 32
         r = LIGNE_ENTETE_LISTE + 1
         rangs = {cle: j for j, (cle, _) in enumerate(COLONNES_LISTE, 1)}
+        rangees = ecrivain.Rangees(ws)
 
         def ligne(t, valeurs, ouvertes, cible, italique=False):
-            fond = self.teinte(t.bouchon)
+            fond, cellules, connus = self.teinte(t.bouchon), [], rangees.styles
             for j in range(1, derniere + 1):
                 v, ouverte = valeurs.get(j), j in ouvertes
-                c = ws.cell(row=r, column=j)
-                ecrire_cellule(c, v if v not in ("", None) else None)
-                if j == 1:
-                    habiller(c, self.modeles, ("pastille", fond), fill=remplir(fond), border=BORD)
-                    continue
-                habiller(c, self.modeles, ("liste", ouverte, j == 2, italique, j == rangs["congele"]), border=BORD, alignment=GAUCHE,
-                         font=police(size=11, bold=j == 2 and not italique, color=ENCRE if ouverte or j == 2 else "4B5563"),
-                         fill=remplir("FFFFFF" if ouverte else "F6F8FA"), protection=Protection(locked=not ouverte),
-                         **({"number_format": FORMAT_DATE} if j == rangs["congele"] else {}))
-            lier(ws.cell(row=r, column=rangs["position"]), *cible, bold=True, size=11)
+                cle = fond if j == 1 else (ouverte, j == 2, italique, j == rangs["congele"], j == rangs["position"])
+                numero = connus.get(cle)
+                if numero is None:
+                    numero = rangees.style(cle, fill=remplir(fond), border=BORD) if j == 1 else rangees.style(
+                        cle, border=BORD, alignment=GAUCHE,
+                        font=(police(underline="single", size=11, bold=True, color=BLEU) if j == rangs["position"] else
+                              police(size=11, bold=j == 2 and not italique, color=ENCRE if ouverte or j == 2 else "4B5563")),
+                        fill=remplir("FFFFFF" if ouverte else "F6F8FA"), protection=Protection(locked=not ouverte),
+                        **({"number_format": FORMAT_DATE} if j == rangs["congele"] else {}))
+                cellules.append((j, v if v not in ("", None) else ecrivain.VIDE, numero, (None, *cible) if j == rangs["position"] else None))
+            rangees.ajouter(r, cellules)
 
         for b in boites:
             ou = place_en_clair(self.app, b, L, self.reperes_places(self.app.id, b.cle))

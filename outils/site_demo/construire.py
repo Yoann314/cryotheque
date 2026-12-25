@@ -50,7 +50,8 @@ def page(inventaire_id, tournee=False):
         return (texte.replace('<meta charset="utf-8">', f"""<meta charset="utf-8">
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="{SECURITE}">""", 1).replace("  <title>", scripts + "  <title>", 1))
-    return texte.replace("<head>", '<head>\n  <meta name="robots" content="noindex">\n  <script src="demo.js"></script>', 1)
+    return (texte.replace("<head>", '<head>\n  <meta name="robots" content="noindex">', 1)
+            .replace("  <title>", '  <script src="demo.js"></script>\n  <title>', 1))
 
 
 def tournee(site):

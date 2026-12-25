@@ -77,7 +77,7 @@ class ParcoursLivre(unittest.TestCase):
             archive, restauration = racine / "complet.zip", racine / "restaure"
             commande("-d", dossier, "sauvegarder-complet", "--vers", archive)
             commande("restaurer-copie", "--fichier", archive, "--vers", restauration)
-            original, copie = lecture.lire(dossier).inv, lecture.lire(restauration).inv
+            original, copie = (lecture.lire(lecture.dossier_inventaire(d)).inv for d in (dossier, restauration))
             self.assertEqual(original.id, copie.id)
             self.assertEqual({b.id for b in original.boites}, {b.id for b in copie.boites})
             self.assertEqual({t.id for t in original.tubes}, {t.id for t in copie.tubes})

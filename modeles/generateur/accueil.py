@@ -5,18 +5,17 @@ de ses voisins. Puis trois listes à filtrer : appareils, boîtes, tubes. Tout s
 de l'appareil au bon endroit ; on n'écrit que là-bas.
 """
 
-import io
 import json
 import re
 import unicodedata
 from datetime import date
+from functools import lru_cache
 
-from openpyxl import Workbook
 from openpyxl.formatting.rule import DataBarRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, Protection, Side
 from openpyxl.utils import get_column_letter, quote_sheetname
 
-from . import textes
+from . import ecrivain, textes
 from .ecriture import (BLEU, BORD, ENCRE, FIN, FOND_BOITE_SANS_TAG, FOND_ENTETE, FOND_RACK, FORMAT_DATE, GRIS, HACHURE,
                        STATUTS_DANS_LA_BOITE, compter_tubes, encre_sur, feuille_technique, lier, lignes_fondues, mise_en_page,
                        nom_de_tiroir, place_en_clair, police, proteger_classeur, proteger_feuille, remplir)
@@ -77,6 +76,7 @@ def _cle_ligne(c):
                                     for k in ("etage", "rack", "tiroir", "place"))
 
 
+@lru_cache(maxsize=100000)
 def _sans_accent(texte):
     return "".join(c for c in unicodedata.normalize("NFKD", texte) if not unicodedata.combining(c)).lower()
 
@@ -88,7 +88,7 @@ class _Page:
         from programme import objets_poses
         self.inv, self.L = inv, inv.langue
         self.supports_de = Reperes(inv)
-        self.wb = Workbook()
+        self.wb = ecrivain.classeur_neuf()
         self.wb.remove(self.wb.active)
         self.chemins = {r.partition(":")[2]: f["chemin"] for r, f in registre.items() if r.startswith("appareil:")}
         self.apps = {a.id: a for a in inv.appareils}
@@ -166,16 +166,6 @@ class _Page:
             ws.column_dimensions[get_column_letter(j)].width = large
         ws.row_dimensions[r].height = 24
 
-    def valeurs(self, ws, r, valeurs):
-        for j, v in enumerate(valeurs, 1):
-            if v in (None, ""):
-                continue
-            c = ws.cell(r, j)
-            ecrire_cellule(c, v)
-            c.font = self.police10
-            if isinstance(v, date):
-                c.number_format = FORMAT_DATE
-
     # --- Chercher
 
     def chercher(self):
@@ -208,7 +198,7 @@ class _Page:
         rangs = []
         for liste, nature in zip(listes, ("boite", "tube")):
             nom = quote_sheetname(liste.title)
-            fin = max(liste.max_row, 5)
+            fin = max(liste.max_row, 5, *liste._rangees_pretes)
             plage = lambda lettre, nom=nom, fin=fin: f"{nom}!${lettre}$5:${lettre}${fin}"
             rangs.append(dict(plage=plage, **self.reperes[nature]))
         # K6 et K7 : la ligne dont le nom est exactement ce qu'on cherche, sinon commence ainsi, sinon contient ces mots de suite.
@@ -390,21 +380,32 @@ class _Page:
         lier(ws.cell(3, 1, self.t("lien_chercher")), self.nom("chercher"), "A4", size=11)
         self.entetes(ws, 4, colonnes)
         self.colonnes = len(colonnes)
+        self.rangees = ecrivain.Rangees(ws)
+        ws._derniere_colonne = self.colonnes + 3
+        self.corps = self.rangees.style("corps", font=self.police10)
+        self.jour = self.rangees.style("jour", font=self.police10, number_format=FORMAT_DATE)
+        self.mots = quote_sheetname(self.nom("chercher"))
+        n = self.colonnes
+        self.lettre, self.compte = get_column_letter(n + 1), get_column_letter(n + 2)
         return ws
 
-    def _ligne(self, ws, r, valeurs, lien, texte):
-        """Une réponse possible : ses colonnes visibles, puis le texte où chercher, le compteur et l'adresse du lien."""
-        self.valeurs(ws, r, valeurs)
-        n = self.colonnes
-        ecrire_cellule(ws.cell(r, n + 1), _sans_accent(" ".join(str(x) for x in texte if x))[:2000])
-        mots = quote_sheetname(self.nom("chercher"))
-        lettre, compte = get_column_letter(n + 1), get_column_letter(n + 2)
+    def style_lien(self, taille=10, gras=False, encre=BLEU, fond=None):
+        return self.rangees.style((taille, gras, encre, fond), font=police(underline="single", size=taille, color=encre, **({"bold": True} if gras else {})),
+                                  **({"fill": remplir(fond)} if fond else {}))
+
+    def _ligne(self, ws, r, valeurs, lien, texte, liens):
+        """Une réponse possible : ses colonnes visibles, puis le texte où chercher, le compteur et l'adresse du lien.
+        liens : {colonne: (style, lien)} des colonnes cliquables."""
+        n, mots, lettre, compte = self.colonnes, self.mots, self.lettre, self.compte
+        cellules = [(j, v, *(liens.get(j) or (self.jour if isinstance(v, date) else self.corps, None))) for j, v in enumerate(valeurs, 1)]
+        cellules.append((n + 1, " ".join(_sans_accent(str(x)) for x in texte if x)[:2000], 0, None))
         trouve = "*".join(f"SEARCH({mots}!$J${k},{lettre}{r})" for k in range(2, 6))
         # La meilleure réponse, déjà placée en tête de la page Chercher, n'est pas comptée une seconde fois.
         meilleure = f"{mots}!$K${6 if self.boites_ is ws else 7}"
-        ws.cell(r, n + 2, f"={f'{compte}{r - 1}+' if r > 5 else '0+'}ISNUMBER({trouve}/(ROW()-4<>{meilleure}))")
+        cellules.append((n + 2, f"={f'{compte}{r - 1}+' if r > 5 else '0+'}ISNUMBER({trouve}/(ROW()-4<>{meilleure}))", None, None))
         fichier, feuille, cellule = lien
-        ecrire_cellule(ws.cell(r, n + 3), f"{fichier}#{quote_sheetname(feuille)}!{cellule}")
+        cellules.append((n + 3, f"{fichier}#{quote_sheetname(feuille)}!{cellule}", 0, None))
+        self.rangees.ajouter(r, cellules)
 
     def _finir(self, ws, r):
         n = self.colonnes
@@ -421,7 +422,7 @@ class _Page:
                     ("tags", 28), ("alerte", 18), ("date", 12), ("notes", 44), ("nature", 9)]
         ws = self.boites_ = self._liste("toutes_boites", colonnes)
         L, inv = self.L, self.inv
-        teintes, dedans = {}, {}
+        dedans = {}
         for tube in inv.tubes:      # chercher « sérum » ou une personne trouve aussi les boîtes qui en contiennent
             if tube.statut in STATUTS_DANS_LA_BOITE:
                 dedans.setdefault(tube.boite, set()).update((tube.type_echantillon, *tube.tags))
@@ -436,16 +437,15 @@ class _Page:
             piece, adresse, tags = self.piece_de[a.id], inv.adresse_boite(b), b.tags + inv.tags_herites_boite(b)
             cle = (a.id, " › ".join(map(str, b.chemin))) if b.chemin else (a.id, b.etage, b.rack, b.tiroir, b.place)
             lieu, chemin = self.ou.get(cle, (onglet("plan", L), "A1")), self.chemins[a.id]
+            couleur = tag.couleur if tag else FOND_BOITE_SANS_TAG
+            liens = {1: (self.style_lien(gras=True, encre=encre_sur(couleur), fond=couleur), (chemin, *lieu))}
+            if b.detaillee and b.id in self.tubes_ou:
+                liens[6] = (self.style_lien(), (chemin, *self.tubes_ou[b.id]))
             self._ligne(ws, r, [b.contenu, piece, a.nom, place_en_clair(a, b, L, self.supports_de(a.id, b.cle)), adresse,
                                 inv.remplissage(b, self.comptes[b.id]) or None, ", ".join(dict.fromkeys(tags)) or None,
                                 " · ".join(alertes) or None, b.date_entree, b.remarques or None, self.t("nature_boite")],
                         (chemin, *lieu), (b.contenu, piece, a.nom, adresse, *tags, *alertes, b.remarques, inv.format_cherchable(b),
-                                           *sorted(filter(None, dedans.get(b.id, ())))))
-            couleur = tag.couleur if tag else FOND_BOITE_SANS_TAG
-            ws.cell(r, 1).fill = teintes.get(couleur) or teintes.setdefault(couleur, remplir(couleur))
-            lier(ws.cell(r, 1), *lieu, chemin, bold=True, size=10, color=encre_sur(couleur))
-            if b.detaillee and b.id in self.tubes_ou:
-                lier(ws.cell(r, 6), *self.tubes_ou[b.id], chemin, size=10)
+                                           *sorted(filter(None, dedans.get(b.id, ())))), liens)
             r += 1
         etage = "etage"
         for o in sorted((o for o in inv.objets_poses if o.appareil in self.apps),
@@ -456,8 +456,8 @@ class _Page:
             lieu = self.etage_ou.get((a.id, o.plateau), (onglet("plan", L), "A1"))
             self._ligne(ws, r, [nom, piece, a.nom, ou, None, None, ", ".join(o.tags) or None, None, None,
                                 self.t("objet_pose").format(rang=o.rangee, col=o.colonne), self.t("nature_objet")],
-                        (self.chemins[a.id], *lieu), (nom, piece, a.nom, *o.tags))
-            lier(ws.cell(r, 1), *lieu, self.chemins[a.id], bold=True, size=10, color=ENCRE)
+                        (self.chemins[a.id], *lieu), (nom, piece, a.nom, *o.tags),
+                        {1: (self.style_lien(gras=True, encre=ENCRE), (self.chemins[a.id], *lieu))})
             r += 1
         self._finir(ws, r)
 
@@ -468,7 +468,7 @@ class _Page:
         ws = self.tubes_ = self._liste("tous_tubes", colonnes)
         L, inv = self.L, self.inv
         boites = {b.id: (b, self.apps[b.appareil]) for b in inv.boites if b.appareil in self.apps}
-        r, connus = 5, {}
+        r, connus, gras = 5, {}, self.style_lien(gras=True, encre=ENCRE)
         presents = [t for t in inv.tubes if t.boite in boites and t.statut in STATUTS_DANS_LA_BOITE]
         for t in sorted(presents, key=lambda t: (self.rang[boites[t.boite][1].id], boites[t.boite][0].chemin or tuple(
                 getattr(boites[t.boite][0], k) or 0 for k in ("etage", "rack", "tiroir", "place")), t.boite,
@@ -487,8 +487,7 @@ class _Page:
                                 t.date_congelation, note or None, self.t("nature_tube"), dans],
                         (self.chemins[a.id], *lieu),
                         (t.nom, b.contenu, adresse, piece, a.nom, t.type_echantillon, *tags, t.notes,
-                         *(str(v) for k, v in t.champs.items() if k != CHAMP_MICROTUBES)))
-            lier(ws.cell(r, 1), *lieu, self.chemins[a.id], bold=True, size=10, color=ENCRE)
+                         *(str(v) for k, v in t.champs.items() if k != CHAMP_MICROTUBES)), {1: (gras, (self.chemins[a.id], *lieu))})
             r += 1
             for i, m in enumerate(microtubes(t), 1):    # rangés dans ce Falcon : ils se cherchent comme les autres
                 vise = self.position_ou.get((t.id, m.id), lieu)
@@ -498,8 +497,8 @@ class _Page:
                                     valeur("statut_tube", "sorti", L) if m.statut == "sorti" else None, self.t("nature_tube"),
                                     self.t("dans_boite").format(boite=dedans, position=rang)],
                             (self.chemins[a.id], *vise),
-                            (m.nom, t.nom, b.contenu, adresse, piece, a.nom, *m.tags, *tags, *map(str, m.champs.values())))
-                lier(ws.cell(r, 1), *vise, self.chemins[a.id], bold=True, size=10, color=ENCRE)
+                            (m.nom, t.nom, b.contenu, adresse, piece, a.nom, *m.tags, *tags, *map(str, m.champs.values())),
+                            {1: (gras, (self.chemins[a.id], *vise))})
                 r += 1
         self._finir(ws, r)
         ws.column_dimensions["K"].hidden = ws.column_dimensions["L"].hidden = True
@@ -525,11 +524,10 @@ class _Page:
         feuille_technique(self.wb, self.inv, self.t("role_accueil"), self.inv.revision)
         proteger_feuille(self.wb.worksheets[-1])
         proteger_classeur(self.wb)
-        tampon = io.BytesIO()
-        self.wb.save(tampon)
-        return tampon.getvalue()
+        return ecrivain.enregistrer(self.wb)
 
 
 def construire(inv, registre, cases, grilles):
     """Octets de la page d'entrée, d'après les classeurs d'appareil tels qu'ils viennent d'être écrits."""
-    return _Page(inv, registre, cases, grilles).octets()
+    with inv.fige():
+        return _Page(inv, registre, cases, grilles).octets()

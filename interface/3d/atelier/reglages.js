@@ -1,6 +1,6 @@
 /* La réserve de pièces, et la bulle de réglage de la pièce choisie : des images, peu de mots. */
 import { placerVignette3d, rendreObjet } from "../vignettes.js";
-import { LIMITES, capaciteNiveau, cotes, couchesMax, enCm, famille, hautDe, niveauDe, niveauNeuf, placesLibres, rack, rackDuGenre, reglerHauteur,
+import { LIMITES, capaciteNiveau, cotes, couchesMax, enCm, famille, hautDe, niveauDe, niveauNeuf, nommerPiece, placesLibres, rack, rackDuGenre, reglerHauteur,
   reglerPlaces, reglerRack, reglerTablette, reglerTiroir, reglerTiroirs, remplir, tiroirsMax } from "./modele.js";
 import { extraire } from "./scene.js";
 
@@ -36,6 +36,11 @@ function compteur(cle, libelle, valeur, [min, max], regler, { pas = 1, texte = S
     h("span", { class: "bulle-compteur" }, bouton(-1, "−", "un de moins"), h("output", {}, texteBrut(texte(valeur))), bouton(1, "+", "un de plus")));
 }
 const action = (cle, texte, agir, classe = null, attributs = {}) => h("button", { type: "button", class: classe, "data-foyer": cle, onclick: agir, ...attributs }, texte);
+
+/** Ligne « Nom », facultative ; l'adresse des boîtes garde le numéro. */
+const champNom = (at, id, valeur, libelle = "Nom") => h("label", { class: "bulle-ligne" }, h("span", {}, libelle), h("input", { value: valeur || "", maxlength: 40,
+  placeholder: traduire("Facultatif"), "data-foyer": `nom-${id}`, onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+  onchange: (e) => at.regler((t) => nommerPiece(t, id, e.target.value.trim())) }));
 
 /** Nom d'une pièce, comme on le lit sur l'appareil. */
 export function nommer(m, id) {
@@ -73,6 +78,8 @@ export function bulle(at) {
   const f = famille(m), azote = f === "azote", r = n.racks?.find((x) => x.id === id) || (azote ? n.racks[0] : null), [titre, detail] = nommer(m, id);
   const lignes = [], boites = (v) => `${v} ${traduire(v > 1 ? "boîtes" : "boîte")}`;
   const regler = (geste) => at.regler((t) => geste(t));
+  if (n.genre !== "tiroirs") lignes.push(champNom(at, id, n.id === id ? n.nom : r?.nom));
+  else if (f !== "facade") n.tiroirs.forEach((t, i) => lignes.push(champNom(at, t.id, t.nom, n.tiroirs.length > 1 ? texteBrut(`${traduire("Nom")} ${i + 1}`) : "Nom")));
   if (n.genre === "tablette") {
     const hauteur = at.vue.montage.pieces.get(id)?.hauteur;
     if (hauteur) lignes.push(compteur("hauteur", "Hauteur libre", enCm(hauteur), [enCm(at.vue.montage.pieces.get(id).mini), 120],

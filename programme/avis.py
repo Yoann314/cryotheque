@@ -13,7 +13,7 @@ from . import __version__, mise_a_jour
 DEPOT = "Yoann314/cryotheque"
 PRIVE = f"https://api.github.com/repos/{DEPOT}/private-vulnerability-reporting"
 COURRIER = "https://api.web3forms.com/submit"
-CLE = ""               # donnée par https://web3forms.com, envoyée à l'adresse qui recevra les messages
+CLE = "42a6238e-0c4d-4e80-a550-dcd06d42ca73"               # donnée par https://web3forms.com, envoyée à l'adresse qui recevra les messages
 MEMOIRE = 10 * 60      # s : GitHub limite les questions anonymes
 _vu = dict(quand=None, prive=False)
 

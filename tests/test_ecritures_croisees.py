@@ -17,13 +17,14 @@ const setTimeout = (suite, delai) => { if (delai < 15000) suite(); };
 const nouveauIdOperationClient = () => "id", traduire = (t) => t, decrire = () => "";
 const message = (texte, erreur) => messages.push([texte, !!erreur]), charger = async () => {}, confirmer = async () => false;
 const mettreEnAttente = () => {}, enregistrerFileEnAttente = () => {};
+const CryoSaisies = { debutAction() {}, relever: () => null, remettre() {} };
 // Réponses telles que le serveur les envoie (programme/serveur.py, _api).
 const refus = (erreur, details = []) => ({ erreur, message: erreur, details });
 const jeton = "", clearTimeout = () => {}, vues = [], cache = { clear() {} };
 const photosBoitesCache = cache, photosAppareilsCache = cache, dessiner = () => vues.push(etat.nom);
 let etat = { nom: "avant", boites: {}, tubes: {}, revision: "r1" }, prevu;
 class AbortController { abort() {} }
-let reponses = [], etiquetteEtat;
+let reponses = [];
 async function fetch(url, { body }) {
   const corps = JSON.parse(body);
   appels.push(corps.appliquer ? "ecrire" : "essai");
@@ -40,7 +41,8 @@ class EcrituresCroisees(unittest.TestCase):
         source = APP.read_text(encoding="utf-8")
         agir = re.search(r"const ESSAIS_ECRITURE.*?\nasync function executerAction.*?\n}\n", source, re.S)[0]
         appel = re.search(r"async function appel\(.*?\n}\n", source, re.S)[0]
-        script = (DECOR + appel + agir + f"reponses = {reponses}; prevu = {prevu}; agir('{action}', {{}}, undefined, {apercu})"
+        etats = re.search(r"const etatsRecus.*?\nconst etatConnu.*?\n", source, re.S)[0]
+        script = (DECOR + etats + appel + agir + f"reponses = {reponses}; prevu = {prevu}; agir('{action}', {{}}, undefined, {apercu})"
                   ".then((r) => dire(JSON.stringify({ r, appels, messages, vues, etat })));")
         p = subprocess.run([MOTEUR, "-e", script], capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)

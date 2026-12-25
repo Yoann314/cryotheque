@@ -13,9 +13,9 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date
 
-from . import (application, deplacements, etiquettes, export, fournisseurs, gabarits, groupes_positions, historique, importation, lecture_rapide,
-               metier, mouvements, pdf, objets_poses, placement, pont_labguru, quantites, recherche, revue, statistiques, stockage,
-               structure, tri, variables)
+from . import (activite, application, controle, deplacements, emprunts, entretien, etiquettes, export, faire_place, fournisseurs, gabarits, garde, gestes_groupes, groupes_positions, historique, importation, lecture_rapide,
+               metier, mouvements, pdf, objets_poses, placement, pont_labguru, profils, quantites, recherche, reprise, revue, scan_rack, statistiques, stockage,
+               structure, tri, urgence, variables)
 from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
 
@@ -23,10 +23,6 @@ from .lecture import jour, normaliser, texte
 def _empreinte(inv):
     brut = json.dumps(metier.photo(inv), ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(brut).hexdigest()
-
-
-def _cle_temperature(temperature):
-    return metier.normaliser(temperature).replace("−", "-").replace(" ", "")
 
 
 def rendu_appareil(inv, a, couches=False):
@@ -76,9 +72,7 @@ def rendu_appareil(inv, a, couches=False):
                           entetes=[bloc["entetes"].get(i, "") for i in range(len(groupes))],
                           lignes=lignes))
     prochaine = a.prochaine_maintenance
-    jours_maintenance = (prochaine - date.today()).days if isinstance(prochaine, date) else None
-    alerte_maintenance = ("en_retard" if jours_maintenance is not None and jours_maintenance < 0 else
-                          "bientot" if jours_maintenance is not None and jours_maintenance <= 30 else "")
+    echeances = entretien.echeances(inv, a)
     return dict(
         id=a.id, nom=a.nom, type=schema.valeur("type_appareil", a.type, L), genre=a.type,
         temperature=a.temperature, piece=a.piece, tags=a.tags, blocs=rendu, places=places, empiles=empiles,
@@ -93,7 +87,7 @@ def rendu_appareil(inv, a, couches=False):
         contrat_maintenance=a.contrat_maintenance,
         dernier_degivrage=a.dernier_degivrage.isoformat() if isinstance(a.dernier_degivrage, date) else "",
         prochaine_maintenance=prochaine.isoformat() if isinstance(prochaine, date) else "",
-        jours_maintenance=jours_maintenance, alerte_maintenance=alerte_maintenance,
+        echeances=echeances, rythmes=entretien.lire_rythmes(a.rythmes_entretien), panne=entretien.en_panne(inv, a), alerte_entretien=max((e["alerte"] for e in echeances), key=("", "bientot", "en_retard").index, default=""),
         contact_alarme=a.contact_alarme, emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne,
         allure=a.allure,
         boites=sum(1 for b in inv.boites if b.appareil == a.id),
@@ -102,6 +96,7 @@ def rendu_appareil(inv, a, couches=False):
                     gabarit=inv.g_rack(r.gabarit)["nom"], genre=inv.g_rack(r.gabarit).get("genre") or "tiroirs", tags=r.tags, couleur=r.couleur,
                     heriter_tags=r.heriter_tags,
                     tiroirs=[t.places for t in inv.tiroirs_de(r.id)],
+                    **({"noms": noms} if any(noms := [t.nom for t in inv.tiroirs_de(r.id)]) else {}),
                     boites=sum(1 for b in inv.boites if b.appareil == a.id and (b.etage, b.rack) == (r.etage, r.position)))
                for r in sorted((r for r in inv.racks if r.appareil == a.id), key=lambda r: (r.etage, r.position))],
         etages=[dict(numero=e.numero, nom=e.nom, disposition=e.disposition,
@@ -123,7 +118,7 @@ def configuration(inv):
             compte[t] = compte.get(t, 0) + 1
     compteurs = _compteurs_tags(inv)
     return dict(
-        reglages_positions=dict(notation=inv.notation_positions, ordre=inv.ordre_remplissage,
+        langue=inv.langue, reglages_positions=dict(notation=inv.notation_positions, ordre=inv.ordre_remplissage,
                                 sauter_i=inv.sauter_i),
         gabarits_racks=[dict(id=g["id"], nom=g["nom"], tiroirs=g["tiroirs"], places=g["places"],
                              largeur=g.get("largeur"), hauteur=g.get("hauteur"), profondeur=g.get("profondeur"),
@@ -142,7 +137,7 @@ def configuration(inv):
         liens_fournisseurs=inv.liens_fournisseurs,
         types_tubes=[noms[i] for _code, noms, *_ in catalogue.TYPES_TUBES],
         types_tubes_catalogue=[dict(id=code, nom=noms[i], noms=list(noms)) for code, noms, *_ in catalogue.TYPES_TUBES],
-        types=inv.types,
+        types=[{k: v for k, v in ty.items() if k != "nom_lu"} for ty in inv.types],
         categories=[{k: v for k, v in c.items() if k != "nom_lu"} for c in inv.categories],
         glossaire=[dict(g) for g in inv.glossaire],
         tags=[dict(id=t.id, nom=t.nom, categorie=t.categorie, couleur=t.couleur, synonymes=t.synonymes,
@@ -239,7 +234,7 @@ def calcul(dossier, demande):
     if nom == "historique_apercu":
         ident = str(p.get("sauvegarde") or "")
         lot_historique = historique.lire(dossier, ident, p.get("empreinte") or None)
-        lot_courant, r_courant = application.consulter(dossier)
+        _, r_courant = application.consulter(dossier)
         if lot_historique.inv.id != r_courant.apres.id:
             raise Erreur("FICHIERS_INVALIDES", "Cette sauvegarde appartient à un autre inventaire.")
         inv = lot_historique.inv
@@ -265,6 +260,7 @@ def calcul(dossier, demande):
                     date=ligne.get("date", ident), operation=ligne.get("operation", ""),
                     inventaire=inv.nom, appareils=len(inv.appareils), boites=len(inv.boites),
                     tubes=len(inv.tubes), changements=len(changements),
+                    faits=activite.resumer(changements, activite.noms_connus(r_courant.apres, []) | activite.noms_connus(inv, []), depart="suppression"),
                     exemples_changements=changements[:30], total_elements=len(elements),
                     debut=debut, limite=limite, elements=elements[debut:debut + limite])
     if nom == "lire_fichier":
@@ -286,6 +282,32 @@ def calcul(dossier, demande):
         if r.conflits:
             raise Erreur("CONFLIT", f"{len(r.conflits)} point(s) Excel à trancher avant de préparer la revue.", r.conflits)
         return revue.previsualiser(r.apres, contenu, p.get("proprietaire"))
+    if nom == "lire_scan_rack":
+        contenu = p.get("texte") if isinstance(p.get("texte"), str) else _contenu_base64(p.get("contenu"))
+        return scan_rack.previsualiser(lecture_rapide.consulter(dossier)[1].apres, p.get("boite"), str(p.get("nom") or ""), contenu)
+    if nom == "types_prets":
+        return profils.catalogue_types(lecture_rapide.consulter(dossier)[1].apres)
+    if nom == "a_eliminer":
+        return garde.a_eliminer(lecture_rapide.consulter(dossier)[1].apres, p.get("jours"), p.get("personne") or "")
+    if nom == "pistes_recherche":
+        from . import pistes
+        lu = lecture_rapide.consulter(dossier)
+        return dict(pistes=pistes.pistes(lu[1].apres, p.get("q"), "ou" if p.get("mode") == "ou" else "et", p.get("inclure_anciens") is True,
+                                         lecture_rapide.memoire_de(lu)))
+    if nom == "places_libres":
+        inv = lecture_rapide.consulter(dossier)[1].apres
+        return dict(places=[metier.adresse_de(inv, a.id, cle) for a, cle in metier.places_libres(inv, p.get("appareil") or None)])
+    if nom == "faire_place":
+        return faire_place.calculer(lecture_rapide.consulter(dossier)[1].apres, p.get("appareil") or "", p.get("personne") or "",
+                                    p.get("seuil"), p.get("souple") is True)
+    if nom == "stocks":
+        return statistiques.stocks(lecture_rapide.consulter(dossier)[1].apres)
+    if nom == "controle":
+        return controle.bilan(lecture_rapide.consulter(dossier)[1].apres, p.get("mois"), p.get("appareil"))
+    if nom == "activite":
+        _lot, r = lecture_rapide.consulter(dossier)
+        return activite.raconter(dossier, r.apres, stockage.lire_journal(dossier),
+                                 **{k: p[k] for k in ("debut", "limite", "q", "auteur", "genre", "objet") if p.get(k)})
     if nom == "statistiques":
         _lot, r = lecture_rapide.consulter(dossier)
         return statistiques.calculer(r.apres, stockage.lire_journal(dossier))
@@ -297,17 +319,17 @@ def calcul(dossier, demande):
         return gabarits.exporter(inv, str(p.get("type") or ""), str(p.get("id") or ""))
     if nom == "etiquettes":
         return etiquettes.tableau(inv, str(p.get("quoi") or "tubes"), p.get("boite"), p.get("appareil"), p.get("ids"),
-                                  p.get("colonnes"), p.get("exemplaires"), bool(p.get("excel")))
+                                  p.get("colonnes"), p.get("exemplaires"), bool(p.get("excel")), bool(p.get("csv")))
     if nom == "plan_placement":
         plan = placement.planifier(inv, _lignes(p), p.get("boite") or None, p.get("position") or None,
-                                   bool(p.get("nouvelle_ligne")), p.get("communs") or {})
+                                   bool(p.get("nouvelle_ligne")), p.get("communs") or {}, p.get("suite") or None)
         plan.pop("_plan")
         return plan
     if nom == "suggestions":
         return dict(suggestions=placement.suggerer(
             inv, int(p.get("nombre") or 1), [t for t in str(p.get("tags") or "").split(",") if t.strip()],
             str(p.get("type") or ""), [str(n) for n in p.get("noms") or []], p.get("appareil") or None,
-            p.get("temperature") or None))
+            p.get("temperature") or None, sauf=p.get("sauf") or None))
     if nom == "plan_tri":
         if r.conflits:
             raise Erreur("CONFLIT", f"{len(r.conflits)} conflit(s) Excel à trancher avant de préparer un plan de déplacement.", r.conflits)
@@ -341,30 +363,10 @@ def calcul(dossier, demande):
         return metier.apercu_duplication_boites(inv, str(p.get("boite") or ""), p.get("nombre"), p.get("nom"),
                                                 p.get("destinations"), p.get("noms"))
     if nom == "plan_urgence":
-        source = metier.trouver_appareil(inv, str(p.get("appareil") or ""))
-        temperature = _cle_temperature(source.temperature)
-        destinations = sorted(
-            ((app, cle) for app, cle in metier.places_libres(inv)
-             if temperature and app.id != source.id and _cle_temperature(app.temperature) == temperature),
-            key=lambda x: (metier.normaliser(x[0].nom), metier.adresse_de(inv, x[0].id, x[1])))
-        boites_source = [b for b in inv.boites if b.appareil == source.id]
-        boites = sorted((b for b in boites_source if not metier.emprunt_actif(inv, b.id)),
-                        key=lambda b: (not (b.etat == "precieuse" or any(
-                            t.boite == b.id and t.precieux and t.statut in metier.STATUTS_PRESENTS
-                            for t in inv.tubes)), metier.adresse(inv, b)))
-        transferts = []
-        for b, (app, cle) in zip(boites, destinations):
-            transferts.append(dict(boite=b.id, contenu=b.contenu, origine=metier.adresse(inv, b),
-                                   destination=metier.adresse_de(inv, app.id, cle), appareil=app.nom,
-                                   prioritaire=(b.etat == "precieuse" or any(
-                                       t.boite == b.id and t.precieux and t.statut in metier.STATUTS_PRESENTS
-                                       for t in inv.tubes))))
-        return dict(appareil=source.id, nom=source.nom, temperature=source.temperature,
-                    temperature_connue=bool(temperature), empreinte=_empreinte(inv),
-                    boites=len(boites_source), empruntees=len(boites_source) - len(boites), transferts=transferts,
-                    sans_place=[dict(id=b.id, contenu=b.contenu, origine=metier.adresse(inv, b))
-                                for b in boites[len(transferts):]],
-                    appareils=sorted({x[0].nom for x in destinations}))
+        accepter = p.get("accepter") or []
+        if isinstance(accepter, str):
+            accepter = [x.strip() for x in accepter.split(",") if x.strip()]
+        return dict(urgence.plan(inv, p.get("appareil"), accepter), empreinte=_empreinte(inv))
     raise Erreur("USAGE", f"Calcul inconnu : {nom}.")
 
 
@@ -422,8 +424,13 @@ def etat(dossier, annulation=None):
 
 def _photographie(lot, r):
     """Ce que montre l'interface, d'après un lot et son rapprochement, sans rien lire sur le disque."""
+    with r.apres.fige():
+        return _photographier(lot, r)
+
+
+def _photographier(lot, r):
     inv = r.apres
-    photo = metier.photo(inv)
+    photo = r.prendre_photo()
     L = inv.langue
 
     appareils = [rendu_appareil(inv, a) for a in inv.appareils]
@@ -434,26 +441,34 @@ def _photographie(lot, r):
 
     presents = Counter(t.boite for t in inv.tubes if t.statut in metier.STATUTS_PRESENTS)
     a_la_corbeille = Counter(t.boite for t in inv.tubes if t.statut == "corbeille")
-    boites = {}
+    boites, places = {}, {}
     for b in inv.boites:
         g = inv.g_boite(b.gabarit)
         principal = inv.tag_principal(b, "Personne" if L == "fr" else "Person")
-        positions = [dict(ligne=l, colonne=c, texte=metier.texte_position(inv, b.gabarit, l, c, b))
-                     for l, c in metier.positions_boite(inv, b)]
+        # Les boîtes de même modèle et de mêmes règles ont les mêmes positions : une seule liste pour toutes.
+        meme = (b.gabarit, metier.regles_position(inv, b))
+        if meme not in places:
+            places[meme] = [dict(ligne=l, colonne=c, texte=metier.texte_position(inv, b.gabarit, l, c, b))
+                            for l, c in metier.positions_boite(inv, b)]
+        positions = places[meme]
         emprunt = metier.emprunt_actif(inv, b.id)
         if positions and presents[b.id] / len(positions) > 0.9:
             alertes.append(dict(type="boite_pleine", boite=b.id, nom=b.contenu, adresse=metier.adresse(inv, b)))
         if not principal:
             alertes.append(dict(type="sans_proprietaire", boite=b.id, nom=b.contenu, adresse=metier.adresse(inv, b)))
+        if b.stock_min and presents[b.id] <= b.stock_min:      # même règle que statistiques.stocks
+            alertes.append(dict(type="stock_bas", boite=b.id, nom=b.contenu, adresse=metier.adresse(inv, b), reste=presents[b.id], seuil=b.stock_min))
         boites[b.id] = dict(
-            id=b.id, appareil=b.appareil, adresse=metier.adresse(inv, b), contenu=b.contenu, tags=b.tags,
+            id=b.id, appareil=b.appareil, adresse=metier.adresse(inv, b), contenu=b.contenu, tags=list(b.tags),
             tags_herites=inv.tags_herites_boite(b), couleur=b.couleur or (principal.couleur if principal else None),
             heriter_tags=b.heriter_tags, notation_positions=b.notation_positions,
             ordre_remplissage=b.ordre_remplissage, sauter_i=b.sauter_i,
             remarques=b.remarques, precieuse=b.etat == "precieuse",
+            verifiee_le=b.verifiee_le.isoformat() if b.verifiee_le else "", verifiee_par=b.verifiee_par, constat=b.constat,
+            stock_min=b.stock_min or 0, code=b.code, garder_jusqu_au=b.garder_jusqu_au.isoformat() if isinstance(b.garder_jusqu_au, date) else "",
             risque="" if b.risque == "aucun" else schema.valeur("risque", b.risque, L),
             empruntee=bool(emprunt), emprunteur=emprunt.get("emprunteur", "") if emprunt else "",
-            remplissage=inv.remplissage(b), genre=g["genre"], gabarit=b.gabarit,
+            remplissage=inv.remplissage(b, presents[b.id]), genre=g["genre"], gabarit=b.gabarit,
             capacite=g["capacite"], lignes=g["lignes"], colonnes=g["colonnes"],
             horizontal=(g["genre"] == "libre" and g["capacite"] == 4 and
                         bool({"TT04", "TT05"} & set(g.get("types", [])))),
@@ -477,6 +492,8 @@ def _photographie(lot, r):
 
     tubes = {}
     tags_tubes_par_boite = _tags_tubes_herites_par_boite(inv)
+    echeances, a_jeter, ici = garde.Echeances(inv), Counter(), {b.id: b for b in inv.boites}
+    aujourdhui = date.today()
     for t in inv.tubes:
         if t.boite not in boites:
             continue
@@ -491,7 +508,7 @@ def _photographie(lot, r):
                                 date=date_peremption.isoformat(), etat=etat_peremption))
         tubes[t.id] = dict(id=t.id, boite=t.boite, nom=t.nom, type=t.type_echantillon,
                            type_tube=t.type_tube, statut=t.statut,
-                           position=p["position"], adresse=p["adresse"], tags=t.tags,
+                           position=p["position"], adresse=p["adresse"], tags=list(t.tags),
                            tags_herites=tags_tubes_par_boite.get(t.boite, []) if t.heriter_tags else [], notes=t.notes,
                            heriter_tags=t.heriter_tags,
                            ligne=t.ligne, colonne=t.colonne, bouchon=t.bouchon or "",
@@ -504,7 +521,17 @@ def _photographie(lot, r):
                            else (t.date_congelation or ""),
                            peremption=date_peremption.isoformat() if date_peremption else str(peremption_brute or ""),
                            alerte_peremption=etat_peremption,
-                           champs={k: str(v) for k, v in t.champs.items()}, variables_modele=t.variables_modele)
+                           champs={k: str(v) for k, v in t.champs.items()}, variables_modele=list(t.variables_modele), code=t.code)
+        fin, selon = echeances.tube(t, ici[t.boite])
+        if fin:      # absent quand personne ne s'en sert : un grand inventaire n'en porte pas le poids
+            tubes[t.id].update(garde_fin=fin.isoformat(), garde_selon=selon)
+            if fin < aujourdhui and t.statut in metier.STATUTS_PRESENTS:
+                a_jeter[t.boite] += 1
+    for b in inv.boites:
+        vide_a_jeter = not presents[b.id] and isinstance(b.garder_jusqu_au, date) and b.garder_jusqu_au < aujourdhui
+        if a_jeter[b.id] or vide_a_jeter:
+            alertes.append(dict(type="a_eliminer", boite=b.id, nom=b.contenu, adresse=metier.adresse(inv, b), tubes=a_jeter[b.id],
+                                entiere=a_jeter[b.id] == presents[b.id]))
 
     corbeille = {}
     for l in lot.corbeille:
@@ -566,6 +593,7 @@ def _photographie(lot, r):
         configuration=config,
         alertes=alertes,
         emprunts=emprunts,
+        entretiens=entretien.presenter(inv),
         # Une couleur se reconnaît dans les deux langues, mais ne se propose que dans celle des classeurs.
         # Les couleurs libres déjà employées rejoignent la palette : elles s'affichent et se reproposent.
         bouchons={**proposes, **{n: c for n, c in catalogue.teintes_bouchons(r.apres.palettes).items() if n not in proposes}},
@@ -606,9 +634,23 @@ def photo_appareil(dossier, ident):
 
 
 def chercher(dossier, q, mode="et", sauf=(), inclure_anciens=False):
-    inv = lecture_rapide.consulter(dossier)[1].apres
+    lu = lecture_rapide.consulter(dossier)
+    return _chercher(lu[1].apres, q, mode, sauf, inclure_anciens, lecture_rapide.memoire_de(lu))
+
+
+def chercher_prevu(dossier, q, mode, inclure_anciens, auteur, lu, precedentes):
+    """La même recherche pendant que des gestes s'enregistrent : ils comptent déjà (voir enchainement.py)."""
+    if not precedentes:
+        return _chercher(lu[1].apres, q, mode, (), inclure_anciens)
+    trouve = {}
+    application.prevoir(dossier, lu, precedentes[:-1], precedentes[-1], auteur,
+                        lambda _lot, r: trouve.update(_chercher(r.apres, q, mode, (), inclure_anciens)) or {})
+    return trouve or None       # None : ce geste ne se prévoit pas, la recherche attendra son tour
+
+
+def _chercher(inv, q, mode, sauf, inclure_anciens, memoire=None):
     boites, tubes = recherche.chercher(inv, q, mode=mode, sauf=sauf,
-                                       inclure_anciens=bool(inclure_anciens))
+                                       inclure_anciens=bool(inclure_anciens), memoire=memoire)
     par_id = {t.id: t.boite for t in inv.tubes}
     for t in tubes:
         t["boite"] = par_id[t["id"]]
@@ -645,6 +687,11 @@ def _verifier_modele(existant, demande):
     if existant and "attendu" in demande and demande["attendu"] != existant:
         raise Erreur("SOURCE_MODIFIEE", "Ce modèle a été modifié entre-temps.",
                      [dict(modele=existant["id"], actuel=existant)])
+
+
+def _noms(valeur):
+    """Un nom par ligne, ou une liste de noms (une IA envoie volontiers une liste)."""
+    return [str(x) for x in valeur] if isinstance(valeur, (list, tuple)) else str(valeur or "").splitlines()
 
 
 def _operation(nom, p, dossier=None):
@@ -706,7 +753,7 @@ def _operation(nom, p, dossier=None):
                           else objets_poses.deplacer(c.inv, p))
     def liste(cle):
         v = p.get(cle)
-        return None if v is None else [x.strip() for x in str(v).split(",") if x.strip()]
+        return None if v is None else [x.strip() for x in (map(str, v) if isinstance(v, (list, tuple)) else str(v).split(",")) if x.strip()]
 
     def exiger(cle):
         v = str(p.get(cle) or "").strip()
@@ -792,7 +839,8 @@ def _operation(nom, p, dossier=None):
                                          heriter_tags=p.get("heriter_tags"),
                                          notation_positions=p.get("notation_positions"),
                                          ordre_remplissage=p.get("ordre_remplissage"),
-                                         sauter_i=p.get("sauter_i")).id
+                                         sauter_i=p.get("sauter_i"), stock_min=p.get("stock_min"), code=p.get("code"),
+                                         garder_jusqu_au=p.get("garder_jusqu_au")).id
     if nom == "parametrer_boite":
         def parametrer_boite(c):
             ident = exiger("boite")
@@ -1042,7 +1090,7 @@ def _operation(nom, p, dossier=None):
             if not isinstance(valeurs, dict) or any(k not in disponibles for k in valeurs):
                 raise Erreur("USAGE", "Variable inconnue.")
             tubes = metier.ajouter_tubes(
-                c.inv, exiger("boite"), str(p.get("noms") or "").splitlines(), p.get("position") or None,
+                c.inv, exiger("boite"), _noms(p.get("noms")), p.get("position") or None,
                 str(p.get("type") or ""), liste("tags") or [], str(p.get("notes") or ""),
                 type_tube=p.get("type_tube") or None, bouchon=p.get("bouchon"), exiger_tag=bool(p.get("exiger_tag")))
             if modele:
@@ -1080,7 +1128,7 @@ def _operation(nom, p, dossier=None):
             p.get("congele"), p.get("quantite"), p.get("precieux"), p.get("risque"), p.get("cycles"),
             p.get("issu_de"), type_tube=p.get("type_tube"),
             lien_b414=p.get("lien_b414"), lien_cle=p.get("lien_cle"),
-            heriter_tags=p.get("heriter_tags")).id
+            heriter_tags=p.get("heriter_tags"), code=p.get("code"), garder_jusqu_au=p.get("garder_jusqu_au")).id
     if nom == "consommer":
         return lambda c: quantites.consommer(c.inv, exiger("tube"), exiger("quantite"), p.get("epuiser") is True)
     if nom == "creer_aliquots":
@@ -1088,86 +1136,45 @@ def _operation(nom, p, dossier=None):
             c.inv, exiger("tube"), p.get("nombre"), p.get("quantite") or "", p.get("nom") or "",
             p.get("vers") or "", p.get("type_tube") or "", p.get("epuiser") is True)]
     if nom == "emprunter":
-        def emprunter(c):
-            objet = exiger("objet")
-            if metier.emprunt_actif(c.inv, objet):
-                raise Erreur("USAGE", "Cet objet a déjà un emprunt en cours.")
-            emprunteur = exiger("emprunteur")
-            prevu_texte = str(p.get("retour_prevu") or "").strip()
-            try:
-                prevu = date.fromisoformat(prevu_texte) if prevu_texte else None
-            except ValueError:
-                raise Erreur("USAGE", "Date de retour invalide (attendu AAAA-MM-JJ).")
-            if prevu and prevu < date.today():
-                raise Erreur("USAGE", "La date de retour prévue ne peut pas être passée.")
-            tube = next((t for t in c.inv.tubes if metier.normaliser(t.id) == metier.normaliser(objet)), None)
-            if tube:
-                if tube.statut != "present":
-                    raise Erreur("USAGE", "Seul un tube présent peut être emprunté.")
-                metier.modifier_tube(c.inv, tube.id, statut="sorti")
-                nom = tube.nom
-                ident_objet = tube.id
-            else:
-                boite = metier.trouver_boite(c.inv, objet)
-                nom = boite.contenu
-                ident_objet = boite.id
-            pris = {e["id"] for e in c.inv.emprunts}
-            numero = 1
-            while f"EM{numero:04d}" in pris:
-                numero += 1
-            origine = dict(adresse_origine="", boite_origine="", position_origine="")
-            if tube:
-                origine.update(adresse_origine=c.inv.adresse_tube(tube), boite_origine=tube.boite,
-                               position_origine=c.inv.position_texte(tube))
-            else:
-                origine["adresse_origine"] = metier.adresse(c.inv, boite)
-            emprunt = dict(id=f"EM{numero:04d}", objet=ident_objet, nom=nom, emprunteur=emprunteur,
-                           sorti_le=date.today(), retour_prevu=prevu, rendu_le=None,
-                           remarques=str(p.get("remarques") or "").strip(), **origine)
-            c.inv.emprunts.append(emprunt)
-            return emprunt["id"]
-        return emprunter
+        emprunteur, prevu, objets = exiger("emprunteur"), p.get("retour_prevu"), p.get("objets") or p.get("objet")
+        return lambda c: emprunts.emprunter(c.inv, objets, emprunteur, prevu, p.get("remarques"))
     if nom == "rendre_emprunt":
-        def rendre_emprunt(c):
-            ident = exiger("emprunt")
-            emprunt = next((e for e in c.inv.emprunts if e["id"] == ident), None)
-            if not emprunt or emprunt.get("rendu_le"):
-                raise Erreur("INTROUVABLE", f"Aucun emprunt en cours « {ident} ».")
-            tube = next((t for t in c.inv.tubes if t.id == emprunt["objet"]), None)
-            boite = next((b for b in c.inv.boites if b.id == emprunt["objet"]), None)
-            if tube:
-                if tube.statut not in ("present", "sorti"):
-                    raise Erreur("USAGE", "Le tube n'est plus dans un état compatible avec un retour d'emprunt.")
-                boite_origine = emprunt.get("boite_origine") or tube.boite
-                position_origine = emprunt.get("position_origine") or None
-                position_actuelle = c.inv.position_texte(tube)
-                if tube.boite != boite_origine or position_actuelle != (position_origine or ""):
-                    metier.deplacer_tube(c.inv, tube.id, boite_origine, position_origine,
-                                         retour_emprunt=emprunt["id"])
-                if tube.statut == "sorti":
-                    metier.modifier_tube(c.inv, tube.id, statut="present")
-                else:
-                    emprunt["rendu_le"] = date.today()
-            elif boite:
-                origine = emprunt.get("adresse_origine")
-                if origine and metier.normaliser(metier.adresse(c.inv, boite)) != metier.normaliser(origine):
-                    metier.deplacer(c.inv, boite.id, origine, retour_emprunt=emprunt["id"])
-                emprunt["rendu_le"] = date.today()
-            else:    # objet effacé depuis : le prêt se clôt quand même
-                emprunt["rendu_le"] = date.today()
-            return ident
-        return rendre_emprunt
+        return lambda c: emprunts.rendre(c.inv, p.get("emprunts") or p.get("emprunt"))
+    if nom == "noter_entretien":
+        ref, genre = exiger("appareil"), exiger("genre")
+        return lambda c: entretien.noter(c.inv, ref, genre, c.auteur, p.get("date"), p.get("mesure"), p.get("par"),
+                                         p.get("remarques"), p.get("termine_le"), p.get("prochaine"))
+    if nom == "modifier_entretien":
+        ref = exiger("entretien")
+        return lambda c: entretien.modifier(c.inv, ref, genre=p.get("genre"), jour=p.get("date"), mesure=p.get("mesure"),
+                                            par=p.get("par"), remarques=p.get("remarques"), termine_le=p.get("termine_le"))
+    if nom == "retirer_entretien":
+        ref = exiger("entretien")
+        return lambda c: entretien.retirer(c.inv, ref)
+    if nom == "regler_entretien":
+        ref, genre = exiger("appareil"), exiger("genre")
+        return lambda c: entretien.regler(c.inv, ref, genre, p.get("tous_les"))
+    if nom == "controler_boite":
+        ref, vus = exiger("boite"), {k: p.get(k) for k in ("manquants", "retrouves", "trouves")}
+        return lambda c: controle.controler(c.inv, ref, c.auteur, introuvable=p.get("introuvable") is True, **vus)
+    if nom == "ranger_scan_rack":
+        ref = exiger("boite")
+        exiger("lectures")
+        return lambda c: scan_rack.ranger(c.inv, ref, p["lectures"], c.auteur, p.get("manquants") or "perdu")
     if nom == "traiter_mouvements":
         return lambda c: mouvements.traiter(c, p.get("appliquer"), p.get("refuser") or {})
     if nom == "placer_tubes":
         return lambda c: [t.id for t in placement.placer(
             c.inv, _lignes(p), p.get("boite") or None, p.get("position") or None, bool(p.get("nouvelle_ligne")),
-            p.get("communs") or {})]
+            p.get("communs") or {}, p.get("exiger_tag") is True, p.get("suite") or None)]
     if nom == "modifier_tubes":
         return lambda c: metier.modifier_tubes(c.inv, p.get("modifications") or [])
+    if nom == "modifier_lot":
+        return lambda c: gestes_groupes.appliquer(c, p.get("objets"), p.get("ajouter_tags"), p.get("retirer_tags"),
+                                                  _reglages_lot(p.get("valeurs")), p.get("corbeille") is True)
     if nom == "modifier_microtubes":
         ajouts = _fiches(p, "ajouts") + [dict(nom=n.strip(), bouchon=str(p.get("bouchon") or ""))
-                                         for n in re.split(r"[\n;]", str(p.get("noms") or "")) if n.strip()]
+                                         for n in re.split(r"[\n;]", "\n".join(_noms(p.get("noms")))) if n.strip()]
         return lambda c: metier.modifier_microtubes(c.inv, exiger("tube"), _fiches(p, "modifications"), ajouts).id
     if nom == "recevoir_tournee":
         from . import tournee
@@ -1313,6 +1320,14 @@ def _operation(nom, p, dossier=None):
                                              str(p.get("description") or ""))["nom"]
     if nom == "ajouter_type":
         return lambda c: s.ajouter_type(c.inv, exiger("nom"))["nom"]
+    if nom == "installer_types":
+        return lambda c: profils.installer(c.inv, liste("types"))
+    if nom == "renommer_type":
+        return lambda c: profils.renommer_type(c.inv, exiger("type"), exiger("nom"))
+    if nom == "supprimer_type":
+        return lambda c: profils.supprimer_type(c.inv, exiger("type"))
+    if nom == "premiers_pas":
+        return lambda c: profils.premiers_pas(c.inv, p.get("nom"), liste("personnes"), liste("profils"))
     if nom == "ajouter_champ":
         return lambda c: s.ajouter_champ(c.inv, exiger("type"), exiger("libelle"), p.get("genre") or "texte",
                                          p.get("unite") or "", p.get("choix") or "", bool(p.get("obligatoire")),
@@ -1322,6 +1337,12 @@ def _operation(nom, p, dossier=None):
                                           p.get("visible"), p.get("choix"), p.get("aide"), p.get("unite"))["cle"]
     if nom == "modifier_seuil_cycles":
         return lambda c: s.modifier_seuil_cycles(c.inv, exiger("type"), p.get("seuil_cycles"))["nom"]
+    if nom == "modifier_duree_garde":
+        return lambda c: garde.fixer_duree(c.inv, exiger("type"), p.get("mois"))["nom"]
+    if nom == "eliminer":
+        return lambda c: garde.eliminer(c, p.get("objets"))
+    if nom == "regrouper_boites":
+        return lambda c: faire_place.regrouper(c, p.get("regroupements"), p.get("vides"))
     if nom == "ajouter_glossaire":
         return lambda c: s.ajouter_glossaire(c.inv, exiger("termes"), p.get("groupe"))["id"]
     if nom == "modifier_glossaire":
@@ -1334,19 +1355,31 @@ def _operation(nom, p, dossier=None):
 
 def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
     """Simule ou applique une action demandée par l'interface."""
-    client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
     if demande.get("action") == "recevoir_tournee":
         from . import tournee
         auteur = tournee.signature(demande.get("parametres") or {}, auteur)
+    if demande.get("action") == "reprendre_sauvegarde":
+        with reprise.ouvrir((demande.get("parametres") or {}).get("fichier")) as copie:
+            fait = _executer(dossier, demande, lambda c: copie.remplacer(dossier, c), auteur, origine, pdf_en_arriere)
+            if demande.get("appliquer"):        # même contenu, mais un journal perdu peut revenir
+                copie.rendre_historique(dossier)
+            return fait
+    return _executer(dossier, demande, _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier),
+                     auteur, origine, pdf_en_arriere)
+
+
+def _executer(dossier, demande, operation, auteur, origine, pdf_en_arriere):
+    client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
     try:
         fait = application.executer(
-            dossier, _operation(demande.get("action"), demande.get("parametres") or {}, dossier=dossier),
+            dossier, operation,
             appliquer=bool(demande.get("appliquer")), auteur=auteur, apercu=demande.get("apercu"),
             resolutions=demande.get("resolutions") or None,
             reprendre_verrou=True, origine=origine,
             operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
             photographier=_photographie if demande.get("etat") else None)
         if fait["applique"] and demande.get("action") == "recevoir_tournee":
+            from . import tournee
             tournee.noter_recue(dossier, fait["resultat"])
         return fait
     except Erreur as e:
@@ -1357,13 +1390,19 @@ def agir(dossier, demande, auteur, origine="interface", pdf_en_arriere=False):
         raise
 
 
-def prevoir(dossier, demande, auteur, lot, precedentes):
+def prevoir(dossier, demande, auteur, lu, precedentes):
     """Aperçu d'une action pendant que d'autres s'enregistrent (voir enchainement.py)."""
-    return application.prevoir(dossier, lot, precedentes, operation_de(dossier, demande), auteur,
+    return application.prevoir(dossier, lu, precedentes, operation_de(dossier, demande), auteur,
                                _photographie if demande.get("etat") else None)
 
 
-SEULES = ("annuler", "retablir", "restaurer_historique", "importer_donnees", "synchroniser", "recevoir_tournee")
+SEULES = ("annuler", "retablir", "restaurer_historique", "importer_donnees", "reprendre_sauvegarde", "synchroniser", "recevoir_tournee")
+
+
+def _reglages_lot(valeurs):
+    if valeurs is not None and not isinstance(valeurs, dict):
+        raise Erreur("USAGE", "Les valeurs communes doivent être décrites champ par champ.")
+    return valeurs
 
 
 def operation_de(dossier, demande):
@@ -1416,7 +1455,7 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
             ids_cibles = {t.id for t in cible.inv.tubes}
             ctx.supprimer_tubes.update(ids_courants - ids_cibles)
             ctx.inv.__dict__.clear()
-            ctx.inv.__dict__.update(deepcopy(cible.inv.__dict__))
+            ctx.inv.__dict__.update(deepcopy(cible.inv).__dict__)
             ctx.remplacer_corbeille = deepcopy(cible.corbeille)
             ctx.remplacer_mouvements = deepcopy(cible.mouvements)
             ctx.remplacer_a_verifier = deepcopy(cible.a_verifier)
@@ -1429,7 +1468,7 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
         resultat = application.executer(
             dossier, restaurer, appliquer=bool(demande.get("appliquer")), auteur=auteur,
             apercu=demande.get("apercu"), resolutions=demande.get("resolutions") or None,
-            reprendre_verrou=True, origine=origine,
+            reprendre_verrou=True, origine="annulation" if action == "annuler" else "rétablissement",
             operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
             photographier=_photographie if demande.get("etat") else None)
         if resultat["applique"]:
@@ -1438,7 +1477,8 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
                 session.noter_resultat_client(client_id, resultat)
         return resultat
 
-    remplacement = action == "importer_donnees" and (demande.get("parametres") or {}).get("mode") == "remplacer"
+    remplacement = action == "reprendre_sauvegarde" or (
+        action == "importer_donnees" and (demande.get("parametres") or {}).get("mode") == "remplacer")
     avant = _instantane_session(dossier, demande.get("resolutions"), remplacement) if demande.get("appliquer") else None
     resultat = agir(dossier, demande, auteur, origine=origine, pdf_en_arriere=pdf_en_arriere)
     if resultat["applique"]:

@@ -65,11 +65,14 @@ function garder(cle, tex) { etiquettes.set(cle, tex); octets += poids(tex); }
 /** Texture d'étiquette : quelques lignes de texte centrées sur un fond. */
 export const etiquettes = new Map();
 
-export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur = 256, hauteur = 128, taille = 34 } = {}) {
-  const cle = [lignes.join("\n"), fond, encre, largeur, hauteur, taille].join("|");
+export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur = 256, hauteur = 128, taille = 34, rayon = 0 } = {}) {
+  const cle = [lignes.join("\n"), fond, encre, largeur, hauteur, taille, rayon].join("|");
   if (etiquettes.has(cle)) return etiquettes.get(cle);
   const { c, g } = creerToile(largeur, hauteur);
-  if (fond) { g.fillStyle = fond; g.fillRect(0, 0, largeur, hauteur); }
+  if (fond) {
+    g.fillStyle = fond;
+    if (rayon) { rectangleArrondi(g, 0, 0, largeur, hauteur, rayon); g.fill(); } else g.fillRect(0, 0, largeur, hauteur);
+  }
   g.fillStyle = encre; g.textAlign = "center"; g.textBaseline = "middle";
   const n = lignes.length;
   lignes.forEach((texte, i) => {
@@ -143,9 +146,9 @@ export function teintesTheme() {
 }
 
 /** Texte flottant toujours tourné vers la caméra. */
-export function panneau(texte, { taille = 0.32, encre = "#1f2937", fond = null, gras = true } = {}) {
+export function panneau(texte, { taille = 0.32, encre = "#1f2937", fond = null, gras = true, rayon = 0 } = {}) {
   const largeur = Math.max(128, 32 + texte.length * 22);
-  const tex = etiquette([texte], { fond, encre, largeur, hauteur: 64, taille: gras ? 38 : 32 });
+  const tex = etiquette([texte], { fond, encre, largeur, hauteur: 64, taille: gras ? 38 : 32, rayon });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
   s.scale.set(taille * largeur / 64, taille, 1);
   s.renderOrder = 2;
@@ -321,6 +324,75 @@ export function profiles(parent, pieces, mat) {
   lot.userData.inerte=true;
   parent.add(lot);
   return lot;
+}
+
+/** Couche des pièces dessinées par un lot : la caméra ne les voit pas, la souris les trouve (voir `regrouper`). */
+export const COUCHE_REGROUPEE = 1;
+
+/** Deux formes construites chacune pour son tube, mais semblables point par point, donnent la même clé. */
+const empreintes = new WeakMap();
+function empreinteForme(g) {
+  let cle = empreintes.get(g);
+  if (cle) return cle;
+  const p = g.attributes.position, pas = Math.max(1, Math.floor(p.count / 120));
+  let somme = 0;
+  for (let i = 0; i < p.count; i += pas)
+    somme = (somme * 31 + Math.round(p.getX(i) * 7919) * 3 + Math.round(p.getY(i) * 7919) * 5 + Math.round(p.getZ(i) * 7919) * 7) % 4503599627370449;
+  cle = [g.type, p.count, g.index?.count, Object.keys(g.attributes), somme].join(":");
+  empreintes.set(g, cle);
+  return cle;
+}
+const REGLAGES_MATIERE = ["type", "roughness", "metalness", "opacity", "transparent", "depthWrite", "depthTest", "side", "vertexColors", "toneMapped",
+  "alphaTest", "emissiveIntensity", "envMapIntensity", "flatShading", "clearcoat", "clearcoatRoughness", "transmission", "thickness", "ior",
+  "attenuationDistance", "sheen", "iridescence", "specularIntensity", "polygonOffset"];
+const TEXTURES_MATIERE = ["map", "normalMap", "bumpMap", "roughnessMap", "metalnessMap", "alphaMap", "aoMap", "emissiveMap", "lightMap"];
+
+/** Tubes et cases d'une boîte ouverte : les pièces de même forme se dessinent en un seul appel tant que rien ne
+ *  les distingue. `exemplaires` : [{racine, repos()}] ; repos() dit si l'exemplaire est à sa place, sans éclat
+ *  ni transparence. Sinon il se dessine lui-même, comme avant. Renvoie la fonction à appeler avant chaque image. */
+export function regrouper(parent, exemplaires) {
+  const lots = new Map();
+  parent.updateMatrixWorld(true);
+  const versParent = parent.matrixWorld.clone().invert(), nulle = new THREE.Matrix4().makeScale(0, 0, 0);
+  exemplaires.forEach((ex, n) => ex.racine.traverse((o) => {
+    const m = o.material;
+    // Une écriture propre à chaque tube, une matière à part ou une forme unique : rien à partager.
+    if (!o.isMesh || o.isInstancedMesh || Array.isArray(m) || !m.isMeshStandardMaterial || m.map || !m.visible || !o.visible) return;
+    const cle = [empreinteForme(o.geometry), ...REGLAGES_MATIERE.map((c) => m[c]), ...TEXTURES_MATIERE.map((c) => m[c]?.uuid),
+      m.emissive.getHex(), o.castShadow, o.receiveShadow, o.renderOrder].join("|");
+    if (!lots.has(cle)) lots.set(cle, []);
+    lots.get(cle).push({ o, n, place: versParent.clone().multiply(o.matrixWorld) });
+  }));
+  const parExemplaire = exemplaires.map(() => []), dessines = [];
+  for (const pieces of lots.values()) {
+    if (pieces.length < 4) continue;
+    const { o } = pieces[0], matiereLot = o.material.clone();
+    matiereLot.color.set("#ffffff");
+    const lot = new THREE.InstancedMesh(o.geometry, matiereLot, pieces.length);
+    lot.castShadow = o.castShadow; lot.receiveShadow = o.receiveShadow; lot.renderOrder = o.renderOrder;
+    lot.frustumCulled = false;
+    lot.raycast = () => {};
+    lot.userData.inerte = true;
+    pieces.forEach((p, i) => {
+      lot.setMatrixAt(i, p.place);
+      lot.setColorAt(i, p.o.material.color);
+      p.o.layers.set(COUCHE_REGROUPEE);
+      parExemplaire[p.n].push({ ...p, lot, i });
+    });
+    parent.add(lot);
+    dessines.push(lot);
+  }
+  const seuls = exemplaires.map(() => false);
+  return () => exemplaires.forEach((ex, n) => {
+    const seul = !ex.repos();
+    if (seul === seuls[n]) return;
+    seuls[n] = seul;
+    for (const { o, lot, i, place } of parExemplaire[n]) {
+      o.layers.set(seul ? 0 : COUCHE_REGROUPEE);
+      lot.setMatrixAt(i, seul ? nulle : place);
+      lot.instanceMatrix.needsUpdate = true;
+    }
+  });
 }
 
 export function piece(parent,mat,l,h,p,x,y,z,rayon=0.018) {

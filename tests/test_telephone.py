@@ -43,7 +43,7 @@ class Acces(unittest.TestCase):
         self.addCleanup(dossier.cleanup)
         self.maison = Path(dossier.name)
         self.adresses = ["192.168.1.20"]
-        for cible, valeur in ((mock.patch.object(telephone.Path, "home", return_value=self.maison), None),
+        for cible, valeur in ((mock.patch.object(Path, "home", return_value=self.maison), None),
                               (mock.patch.object(telephone, "adresses_privees", side_effect=lambda: self.adresses), None)):
             cible.start()
             self.addCleanup(cible.stop)
@@ -183,7 +183,7 @@ class Echange(unittest.TestCase):
             ecrire_inventaire(demos.exemple_fifi()[0], str(labo))
             vie = dict(derniere=time.monotonic(), fermeture=None)
             t = telephone.Telephones(str(labo), threading.Lock(), vie)
-            with mock.patch.object(telephone.Path, "home", return_value=maison), \
+            with mock.patch.object(Path, "home", return_value=maison), \
                     mock.patch.object(telephone, "adresses_privees", return_value=["127.0.0.1"]):
                 etat = t.agir({"action": "ouvrir"})
                 self.relier = lambda: relier(t)

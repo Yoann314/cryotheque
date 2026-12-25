@@ -8,7 +8,7 @@
     { id: "moyenne", nom: "Tube", l: 38.1, h: 21.2, colonnes: 5, rangees: 13, x: 2.5, y: 0, ref: "L7651" },
     { id: "grande", nom: "Falcon ou boîte", l: 63.5, h: 38.1, colonnes: 3, rangees: 7, x: 2.5, y: 0, ref: "L7160" },
   ];
-  const SUPPORTS = [["planche", "Planche autocollante"], ["papier", "Papier à découper"], ["rouleau", "Rouleau"], ["excel", "Fichier Excel"]];
+  const SUPPORTS = [["planche", "Planche autocollante"], ["papier", "Papier à découper"], ["rouleau", "Rouleau"], ["brady", "Brady"], ["excel", "Autre logiciel"]];
   const CHAMPS = [["qr", "Code QR"], ["couleur", "Couleur du bouchon"], ["adresse", "Emplacement"], ["date", "Date de congélation"],
     ["type", "Type"], ["quantite", "Quantité"], ["tags", "Tags"], ["id", "Identifiant"]];
   // Colonnes du classeur que lisent les logiciels des imprimantes de laboratoire (programme/etiquettes.py : COLONNES).
@@ -29,7 +29,8 @@
     const lus = JSON.parse(localStorage.getItem(CLE) || "{}");
     reglages = { ...defaut, ...lus, perso: { ...defaut.perso, ...lus.perso } };
   } catch { /* réglages illisibles : ceux d'origine */ }
-  const choix = { quoi: "tubes", boite: null, appareil: null, exclus: new Set(), debut: 0, vue: null, retour: null };
+  const enTableau = () => ["brady", "excel"].includes(reglages.support);
+  const choix = { quoi: "tubes", boite: null, appareil: null, cherche: "", exclus: new Set(), debut: 0, vue: null, retour: null };
   const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(reglages)); } catch { /* navigation privée */ } };
 
   const format = () => (reglages.format === "perso" ? { id: "perso", nom: "Sur mesure", ...reglages.perso }
@@ -159,14 +160,14 @@
   const titreColonne = (c) => (c.startsWith("champ:") ? libelle(c.slice(6)) : traduire(COLONNES.find(([x]) => x === c)?.[1] || c));
   const demanderTableau = (elements, plus = {}) => appel("/api/calcul", { calcul: "etiquettes", parametres: {
     ids: elements.map((e) => e.cle), exemplaires: reglages.exemplaires, colonnes: reglages.colonnes.map((cle) => ({ cle, titre: titreColonne(cle) })), ...plus } });
-  async function telechargerExcel() {
+  async function telechargerTableau(sorte) {
     const elements = retenus();
     if (!elements.length) return message("Choisissez au moins une étiquette.", true);
     if (!reglages.colonnes.length) return message("Choisissez au moins une colonne.", true);
     try {
-      const r = await demanderTableau(elements, { excel: true });
-      telecharger(r.nom, new Blob([Uint8Array.from(atob(r.classeur), (x) => x.charCodeAt(0))],
-        { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const r = await demanderTableau(elements, { [sorte]: true });
+      telecharger(r.nom, new Blob([Uint8Array.from(atob(r.classeur || r.csv), (x) => x.charCodeAt(0))],
+        { type: sorte === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     } catch (e) { message(e.message, true); }
   }
   /** Les premières lignes, telles qu'elles seront dans Excel. */
@@ -236,6 +237,32 @@
     return [zone, h("button", { type: "button", class: "etq-lien", onclick: () => { basculer(liste.map((e) => e.cle), tous); refaire(); } }, tous ? "Tout décocher" : "Tout cocher")];
   }
 
+  /** Rien n'est choisi d'avance : l'appareil, puis la boîte. */
+  function choisirBoite(refaire) {
+    const dedans = Object.values(etat.boites).filter((b) => !b.plaque && (!choix.appareil || b.appareil === choix.appareil))
+      .sort((x, y) => x.adresse.localeCompare(y.adresse, langueCryo, { numeric: true }));
+    const liste = h("div", { class: "etq-boites", role: "group", "aria-label": "Boîte" }), sansAccent = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    const montrer = () => {
+      const q = sansAccent(choix.cherche), vues = dedans.filter((b) => sansAccent(`${b.contenu} ${b.adresse}`).includes(q));
+      liste.replaceChildren(...vues.slice(0, 200).map((b) => { const n = vivants(b).length;
+        return h("button", { type: "button", onclick: () => { choix.boite = b.id; choix.appareil = b.appareil; if (!n) choix.quoi = "boite"; choix.exclus.clear(); refaire(); } },
+          h("i", { style: `background:${b.couleur || "var(--trait)"}` }), h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse)),
+          h("em", {}, texteBrut(`${n} ${traduire(n > 1 ? "tubes" : "tube")}`))); }), ...(vues.length ? [] : [h("p", { class: "aide" }, "Aucune boîte ici.")]));
+    };
+    montrer();
+    return [h("p", { class: "aide" }, "Choisissez d'abord la boîte."),
+      h("div", { class: "etq-recherche" }, h("select", { "aria-label": "Appareil", onchange: (e) => { choix.appareil = e.target.value || null; refaire(); } },
+        h("option", { value: "", selected: !choix.appareil || null }, "Tous les appareils"),
+        etat.appareils.map((a) => h("option", { value: a.id, selected: a.id === choix.appareil || null }, texteBrut(a.nom)))),
+      h("input", { type: "search", value: choix.cherche, placeholder: traduire("Chercher une boîte"), "aria-label": "Chercher une boîte", oninput: (e) => { choix.cherche = e.target.value; montrer(); } })),
+      liste];
+  }
+  /** Le chemin dans Brady Workstation ; ses boutons portent leur nom anglais. */
+  const etapesBrady = () => h("ol", { class: "etq-etapes" }, ["Dans Brady Workstation, ouvrez Custom Designer et créez une étiquette (« Label File ») à la taille de votre rouleau.",
+    "Cliquez sur « Advanced Import », puis « Spreadsheet », et choisissez le fichier téléchargé.",
+    "Faites glisser les colonnes sur l'étiquette. Pour « Code QR », choisissez d'abord un code-barres 2D dans la liste au-dessus des colonnes.",
+    "Imprimez : une étiquette par ligne."].map((t) => h("li", {}, t)));
+
   function dessinFormat(f) {
     const k = 58 / 66;      // toutes les cartes à la même échelle : les tailles se comparent d'un coup d'œil
     return h("span", { class: "etq-dessin", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(66, f.l) * k}px;height:${Math.min(40, f.h) * k}px${f.rond ? ";border-radius:50%" : ""}` }, h("b"), h("em")));
@@ -245,10 +272,10 @@
     const zone = h("section", { class: "atelier-etiquettes" });
     const refaire = () => { garder(); const y = $("vue").scrollTop; composer(); $("vue").scrollTop = y; };
     const composer = () => {
-      const f = format(), elements = retenus(), refuses = new Set(), excel = reglages.support === "excel";
+      const f = format(), elements = retenus(), refuses = new Set(), excel = enTableau(), brady = reglages.support === "brady";
       const toutes = excel ? [] : pages(elements, f), n = elements.length * reglages.exemplaires;
       const b = etat.boites[choix.boite], appareils = etat.appareils;
-      const boites = Object.values(etat.boites).filter((x) => !x.plaque);
+      const aChoisir = choix.quoi === "appareil" ? !choix.appareil : !b;
       const petits = b && vivants(b).some((t) => CryoTableauBoite.microtubes(t).length);
       const variablesVues = [...new Set(elements.flatMap((e) => Object.keys(e).filter((k) => k.startsWith("champ:"))))].slice(0, 12).map((k) => [k, libelle(k.slice(6))])
         .filter(([, nom]) => !COLONNES.some(([, connu]) => traduire(connu) === nom));
@@ -277,14 +304,14 @@
               segments([["tubes", "Tubes"], ...(petits ? [["petits", "Petits tubes"]] : []), ["boite", "La boîte"], ["appareil", "Toutes les boîtes"]], choix.quoi, (v) => { choix.quoi = v; choix.exclus.clear(); refaire(); }),
               choix.quoi === "appareil"
                 ? h("select", { "aria-label": "Appareil", onchange: (e) => { choix.appareil = e.target.value; choix.exclus.clear(); refaire(); } },
+                  choix.appareil ? null : h("option", { value: "", selected: true, disabled: true }, "Choisissez un appareil"),
                   appareils.map((a) => h("option", { value: a.id, selected: a.id === choix.appareil || null }, texteBrut(a.nom))))
-                : h("select", { "aria-label": "Boîte", onchange: (e) => { choix.boite = e.target.value; choix.exclus.clear(); refaire(); } },
-                  appareils.map((a) => [a, boites.filter((x) => x.appareil === a.id).sort((x, y) => x.adresse.localeCompare(y.adresse, langueCryo, { numeric: true }))]).filter(([, l]) => l.length)
-                    .map(([a, l]) => h("optgroup", { label: texteBrut(a.nom) }, l.map((x) => h("option", { value: x.id, selected: x.id === choix.boite || null }, texteBrut(`${x.contenu} · ${x.adresse}`)))))),
-              choix.quoi === "boite" ? null : carres(refaire)),
-            h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "2"), "Imprimer sur quoi ?"),
+                : b ? h("div", { class: "etq-boite" }, h("i", { style: `background:${b.couleur || "var(--trait)"}` }), h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse)),
+                  h("button", { type: "button", onclick: () => { choix.boite = null; if (choix.quoi === "petits") choix.quoi = "tubes"; refaire(); } }, "Changer")) : choisirBoite(refaire),
+              choix.quoi === "boite" || aChoisir ? null : carres(refaire)),
+            aChoisir ? null : h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "2"), "Imprimer sur quoi ?"),
               segments(SUPPORTS, reglages.support, (v) => { reglages.support = v; refaire(); }),
-              excel ? h("p", { class: "aide" }, "Pour les imprimantes de laboratoire (Brady, Zebra, Dymo, Brother…). Dans leur logiciel, ouvrez votre modèle d'étiquette, puis importez ce fichier : une ligne par étiquette, le nom des champs sur la première ligne.") : null,
+              brady ? etapesBrady() : excel ? h("p", { class: "aide" }, "Pour les imprimantes de laboratoire (Zebra, Dymo, Brother…). Dans leur logiciel, ouvrez votre modèle d'étiquette, puis importez ce fichier : une ligne par étiquette, le nom des champs sur la première ligne.") : null,
               excel ? null : h("div", { class: "etq-formats" }, [...FORMATS, { id: "perso", nom: "Sur mesure", ...reglages.perso }].map((x) =>
                 h("button", { type: "button", "aria-pressed": String(x.id === f.id), onclick: () => { reglages.format = x.id; choix.debut = 0; refaire(); } },
                   dessinFormat(x), h("strong", {}, x.nom), h("small", {}, texteBrut(x.rond ? `Ø ${x.l} mm` : `${x.l.toLocaleString(langueCryo)} × ${x.h.toLocaleString(langueCryo)} mm`))))),
@@ -294,22 +321,24 @@
                 [["l", "Largeur (mm)", 6, 200, 0.1], ["h", "Hauteur (mm)", 6, 280, 0.1], ...(reglages.support === "rouleau" ? [] : [["colonnes", "Colonnes", 1, 30, 1], ["rangees", "Rangées", 1, 60, 1], ["x", "Écart horizontal (mm)", 0, 40, 0.1], ["y", "Écart vertical (mm)", 0, 40, 0.1]])]
                   .map(([c, titre, min, max, pas]) => nombre(titre, f[c], (v) => { reglages.perso[c] = v; if (c === "l" && f.rond) reglages.perso.h = v; borner(reglages.perso); choix.debut = 0; refaire(); }, { min, max, pas })),
                 pastille(f.rond, "Ronde", () => { reglages.perso.rond = !f.rond; if (reglages.perso.rond) reglages.perso.h = reglages.perso.l; borner(reglages.perso); refaire(); })) : null),
-            h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "3"), excel ? "Quelles colonnes ?" : "Quoi dessus ?"),
+            aChoisir ? null : h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "3"), excel ? "Quelles colonnes ?" : "Quoi dessus ?"),
               h("div", { class: "etq-puces" }, excel ? null : h("span", { class: "etq-puce fixe" }, "Nom"), champs.map(([c, nom]) => pastille(reglages[cles].includes(c), nom, () => {
                 reglages[cles] = reglages[cles].includes(c) ? reglages[cles].filter((x) => x !== c) : [...reglages[cles], c]; refaire(); }))),
               excel ? h("p", { class: "aide" }, "Les colonnes suivent l'ordre où vous les choisissez. « Code QR » donne le texte à mettre dans un code QR ou Data Matrix : Cryothèque saura le lire.") : null,
               oublies.length ? h("p", { class: "etq-note", role: "status" }, "Ce format n'a pas la place pour :", " ", texteBrut(oublies.join(", "))) : null)),
-          h("div", { class: "etq-apercu" }, excel ? null : loupe, feuilles,
+          aChoisir ? null : h("div", { class: "etq-apercu" }, excel ? null : loupe, feuilles,
             excel && elements.length * reglages.exemplaires > LIGNES_MONTREES ? h("p", { class: "aide" }, `Les ${LIGNES_MONTREES} premières lignes seulement ; le fichier les contient toutes.`) : null,
             reglages.support === "rouleau" || excel || !n ? null : h("p", { class: "aide" }, "Planche déjà entamée ? Touchez la première place libre.",
               toutes.length > APERCU_MAX ? ` ${traduire("Les feuilles suivantes ne sont pas dessinées ici.")}` : null))),
-        h("div", { class: "etq-pied" },
+        h("div", { class: "etq-pied", hidden: aChoisir || null },
           h("div", { class: "etq-exemplaires" }, h("span", {}, "Exemplaires"),
             h("button", { type: "button", "aria-label": "Un exemplaire de moins", disabled: reglages.exemplaires <= 1 || null, onclick: () => { reglages.exemplaires -= 1; refaire(); } }, "−"),
             h("output", {}, String(reglages.exemplaires)),
             h("button", { type: "button", "aria-label": "Un exemplaire de plus", disabled: reglages.exemplaires >= 20 || null, onclick: () => { reglages.exemplaires += 1; refaire(); } }, "+")),
-          h("small", {}, excel ? "Rien n'est modifié dans l'inventaire." : reglages.support === "rouleau" ? "Choisissez votre imprimante à étiquettes, échelle 100 %." : `${toutes.length} ${traduire(toutes.length > 1 ? "feuilles A4" : "feuille A4")} · ${traduire("échelle 100 %, sans marges")}`),
-          excel ? h("button", { type: "button", class: "principal", disabled: !n || !reglages.colonnes.length || null, onclick: telechargerExcel }, `${traduire("Télécharger l'Excel")} · ${n}`)
+          h("small", {}, brady ? "Imprimante Brady installée sur cet ordinateur ? « Rouleau » l'imprime directement." : excel ? "Rien n'est modifié dans l'inventaire." : reglages.support === "rouleau" ? "Choisissez votre imprimante à étiquettes, échelle 100 %." : `${toutes.length} ${traduire(toutes.length > 1 ? "feuilles A4" : "feuille A4")} · ${traduire("échelle 100 %, sans marges")}`),
+          brady ? h("button", { type: "button", title: "Pour LabelMark et les versions anciennes", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("csv") }, "En CSV") : null,
+          excel ? h("button", { type: "button", class: "principal", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("excel") },
+            `${traduire(brady ? "Télécharger pour Brady" : "Télécharger l'Excel")} · ${n}`)
           : h("button", { type: "button", class: "principal", disabled: !n || null, onclick: imprimer }, iconeInterface("🖨"), ` ${traduire("Imprimer")} ${n} ${traduire(n > 1 ? "étiquettes" : "étiquette")}`)));
       requestAnimationFrame(mettreALEchelle);
     };
@@ -331,11 +360,11 @@
 
   /** Point d'entrée : une boîte, des tubes déjà choisis, ou rien (menu). */
   function ouvrir({ boite = null, tubes = null, quoi = null } = {}) {
-    const premiere = boite || etat.boites[ui.boite]?.id || (etat.boites[choix.boite] ? choix.boite : null)
-      || Object.values(etat.boites).find((b) => !b.plaque && vivants(b).length)?.id || Object.keys(etat.boites)[0] || null;
+    const premiere = boite || etat.boites[ui.boite]?.id || null;      // sans boîte ouverte, on la demande
     choix.exclus.clear();
     choix.boite = premiere;
-    choix.appareil = etat.boites[premiere]?.appareil || etat.appareils[0]?.id || null;
+    choix.appareil = etat.boites[premiere]?.appareil || etat.appareils.find((a) => a.id === ui.appareil)?.id || null;
+    choix.cherche = "";
     choix.quoi = quoi || (premiere && !vivants(etat.boites[premiere]).length ? "boite" : "tubes");
     choix.retour = boite;
     choix.debut = 0;

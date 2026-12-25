@@ -1,4 +1,5 @@
-"""Lien vers le fournisseur d'un modèle (format de boîte, rack, tube, objet) ou d'un appareil, pour le recommander.
+"""Lien vers le fournisseur d'un modèle (format de boîte, rack, tube, objet), d'un appareil ou de ce que contient
+une boîte (contenu:BX12), pour le recommander.
 Rangés à part des modèles : les formats fournis avec le logiciel ont aussi leur lien."""
 
 import re
@@ -14,7 +15,7 @@ def _existe(inv, genre, ident):
     from . import objets_poses
     connus = dict(boite=inv.gabarits_boites, rack=inv.gabarits_racks, tube=[t[0] for t in catalogue.TYPES_TUBES],
                   objet=objets_poses.catalogue(inv), modele=[m["id"] for m in inv.modeles_tubes + inv.vues_colonnes_boites],
-                  appareil=[a.id for a in inv.appareils])
+                  appareil=[a.id for a in inv.appareils], contenu=[b.id for b in inv.boites])
     return ident in connus.get(genre, ())
 
 

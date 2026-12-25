@@ -9,16 +9,16 @@ const CHAMPS_IMPORT = [
   ["notes", "Notes"], ["date_congelation", "Date de congélation"], ["bouchon", "Bouchon"],
   ["quantite", "Quantité"], ["risque", "Risque"], ["cycles", "Cycles"], ["precieux", "Précieux"], ["id", "ID tube"],
   ["statut", "Statut"], ["provenance", "Provenance"], ["lien", "Lien"],
-  ["lien_b414", "Lien B414"], ["lien_cle", "Lien CLÉ / Labguru"], ["issu_de", "Issu du tube"],
+  ["lien_b414", "Lien B414"], ["lien_cle", "Lien CLÉ / Labguru"], ["issu_de", "Issu du tube"], ["code", "Code-barres"],
 ];
 const COLONNES_GRILLE = CHAMPS_IMPORT.map(([cle]) => cle);
 
 function ouvrirImportation() {
-  Object.assign(ui, { salleAttente: false, importation: { fichier: null, base64: "", source: null,
+  fermerFiche();
+  fermerPages();
+  ui.importation = { fichier: null, base64: "", source: null,
     mapping: {}, lignes: [], debut: 0, mode: "ajouter", creer_boites: true, boite: "", appareil: "",
-    fichiers: [], collage: "", apercu: null, resultat: null, enCours: false, erreur: "" }, historique: null, config: null, rangement: null,
-    tableur: null, revueAnnuelle: null, recherche: null, boite: null, tube: null, emprunts: false,
-    urgence: null, statistiques: null, rapportPersonne: null });
+    fichiers: [], collage: "", apercu: null, resultat: null, enCours: false, erreur: "" };
   dessiner();
 }
 
@@ -155,44 +155,48 @@ function selecteurImport(cle, libelle, i) {
     } }, choix));
 }
 
+const nomChampImport = (cle) => CHAMPS_IMPORT.find((x) => x[0] === cle)?.[1] || cle;
+
+/** Étape 2 : la grille lue, modifiable. Les colonnes vides se cachent ; « Toutes les colonnes » les rend. */
 function dessinerGrilleImport(i) {
   const total = i.lignes.length;
   const debut = Math.min(i.debut, Math.max(0, total - 1));
   const page = i.lignes.slice(debut, debut + 100);
+  const colonnes = i.toutesColonnes ? COLONNES_GRILLE : COLONNES_GRILLE.filter((cle) => cle === "nom" || cle === "contenu" || i.lignes.some((l) => l[cle]));
+  const modifier = (geste) => { geste(); invaliderApercuImport(i); dessinerImportation(); };
   return [
-    h("details", {}, h("summary", {}, "Correspondance des colonnes"),
+    h("div", { class: "reglages-actions" },
+      h("strong", {}, `${total} ligne(s)`),
+      h("button", { type: "button", onclick: () => modifier(() => { i.lignes.push(Object.fromEntries(CHAMPS_IMPORT.map(([cle]) => [cle, ""]))); i.debut = Math.floor((i.lignes.length - 1) / 100) * 100; }) }, "＋ Ajouter une ligne"),
+      colonnes.length < COLONNES_GRILLE.length || i.toutesColonnes ? h("button", { type: "button", "aria-pressed": String(!!i.toutesColonnes), onclick: () => { i.toutesColonnes = !i.toutesColonnes; dessinerImportation(); } }, "Toutes les colonnes") : null),
+    h("details", { open: i.correspondanceOuverte || null, ontoggle: (e) => { i.correspondanceOuverte = e.currentTarget.open; } }, h("summary", {}, "Quelle colonne va où ?"),
       h("div", { class: "grille-correspondance" }, CHAMPS_IMPORT.map(([cle, libelle]) => selecteurImport(cle, libelle, i)))),
-    h("div", { class: "actions" },
-      h("button", { onclick: () => { i.lignes.push(Object.fromEntries(CHAMPS_IMPORT.map(([cle]) => [cle, ""])));
-        invaliderApercuImport(i); i.debut = Math.floor((i.lignes.length - 1) / 100) * 100; dessinerImportation(); } }, "＋ Ajouter une ligne"),
-      h("button", { onclick: () => { i.lignes = []; i.debut = 0; invaliderApercuImport(i); dessinerImportation(); } }, "Vider la grille"),
-      h("span", { class: "aide" }, `${total} ligne(s) · affichage ${total ? debut + 1 : 0}–${Math.min(debut + 100, total)}`)),
     h("div", { class: "tableau-debordement" }, h("table", { class: "tableau grille-import" },
-      h("thead", {}, h("tr", {}, [...COLONNES_GRILLE.map((cle) => h("th", {}, CHAMPS_IMPORT.find((x) => x[0] === cle)?.[1] || cle), h("th", {}, ""))])),
+      h("thead", {}, h("tr", {}, colonnes.map((cle) => h("th", {}, nomChampImport(cle))), h("th", {}, ""))),
       h("tbody", {}, page.map((ligne, index) => h("tr", {},
-        COLONNES_GRILLE.map((cle) => h("td", {}, h("input", { value: ligne[cle] || "", "aria-label": `${CHAMPS_IMPORT.find((x) => x[0] === cle)?.[1]}, ligne ${debut + index + 1}`,
+        colonnes.map((cle) => h("td", {}, h("input", { value: ligne[cle] || "", "aria-label": `${nomChampImport(cle)}, ligne ${debut + index + 1}`,
           oninput: (e) => { ligne[cle] = e.target.value; invaliderApercuImport(i); } }))),
-        h("td", {}, h("button", { title: "Retirer cette ligne", onclick: () => { i.lignes.splice(debut + index, 1); invaliderApercuImport(i); dessinerImportation(); } }, "×"))))))),
-    total > 100 ? h("div", { class: "actions" },
-      h("button", { disabled: debut === 0, onclick: () => { i.debut = Math.max(0, debut - 100); dessinerImportation(); } }, "← Précédent"),
-      h("button", { disabled: debut + 100 >= total, onclick: () => { i.debut = debut + 100; dessinerImportation(); } }, "Suivant →")) : null,
+        h("td", {}, h("button", { type: "button", title: "Retirer cette ligne", "aria-label": "Retirer cette ligne", onclick: () => modifier(() => i.lignes.splice(debut + index, 1)) }, "×"))))))),
+    total > 100 ? h("div", { class: "page-suite" },
+      h("button", { type: "button", disabled: debut === 0 || null, onclick: () => { i.debut = Math.max(0, debut - 100); dessinerImportation(); } }, "← Précédent"),
+      h("small", {}, texteBrut(`${debut + 1}–${Math.min(debut + 100, total)} / ${total}`)),
+      h("button", { type: "button", disabled: debut + 100 >= total || null, onclick: () => { i.debut = debut + 100; dessinerImportation(); } }, "Suivant →")) : null,
   ];
 }
 
-function rapportImport(r) {
+/** Ce que l'import fait (ou a fait) : quelques chiffres, puis les lignes qui posent problème. */
+function rapportImport(r, fait = false) {
   if (!r) return null;
-  if (r.mode === "remplacer") return h("section", { class: "bloc rapport-import" },
-    h("h3", {}, "Inventaire à remplacer"),
-    h("p", {}, `${r.inventaire} · ${r.cree.appareils} appareil(s), ${r.cree.boites} boîte(s), ${r.cree.tubes} tube(s).`),
-    h("p", {}, "L'inventaire actuel sera sauvegardé automatiquement. L'action pourra être annulée dans cette session."));
-  return h("section", { class: "bloc rapport-import" },
-    h("h3", {}, "Rapport d'import"),
-    h("p", {}, `${r.cree.length} ligne(s) créée(s), dont ${r.boites_creees} boîte(s) et ${r.tubes_crees} tube(s) · ${r.ignores.length} ignoré(s) · ${r.erreurs.length} en erreur · ${r.a_verifier} À vérifier`),
-    r.erreurs.length ? h("details", {}, h("summary", {}, "Lignes à corriger"), h("ul", {}, r.erreurs.slice(0, 100).map((x) =>
-      h("li", {}, `Ligne ${x.ligne} : ${x.motif}`)))) : null,
-    r.ignores.length ? h("details", {}, h("summary", {}, "Lignes ignorées"), h("ul", {}, r.ignores.slice(0, 100).map((x) =>
-      h("li", {}, `Ligne ${x.ligne} : ${x.motif}`)))) : null,
-    r.a_verifier ? h("p", { class: "aide" }, "Les emplacements automatiques, boîtes créées et erreurs sont consignés dans Détails.xlsx › À vérifier.") : null);
+  if (r.mode === "remplacer") return [
+    h("p", {}, "Cette archive prendra la place de l'inventaire actuel, qui reste dans l'historique : vous pourrez y revenir."),
+    h("div", { class: "page-chiffres" }, chiffre(r.cree.appareils, "appareil(s)"), chiffre(r.cree.boites, "boîte(s)"), chiffre(r.cree.tubes, "tube(s)"))];
+  const lignes = (titre, liste) => (liste.length ? h("details", { open: liste.length < 8 || null }, h("summary", {}, `${traduire(titre)} : ${liste.length}`),
+    h("ul", { class: "liste" }, liste.slice(0, 100).map((x) => h("li", {}, `Ligne ${x.ligne} : ${x.motif}`)))) : null);
+  return [
+    h("div", { class: "page-chiffres" }, chiffre(r.boites_creees, fait ? "boîte(s) créée(s)" : "boîte(s) à créer"), chiffre(r.tubes_crees, fait ? "tube(s) ajouté(s)" : "tube(s) à ajouter"),
+      r.ignores.length ? chiffre(r.ignores.length, "ligne(s) ignorée(s)") : null, r.erreurs.length ? chiffre(r.erreurs.length, "ligne(s) à corriger", null, { classe: "alerte" }) : null),
+    lignes("Lignes à corriger", r.erreurs), lignes("Lignes ignorées", r.ignores),
+    r.a_verifier ? h("p", { class: "aide" }, `Les places choisies automatiquement et les lignes en erreur sont notées dans ${dansExcel("Détails.xlsx › À vérifier", "Details.xlsx › To check")}.`) : null];
 }
 
 async function previsualiserImport() {
@@ -213,6 +217,7 @@ async function previsualiserImport() {
     i.erreur = e.message;
   }
   dessinerImportation();
+  $("vue").querySelector(i.apercu ? ".apercu-import" : ".alerte-urgence")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 async function confirmerImport() {
@@ -220,8 +225,8 @@ async function confirmerImport() {
   if (!i?.apercu || i.enCours) return;
   const r = i.apercu.resultat || {};
   const resume = i.mode === "remplacer"
-    ? [`Remplacer l'inventaire actuel par « ${r.inventaire} » ?`, `${r.cree.boites} boîte(s), ${r.cree.tubes} tube(s) et ${r.cree.appareils} appareil(s) dans l'archive.`]
-    : [`${r.cree.length} élément(s) seront créés.`, `${r.ignores.length} ignoré(s), ${r.erreurs.length} erreur(s), ${r.a_verifier} ligne(s) envoyées dans À vérifier.`];
+    ? [texteBrut(r.inventaire), `${r.cree.boites} boîte(s), ${r.cree.tubes} tube(s) et ${r.cree.appareils} appareil(s) dans l'archive.`]
+    : [`À créer : ${r.boites_creees} boîte(s) et ${r.tubes_crees} tube(s).`, r.erreurs.length ? `À corriger plus tard : ${r.erreurs.length} ligne(s).` : ""].filter(Boolean);
   if (!(await confirmer(i.mode === "remplacer" ? "Remplacer l'inventaire ?" : "Enregistrer cet import ?", resume, "Enregistrer l'import"))) return;
   const signature = i.apercu.apercu;
   const parametres = parametresImport();
@@ -248,55 +253,47 @@ async function confirmerImport() {
   }
 }
 
+/** Une étape de l'import : son numéro, son titre, puis ce qu'il y a à faire. */
+const etapeImport = (numero, titre, faite, ...contenu) => h("section", { class: `bloc page-carte etape${faite ? " faite" : ""}` },
+  h("h3", {}, h("span", {}, h("i", { "aria-hidden": "true" }, texteBrut(faite ? "✓" : numero)), " ", titre)), contenu);
+
 function dessinerImportation() {
   const i = ui.importation;
   if (!i) return;
   $("fiche").hidden = true;
-  $("vue").className = "vue-importation";
-  $("vue").replaceChildren(h("section", { class: "bloc" },
-    h("h2", {}, "Importer des données"),
-    h("p", { class: "aide" }, "Choisissez un CSV ou un classeur Excel. Les en-têtes sont proposés automatiquement et restent modifiables avant l'aperçu."),
-    h("p", { class: "aide" }, "Import web : 25 Mo maximum. Les tableaux sont limités à 20 000 lignes et 100 colonnes. Pour une grande sauvegarde, utilisez restaurer-copie dans le terminal."),
-    h("div", { class: "actions" },
-      h("label", { class: "bouton-fichier" }, i.fichier || "Choisir CSV, Excel ou archive Cryothèque…",
-        h("input", { type: "file", accept: ".csv,.xlsx,.xlsm,.zip", onchange: (e) => {
-          const fichier = e.target.files[0]; e.target.value = ""; lireFichierImport(fichier);
-        } })),
-      h("label", { class: "bouton-fichier" }, "Choisir un dossier Cryothèque…",
-        h("input", { type: "file", webkitdirectory: true, directory: true, multiple: true,
-          onchange: (e) => { const fichiers = [...e.target.files]; e.target.value = ""; lireDossierImport(fichiers); } })),
-      h("button", { onclick: () => aller(null) }, "Fermer")),
-    i.erreur ? h("p", { class: "erreur" }, i.erreur) : null,
-    i.source?.type === "archive" ? [
-      h("p", {}, `Archive Cryothèque reconnue : ${i.source.nom} · ${i.source.appareils} appareil(s), ${i.source.boites} boîte(s), ${i.source.tubes} tube(s).`),
-      h("p", { class: "aide" }, "Une archive complète remplace l'inventaire courant. Les classeurs actuels seront sauvegardés automatiquement."),
-      h("div", { class: "actions" }, h("button", { class: "principal", onclick: previsualiserImport }, "Prévisualiser le remplacement")),
-    ] : null,
-    h("details", { class: "bloc collage-import" }, h("summary", {}, "Coller des cellules Excel"),
-      h("textarea", { rows: 4, placeholder: "Copiez des cellules dans Excel, puis collez-les ici.", value: i.collage,
-        oninput: (e) => { i.collage = e.target.value; } }),
-      h("button", { onclick: lireCollageImport }, "Charger la grille collée")),
-    i.source?.type === "tableau" ? [
-      i.source.feuilles?.length > 1 ? h("label", { class: "champ" }, h("span", {}, "Feuille du classeur"),
-        h("select", { value: i.source.feuille, onchange: (e) => changerFeuilleImport(e.target.value) },
-          i.source.feuilles.map((f) => h("option", { value: f }, texteBrut(f))))) : null,
-      h("label", { class: "champ" }, h("span", {}, "Boîte cible si la grille n'en indique pas"),
-      h("input", { value: i.boite, placeholder: "ID, adresse ou nom", oninput: (e) => { i.boite = e.target.value; invaliderApercuImport(i); } })),
-      h("label", { class: "champ" }, h("span", {}, "Appareil pour les nouvelles boîtes"), h("select", { value: i.appareil,
-        onchange: (e) => { i.appareil = e.target.value; invaliderApercuImport(i); } },
-        h("option", { value: "" }, "Première place libre de l'inventaire"),
-        etat.appareils.map((a) => h("option", { value: a.id }, texteBrut(a.nom))))),
-      h("label", { class: "champ case-a-cocher" }, h("input", { type: "checkbox", checked: i.creer_boites,
-        onchange: (e) => { i.creer_boites = e.target.checked; invaliderApercuImport(i); } }), "Créer les boîtes manquantes"),
-      ...dessinerGrilleImport(i),
-      h("div", { class: "actions" }, h("button", { class: "principal", disabled: !i.lignes.length,
-        onclick: previsualiserImport }, "Prévisualiser l'import")),
-    ] : null,
-    i.apercu ? h("div", { class: "apercu-import" }, rapportImport(i.apercu.resultat), h("div", { class: "actions import-confirm" },
-      h("button", { class: "principal", disabled: i.enCours, onclick: confirmerImport }, i.enCours ? "Enregistrement…" : "Confirmer et enregistrer"),
-      h("button", { onclick: () => { invaliderApercuImport(i); dessinerImportation(); } }, "Revenir à la grille"))) : null,
-    i.resultat ? rapportImport(i.resultat) : null,
-    i.resultat ? boutonsBoitesImportees(i.resultat) : null));
+  const fichier = (texte, options, choisi) => h("label", { class: "bouton-fichier" }, texte, h("input", { type: "file", ...options, onchange: (e) => { const f = [...e.target.files]; e.target.value = ""; choisi(f); } }));
+  const depot = h("div", { class: `import-depot${i.source ? " choisi" : ""}`, ondragover: (e) => { e.preventDefault(); depot.classList.add("survol"); }, ondragleave: () => depot.classList.remove("survol"),
+    ondrop: (e) => { e.preventDefault(); depot.classList.remove("survol"); lireFichierImport(e.dataTransfer.files[0]); } },
+  iconeInterface("📥"), h("p", {}, i.fichier ? texteBrut(i.fichier) : "Déposez un fichier Excel, CSV ou une archive Cryothèque ici"),
+  h("div", { class: "reglages-actions" }, fichier(i.fichier ? "Choisir un autre fichier…" : "Choisir un fichier…", { accept: ".csv,.xlsx,.xlsm,.zip" }, (f) => lireFichierImport(f[0])),
+    fichier("Dossier Cryothèque…", { webkitdirectory: true, directory: true, multiple: true }, lireDossierImport)),
+  i.source ? null : h("small", {}, "25 Mo et 20 000 lignes au plus."));
+  const source = [depot, i.source ? null : h("details", { open: i.collage ? true : null }, h("summary", {}, "Ou coller des cellules copiées dans Excel"),
+    h("textarea", { rows: 4, placeholder: "Copiez des cellules dans Excel, puis collez-les ici.", oninput: (e) => { i.collage = e.target.value; } }, texteBrut(i.collage)),
+    h("div", { class: "actions" }, h("button", { type: "button", onclick: lireCollageImport }, "Lire ces cellules")))];
+  const tableau = i.source?.type === "tableau", archive = i.source?.type === "archive";
+  montrerPage(enPage("importation", "Importer", "Faites entrer une liste de boîtes et de tubes, ou reprenez un inventaire complet. Rien n'est écrit avant votre accord.",
+    h("button", { type: "button", onclick: () => aller(null) }, "Fermer"),
+    i.erreur ? h("p", { class: "alerte-urgence", role: "alert" }, i.erreur) : null,
+    i.resultat ? h("section", { class: "bloc page-carte" }, h("h3", {}, "Import enregistré"), rapportImport(i.resultat, true), boutonsBoitesImportees(i.resultat)) : null,
+    etapeImport(1, "Choisir les données", Boolean(i.source), source),
+    tableau ? etapeImport(2, "Vérifier la liste", Boolean(i.apercu),
+      h("div", { class: "import-reglages" },
+        i.source.feuilles?.length > 1 ? champ("Feuille du classeur", h("select", { onchange: (e) => changerFeuilleImport(e.target.value) },
+          i.source.feuilles.map((f) => h("option", { value: f, selected: f === i.source.feuille || null }, texteBrut(f))))) : null,
+        champ("Boîte, si la liste n'en indique pas", h("input", { value: i.boite, list: "import-boites", placeholder: "Nom ou adresse", oninput: (e) => { i.boite = e.target.value; invaliderApercuImport(i); } })),
+        h("datalist", { id: "import-boites" }, Object.values(etat.boites).slice(0, 400).map((b) => h("option", { value: b.adresse }, texteBrut(b.contenu)))),
+        champ("Appareil des nouvelles boîtes", h("select", { onchange: (e) => { i.appareil = e.target.value; invaliderApercuImport(i); } },
+          h("option", { value: "" }, "Première place libre"), etat.appareils.map((a) => h("option", { value: a.id, selected: a.id === i.appareil || null }, texteBrut(a.nom))))),
+        h("label", { class: "coche" }, h("input", { type: "checkbox", checked: i.creer_boites || null,
+          onchange: (e) => { i.creer_boites = e.target.checked; invaliderApercuImport(i); } }), "Créer les boîtes qui manquent")),
+      dessinerGrilleImport(i),
+      h("div", { class: "actions" }, h("button", { type: "button", class: i.apercu ? null : "principal", disabled: !i.lignes.length || null, onclick: previsualiserImport }, "Voir ce qui sera créé"))) : null,
+    archive ? etapeImport(2, "Vérifier l'archive", Boolean(i.apercu),
+      h("p", {}, `${i.source.nom} : ${i.source.appareils} appareil(s), ${i.source.boites} boîte(s), ${i.source.tubes} tube(s).`),
+      h("div", { class: "actions" }, h("button", { type: "button", class: i.apercu ? null : "principal", onclick: previsualiserImport }, "Voir ce qui changera"))) : null,
+    i.apercu ? h("div", { class: "apercu-import" }, etapeImport(3, archive ? "Remplacer l'inventaire" : "Enregistrer", false, rapportImport(i.apercu.resultat),
+      h("div", { class: "actions import-confirm" }, h("button", { type: "button", class: "principal", disabled: i.enCours || null, onclick: confirmerImport }, i.enCours ? "Enregistrement…" : archive ? "Remplacer l'inventaire…" : "Enregistrer l'import…")))) : null));
 }
 
 /** Après l'enregistrement : aller voir ce qui vient d'être rangé. */

@@ -1,18 +1,29 @@
 """Statistiques de capacité, occupation par tag et tendances du journal."""
 
-import io
-from collections import defaultdict
-from datetime import date, datetime, timedelta
+from collections import Counter, defaultdict
+from datetime import date, timedelta
 
-from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from modeles.generateur import ecrivain
 from modeles.generateur.texte_securise import sans_formule
 
 from . import metier
 from .lecture import normaliser
 
 PERIODE_JOURS = 183
+
+
+def stocks(inv):
+    """Les boîtes suivies par une alerte de stock, celles à recommander d'abord."""
+    lignes, restes = [], Counter(t.boite for t in inv.tubes if t.statut in metier.STATUTS_PRESENTS)
+    for b in inv.boites:
+        if b.stock_min:
+            reste = restes[b.id]
+            lignes.append(dict(boite=b.id, nom=b.contenu, adresse=metier.adresse(inv, b), reste=reste, seuil=b.stock_min,
+                               a_commander=reste <= b.stock_min, lien=inv.liens_fournisseurs.get(f"contenu:{b.id}", "")))
+    lignes.sort(key=lambda x: (x["reste"] / x["seuil"], normaliser(x["nom"])))
+    return dict(a_commander=sum(x["a_commander"] for x in lignes), boites=lignes)
 
 
 def _taux(occupees, capacite):
@@ -255,7 +266,7 @@ def calculer(inv, journal=(), aujourd_hui=None):
 def en_excel(inv, journal=()):
     stats = calculer(inv, journal)
     anglais = inv.langue != "fr"
-    wb = Workbook()
+    wb = ecrivain.classeur_neuf()
     ws = wb.active
     ws.title = "Equipment" if anglais else "Appareils"
     colonnes = [
@@ -290,9 +301,7 @@ def en_excel(inv, journal=()):
     _feuille(ws, [("Month", "Mois"), ("New boxes", "Nouvelles boîtes"), ("Removed boxes", "Retraits"),
                   ("Net change", "Solde")],
              [[x["mois"], x["creations"], x["retraits"], x["net"]] for x in stats["evolution"]], anglais)
-    sortie = io.BytesIO()
-    sans_formule(wb).save(sortie)
-    return sortie.getvalue()
+    return ecrivain.enregistrer(sans_formule(wb))
 
 
 def _feuille(ws, colonnes, lignes, anglais):

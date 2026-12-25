@@ -150,10 +150,19 @@ class Enchainer(Base):
         self.assertTrue(parti.wait(20))
         self.assertTrue(suite.occupe())
         suivant = renommer(vu["resultat"])
-        prevu = suite.prevoir(lambda lot, avant: api.prevoir(self.d, suivant, "Ana", lot, avant))
+        prevu = suite.prevoir(lambda lu, avant: api.prevoir(self.d, suivant, "Ana", lu, avant))
         self.assertIsNotNone(prevu, "l'aperçu ne doit pas attendre l'écriture en cours")
         self.assertIn("Renommé", [a["nom"] for a in prevu["etat"]["appareils"]])
         self.assertTrue(all("création" not in e["champ"] for e in prevu["effets"]), "seuls les effets de ce geste")
+        boite = self.etat().apres.boites[0].id
+        ranger = dict(action="modifier", parametres=dict(boite=boite, contenu="Boîte cherchée aussitôt"), etat=True)
+        suite._file.append(enchainement._Geste(ranger, api.operation_de(self.d, ranger)))
+        try:
+            trouve = suite.prevoir(lambda lu, avant: api.chercher_prevu(self.d, "cherchée aussitôt", "et", False, "Ana", lu, avant))
+        finally:
+            suite._file.pop()
+        self.assertIsNotNone(trouve, "une recherche n'attend pas l'écriture en cours")
+        self.assertEqual([b["contenu"] for b in trouve["boites"]], ["Boîte cherchée aussitôt"])
         second = threading.Thread(target=lambda: resultats.append(ecrire(suivant, prevu["apercu"], False)))
         second.start()
         time.sleep(0.1)
@@ -166,9 +175,9 @@ class Enchainer(Base):
         self.assertIn("Renommé", [a["nom"] for a in api.etat(self.d)["appareils"]])
 
     def test_un_apercu_devenu_faux_n_est_pas_ecrit(self):
-        lot = lecture_rapide.lire_lot(self.d)
+        lu = lecture_rapide.lire_rapproche(self.d)
         demande = dict(action="renommer_inventaire", parametres=dict(nom="Autre"))
-        prevu = api.prevoir(self.d, demande, "Ana", lot, [api.operation_de(self.d, dict(action="renommer_inventaire",
+        prevu = api.prevoir(self.d, demande, "Ana", lu, [api.operation_de(self.d, dict(action="renommer_inventaire",
                                                                                       parametres=dict(nom="Entre")))])
         avec = lambda: api.agir(self.d, dict(demande, appliquer=True, apercu=prevu["apercu"]), "Ana")
         with self.assertRaises(application.Erreur) as refus:

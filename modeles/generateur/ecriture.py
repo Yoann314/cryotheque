@@ -8,7 +8,6 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 
-from openpyxl import Workbook
 from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.utils import get_column_letter
@@ -16,8 +15,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.protection import SheetProtection
 
-from . import catalogue, schema, supports, textes
-from .modele import CHAMP_MICROTUBES, compter_tubes, etiquette, gabarit_boite, lettre_ligne, rangees_tiroirs
+from . import catalogue, ecrivain, schema, supports, textes
+from .modele import CHAMP_MICROTUBES, compter_tubes, etiquette, gabarit_boite, rangees_tiroirs
 from .schema import Col, onglet, valeur, valeurs
 from .texte_securise import ecrire_cellule, proteger_csv, sans_formule
 
@@ -108,11 +107,6 @@ def proteger_classeur(wb):
     wb.security.workbookPassword = CLE_PROTECTION
 
 
-def nom_onglet_plan(nom_appareil, langue):
-    brut = f"{onglet('plan', langue)} {nom_appareil}"
-    return re.sub(r"[\[\]:*?/\\]", "-", brut)[:31]
-
-
 def place_en_clair(app, b, langue, support=None):
     """« Étage 2 · Rack 3 · Tiroir 1 · Place 4 » : ce que l'on fait devant l'appareil, dans l'ordre.
 
@@ -164,8 +158,10 @@ def tags_texte(tags):
     return ", ".join(tags)
 
 
-def ecrire_tableau(ws, colonnes, lignes, langue, listes=None):
-    """En-têtes en ligne 1, figés, filtres automatiques ; une liste de dicts par clé."""
+def ecrire_tableau(ws, colonnes, lignes, langue, listes=None, direct=False):
+    """En-têtes en ligne 1, figés, filtres automatiques ; une liste de dicts par clé.
+
+    direct : lignes écrites sans passer par des cellules, quand personne n'y touchera avant l'enregistrement."""
     for j, col in enumerate(colonnes, start=1):
         c = ws.cell(row=1, column=j, value=col.libelle(langue))
         c.font = police(bold=True, color="FFFFFF")
@@ -174,15 +170,23 @@ def ecrire_tableau(ws, colonnes, lignes, langue, listes=None):
         c.border = BORD
         ws.column_dimensions[get_column_letter(j)].width = col.largeur
     ws.row_dimensions[1].height = 32
+    if direct:
+        rangees = ecrivain.Rangees(ws)
     styles = {}   # (gris, date) : style déjà posé dans ce tableau, recopié au lieu d'être recalculé
     for i, ligne in enumerate(lignes, start=2):
+        cellules = []
         for j, col in enumerate(colonnes, start=1):
             v = ligne.get(col.cle)
             if v in (None, ""):
                 continue
+            gris, est_date = col.cle == "id" or col.calculee, isinstance(v, (date, datetime))
+            if direct:
+                numero = rangees.styles.get((gris, est_date)) or rangees.style(
+                    (gris, est_date), font=police(color=GRIS if gris else ENCRE), **({"number_format": FORMAT_DATE} if est_date else {}))
+                cellules.append((j, v, numero, None))
+                continue
             c = ws.cell(row=i, column=j)
             ecrire_cellule(c, v)
-            gris, est_date = col.cle == "id" or col.calculee, isinstance(v, (date, datetime))
             cle = (gris, est_date, c.quotePrefix, c.number_format)
             if cle not in styles:
                 c.font = police(color=GRIS if gris else ENCRE)
@@ -191,6 +195,8 @@ def ecrire_tableau(ws, colonnes, lignes, langue, listes=None):
                 styles[cle] = c._style
             else:
                 c._style = copy(styles[cle])
+        if direct:
+            rangees.ajouter(i, cellules)
     ws.freeze_panes = "A2"
     derniere = get_column_letter(len(colonnes))
     ws.auto_filter.ref = f"A1:{derniere}{max(2, len(lignes) + 1)}"
@@ -275,7 +281,7 @@ def remplir_lisez_moi(ws, titre, lignes):
 
 def enregistrer(wb, chemin):
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    sans_formule(wb).save(chemin)
+    ecrivain.enregistrer(sans_formule(wb), chemin)
 
 
 # --- Plan d'un appareil -------------------------------------------------------------
@@ -489,7 +495,7 @@ def feuille_plan(wb, inv, app, coloration=None, titres=None, comptes_tubes=None)
     type_txt = valeur("type_appareil", app.type, L)
     ws.cell(row=1, column=1, value=f"{app.nom} — {type_txt}, {textes.temperature(app, L)}").font = police(bold=True, size=16)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(derniere_col, 8))
-    info = textes.t("maj", L).format(date=inv.date.strftime("%d/%m/%Y"), auteur=inv.auteur)
+    info = textes.t("maj", L).format(date=date_ecrite(inv.date, L), auteur=inv.auteur)
     ws.cell(row=3, column=3, value=info).font = police(italic=True, size=9, color=GRIS)
     ligne_regle = textes.t("regle_plan", L)
     if app.tags:
@@ -704,12 +710,6 @@ STATUTS_DANS_LA_BOITE = ("present", "sorti")
 INTERDITS_ONGLET = re.compile(r"[\[\]:*?/\\]")
 
 
-def appareils_a_grilles(inv, detaillees_seules=False):
-    avec_detail = {b.appareil for b in inv.boites if b.detaillee}
-    return [a for a in inv.appareils if (not detaillees_seules and a.type == "azote" and not a.hierarchie_libre)
-            or a.id in avec_detail]
-
-
 def niveau_grille(appareil, boite):
     if appareil.hierarchie_libre:
         return boite.chemin[0] if boite.chemin else None
@@ -719,24 +719,29 @@ def niveau_grille(appareil, boite):
 RE_TEXTE_ORIGINE = re.compile(r"Texte d'origine : « (.*?) »")
 
 
-def details_tube(t):
+def date_ecrite(jour, langue):
+    """25/12/2026 en français ; 2026-12-25 en anglais, où « 03/04 » se lit dans les deux sens."""
+    return jour.strftime("%d/%m/%Y") if langue == "fr" else jour.isoformat()[:10]
+
+
+def details_tube(t, langue="fr"):
     """Ligne de détails : celle de l'ancien fichier si le tube en vient, sinon les champs connus."""
     m = RE_TEXTE_ORIGINE.search(t.notes or "")
     if m:
         morceaux = [x.strip() for x in m.group(1).split(" · ") if x.strip() and x.strip() != t.nom]
         if t.statut == "sorti":
-            morceaux.append("(sorti)")
+            morceaux.append("(sorti)" if langue == "fr" else "(taken out)")
         return " · ".join(morceaux)
     morceaux = []
     for cle in ("passage", "nombre_cellules"):
         if t.champs.get(cle):
             morceaux.append(str(t.champs[cle]))
     if t.date_congelation:
-        morceaux.append(t.date_congelation.strftime("%d/%m/%Y"))
+        morceaux.append(date_ecrite(t.date_congelation, langue))
     if t.provenance:
         morceaux.append(t.provenance)
     if t.statut == "sorti":
-        morceaux.append("(sorti)")
+        morceaux.append("(sorti)" if langue == "fr" else "(taken out)")
     return " · ".join(morceaux)
 
 
@@ -800,7 +805,9 @@ def ligne_boite(inv, b, nombre_tubes, suivi=(None, None)):
         tubes=inv.remplissage(b, nombre_tubes) or None, date_entree=b.date_entree,
         etat=valeur("etat_boite", b.etat, L),
         risque=None if b.risque == "aucun" else valeur("risque", b.risque, L),
-        remarques=b.remarques, modifie_le=suivi[0], modifie_par=suivi[1], id=b.id)
+        remarques=b.remarques, code=b.code or None, stock_min=b.stock_min, garder_jusqu_au=b.garder_jusqu_au, verifiee_le=b.verifiee_le, verifiee_par=b.verifiee_par or None,
+        constat=valeur("constat", b.constat, L) if b.constat else None,
+        modifie_le=suivi[0], modifie_par=suivi[1], id=b.id)
 
 
 def _tags_utiles(inv):
@@ -845,7 +852,7 @@ def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=Non
     seul = inv.de_appareil(ident)
     app, L, suivi = seul.appareils[0], inv.langue, suivi or {}
     comptes = compter_tubes(seul)
-    wb = Workbook()
+    wb = ecrivain.classeur_neuf()
     wb.remove(wb.active)
     titres = []
     cases = feuille_plan(wb, seul, app, titres=titres, comptes_tubes=comptes)
@@ -886,7 +893,7 @@ def construire_classeur_appareil(inv, ident, fichier=None, revision=0, suivi=Non
         ("cases", schema.COLS_CASES, cases), ("titres", schema.COLS_TITRES, titres),
         ("tubes_grilles", schema.COLS_TUBES_GRILLES, grilles))
     for cle, colonnes, lignes in tableaux:
-        ecrire_tableau(wb.create_sheet(onglet(cle, L)), colonnes, lignes, L)
+        ecrire_tableau(wb.create_sheet(onglet(cle, L)), colonnes, lignes, L, direct=True)
     feuille_technique(wb, inv, "appareil", revision, appareil_id=app.id, appareil_nom=app.nom, fichier=fichier or app.nom)
     poser_photos(wb, "media_boites", {b.id: b.photo for b in boites if b.photo})
     poser_photos(wb, "media_appareils", {app.id: app.photo} if app.photo else {})
@@ -994,7 +1001,7 @@ def feuille_fichiers(wb, registre, langue):
 
 def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbeille=(), journal=(), registre=None):
     L = inv.langue
-    wb = Workbook()
+    wb = ecrivain.classeur_neuf()
     palettes = inv.palettes or catalogue.PALETTES
     feuille_lisez_moi(wb, (onglet("lisez_moi", L), textes.t("titre_details", L)), textes.lisez_moi("details", L))
 
@@ -1027,7 +1034,7 @@ def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbe
             precieux=valeur("oui_non", "oui", L) if tu.precieux else None,
             risque=None if tu.risque == "aucun" else valeur("risque", tu.risque, L),
             cycles=tu.cycles, quantite=tu.quantite, issu_de=tu.issu_de, date_ajout=tu.date_ajout,
-            modifie_le=inv.date, modifie_par=inv.auteur, id=tu.id)
+            code=tu.code or None, garder_jusqu_au=tu.garder_jusqu_au, modifie_le=inv.date, modifie_par=inv.auteur, id=tu.id)
         d.update(tu.champs)
         lignes.append(d)
     ecrire_tableau(wb.create_sheet(onglet("tubes", L)), colonnes, lignes, L, listes={
@@ -1048,6 +1055,8 @@ def ecrire_details(inv, chemin, mouvements=(), a_verifier=(), emprunts=(), corbe
                    listes={"action": listes["action"]})
     ecrire_tableau(wb.create_sheet(onglet("a_verifier", L)), schema.COLS_A_VERIFIER, list(a_verifier), L)
     ecrire_tableau(wb.create_sheet(onglet("emprunts", L)), schema.COLS_EMPRUNTS, list(emprunts), L)
+    ecrire_tableau(wb.create_sheet(onglet("entretiens", L)), schema.COLS_ENTRETIENS,
+                   [dict(e, genre=valeur("entretien", e["genre"], L)) for e in inv.entretiens], L)
     ecrire_tableau(wb.create_sheet(onglet("corbeille", L)), schema.COLS_CORBEILLE, list(corbeille), L)
     ecrire_tableau(wb.create_sheet(onglet("journal", L)), schema.COLS_JOURNAL, list(journal)[-500:], L)
     feuille_technique(wb, inv, "details")
@@ -1065,7 +1074,7 @@ def ecrire_configuration(inv, chemin):
     L = inv.langue
     i = 0 if L == "fr" else 1
     palettes = inv.palettes or catalogue.PALETTES
-    wb = Workbook()
+    wb = ecrivain.classeur_neuf()
     feuille_lisez_moi(wb, (onglet("lisez_moi", L), textes.t("titre_config", L)), textes.lisez_moi("configuration", L))
 
     listes = feuille_listes(wb, L, {
@@ -1108,7 +1117,7 @@ def ecrire_configuration(inv, chemin):
             contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
             prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
             emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-            ordre=a.ordre or None, archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
+            rythmes_entretien=a.rythmes_entretien or None, ordre=a.ordre or None, archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
     ecrire_tableau(wb.create_sheet(onglet("appareils", L)), schema.COLS_APPAREILS, lignes, L,
                    listes={"type": listes["type_appareil"], "archive": listes["oui_non"],
                            "heriter_tags": listes["oui_non"], "sauter_i": listes["oui_non"],

@@ -50,7 +50,7 @@ const table = vm.runInNewContext(source + "\nwindow.CryoTableauBoite", {
   window: { dispatchEvent: (e) => assert.equal(e.type, "cryo-selection-tableau") },
   CustomEvent: class { constructor(type, { detail }) { this.type = type; this.detail = detail; } },
   localStorage: { getItem: (k) => memoire.get(k) || null, setItem: (k, v) => memoire.set(k, v) },
-  texteBrut: (s) => s, termeFourni: (s) => s, libVariable: (s) => s, bouchonsProposes: () => Object.entries(donnees.bouchons), teinteBouchon: (nom) => donnees.bouchons[nom] || "", nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" }, body: corps,
+  texteBrut: (s) => s, termeFourni: (s) => s, libVariable: (s) => s, bouchonsProposes: () => Object.entries(donnees.bouchons), teinteBouchon: (nom) => donnees.bouchons[nom] || "", nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" }, body: corps, querySelector: () => null,
     addEventListener() {}, removeEventListener() {} }, innerWidth: 1280, innerHeight: 800, setInterval: () => 0, clearInterval() {}, CSS: { escape: (s) => s },
   requestAnimationFrame: () => {},
   ouvrirModelesTubes: (...args) => appels.push(["modeles", ...args]),

@@ -131,7 +131,7 @@ class AnimationRestauration(Base):
         app = source("app.js")
         self.assertIn("async function restaurerDepuisCorbeille(type, id, restaurer)", app)
         self.assertIn("window.Vue3D?.animerRestauration?.(type, id)", app)
-        self.assertEqual(app.count("restaurerDepuisCorbeille(\""), 2)  # boîte et tube
+        self.assertIn("restaurerDepuisCorbeille(x.type, x.id, x.restaurer)", app)   # tout ce que la corbeille garde
 
 
 def luminance(hexa):
@@ -273,10 +273,11 @@ class Vue3DControle(Base):
         """Chaque entrée du menu qui existe aussi dans la barre ne s'affiche que si la barre la cache."""
         vue3d, css = source("vue3d.js"), source("style.css")
         menu = bloc_menu_3d(vue3d)
-        for libelle in ("Vue de dessus", "Lire le couvercle", "Rentrer le rack", "Rentrer le tiroir",
+        for libelle in ("Vue de dessus", "Lire le couvercle", "Rentrer le tiroir",
                         "Zoomer", "Dézoomer", "Mode économie"):
             ligne = next(l for l in menu.splitlines() if f'"{libelle}"' in l)
             self.assertRegex(ligne, r'"(moyen|etroit)"\]', libelle)  # classe seulement-moyen / -etroit
+        self.assertIn('[[traduire(rentrer), rentrerRack, "moyen"]]', menu)     # rack, étage ou portoir selon l'appareil
         self.assertIn("class: largeur ? `seulement-${largeur}` : null", vue3d)
         self.assertRegex(css, r"\.menu-outils3d-contenu \.seulement-moyen, \.menu-outils3d-contenu \.seulement-etroit \{ display: none !important; \}")
         self.assertRegex(css, r"@container scene3d \(max-width: 960px\) \{[^}]*option-large3d \{ display: none; \}\s*\.menu-outils3d-contenu \.seulement-moyen")

@@ -10,7 +10,7 @@ const hoteLabguru = (adresse) => String(adresse || "").replace(/^https?:\/\//, "
 const demanderLabguru = (corps) => appel("/api/labguru", { langue: langueCryo, ...corps });
 
 function configLabguru() {
-  const zone = h("section", { class: "bloc page-labguru", id: "page-labguru" });
+  const zone = h("div", { class: "page page-labguru", id: "page-labguru" });
   remplirLabguru(zone);
   if (!suiviLabguru) chargerLabguru();
   return zone;
@@ -42,26 +42,28 @@ async function agirLabguru(corps) {
 
 function remplirLabguru(zone) {
   const s = suiviLabguru;
-  const contenu = [h("h2", {}, h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), texteBrut("Labguru")),
-    h("p", { class: "aide" }, "Une boîte reliée existe dans Cryothèque et dans Labguru (CLÉ à l'Inserm). Un changement fait d'un côté se reporte de l'autre quand vous synchronisez.")];
-  if (!s) contenu.push(h("p", {}, "Chargement…"));
-  else if (!s.possible) contenu.push(h("p", {}, s.raison === "demo" ? "La démo en ligne ne se relie pas à Labguru. Téléchargez Cryothèque pour l'utiliser."
+  const page = (...contenu) => {
+    const vue = pageReglage("Labguru", "Une boîte reliée existe dans Cryothèque et dans Labguru (CLÉ à l'Inserm). Un changement fait d'un côté se reporte de l'autre quand vous synchronisez.", null, ...contenu);
+    vue.querySelector("h2").replaceChildren(h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), "Labguru");
+    zone.replaceChildren(vue);
+  };
+  if (!s) return page(vide("Chargement…"));
+  if (!s.possible) return page(vide(s.raison === "demo" ? "La démo en ligne ne se relie pas à Labguru. Téléchargez Cryothèque pour l'utiliser."
     : "Labguru se règle sur l'ordinateur qui fait tourner Cryothèque."));
-  else if (!s.relie) contenu.push(formulaireLabguru(s));
-  else contenu.push(
-    h("p", {}, h("strong", {}, "Relié à", " "), texteBrut(hoteLabguru(s.serveur))),
-    h("h3", {}, "Boîtes reliées"), boitesReliees(),
-    h("h3", {}, "Envoyer une boîte de Cryothèque"), relierUneBoite(),
-    h("h3", {}, "Importer une boîte de Labguru"),
-    listeLabguru("boites", boitesLabguru, (r) => { boitesLabguru = r; }, (x) => {
-      const id = Object.entries(s.pont?.boites || {}).find(([b, l]) => l.id === x.id && etat.boites[b])?.[0];
-      return id ? h("button", { type: "button", onclick: () => boiteLabguru(etat.boites[id]) }, "Comparer")
-        : h("button", { type: "button", onclick: (ev) => importerBoiteLabguru(x, ev.currentTarget) }, "Importer…");
-    }),
-    h("h3", {}, "Noter des tubes dans une expérience"),
-    h("p", {}, "Ouvrez une boîte, cochez les tubes utilisés, puis cliquez sur « Noter dans Labguru »."),
-    h("div", { class: "actions" }, h("button", { onclick: () => agirLabguru({ action: "oublier" }) }, "Oublier le jeton")));
-  zone.replaceChildren(...contenu);
+  if (!s.relie) return page(cartePage("Relier votre Labguru", null, formulaireLabguru(s)));
+  page(etatPage("✓", "bon", texteBrut(`${traduire("Relié à")} ${hoteLabguru(s.serveur)}`), "Pour noter des tubes dans une expérience : ouvrez une boîte, cochez les tubes, puis « Noter dans Labguru ».",
+    plusDActions(texteBrut("Labguru").valeur, () => [["Oublier le jeton", async () => {
+      if (await confirmer("Oublier le jeton ?", ["Les boîtes reliées le restent. Il faudra coller un nouveau jeton pour synchroniser."], "Oublier")) agirLabguru({ action: "oublier" });
+    }, { classe: "danger" }]])),
+  cartePage("Boîtes reliées", null, boitesReliees()),
+  h("div", { class: "page-duo" },
+    cartePage("Envoyer une boîte de Cryothèque", null, relierUneBoite()),
+    cartePage("Importer une boîte de Labguru", null,
+      listeLabguru("boites", boitesLabguru, (r) => { boitesLabguru = r; }, (x) => {
+        const id = Object.entries(s.pont?.boites || {}).find(([b, l]) => l.id === x.id && etat.boites[b])?.[0];
+        return id ? h("button", { type: "button", onclick: () => boiteLabguru(etat.boites[id]) }, "Comparer")
+          : h("button", { type: "button", onclick: (ev) => importerBoiteLabguru(x, ev.currentTarget) }, "Importer…");
+      }))));
 }
 
 function formulaireLabguru(s) {

@@ -9,10 +9,11 @@ import re
 import secrets
 from copy import deepcopy
 from datetime import date
+from functools import lru_cache
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from modeles.generateur import catalogue
+from modeles.generateur import catalogue, schema
 from modeles.generateur.ecriture import mise_en_page
 from modeles.generateur.modele import (CHAMP_MICROTUBES, Boite, Tag, Tube, fiches_microtubes, microtubes,
                                        rangees_tiroirs)
@@ -292,8 +293,46 @@ def tag_connu(inv, nom):
 
 
 def nouvel_id(prefixe, pris):
-    nums = [int(m.group(1)) for i in pris if (m := re.fullmatch(prefixe + r"(\d+)", str(i)))]
-    return f"{prefixe}{max(nums, default=0) + 1}"
+    return next(nouveaux_ids(prefixe, pris))
+
+
+def nouveaux_ids(prefixe, pris):
+    """La suite des numéros libres : relire tous les tubes à chaque tube ajouté coûterait des secondes."""
+    n = max((int(m.group(1)) for i in pris if (m := re.fullmatch(prefixe + r"(\d+)", str(i)))), default=0)
+    while True:
+        n += 1
+        yield f"{prefixe}{n}"
+
+
+def occupants(inv, boites=None):
+    """{boîte: {(ligne, colonne): tube}} des tubes présents ou sortis, en une seule lecture de l'inventaire."""
+    res = {}
+    for t in inv.tubes:
+        if t.statut in STATUTS_PRESENTS and (boites is None or t.boite in boites):
+            res.setdefault(t.boite, {}).setdefault((t.ligne, t.colonne), t)
+    return res
+
+
+def couleurs_bouchons(inv, b, demande, noms_tubes, serie=None):
+    """Couleur du bouchon de chaque nouveau tube : « auto » suit la palette, « @precedent » reprend la dernière.
+
+    Avec « auto », les aliquots d'un même échantillon (même nom, dans cette boîte ou
+    dans `serie`, rempli au passage quand la série déborde sur une autre boîte) gardent la même couleur."""
+    demande = str(demande or "").strip()
+    if demande == "auto":
+        bouchons = (inv.palettes or catalogue.PALETTES)["Bouchons"]
+        noms = [c[0 if inv.langue == "fr" else 1] for c in bouchons]
+        siens = [t for t in inv.tubes if t.boite == b.id]
+        connues, couleurs = serie if serie is not None else {}, []
+        connues.update({normaliser(t.nom): t.bouchon for t in siens if t.bouchon})
+        for i, nom in enumerate(noms_tubes):
+            couleurs.append(connues.setdefault(normaliser(nom), noms[(len(siens) + i) % len(noms)]))
+        return couleurs
+    if demande == "@precedent":
+        demande = next((t.bouchon for t in reversed(inv.tubes) if t.boite == b.id and t.bouchon), "")
+        if not demande:
+            raise Erreur("USAGE", "Aucun tube précédent de cette boîte n'a de couleur de bouchon à reprendre.")
+    return [demande] * len(noms_tubes)
 
 
 def couleur_palette(inv, famille=None, ordinal=0):
@@ -413,7 +452,7 @@ def ranger(inv, contenu, ou, tags=(), ids_pris=(), risque="aucun", etat="occupee
     coordonnees = (None, None, None, cle[-1]) if app.hierarchie_libre else cle
     b = Boite(nouvel_id("BX", list(ids_pris) + [x.id for x in inv.boites]), app.id, *coordonnees, contenu,
               tags=noms, gabarit=gabarit, date_entree=date.today(), etat=etat,
-              risque=risque, remarques=remarques, chemin=tuple(cle) if app.hierarchie_libre else (),
+              risque=risque, remarques=str(remarques or "").strip(), chemin=tuple(cle) if app.hierarchie_libre else (),
               couleur=couleur_palette(inv, ordinal=len(inv.boites)))
     inv.boites.append(b)
     return b
@@ -475,9 +514,40 @@ def taguer(inv, refs, tags, retirer=False):
     return boites
 
 
+def porteur_du_code(inv, code):
+    """Le tube, sinon la boîte, qui porte ce code-barres."""
+    voulu = str(code or "").strip().casefold()
+    return next((x for x in (*inv.tubes, *inv.boites) if x.code and x.code.casefold() == voulu), None) if voulu else None
+
+
+def code_externe(inv, code, pour):
+    """Un code-barres collé par le fabricant ou le laboratoire : il désigne un seul objet."""
+    code = " ".join(str(code).split())
+    if len(code) > 80 or not code.isprintable():
+        raise Erreur("USAGE", "Un code-barres compte 80 caractères au plus, sans caractère invisible.")
+    autre = porteur_du_code(inv, code)
+    if autre and autre.id != pour:
+        raise Erreur("USAGE", f"Le code « {code} » est déjà celui de « {getattr(autre, 'nom', None) or autre.contenu} » ({autre.id}).")
+    return code
+
+
 def modifier(inv, ref, contenu=None, etat=None, remarques=None, risque=None, tags=None, couleur=None,
-             heriter_tags=None, notation_positions=None, ordre_remplissage=None, sauter_i=None):
+             heriter_tags=None, notation_positions=None, ordre_remplissage=None, sauter_i=None, stock_min=None, code=None,
+             garder_jusqu_au=None):
     b = trouver_boite(inv, ref)
+    if garder_jusqu_au is not None:
+        from . import garde
+        b.garder_jusqu_au = garde.lire_date(garder_jusqu_au)
+    if code is not None:
+        b.code = code_externe(inv, code, b.id)
+    if stock_min is not None:
+        try:
+            seuil = int(str(stock_min).strip() or 0)
+        except ValueError:
+            seuil = -1
+        if not 0 <= seuil <= 9999:
+            raise Erreur("USAGE", "L'alerte de stock est un nombre de tubes, de 1 à 9999 (0 ou vide pour la retirer).")
+        b.stock_min = seuil or None
     if tags is not None:
         b.tags, _ = resoudre_tags(inv, tags)
     if contenu is not None:
@@ -487,7 +557,7 @@ def modifier(inv, ref, contenu=None, etat=None, remarques=None, risque=None, tag
     if etat is not None:
         b.etat = etat
     if remarques is not None:
-        b.remarques = remarques
+        b.remarques = str(remarques).strip()
     if risque is not None:
         b.risque = risque.strip() or "aucun"
     if couleur is not None:
@@ -865,12 +935,17 @@ def _positions_grille(lignes, colonnes, ordre):
     return [(l, c) for l in range(1, lignes + 1) for c in range(1, colonnes + 1)]
 
 
-def texte_position(inv, gabarit, ligne, colonne, boite=None):
-    genre = inv.g_boite(gabarit)["genre"]
-    notation, ordre, sauter_i = regles_position(inv, boite)
+def texte_position(inv, gabarit, ligne, colonne, boite=None, regles=None):
+    """regles : celles de la boîte, déjà cherchées (voir regles_position)."""
+    g = inv.g_boite(gabarit)
+    return _texte_position(g["genre"], g["lignes"] or 0, g["colonnes"] or 0,
+                           regles or regles_position(inv, boite), ligne, colonne)
+
+
+@lru_cache(maxsize=50000)
+def _texte_position(genre, lignes, colonnes, regles, ligne, colonne):
+    notation, ordre, sauter_i = regles
     if genre == "grille" and isinstance(ligne, int) and isinstance(colonne, int):
-        g = inv.g_boite(gabarit)
-        lignes, colonnes = g["lignes"] or 0, g["colonnes"] or 0
         if not (1 <= ligne <= lignes and 1 <= colonne <= colonnes):
             return ""
         if notation == "numerique":
@@ -915,7 +990,8 @@ def tube_en(inv, boite, position, sauf=None):
 
 
 def positions_libres(inv, b):
-    return [p for p in positions_boite(inv, b) if not tube_en(inv, b.id, p)]
+    pris = occupants(inv, {b.id}).get(b.id, {})
+    return [p for p in positions_boite(inv, b) if p not in pris]
 
 
 def trouver_tube(inv, ref):
@@ -949,7 +1025,8 @@ def ajouter_tubes(inv, ref_boite, noms, position=None, type_echantillon="", tags
         if depart:
             _exiger_position_libre(inv, b, depart)
         suite = toutes[toutes.index(depart):] if depart else toutes
-        libres = [p for p in suite if not tube_en(inv, b.id, p)]
+        pris = occupants(inv, {b.id}).get(b.id, {})
+        libres = [p for p in suite if p not in pris]
         if len(libres) < len(noms):
             raise Erreur("PLACE_OCCUPEE", f"{len(noms)} tube(s) à ranger mais {len(libres)} position(s) "
                          "libre(s) à partir de là.")
@@ -970,21 +1047,10 @@ def ajouter_tubes(inv, ref_boite, noms, position=None, type_echantillon="", tags
     noms_tags, _ = resoudre_tags(inv, tags)
     if exiger_tag and not noms_tags and not (b.tags or (b.heriter_tags and inv.tags_herites_boite(b))):
         raise Erreur("USAGE", "Ajoutez au moins un tag (propriétaire ou projet) : il permet de retrouver le tube.")
-    bouchon_demande = str(bouchon or "").strip()
-    precedent = next((t.bouchon for t in reversed(inv.tubes) if t.boite == b.id and t.bouchon), "")
-    if bouchon_demande == "@precedent" and not precedent:
-        raise Erreur("USAGE", "Aucun tube précédent de cette boîte n'a de couleur de bouchon à reprendre.")
-    if bouchon_demande == "auto":
-        bouchons = (inv.palettes or catalogue.PALETTES)["Bouchons"]
-        noms_bouchons = [c[0 if inv.langue == "fr" else 1] for c in bouchons]
-        deja = sum(1 for t in inv.tubes if t.boite == b.id)
-        couleurs_tubes = [noms_bouchons[(deja + i) % len(noms_bouchons)] for i in range(len(noms))]
-    else:
-        couleur = precedent if bouchon_demande == "@precedent" else bouchon_demande
-        couleurs_tubes = [couleur] * len(noms)
+    couleurs_tubes, idents = couleurs_bouchons(inv, b, bouchon, noms), nouveaux_ids("TU", (x.id for x in inv.tubes))
     crees = []
     for nom, (ligne, colonne), couleur in zip(noms, libres, couleurs_tubes):
-        t = Tube(nouvel_id("TU", [x.id for x in inv.tubes]), b.id, ligne, colonne, nom, type_echantillon,
+        t = Tube(next(idents), b.id, ligne, colonne, nom, type_echantillon,
                  type_tube=nom_type,
                  tags=list(noms_tags), notes=notes, bouchon=couleur, date_ajout=date.today())
         inv.tubes.append(t)
@@ -1007,23 +1073,25 @@ def coller_tubes(inv, ref_boite, sources, position=None):
         if depart:
             _exiger_position_libre(inv, b, depart)
         suite = toutes[toutes.index(depart):] if depart else toutes
-        libres = [p for p in suite if not tube_en(inv, b.id, p)]
+        pris = occupants(inv, {b.id}).get(b.id, {})
+        libres = [p for p in suite if p not in pris]
         if len(libres) < len(originaux):
             raise Erreur("PLACE_OCCUPEE", f"{len(originaux)} tube(s) à coller mais {len(libres)} position(s) "
                          "libre(s) à partir de là.")
     else:
         libres = [(None, None)] * len(originaux)
-    acceptes = types_acceptes_boite(inv, b)
+    acceptes, idents = types_acceptes_boite(inv, b), nouveaux_ids("TU", (x.id for x in inv.tubes))
     crees = []
     for source, (ligne, colonne) in zip(originaux, libres):
         type_tube = source.type_tube
         if ident_type_tube(inv, type_tube) not in acceptes:
             type_tube = nom_type_tube(inv, acceptes[0] if acceptes else "TT01")
-        t = Tube(nouvel_id("TU", [x.id for x in inv.tubes]), b.id, ligne, colonne, source.nom,
+        t = Tube(next(idents), b.id, ligne, colonne, source.nom,
                  source.type_echantillon, type_tube=type_tube, tags=list(source.tags),
                  heriter_tags=source.heriter_tags, bouchon=source.bouchon, groupe=source.groupe,
                  notes=source.notes, precieux=source.precieux, risque=source.risque, quantite=source.quantite,
-                 issu_de=source.issu_de, date_ajout=date.today(), champs=deepcopy(source.champs),
+                 issu_de=source.issu_de, date_ajout=date.today(),
+                 champs={k: deepcopy(v) for k, v in source.champs.items() if k != "date_congelation"},
                  variables_modele=list(source.variables_modele))
         inv.tubes.append(t)
         crees.append(t)
@@ -1033,8 +1101,13 @@ def coller_tubes(inv, ref_boite, sources, position=None):
 
 def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_echantillon=None, champs=None,
                   bouchon=None, congele=None, quantite=None, precieux=None, risque=None, cycles=None, issu_de=None,
-                  type_tube=None, lien_b414=None, lien_cle=None, heriter_tags=None):
+                  type_tube=None, lien_b414=None, lien_cle=None, heriter_tags=None, code=None, garder_jusqu_au=None):
     t = trouver_tube(inv, ref)
+    if garder_jusqu_au is not None:
+        from . import garde
+        t.garder_jusqu_au = garde.lire_date(garder_jusqu_au)
+    if code is not None:
+        t.code = code_externe(inv, code, t.id)
     if type_echantillon is not None:
         t.type_echantillon = type_echantillon.strip()
     if type_tube is not None:
@@ -1048,6 +1121,11 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
     if heriter_tags is not None:
         t.heriter_tags = _booleen(heriter_tags, "hériter les tags")
     if champs is not None:
+        # « Date de congélation » se propose aussi comme variable : c'est la même date, elle n'a qu'une colonne.
+        champs = dict(champs)
+        saisie = champs.pop("date_congelation", None)
+        if saisie is not None and congele is None:
+            congele = str(saisie)
         _ecrire_champs(inv, t.champs, champs)
     if bouchon is not None:
         t.bouchon = bouchon.strip()
@@ -1057,6 +1135,10 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
             t.date_congelation = date.fromisoformat(c) if c else None
         except ValueError:
             raise Erreur("USAGE", f"Date de congélation invalide : « {c} » (attendu AAAA-MM-JJ).")
+        if t.date_congelation:
+            t.champs["date_congelation"] = t.date_congelation.isoformat()
+        else:
+            t.champs.pop("date_congelation", None)
     if quantite is not None:
         t.quantite = quantite.strip()
     if precieux is not None:
@@ -1248,7 +1330,7 @@ def modifier_tubes(inv, modifications):
     Les changements de position sont faits ensemble : deux tubes peuvent échanger leurs places.
     """
     simples = ("nom", "notes", "statut", "bouchon", "congele", "quantite", "cycles", "issu_de", "type_tube",
-               "lien_b414", "lien_cle")
+               "lien_b414", "lien_cle", "code", "garder_jusqu_au")
     deplaces = []
     for m in modifications:
         t = trouver_tube(inv, str(m.get("tube") or ""))
@@ -1273,7 +1355,8 @@ def modifier_tubes(inv, modifications):
                       m.get("champs") if isinstance(m.get("champs"), dict) else None,
                       k.get("bouchon"), k.get("congele"), k.get("quantite"), cycles=k.get("cycles"),
                       issu_de=k.get("issu_de"), type_tube=k.get("type_tube"),
-                      lien_b414=k.get("lien_b414"), lien_cle=k.get("lien_cle"))
+                      lien_b414=k.get("lien_b414"), lien_cle=k.get("lien_cle"), code=k.get("code"),
+                      garder_jusqu_au=k.get("garder_jusqu_au"))
         if m.get("position") and str(m["position"]).strip().upper() != texte_position(
                 inv, trouver_boite(inv, t.boite).gabarit, t.ligne, t.colonne, trouver_boite(inv, t.boite)):
             if t.statut not in STATUTS_PRESENTS:
@@ -1298,7 +1381,8 @@ def modifier_tubes(inv, modifications):
 
 CHAMPS_BOITE = ("appareil", "etage", "rack", "tiroir", "place", "contenu", "tags", "couleur", "gabarit",
                 "detaillee", "date_entree", "etat", "risque", "remarques", "chemin", "groupes_positions",
-                "heriter_tags", "notation_positions", "ordre_remplissage", "sauter_i", "photo_sha256")
+                "heriter_tags", "notation_positions", "ordre_remplissage", "sauter_i", "photo_sha256",
+                "verifiee_le", "verifiee_par", "constat", "stock_min", "code", "garder_jusqu_au")
 
 TAILLE_MAX_PHOTO = 1_500_000
 
@@ -1348,7 +1432,8 @@ def photo_boite(inv, b):
     d["tags"] = list(b.tags)
     d["chemin"] = tuple(b.chemin)
     d["groupes_positions"] = [{**g, "positions": list(g.get("positions", []))} for g in b.groupes_positions]
-    d["date_entree"] = b.date_entree.isoformat() if isinstance(b.date_entree, date) else b.date_entree
+    for k in ("date_entree", "verifiee_le", "garder_jusqu_au"):
+        d[k] = getattr(b, k).isoformat() if isinstance(getattr(b, k), date) else getattr(b, k)
     d["id"] = b.id
     d["adresse"] = adresse(inv, b)
     return d
@@ -1366,29 +1451,36 @@ def boite_depuis_photo(p):
     d["chemin"] = tuple(d["chemin"] or ())
     d["groupes_positions"] = [{**g, "positions": list(g.get("positions", []))}
                                for g in d["groupes_positions"] or []]
-    if d["date_entree"]:
-        try:
-            d["date_entree"] = date.fromisoformat(d["date_entree"])
-        except ValueError:
-            pass
+    for k in ("date_entree", "verifiee_le", "garder_jusqu_au"):
+        if d[k]:
+            try:
+                d[k] = date.fromisoformat(d[k])
+            except ValueError:
+                pass
+    for k in ("verifiee_par", "constat", "code"):
+        d[k] = d[k] or ""
     return Boite(p["id"], **d)
 
 
 MAX_MICROTUBES = 200
 CHAMPS_TUBE = ("adresse", "statut", "nom", "notes", "tags", "heriter_tags", "type", "bouchon", "congele", "quantite",
                "type_tube", "cycles", "precieux", "risque", "issu_de", "provenance", "lien", "lien_b414",
-               "lien_cle", "champs", "microtubes", "variables_modele")
+               "lien_cle", "champs", "microtubes", "variables_modele", "code", "garder_jusqu_au")
 
 
 def photo(inv):
     """État comparable de l'inventaire (boîtes, tubes, tags, configuration)."""
+    with inv.fige():
+        return _photo(inv)
+
+
+def _photo(inv):
     boites = {b.id: photo_boite(inv, b) for b in inv.boites}
-    boites_par_id = {b.id: b for b in inv.boites}
+    regles = {b.id: regles_position(inv, b) for b in inv.boites}
     tubes = {}
     for t in inv.tubes:
         b = boites.get(t.boite)
-        boite = boites_par_id.get(t.boite)
-        pos = texte_position(inv, b["gabarit"], t.ligne, t.colonne, boite) if b else ""
+        pos = texte_position(inv, b["gabarit"], t.ligne, t.colonne, regles=regles[t.boite]) if b else ""
         adr = (b["adresse"] + (f":{pos}" if pos else "")) if b else ""
         congele = t.date_congelation.isoformat() if isinstance(t.date_congelation, date) else (t.date_congelation or "")
         tubes[t.id] = dict(adresse=adr, statut=t.statut, nom=t.nom, boite=t.boite, position=pos,
@@ -1401,14 +1493,24 @@ def photo(inv):
                            lien_b414=t.lien_b414, lien_cle=t.lien_cle,
                            champs=", ".join(f"{k}={v}" for k, v in sorted(t.champs.items()) if k != CHAMP_MICROTUBES),
                            microtubes=t.champs.get(CHAMP_MICROTUBES) or "",
-                           variables_modele=list(t.variables_modele))
+                           variables_modele=list(t.variables_modele), code=t.code,
+                           garder_jusqu_au=t.garder_jusqu_au.isoformat() if isinstance(t.garder_jusqu_au, date) else t.garder_jusqu_au or "")
     emprunts = {e["id"]: {k: e.get(k) for k in ("objet", "nom", "emprunteur", "sorti_le", "retour_prevu",
                                                      "rendu_le", "remarques", "adresse_origine",
                                                      "boite_origine", "position_origine")}
                 for e in inv.emprunts}
+    entretiens = {e["id"]: {k: v.isoformat() if isinstance(v, date) else v or "" for k, v in e.items() if k not in ("id", "nom")}
+                  for e in inv.entretiens}
     from . import objets_poses
-    return dict(boites=boites, tubes=tubes, objets_poses=objets_poses.photo(inv), emprunts=emprunts,
+    return dict(boites=boites, tubes=tubes, objets_poses=objets_poses.photo(inv), emprunts=emprunts, entretiens=entretiens,
                 tags=[t.nom for t in inv.tags], config=photo_config(inv))
+
+
+def _reglages_champ(c):
+    """Tout ce qui se règle sur une variable, hors son nom : un seul de ces changements doit suffire à enregistrer."""
+    details = [c.get("unite"), c.get("choix"), "obligatoire" if c.get("obligatoire") else "",
+               f"défaut {c['defaut']}" if c.get("defaut") else "", c.get("aide")]
+    return f"{c['libelle']} : " + ", ".join(str(x) for x in [c.get("genre"), *details] if x)
 
 
 def photo_config(inv):
@@ -1443,6 +1545,7 @@ def photo_config(inv):
                                       contact_alarme=a.contact_alarme, emplacement_cle=a.emplacement_cle,
                                       consigne_panne=a.consigne_panne,
                                       **({"allure": a.allure} if a.allure else {}), ordre=a.ordre,
+                                      rythmes_entretien=a.rythmes_entretien,
                                       dimensions=" × ".join("" if v is None else f"{v:g}" for v in a.dimensions)
                                       if any(v is not None for v in a.dimensions) else "")
     for e in inv.etages:
@@ -1470,7 +1573,8 @@ def photo_config(inv):
     for ty in inv.types:
         res["types"][ty["nom"]] = dict(champs=", ".join(
             f"{c['libelle']}{'' if c['visible'] else ' (masqué)'}" for c in ty["champs"]),
-            seuil_cycles=ty.get("seuil_cycles"))
+            reglages=" ; ".join(_reglages_champ(c) for c in ty["champs"]),
+            seuil_cycles=ty.get("seuil_cycles"), garde_mois=ty.get("garde_mois"))
     for g in inv.gabarits_racks.values():
         res["gabarits"][g["id"]] = dict(nom=g["nom"], tiroirs=g["tiroirs"], places=g["places"],
                                          largeur=g.get("largeur"), hauteur=g.get("hauteur"),
@@ -1485,7 +1589,8 @@ def photo_config(inv):
                                          capacite=g.get("capacite"), types=list(g.get("types", [])),
                                          hauteur=g.get("hauteur"))
     for c in inv.categories:
-        res["categories"][c["nom"]] = dict(icone=c["icone"], un_seul=c["un_seul"], obligatoire=c["obligatoire"])
+        res["categories"][c["nom"]] = dict(icone=c["icone"], un_seul=c["un_seul"], obligatoire=c["obligatoire"],
+                                           description=c.get("description") or "")
     for g in inv.glossaire:
         res["glossaire"][g["id"]] = dict(groupe=g["groupe"], termes=g["termes"],
                                            actif=bool(g["actif"]), fourni=bool(g["fourni"]))
@@ -1539,12 +1644,19 @@ def differences(avant, apres):
                 effet(i, x["adresse"], "tags", None, x["tags"])
             continue
         y = a[i]
+        if y == x:
+            continue
         if y["adresse"] != x["adresse"]:
             effet(i, x["adresse"], "adresse", y["adresse"], x["adresse"])
         for k in ("contenu", "tags", "couleur", "gabarit", "groupes_positions", "detaillee", "date_entree", "etat", "risque", "remarques",
-                  "heriter_tags", "notation_positions", "ordre_remplissage", "sauter_i"):
+                  "heriter_tags", "notation_positions", "ordre_remplissage", "sauter_i", "verifiee_le", "constat", "stock_min", "code",
+                  "garder_jusqu_au"):
             if _texte(y.get(k)) != _texte(x.get(k)):
                 effet(i, x["adresse"], k, y.get(k), x.get(k))
+        # Le contrôle nomme déjà son auteur ; il ne se note à part que si quelqu'un d'autre a revu la boîte le même jour.
+        if _texte(y.get("verifiee_par")) != _texte(x.get("verifiee_par")) and all(
+                _texte(y.get(k)) == _texte(x.get(k)) for k in ("verifiee_le", "constat")):
+            effet(i, x["adresse"], "verifiee_par", y.get("verifiee_par"), x.get("verifiee_par"))
         if y.get("photo_sha256") != x.get("photo_sha256"):
             effet(i, x["adresse"], "Photo du couvercle", "présente" if y.get("photo_sha256") else "absente",
                   "présente" if x.get("photo_sha256") else "absente")
@@ -1562,10 +1674,26 @@ def differences(avant, apres):
     for i, y in avant.get("emprunts", {}).items():
         if i not in apres.get("emprunts", {}):
             effet(i, y.get("objet"), "emprunt retiré", y.get("emprunteur"), None)
+    carnet, carnet_avant = apres.get("entretiens", {}), avant.get("entretiens", {})
+    genres = {k: v[0] for k, v in schema.LISTES["entretien"].items()}
+    for i, x in carnet.items():
+        y = carnet_avant.get(i)
+        if y is None:
+            effet(i, x["appareil"], "entretien noté", None, genres.get(x["genre"], x["genre"]))
+            continue
+        for k, valeur in x.items():
+            if _texte(y.get(k)) != _texte(valeur):
+                effet(i, x["appareil"], f"entretien : {k}", genres.get(y.get(k), y.get(k)) if k == "genre" else y.get(k),
+                      genres.get(valeur, valeur) if k == "genre" else valeur)
+    for i, y in carnet_avant.items():
+        if i not in carnet:
+            effet(i, y["appareil"], "entretien retiré", genres.get(y["genre"], y["genre"]), None)
     for i, x in apres["tubes"].items():
         y = avant["tubes"].get(i)
         if not y:
             effet(i, x["adresse"], "nouveau tube", None, x["nom"])
+            continue
+        if y == x:
             continue
         for k in CHAMPS_TUBE:
             if k == "microtubes":
@@ -1634,7 +1762,7 @@ def _palettes_a_jour(avant, apres):
 
 
 # Champs suivis depuis la version 0.5 : absents d'une référence plus ancienne, ils ne disent rien d'une saisie dans Excel.
-CHAMPS_APPARUS = {"appareils": {"ordre"}, "structure": {"nom", "remarques", "colonnes_plateau", "rangees_plateau",
+CHAMPS_APPARUS = {"appareils": {"ordre", "rythmes_entretien"}, "types": {"reglages", "garde_mois"}, "categories": {"description"}, "structure": {"nom", "remarques", "colonnes_plateau", "rangees_plateau",
                                                          "disposition", "hauteur_utile"}}
 
 

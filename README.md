@@ -28,17 +28,21 @@ freezer, so anyone in the team can find a sample.
 | --- | --- |
 | <img src="docs/images/freezer-20.jpg" alt="A −20 °C freezer with kits, bottles and clear drawers"> | <img src="docs/images/rack.jpg" alt="A rack pulled out of the −80 °C freezer, with coloured boxes inside"> |
 | **Slide a drawer open** | **Open a box** |
-| <img src="docs/images/drawer.jpg" alt="A rack drawer holding five boxes full of tubes"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
+| <img src="docs/images/drawer.jpg" alt="An open rack drawer: three boxes of tubes and two free places"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
 | **Take the small tubes out of a 50 mL tube** | **Lift a canister out of a nitrogen tank** |
-| <img src="docs/images/falcon.jpg" alt="Nineteen labelled small tubes floating above an open 50 mL tube"> | <img src="docs/images/nitrogen.jpg" alt="A canister with six boxes lifted out of a nitrogen tank"> |
+| <img src="docs/images/falcon.jpg" alt="Nineteen labelled small tubes floating above an open 50 mL tube, and the same tubes as coloured tiles"> | <img src="docs/images/nitrogen.jpg" alt="A cane with five boxes lifted out of a nitrogen tank"> |
 
 - **Four views of the same inventory:** 3D, 2D, list and Excel.
 - **Your own equipment:** build freezers, fridges, nitrogen tanks, cabinets and shelves by dragging in shelves,
   drawers and racks.
 - **All kinds of storage:** tube boxes, 15 and 50 mL tubes (even with small tubes inside), slides, plates, bags,
   bottles and kits.
-- **Fast entry:** paste a list from Excel, import a table, or type straight into the box.
+- **Fast entry:** paste a table from Excel with its columns, type straight into the box, or press **＋ Box**: it suggests a
+  free place.
 - **Find anything:** search by name, address, tag, sample type or date.
+- **Keeps the freezer in order:** check boxes in front of the freezer, get a warning when a stock runs low or a sample has
+  passed its keep-until date, and see which boxes are empty or worth merging.
+- **Looks after the equipment too:** a logbook for defrosting, nitrogen refills, service visits and breakdowns, with reminders.
 - **Safe to use:** undo, full history, a backup before each change, and restore.
 - **On your phone, even offline:** scan a code, take a copy of the inventory with you, and take tubes out or put them
   back in front of the freezer with no network at all. Back at the computer, you check each movement before it is saved.
@@ -50,7 +54,7 @@ freezer, so anyone in the team can find a sample.
   drive everything from the command line with JSON output.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
 
-<img src="docs/images/phone.jpg" alt="Three phone screens: the list of equipment, the open −80 °C freezer in 3D, and a tube with its Take out button">
+<img src="docs/images/phone.jpg" alt="Three phone screens: recent boxes and equipment, the open −80 °C freezer in 3D, and a coloured box map with a tube and its Take out button">
 
 ## Try it
 

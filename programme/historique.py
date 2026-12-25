@@ -121,11 +121,27 @@ def _identite(dossier, ident):
         return ident
 
 
-def noter_origine(dossier, avant, apres):
-    fichier = Path(dossier) / "historique" / ORIGINES
+def _anciennes(dossier):
     try:
-        anciennes = json.loads(fichier.read_text(encoding="utf-8"))["avant"]
+        lues = json.loads((Path(dossier) / "historique" / ORIGINES).read_text(encoding="utf-8"))["avant"]
+        return [i for i in lues if isinstance(i, str)]
     except (OSError, ValueError, KeyError, TypeError):
-        anciennes = []
-    fichier.parent.mkdir(parents=True, exist_ok=True)
-    fichier.write_text(json.dumps(dict(identite=apres, avant=[*anciennes, avant]), indent=1), encoding="utf-8")
+        return []
+
+
+def meme_origine(dossier, actuelle, autre):
+    """Cette identité est-elle une ancienne identité de cet inventaire ?"""
+    return _identite(dossier, autre) == actuelle
+
+
+def noter_origine(dossier, *avant, apres):
+    fichier = Path(dossier) / "historique" / ORIGINES
+    toutes = list(dict.fromkeys(i for i in (*_anciennes(dossier), *avant) if i != apres))
+    if toutes:
+        fichier.parent.mkdir(parents=True, exist_ok=True)
+        fichier.write_text(json.dumps(dict(identite=apres, avant=toutes), indent=1), encoding="utf-8")
+
+
+def reprendre_origines(dossier, source, identite, apres):
+    """L'historique d'un autre dossier vient d'être repris : ses états portent encore ses identités."""
+    noter_origine(dossier, *_anciennes(source), identite, apres=apres)

@@ -57,6 +57,26 @@ class Atelier(Base):
         appliquer(self, "redefinir_appareil", appareil=a["id"], description=a["description"])
         self.assertEqual(self.appareil()["description"], a["description"])
 
+    def test_les_noms_donnes_dans_l_atelier(self):
+        """Un nom absent de la description reste celui d'avant ; vide, le rack reprend son nom de départ."""
+        etages = [clayette(nom="Milieux"), bacs(4, 4)]
+        etages[1]["poses"][1]["nom"] = "Anticorps II"
+        a = self.creer(etages)
+        self.assertEqual(a["etages"][0]["nom"], "Milieux")
+        noms = lambda x: [r["nom"] for r in x["racks"] if r["etage"] == 2]
+        depart, donne = noms(a)
+        self.assertEqual(donne, "Anticorps II")
+        refaire = lambda *e: appliquer(self, "redefinir_appareil", appareil=a["id"], description=dict(self.FRIGO, etages=list(e)))
+        refaire(clayette(depuis=1), bacs(4, 4, depuis=2, origine=2))
+        self.assertEqual((self.appareil()["etages"][0]["nom"], noms(self.appareil())), ("Milieux", [depart, "Anticorps II"]))
+        vide = bacs(4, 4, depuis=2, origine=2)
+        vide["poses"][1]["nom"] = ""
+        refaire(clayette(depuis=1, nom=""), vide)
+        self.assertFalse(self.appareil()["etages"][0]["nom"])
+        self.assertNotIn(noms(self.appareil())[1], ("", "Anticorps II"))
+        with self.assertRaises(Erreur):
+            refaire(clayette(depuis=1, nom="x" * 41), bacs(4, 4, depuis=2, origine=2))
+
     def test_un_etage_deplace_emporte_ses_boites_et_ses_objets(self):
         a = self.creer([bacs(6, 6), clayette(), clayette()])
         self.ranger("Tiroir", "1-2-1-3")

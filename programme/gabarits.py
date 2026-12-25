@@ -540,6 +540,8 @@ def exporter(inv, type_, ident):
             raise Erreur("INTROUVABLE", f"Appareil « {ident} » inconnu.")
         description = structure.decrire(inv, app)
         description.update(nom="Modèle d'appareil", tags=[], piece="")
+        for etage in description.get("etages") or []:
+            etage.pop("nom", None)
         for contenant in description.get("contenants", []):
             contenant["tags"] = []
             contenant["remarques"] = ""

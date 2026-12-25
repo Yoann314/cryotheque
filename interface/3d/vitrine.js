@@ -7,7 +7,7 @@
  */
 import * as THREE from "../lib/three.module.min.js";
 import { RoomEnvironment } from "../lib/RoomEnvironment.js";
-import { appliquerCadre, cadrerVignette, mesurerCadre, sansCibles } from "./outils.js";
+import { appliquerCadre, cadrerVignette, mesurerCadre, sansCibles, scenesVues } from "./outils.js";
 import { bidon, bouteilleVerre, cartonKit, erlenmeyer, flaconAmbre, flaconCarre, flaconSertir,
   DMEM, ETHANOL, PBS, SVF } from "./objets/flacons.js";
 import { boitePetri, deepWell, flasque, plaque384, plaqueCulture } from "./objets/culture.js";
@@ -221,7 +221,9 @@ export function manipulerObjet(toile, { mobile = true } = {}) {
   return {
     /** Remplace l'objet montré en gardant l'angle choisi. */
     montrer(objet) {
+      if (s) scenesVues.delete(s.scene);
       s = mettreEnScene("", objet);
+      scenesVues.add(s.scene);
       // Cadré sur la sphère qui l'entoure : il garde sa taille à l'écran pendant qu'on le tourne.
       const rayon = new THREE.Box3().setFromObject(objet).getSize(new THREE.Vector3()).length() / 2;
       s.camera.position.setLength(rayon * 1.02 / Math.sin(THREE.MathUtils.degToRad(15)));
@@ -229,7 +231,7 @@ export function manipulerObjet(toile, { mobile = true } = {}) {
       demander();
     },
     image() { cancelAnimationFrame(demande); dessiner(); return toile.width ? toile.toDataURL("image/png") : ""; },
-    arreter() { cancelAnimationFrame(demande); taille.disconnect(); s = null; },
+    arreter() { cancelAnimationFrame(demande); taille.disconnect(); if (s) scenesVues.delete(s.scene); s = null; },
   };
 }
 

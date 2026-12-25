@@ -99,12 +99,6 @@ def niveau(o):
         return 0
 
 
-def niveaux_max(inv, appareil, numero):
-    """Nombre de niveaux empilables sur un plateau, d'après sa hauteur utile."""
-    s = surface(inv, appareil, numero)
-    return s.niveaux if s else 1
-
-
 def cellules(o):
     return {(c, r) for c in range(o.colonne, o.colonne + o.largeur)
             for r in range(o.rangee, o.rangee + o.profondeur)}

@@ -8,13 +8,12 @@ import sys
 import threading
 import time
 import uuid
-from pathlib import Path
 
 from modeles.generateur import accueil
 from modeles.generateur.ecriture import NOMS_FICHIERS
 from modeles.generateur.schema import ONGLETS
 
-from . import classeur_rapide, stockage
+from . import classeur_rapide, priorite, stockage
 
 NOUVEL_ESSAI = 20       # s, quand la page est ouverte dans Excel
 CALME = 3               # s sans autre enregistrement avant de la refaire : dix gestes de suite n'en font qu'une
@@ -26,6 +25,11 @@ _fil = None
 
 
 def _ecrire(page, inv, registre, cases, grilles):
+    with priorite.niveau(priorite.ARRIERE):
+        _ecrire_page(page, inv, registre, cases, grilles)
+
+
+def _ecrire_page(page, inv, registre, cases, grilles):
     stockage.exiger_excel_ferme({"accueil": page})
     octets = accueil.construire(inv, registre, cases, grilles)
     temporaire = page.with_name(f".{uuid.uuid4().hex}.tmp")

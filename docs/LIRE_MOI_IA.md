@@ -60,6 +60,7 @@ Importer un tableau ou remplacer l'inventaire par un dossier/une archive Cryoth�
 ./cryotheque importer --fichier tubes.csv --appareil FIFI                # nouvelles boîtes à la première place libre de FIFI
 ./cryotheque importer --fichier cryotheque.zip --mode remplacer          # archive complète, simulation
 ./cryotheque importer --fichier ../Inventaire --mode remplacer           # dossier avec les 3 classeurs
+./cryotheque reprendre-copie --fichier copie.zip                         # sauvegarde complète et son historique, simulation (action reprendre_sauvegarde)
 ./cryotheque exporter --format archive --sortie cryotheque.zip           # archive complète des classeurs courants
 ```
 
@@ -156,11 +157,16 @@ Pour découvrir l'inventaire sans rien connaître du logiciel, dans cet ordre :
 |---|---|
 | `cryo_appareils` | les appareils, leur salle et leur remplissage |
 | `cryo_configuration` | formats de boîtes, racks, tags, types d'échantillons, variables, modèles (sans `partie` : la liste des parties) |
-| `cryo_chercher`, `cryo_ou` | trouver, puis lire la fiche complète d'une boîte (avec ses tubes), d'un tube ou d'un objet posé, notes comprises |
+| `cryo_chercher`, `cryo_ou` | trouver, puis lire la fiche complète d'une boîte (avec ses tubes), d'un tube ou d'un objet posé, notes comprises. Rien trouvé : `pistes` donne des demandes voisines qui, elles, trouvent quelque chose |
 | `cryo_excel` | une feuille d'un classeur, telle qu'elle est dans Excel |
 | `cryo_actions` | toutes les actions et tous les calculs, avec leurs paramètres |
 | `cryo_calcul` | préparer sans rien écrire : placement, suggestions, tri, plan d'urgence, lecture d'un fichier |
 | `cryo_noter` | écrire la note d'une boîte ou d'un tube |
+| `cryo_controle` | où en est le contrôle de l'inventaire : par appareil, les boîtes vues et celles à revoir |
+| `cryo_stocks` | les boîtes suivies, ce qu'il en reste et ce qui est à recommander |
+| `cryo_a_eliminer` | ce dont la durée de garde est passée, boîte par boîte |
+| calcul `places_libres` (par `cryo_calcul`) | toutes les adresses libres, dans l'ordre du plan ; `appareil` pour n'en regarder qu'un |
+| `cryo_faire_place` | boîtes vides à retirer et boîtes peu remplies à réunir ; s'enregistre avec `regrouper_boites` |
 | `cryo_action` | faire n'importe quelle action, y compris `annuler` et `retablir` pour la session MCP en cours |
 
 `cryo_mises_a_jour` (avec `--autoriser-ecriture`) choisit les mises à jour automatiques du logiciel. En ligne de commande : `mises-a-jour --automatique stable|essai|non`, et `--installer` pour installer tout de suite. Ce choix vaut pour toute l'équipe : ne le changer que sur demande.

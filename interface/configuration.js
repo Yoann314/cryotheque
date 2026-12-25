@@ -60,14 +60,8 @@ let echangeGabarits = null;
 
 function ouvrirConfiguration(onglet = "appareils") {
   fermerFiche();
-  ui.rapportPersonne = null;
-  ui.statistiques = null;
-  ui.revueAnnuelle = null;
-  ui.recherche = null;
-  ui.rangement = null;
-  ui.tableur = null;
+  fermerPages();
   ui.configAppareil = null;
-  $("recherche").value = "";
   ui.config = onglet;
   dessiner();
 }
@@ -106,17 +100,6 @@ const selection = (nom, options, valeur, attributs = {}) =>
       options === GENRES_CHAMP || options.every(([cle]) => ["racks", "ouverte", "vide"].includes(cle))
         || !["garder", "absorber", "categorie"].includes(nom) ? lib : texteBrut(lib))));
 
-function imprimerConsigne(a) {
-  imprimer(`Consignes panne — ${a.nom}`,
-    h("section", { class: "porte" },
-      h("h2", {}, `Appareil : ${a.nom}`),
-      a.numero_serie ? h("p", {}, `N° de série : ${a.numero_serie}`) : null,
-      a.contact_alarme ? h("p", {}, h("strong", {}, "Contact en cas d'alarme : "), a.contact_alarme) : null,
-      a.emplacement_cle ? h("p", {}, h("strong", {}, "Emplacement de la clé : "), a.emplacement_cle) : null,
-      a.prochaine_maintenance ? h("p", {}, `Prochaine maintenance : ${window.formaterDateLocale(a.prochaine_maintenance)}`) : null,
-      h("h3", {}, "Consigne"), h("p", {}, texteBrut(a.consigne_panne))));
-}
-
 function listesCommunes() {
   return [
     h("datalist", { id: "liste-temperatures" }, TEMPERATURES.map((t) => h("option", { value: afficherTemperature(t) }))),
@@ -136,37 +119,38 @@ async function dupliquer(a) {
   d.showModal();
 }
 
+/** Le nom libre d'un étage, d'un rack ou d'un tiroir : le même petit dialogue partout. L'adresse des boîtes garde son numéro. */
+function renommerPiece(titre, valeur, action, parametres, defaut = "") {
+  dialogueReglage(texteBrut(titre), "Enregistrer", (v) => agir(action, { ...parametres, nom: v.nom.trim() || defaut }),
+    h("p", { class: "aide" }, "Un nom libre (« Anticorps », « Équipe X »). L'adresse des boîtes garde le numéro."),
+    champ("Nom", h("input", { name: "nom", value: valeur, maxlength: 40, autocomplete: "off" })));
+}
+const appareilDe = (id) => etat.appareils.find((a) => a.id === id);
+
 function renommerEtage(appareilId, numero) {
-  const a = etat.appareils.find((x) => x.id === appareilId);
-  if (!a) return;
-  const actuel = (a.etages || []).find((e) => e.numero === numero)?.nom || "";
-  const d = $("dialogue");
-  d.replaceChildren(h("h3", {}, `${a.nom} — étage ${numero}`),
-    h("p", { class: "aide" }, "Un nom libre (« Anticorps », « Haut », « Équipe X »). L'adresse des boîtes garde le numéro. "
-      + "Le nom est aussi modifiable dans Configuration.xlsx › Structure, colonne « Nom (étage) »."),
-    formulaire(async (v) => { d.close(); await agir("modifier_etage", { appareil: a.id, etage: numero, nom: v.nom }); },
-      champ("Nom de l'étage", h("input", { name: "nom", value: actuel, maxlength: 40, autofocus: true })),
-      h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
-        h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
-  d.showModal();
+  const a = appareilDe(appareilId);
+  if (a) renommerPiece(`${a.nom} — ${traduire(a.genre === "azote" ? "Canister" : "Étage")} ${numero}`, (a.etages || []).find((e) => e.numero === numero)?.nom || "",
+    "modifier_etage", { appareil: a.id, etage: numero });
 }
 window.renommerEtage = renommerEtage;
 
-/** Nom libre d'un tiroir ou d'une étagère de congélateur à tiroirs ; l'adresse des boîtes garde le numéro. */
+/** Tiroir ou étagère de la façade d'un congélateur à tiroirs. */
 function renommerTiroir(appareilId, numero) {
-  const a = etat.appareils.find((x) => x.id === appareilId);
-  if (!a) return;
-  const fiche = (a.rangees_tiroirs || []).flat().find((t) => t.numero === numero);
-  const d = $("dialogue");
-  d.replaceChildren(h("h3", {}, texteBrut(a.nom), " — ", traduire(fiche?.etagere ? "Étagère" : "Tiroir"), ` ${numero}`),
-    h("p", { class: "aide" }, traduire("Un nom libre (« Anticorps », « Équipe X »). L'adresse des boîtes garde le numéro.")),
-    formulaire(async (v) => { d.close(); await agir("modifier_tiroir", { parent: a.id, tiroir: numero, nom: v.nom }); },
-      champ("Nom", h("input", { name: "nom", value: fiche?.nom || "", maxlength: 40, autofocus: true })),
-      h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
-        h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
-  d.showModal();
+  const a = appareilDe(appareilId), fiche = (a?.rangees_tiroirs || []).flat().find((t) => t.numero === numero);
+  if (a) renommerPiece(`${a.nom} — ${traduire(fiche?.etagere ? "Étagère" : "Tiroir")} ${numero}`, fiche?.nom || "", "modifier_tiroir", { parent: a.id, tiroir: numero });
 }
 window.renommerTiroir = renommerTiroir;
+
+/** « Rack 2 » n'est qu'un nom de départ : on ne le propose pas à la correction. */
+const nomDonne = (nom) => (/^(?:Rack|Pile|Stack|Tiroir|Drawer|Portoir|Canne|Cane) \d+$/.test(nom || "") ? "" : nom || "");
+
+/** Un rack, une canne de cuve ou un tiroir de réfrigérateur (la même pièce), et ses tiroirs. */
+function renommerRack(appareilId, rackId, tiroir = null) {
+  const a = appareilDe(appareilId), r = a?.racks.find((x) => x.id === rackId);
+  if (!r) return;
+  if (tiroir) return renommerPiece(`${termeFourni(r.nom)} — ${traduire("Tiroir")} ${tiroir}`, r.noms?.[tiroir - 1] || "", "modifier_tiroir", { parent: r.id, tiroir });
+  renommerPiece(`${a.nom} — ${traduire("Étage")} ${r.etage} · ${traduire(aTiroirs(a) ? "Tiroir" : "Rack")} ${r.position}`, nomDonne(r.nom), "modifier_rack", { rack: r.id }, `Rack ${r.position}`);
+}
 
 function profondeurHiérarchie(contenants = []) {
   return Math.max(1, ...contenants.map((c) => c.chemin?.length || 1));
@@ -299,10 +283,16 @@ function etagesARacks(app) {
   }).filter((e) => e.libres.length);
 }
 
-/** « Ajouter un rack » : son type, son format, puis sa place (ou toutes les places libres d'un coup). */
 /** Un réfrigérateur ou un combiné n'a pas de racks : la même pièce y est un tiroir. */
 const aTiroirs = (app) => ["frigo", "combine"].includes(app?.allure);
 
+/** Ajouter un tiroir ou un rack se fait dans l'éditeur, où l'on voit où il va. Une place vide que l'on
+ * a cliquée est déjà choisie : il ne reste que le modèle du rack. */
+function ajouterPiece(app, cible = null) {
+  return app && (cible ? aTiroirs(app) : app.genre !== "azote") ? editerAppareil(app) : dialogueAjoutRack(app, cible);
+}
+
+/** « Ajouter un rack » : son type, son format, puis sa place (ou toutes les places libres d'un coup). */
 function dialogueAjoutRack(app, cible = null) {
   if (!app) return;
   const etages = etagesARacks(app).reverse();   // du haut vers le bas, comme dans l'appareil

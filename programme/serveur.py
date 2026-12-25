@@ -5,6 +5,7 @@ import json
 import os
 import errno
 import gc
+import functools
 import gzip
 import hashlib
 import html
@@ -22,12 +23,13 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import accueil_differe, api, application, avis, copies, enchainement, installation, labguru, lecture, mise_a_jour, noms_reseau, ressources, stockage, telephone, tournee
+from . import accueil_differe, api, application, avis, copies, enchainement, etats, installation, labguru, lecture, mise_a_jour, noms_reseau, priorite, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
 FICHIERS = {
     "/": ("index.html", "text/html"),
+    "/chargement.js": ("chargement.js", "text/javascript"),
     "/mode-telephone.js": ("mode-telephone.js", "text/javascript"),
     "/lecteur-qr.js": ("lecteur-qr.js", "text/javascript"),
     "/telephone.js": ("telephone.js", "text/javascript"),
@@ -40,12 +42,23 @@ FICHIERS = {
     "/plan-a4.js": ("plan-a4.js", "text/javascript"),
     "/configuration.js": ("configuration.js", "text/javascript"),
     "/reglages.js": ("reglages.js", "text/javascript"),
+    "/pages.js": ("pages.js", "text/javascript"),
+    "/controle.js": ("controle.js", "text/javascript"),
+    "/codes-externes.js": ("codes-externes.js", "text/javascript"),
+    "/liste.js": ("liste.js", "text/javascript"),
+    "/personnes.js": ("personnes.js", "text/javascript"),
+    "/garde.js": ("garde.js", "text/javascript"),
+    "/faire-place.js": ("faire-place.js", "text/javascript"),
+    "/entretien.js": ("entretien.js", "text/javascript"),
+    "/depart.js": ("depart.js", "text/javascript"),
+    "/urgence.js": ("urgence.js", "text/javascript"),
     "/vue3d.js": ("vue3d.js", "text/javascript"),
     "/rangement.js": ("rangement.js", "text/javascript"),
     "/tableur.js": ("tableur.js", "text/javascript"),
     "/vue-excel.js": ("vue-excel.js", "text/javascript"),
     "/modeles-tubes.js": ("modeles-tubes.js", "text/javascript"),
     "/couleurs.js": ("couleurs.js", "text/javascript"),
+    "/saisies.js": ("saisies.js", "text/javascript"),
     "/tableau-boite.js": ("tableau-boite.js", "text/javascript"),
     "/petits-tubes.js": ("petits-tubes.js", "text/javascript"),
     "/avis.js": ("avis.js", "text/javascript"),
@@ -110,6 +123,17 @@ class Serveur(ThreadingHTTPServer):
     request_queue_size = 128
     # Sous Windows, cette option laisserait deux programmes ouvrir le même port sans erreur.
     allow_reuse_address = os.name != "nt"
+    ferme = False
+
+    def shutdown(self):
+        self.ferme = True       # une connexion gardée ouverte ne survit pas au partage que l'on arrête
+        super().shutdown()
+
+
+@functools.lru_cache(maxsize=256)
+def _fichier_compresse(corps):
+    """L'interface entière se compresse une fois, pas à chaque téléphone qui l'ouvre."""
+    return gzip.compress(corps, 6)
 
 
 def securiser(serveur, contexte):
@@ -125,7 +149,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     inventaire_id = lecture.lire(dossier).inv.id
     jeton = secrets.token_urlsafe(24)
     un_a_la_fois = verrou or threading.Lock()
-    suite = enchainement.Enchainement(dossier)
+    suite, connus = enchainement.Enchainement(dossier), etats.Etats()
     annulation = application.SessionAnnulation()
     double = vie is not None
     vie = vie if double else dict(derniere=None, fermeture=None)  # heure de la dernière requête, de la dernière fermeture
@@ -156,6 +180,21 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     class Requete(BaseHTTPRequestHandler):
         # Une connexion du réseau qui n'envoie rien est rendue au bout de ce délai.
         timeout = 120 if partager else None
+        # La page demande 80 fichiers : sur le réseau, une connexion chiffrée par fichier lui coûtait trois
+        # allers-retours à chaque fois. Le navigateur garde donc les siennes ouvertes.
+        protocol_version = "HTTP/1.1" if partager else "HTTP/1.0"
+
+        def parse_request(self):
+            if not super().parse_request():
+                return False
+            # Le corps d'une demande refusée n'est pas toujours lu : ce qui suit ne doit pas passer pour une autre.
+            ferme = getattr(self.server, "ferme", False)       # la démonstration n'a pas de vrai serveur
+            if ferme or self.command != "GET" or self.headers.get("Content-Length") or self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+            if ferme:
+                self.send_error(503)
+                return False
+            return True
 
         def log_message(self, *args):
             pass
@@ -175,9 +214,11 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             # Compression en réseau seulement : sur le poste lui-même, elle coûterait plus qu'elle ne rapporte.
             if (partager and len(corps) > 2048 and type_ != "text/html"
                     and "gzip" in self.headers.get("Accept-Encoding", "")):
-                corps = gzip.compress(corps, 5)
+                corps = _fichier_compresse(corps) if reprise and type_ != "application/json" else gzip.compress(corps, 5)
                 entetes = (*entetes, ("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"))
             self.send_response(statut)
+            if self.close_connection:
+                self.send_header("Connection", "close")
             if statut != 304:
                 self.send_header("Content-Type", f"{type_}; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
@@ -244,14 +285,14 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
         def _jeton_valide(self, session):
             return session is not None and meme_secret(self.headers.get("X-Cryotheque", ""), session["jeton"])
 
-        def _api(self, fonction, reprise=False, attendre=True):
+        def _api(self, fonction, reprise=False, attendre=True, niveau=priorite.ECRAN):
             """attendre : passe après les autres demandes ; inutile à ce qui ne touche pas aux classeurs."""
             session = self._session()
             if not self._jeton_valide(session):
                 return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
             statut = 200
             try:
-                with un_a_la_fois if attendre else contextlib.nullcontext():
+                with un_a_la_fois if attendre else contextlib.nullcontext(), priorite.niveau(niveau):
                     try:
                         resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
                     except Exception:
@@ -285,6 +326,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             self.send_header("Content-Type", type_)
             self.send_header("Content-Length", str(len(corps)))
             self.send_header("Content-Disposition", f'attachment; filename="{nom}"')
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.send_header("Cache-Control", "no-store")
             self._proteger()
             self.end_headers()
@@ -307,9 +350,9 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if url.path == "/" and partager and not self._session():
                 return self._repondre(200, lire_interface("connexion.html"), "text/html")
             if url.path == "/api/etat":
-                session = self._session()
+                session, connu = self._session(), parse_qs(url.query).get("connu", [None])[0]
                 from . import lecture_rapide
-                return self._api(lambda: lecture_rapide.etat(dossier, session["annulation"].etat()), reprise=True)
+                return self._api(lambda: connus.preparer(lecture_rapide.etat(dossier, session["annulation"].etat()), connu), reprise=True)
             if url.path == "/api/photo-boite":
                 ident = parse_qs(url.query).get("id", [""])[0]
                 return self._api(lambda: api.photo_boite(dossier, ident))
@@ -333,6 +376,11 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 q = parametres.get("q", [""])[0]
                 mode = parametres.get("mode", ["et"])[0]
                 anciens = parametres.get("anciens", ["0"])[0] in ("1", "oui", "true")
+                session = self._session()
+                if self._jeton_valide(session):     # un enregistrement en cours ne fait pas attendre une recherche
+                    prevue = suite.prevoir(lambda lu, avant: api.chercher_prevu(dossier, q, mode, anciens, session["auteur"], lu, avant))
+                    if prevue is not None:
+                        return self._json(prevue)
                 return self._api(lambda: api.chercher(dossier, q, mode, inclure_anciens=anciens))
             if url.path == "/api/classeurs":
                 from . import vue_excel
@@ -480,22 +528,35 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if chemin == "/api/apercu":
                 return self._api(lambda: api.apercu_appareil(dossier, demande))
 
+            if demande.get("action") == "reprendre_sauvegarde":     # la page désigne une copie montrée, jamais un chemin
+                try:
+                    demande["parametres"] = dict(fichier=str(copie.designee((demande.get("parametres") or {}).get("copie"))))
+                except Erreur as e:
+                    return self._json(dict(erreur=e.code, message=e.message), 409)
+
+            def allegee(reponse):
+                """L'état prévu ne voyage que par ce qui change dans la page qui le demande."""
+                if isinstance(reponse, dict) and isinstance(reponse.get("etat"), dict):
+                    return dict(reponse, etat=connus.preparer(reponse["etat"], demande.get("connu")))
+                return reponse
+
             def agir(ecrit=None):
                 # Une écriture crée des centaines de milliers de cellules, toutes gardées jusqu'au bout :
                 # les passages du ramasse-miettes n'y trouvent rien et coûtent 15 à 20 % du temps.
                 gc.disable()
                 try:
-                    return api.agir_session(dossier, demande, session["auteur"], session["annulation"],
-                                            pdf_en_arriere=True, ecrit=ecrit)
+                    return allegee(api.agir_session(dossier, demande, session["auteur"], session["annulation"],
+                                                    pdf_en_arriere=True, ecrit=ecrit))
                 finally:
                     gc.enable()
             if demande.get("appliquer"):
                 return suite.enregistrer(demande, lambda: api.operation_de(dossier, demande),
-                                         lambda ecrit: self._api(lambda: agir(ecrit)))
+                                         lambda ecrit: self._api(lambda: agir(ecrit), niveau=priorite.ECRITURE))
             if chemin == "/api/action":
-                prevu = suite.prevoir(lambda lot, avant: api.prevoir(dossier, demande, session["auteur"], lot, avant))
+                with priorite.niveau(priorite.ECRAN):
+                    prevu = suite.prevoir(lambda lot, avant: api.prevoir(dossier, demande, session["auteur"], lot, avant))
                 if prevu is not None:
-                    return self._json(prevu)
+                    return self._json(allegee(prevu))
             self._api(agir)
 
     def mettre_a_jour(demande):

@@ -139,7 +139,7 @@ def dupliquer(source, destination, nom=None):
                     if octets is None:
                         raise Erreur("FICHIERS_INVALIDES", f"« {chemin.name} » est introuvable.")
                     cible.write_bytes(octets)
-            historique.noter_origine(staging, lot.inv.id, identite)
+            historique.noter_origine(staging, lot.inv.id, apres=identite)
 
             def renommer(ctx):
                 ctx.inv.id, ctx.inv.nom = identite, nom_copie

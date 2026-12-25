@@ -34,7 +34,9 @@ These actions have different effects: **Back up** by copying the complete invent
 
 The software is not signed. If a Mac refuses to open it after a download, go to **System Settings › Privacy & Security** and choose **Open Anyway**. If the app says it cannot find the software although it is in **Cryothèque (software)**, or if macOS says “python3.14” was not opened, the whole folder carries the download mark. If you trust this folder, remove the mark once for the whole team: open Terminal, type `xattr -dr com.apple.quarantine ` (with a trailing space), drag the Cryothèque folder into the window, then press Return. Some institutions block `.vbs` files on Windows. In every case, the launchers in `Cryothèque (software)/logiciel/depannage` do the same thing with a terminal, where the error can be read.
 
-On first launch, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
+An inventory that is still empty opens on the **first steps**: the lab's name and people, what you store (animals, plasmids, cells, microbes, proteins, patients, plants, field samples), then your first device or your Excel list. Each activity prepares its sample types and their fields. Add more later in **Configuration › Sample types › Ready-made types…**; the ⋯ menu of a type renames it, or removes it when unused.
+
+Next, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
 
 When a standalone executable is included in `logiciel`, the launcher uses it without requiring a Python installation. The fallback package `logiciel/cryotheque.pyz` requires Python 3.9 or later. If your browser or operating system blocks the launch, first confirm that the folder came from the source approved by your team, then follow your institution's IT procedure.
 
@@ -59,60 +61,107 @@ In shared mode, update on the computer running Cryothèque.
 ## Back up automatically
 
 In **☰ › Backup**, choose a folder on another disk or a server. Cryothèque copies the inventory and its history there
-on opening, every four hours and on closing, if something has changed. **Restore…** shows a preview before replacing
-the inventory. Each computer has its own setting.
+on opening, every four hours and on closing, if something has changed. **Restore…** shows what a copy contains,
+then replaces the inventory and brings its history back. On a new computer or after a failure, **Look in a folder…**
+finds the copies made elsewhere. Each computer has its own setting.
 
 ## Find your way around
 
+### Look around
+
 - The **2D** view shows the equipment from the front, as if its door were open: shelves from top to bottom, racks, drawers, boxes, and objects placed on shelves. Drag a box or an object to another place, click a free place to add something, and use **Add a drawer** in a refrigerator. Open a box to see its contents.
-- In a box's panel, click its **name** to change it. **Duplicate** lets you choose the number of copies, their names and their places; **Map** prints the box on a portrait A4 sheet.
 - The **3D** view lets you explore the room and equipment with a mouse. Open cold equipment to see the vapor effect, then click a drawer front to slide out the rack and focus on its interior. **Retract drawer** or Escape returns to the rack; the breadcrumb also moves up a level.
+- **＋ Box** (3D, 2D, list; on a phone, **Add** › “Store a new box instead”) lets you choose the place: click it on the map or in 3D. On a phone and in the list view, you choose the rack and the place from lists.
+- To move a box to another freezer without dragging it: box record › **More** › **Move elsewhere…**, then choose the storage and the place from a list.
 - On first opening, gesture help appears; use **?** to reopen it. Drag a box or tube to the scene trash and confirm to move it there. **Economy mode** reduces resolution and disables shadows; it turns on automatically for devices detected as low-power. The **2D** switch remains in the main toolbar.
-- Use **Undo** and **Redo**, or `Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`, and `Ctrl/Cmd+Shift+Z`, to reverse writes from the current session. Each undo is recorded in the journal; the stack resets when the software closes.
-- **History** lists the backups made before writes. Search boxes and tubes in a saved state, then restore one item or the whole inventory. A restore requires a reviewed preview, creates a new backup, and adds changes to the journal without erasing it. Restoring a box restores its record and address; its tubes keep their current state.
+- In 3D, every shelf carries a numbered label with a pencil: click it to rename the shelf.
 - The **Excel** view shows the workbooks as they are, read-only.
-- **Note**: write a reminder on any box or tube from its page; boxes with a note show a yellow corner in 2D.
-- **Search** finds boxes and tubes by name, address, or tags; `type:RNA` and `date:<2024` also filter by sample type and date. **Show in 3D**, next to a result, opens the appliance and points at the box. The **Filters** button opens a panel: click a tag to keep it, ⊘ to exclude it; AND/OR sets how included tags combine. The panel also combines equipment, temperature, tag category, sample type, strain, resistance, lineage, status, valuable samples, links, and freezing date. The biological hazard filter is separate. Turn on **Include used-up, discarded, lost and trashed tubes** to find historical statuses.
-- In the ☰ menu, choose the display unit **°C** or **°F**. Inventory data stays in °C; forms convert entered values, while the door plan, CSV/Excel exports, and consultation PDF follow your preference.
-- In **Configuration › Synonym glossary**, enable built-in equivalents or add lab terms (for example `full term = abbreviation`). Search treats them as synonyms.
-- A box or tube record shows its fields, location, and associated tags. In a box record, **Lid or inside photo** adds, displays, replaces, or removes a photo. Cryothèque compresses it to 1.5 MB or less and stores it in the workbook of the device, so it follows backups and history. The record for each item of equipment under **Configuration › Equipment** offers the same actions for its descriptive photo. An AI assistant connected through MCP can call `cryo_photo` to read a box plan as an image; any proposed tube entries still go through a preview for approval. On a tube, add B414 and CLÉ / Labguru URLs if needed; the import grid also accepts these columns. Cryothèque stores them and opens them only after an explicit click.
-- In a box grid, use Shift-click or Ctrl/Cmd-click to select positions, then create a named group or add the selection to an existing group. Outlines, titles, positions and tube counts stay visible; you can remove a position, edit or delete a group, or assign a tube's position from its record.
 - **Tube colouring** offers the manual cap colour, tags by category, strain, resistance, group, plasmid, source, freezing month, and sample type. The legend counts tubes by value. In the ☰ menu, the **theme** (light, dark, or the computer's) and the **palette** are chosen separately: every palette has a light and a dark version (**Cryotech**, drawn from the logo, is the default), and these preferences stay on the computer; when adding tubes, choose a colour, automatic cycling, or the previous tube's colour. In **Configuration › Palettes**, edit `Configuration.xlsx › Palettes` (one row per colour, unique order within each palette, name and `#RRGGBB` code), then refresh the inventory. New tags, racks and boxes use the first visual palette. **Apply to all existing items** previews the changes before confirmation; caps switch to the nearest available colour, and the action can be undone during the session. Box colours and rack label colours remain editable in their records.
-- **Configuration** describes equipment and its structure, tags, sample types, and fields.
+- In the ☰ menu, choose the display unit **°C** or **°F**. Inventory data stays in °C; forms convert entered values, while the door plan, CSV/Excel exports, and consultation PDF follow your preference.
+
+### Search
+
+- **Search** finds boxes and tubes by name, address, or tags; `type:RNA` and `date:<2024` also filter by sample type and date. Capitals, accents, hyphens and small typos do not matter: `px-458` finds pX458. When nothing matches, it suggests a close search: the same word in another language (“souris” → “mouse”), one word less, or tubes already used up. **Show in 3D**, next to a result, opens the appliance and points at the box. The **Filters** button opens a panel: click a tag to keep it, ⊘ to exclude it; AND/OR sets how included tags combine. The panel also combines equipment, temperature, tag category, sample type, strain, resistance, lineage, status, valuable samples, links, and freezing date. The biological hazard filter is separate. Turn on **Include used-up, discarded, lost and trashed tubes** to find historical statuses.
+- **With the keyboard**: `/` or `Ctrl/Cmd+K` goes to the search, Enter opens the answer when there is only one, `↓` and `↑` walk through the answers, `Alt+↑` and `Alt+↓` (or the **‹ ›** arrows at the top of a box) go to the neighbouring box, Esc closes.
+- **Scan** opens the record of a label, with the live camera or a photo. **Take out** and **Return** save each scanned tube, one after the other. The ID can also be typed. A handheld scanner plugged into the computer works directly in the search box: the item opens.
+- In **Configuration › Synonym glossary**, enable built-in equivalents or add lab terms (for example `full term = abbreviation`). Search treats them as synonyms.
+
+### Open a box
+
+- In a box's panel, click its **name** to change it. **Duplicate** lets you choose the number of copies, their names and their places; **Map** prints the box on a portrait A4 sheet.
+- A box or tube record shows its fields, location, and associated tags. In a box record, **Lid or inside photo** adds, displays, replaces, or removes a photo. Cryothèque compresses it to 1.5 MB or less and stores it in the workbook of the device, so it follows backups and history. The record for each item of equipment under **Configuration › Equipment** offers the same actions for its descriptive photo. An AI assistant connected through MCP can call `cryo_photo` to read a box plan as an image; any proposed tube entries still go through a preview for approval. On a tube, add B414 and CLÉ / Labguru URLs if needed; the import grid also accepts these columns. Cryothèque stores them and opens them only after an explicit click.
 - When you click an empty storage position to create a box, choose its format from the pictogram window. The equipment's box format is selected by default; you can choose a grid (9 × 9, 10 × 10, and others), an unordered box, or four 15/50 mL Falcon tubes stored side by side horizontally without named positions. In 3D, the inside of the lid shows the position map, tube names and colours; A1 starts at the top left.
 - From a box record, **Change the box format** lists templates of the same kind. Its preview shows each coordinate before and after; it blocks a reduction that would leave a position outside the grid and any format incompatible with the tubes or capacity. **Add several identical boxes** previews available positions and names; the new boxes are empty and copy the source box's format, colour, tags and settings.
-- The **Custom equipment** assistant lets you name the four numeric address levels and choose from the existing storage layouts. Numeric addresses remain compatible with earlier workbooks.
-- For equipment that does not fit those four levels, choose **Free hierarchy (V2)**. Add parent and child containers, name each level, set the capacity of terminal containers, and assign tags to storage areas. Paths can have different depths. Editing the tree preserves box addresses; a removal or capacity reduction that would affect a box or information stored on a container is refused.
-- New equipment is composed **directly in 3D**, in the workshop: choose its shape, then drag in shelves, drawers or racks. Tap a part to adjust it, drag it to move it, drop it outside to remove it, and pull the handles to enlarge the equipment. **Copy the inside of equipment** reuses an existing layout. **Edit** reopens the same workshop: boxes follow the parts you move, and any box left without a place is reported before saving.
-- In 3D, every shelf carries a numbered label with a pencil: click it to rename the shelf.
-- The setup assistant includes **liquid nitrogen tanks** at −196 °C. Their addresses follow the canister, cane or rack, level, and box position. The **Straw cane rack (nitrogen)** template accepts straws; it selects straws by default when adding tubes to that template, and each tube record can be changed individually. The initial cane template starts at 1 × 1 and should be adapted to the real tank.
-- **Place tubes** accepts a list pasted from Excel or a `.xlsx` or `.csv` file. Review the proposed placement plan before saving it.
+- In a box grid, use Shift-click or Ctrl/Cmd-click to select positions, then create a named group or add the selection to an existing group. Outlines, titles, positions and tube counts stay visible; you can remove a position, edit or delete a group, or assign a tube's position from its record.
+- In a detailed box, **Sort intelligently** orders tubes by name, strain, plasmid, date or tag. Review and print the move order; perform the physical moves, then confirm to update the inventory. Gap closing and group preservation are optional.
+
+### Add and import
+
+- **Batch add** (a tab in every box) takes a list of names, or a table copied from Excel with its headings: name, position, type, date, tags, quantity, barcode… The preview shows where each tube will go, the headings it did not recognise and the lines to correct. Not enough room? Choose the box that receives the rest. Load or drop a `.xlsx` or `.csv` file in the same place; **Recognised columns** gives you the headings to copy.
 - **Import** opens a grid for pasted Excel cells or a CSV/workbook. For a workbook with multiple sheets, choose which sheet to read. Review the column mapping, edit rows, choose a box or equipment, then preview the import. Missing boxes can be created at a supplied address, in a selected rack, or in the first free position. Automatic placements and errors are recorded in `Details.xlsx › To check`.
 - A `.zip` archive or folder containing all the Cryothèque workbooks can **replace the inventory**. The current workbooks are backed up, and the replacement can be undone during the session. From the overview, **Cryothèque archive** downloads a complete copy of the workbooks, one folder per room, without a token or session data.
-- In Configuration › Templates, **Export** creates a small JSON file for an empty equipment model, rack or box; **Import** previews new and reused templates before confirmation. An exported equipment model omits tags, room, inventory and maintenance data; its required templates are included.
-- In Configuration › Box formats, create a bilingual template or copy and edit a template that has no boxes in service. Edits to a template already used by a box are blocked; copy it to create a variant.
-- **☰ › Phone** opens the inventory to the lab's phones: see [Use a phone](#use-a-phone). On a computer that stays on, with a certificate from your IT team, `cryotheque partager` does the same without a window: see [Shared mode](partage-reseau.md).
-- **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. The QR code holds the inventory ID and the item ID, never the contents.
-- **Scan** opens the record of a label, with the live camera or a photo. **Take out** and **Return** save each scanned tube, one after the other. The ID can also be typed.
-- **Small tubes in a Falcon:** the Falcon's record shows them as squares in the colour of their cap. Tap one or more, then **Take out**, **Return** or **Labels**. Search finds them by name.
-- **☰ › Write to the author** sends a message to report a problem or suggest an idea. Nothing from your inventory is sent.
-- The **spreadsheet view** lets you edit several rows and review changes before saving.
-- **Consultation PDF** creates a printable plan that can also be opened on a phone.
-- The **Biological hazards** filter shows flagged boxes and tubes. **Biosafety register** exports their locations, quantities, and responsible people as CSV.
-- From an equipment map, **Emergency plan** proposes and prints destinations in equipment at the same temperature. Physically move the boxes before confirming; the plan cannot be applied if the inventory has changed in the meantime.
-- Each **Take out** action increments the freeze-thaw cycle count. Set a threshold in Configuration under Sample types to show an alert on a tube record.
-- Use **Loan** on a box or tube record to record the borrower, purpose, and due date. The overview highlights overdue loans; recording a return restores the item to its original location. A loaned box cannot be moved or removed.
+- The **Waiting room** collects box requests from the Movements sheet, the AI command and CSV/Excel imports. Take an item to choose a free position, or open the add form to add tags and biological hazards. Completed requests remain recorded in Movements.
+
+### Use the tubes
+
 - On a tube record, **Use or aliquot** has two modes. **Use** subtracts an amount (for example `200 µL` from a `1.5 mL` tube) and shows what will remain. **Aliquot** splits the tube into several, in its own box or another one, with the tube type you choose; the original amount is reduced and every aliquot is linked to it in the lineage. If its amount is not recorded, nothing is deducted. When nothing is left, **Tube finished** frees the place.
+- Each **Take out** action increments the freeze-thaw cycle count. Set a threshold in Configuration under Sample types to show an alert on a tube record.
+- **Small tubes in a Falcon:** the Falcon's record shows them as squares in the colour of their cap. Tap one or more, then **Take out**, **Return** or **Labels**. Search finds them by name.
 - A tube record shows its parent and children. A search matching a parent or its fields (such as an animal ID or cohort) also returns its current descendants.
-- In Configuration, an equipment record stores purchase, defrost, and maintenance dates, contract, alarm contact, key location, and failure instructions. Maintenance due within 30 days or overdue is flagged on the overview and equipment page; instructions can be printed.
+- **Note**: write a reminder on any box or tube from its page; boxes with a note show a yellow corner in 2D.
+- The **Biological hazards** filter shows flagged boxes and tubes. **Biosafety register** exports their locations, quantities, and responsible people as CSV.
+
+### Work as a team
+
+- Use **Loan** on a box or tube record to record the borrower, purpose, and due date. The overview highlights overdue loans; recording a return restores the item to its original location. A loaned box cannot be moved or removed.
+- **☰ › People** shows who owns what. Open a person to see all their boxes, tick some and choose **Give to…**. Someone is leaving? **Give everything…** hands their units, boxes and tubes to someone else in one go. **Yearly review** prepares an Excel list in which to write Keep, Discard or Transfer, then applies the decisions.
 - In Configuration › Tags, **Report** on a Person tag lists its boxes and tubes by equipment and can be exported to Excel/CSV. Bulk reassignment replaces the owner on equipment, structure, boxes, and tubes, then archives the old tag.
 - From this report, **Download annual review workbook** creates one row per box or tube associated with that person. Choose Keep, Discard or Transfer; for a transfer, enter the exact name of another active Person tag in “New owner.” Upload the workbook to review the decisions, then confirm applying them. Inherited owners are marked; transfer them from the container that carries the tag and generate a new review. Discarded boxes go to the trash; discarded tubes remain recorded in the inventory.
-- **Statistics** from the overview compares fill rates for equipment, shelves, racks and free-hierarchy containers, occupancy in tagged storage areas, and monthly box changes from the journal. The full estimate uses net changes from the last six months; it stays blank when history is insufficient. Export the report to Excel.
-- In a detailed box, **Sort intelligently** orders tubes by name, strain, plasmid, date or tag. Review and print the move order; perform the physical moves, then confirm to update the inventory. Gap closing and group preservation are optional.
-- The **Waiting room** collects box requests from the Movements sheet, the AI command and CSV/Excel imports. Take an item to choose a free position, or open the add form to add tags and biological hazards. Completed requests remain recorded in Movements.
+- **A unit breaks down**: open it, then **Emergency plan** (on a phone too). The page tells you who to warn, suggests a place for each box in units at the same temperature (others if you choose), precious boxes first, and can be printed. Tick the boxes as you move them, then save their new place.
+- **Before a breakdown happens**: in the unit's panel, **🖨 Door poster** prints a page to stick on it: who to warn, where the key is, the instructions, and the boxes to save first. Anything not filled in leaves lines to complete by hand.
+
+### Describe equipment and formats
+
+- New equipment is composed **directly in 3D**, in the workshop: choose its shape, then drag in shelves, drawers or racks. Tap a part to adjust it, drag it to move it, drop it outside to remove it, and pull the handles to enlarge the equipment. **Copy the inside of equipment** reuses an existing layout. **Edit** reopens the same workshop: boxes follow the parts you move, and any box left without a place is reported before saving.
+- The setup assistant includes **liquid nitrogen tanks** at −196 °C. Their addresses follow the canister, cane or rack, level, and box position. The **Straw cane rack (nitrogen)** template accepts straws; it selects straws by default when adding tubes to that template, and each tube record can be changed individually. The initial cane template starts at 1 × 1 and should be adapted to the real tank.
+- **Configuration** describes equipment and its structure, tags, sample types, and fields.
+- The **Custom equipment** assistant lets you name the four numeric address levels and choose from the existing storage layouts. Numeric addresses remain compatible with earlier workbooks.
+- For equipment that does not fit those four levels, choose **Free hierarchy (V2)**. Add parent and child containers, name each level, set the capacity of terminal containers, and assign tags to storage areas. Paths can have different depths. Editing the tree preserves box addresses; a removal or capacity reduction that would affect a box or information stored on a container is refused.
+- In Configuration, an equipment record stores the purchase date, contract, alarm contact, key location, and failure instructions, which can be printed.
+- **Upkeep** (menu ☰) is the equipment log: defrosting, cleaning, visits, liquid nitrogen, temperature, failures. Choose a schedule (“every week”, “every year”…): the interval is counted from the last entry, and the home page warns you in time. A failure stays flagged until you log its repair. Nitrogen levels and temperatures are drawn as a curve. **Sheet to post** prints the log with blank lines, to tape onto the device. On a phone, the button is at the bottom of the box list.
+- In Configuration › Templates, **Export** creates a small JSON file for an empty equipment model, rack or box; **Import** previews new and reused templates before confirmation. An exported equipment model omits tags, room, inventory and maintenance data; its required templates are included.
+- In Configuration › Box formats, create a bilingual template or copy and edit a template that has no boxes in service. Edits to a template already used by a box are blocked; copy it to create a variant.
+
+### Go back
+
+- Use **Undo** and **Redo**, or `Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`, and `Ctrl/Cmd+Shift+Z`, to reverse writes from the current session. Each undo is recorded in the journal; the stack resets when the software closes.
+- **☰ › History** tells what changed, newest first: who, when, what, where. Filter by action or person, or search for a box. The ⋯ menu of a line opens the inventory as it was just before: you can take back a box, a tube or the whole inventory after a preview. Nothing is erased: going back is recorded too, and can be undone. Taking back a box restores its record and address; its tubes keep their current state.
+
+### Print, count, export
+
+- **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. The QR code holds the inventory ID and the item ID, never the contents. **Brady** prepares the file (Excel or CSV) for Brady Workstation: in Custom Designer, “Advanced Import” › “Spreadsheet”, then drag the columns onto the label. **Other software** gives the same table for Zebra, Dymo or Brother.
+- **Door poster** (who to call, what to save in a breakdown): 2D view of the equipment, or the ☰ menu of the 3D view.
+- **Measurements and names:** in the 3D assistant, click a grey measurement (✎) to type it, or a part to name it. In the 3D view, the ✎ in the path renames the open shelf, rack, drawer or canister.
+- **Consultation PDF** creates a printable plan that can also be opened on a phone.
+- The **spreadsheet view** lets you edit several rows and review changes before saving.
+- **☰ › Statistics** shows how full each unit is, who uses the space, what goes in and out each month, and when a unit will be full. That date uses the last six months; it stays blank when the history is too short. The report exports to Excel.
+
+### And also
+
+- **☰ › Phone** opens the inventory to the lab's phones: see [Use a phone](#use-a-phone). On a computer that stays on, with a certificate from your IT team, `cryotheque partager` does the same without a window: see [Shared mode](partage-reseau.md).
+- **☰ › Write to the author** sends a message to report a problem or suggest an idea. Nothing from your inventory is sent.
 - The **MCP server** connects a compatible assistant to the same inventory. Run `cryotheque --dossier "/path/to/inventory" mcp` and configure the assistant as a local `stdio` server. Tools include `cryo_chercher`, `cryo_ou`, `cryo_plan`, `cryo_libres`, `cryo_verifier`, `cryo_stats`, `cryo_ranger`, `cryo_deplacer`, and `cryo_taguer`. Every write starts with `appliquer=false`; review the preview, then confirm by sending its fingerprint back with `appliquer=true`. Set the journal author with `CRYOTHEQUE_AUTEUR`.
 
 Labels and available options can vary with the installed version and the type of equipment or box.
+
+## Check, watch stocks, barcodes
+
+- **Check what is really there**: ☰ › **Stock check**. At the freezer, open each box on screen. If everything matches, choose **Everything is here**. Otherwise tap a tube that is missing, or an empty position that is not empty. Missing tubes are recorded as lost; tubes you find are added or moved. Each box keeps the date, the person and the finding, in Excel too. Choose how often a box should be checked; the page tells you which ones are due. It also works on a phone: scanning a label opens that box's check.
+- **Be warned when little is left**: box record › **Settings** › **Warn when it runs low**, or ☰ › **Stock levels**. Enter the number of tubes that triggers the alert. The home page shows what to reorder; the Stock levels page gives a list to copy and the supplier link.
+- **Know what to discard, and when**: ☰ › **To discard**. Give each sample type a retention period (for example 10 years for plasmids); it is counted from the freezing date. You can also set a **Keep until** date on a box (**Settings**) or a tube: it takes priority. A “precious” tube is never suggested without a date. The page lists what is overdue, box by box, or what soon will be. Tick items, then **Keep longer** (6 months, 1 year…) or **Discard** once the samples have been destroyed. **Print the list** gives a sheet to tick and sign. The history keeps a trace of every discard.
+- **Make room**: ☰ › **Make room**, or right-click a piece of equipment. The page lists empty boxes and suggests merging half-empty ones: same equipment, same owners, same risk, and a project or a name in common. The chevron shows each tube and a map of the destination box. **Print the sheet**, move the tubes, tick what is done, then **Done: save**. Each batch keeps its tags and forms a group named after its old box in the new one. The emptied box goes to the bin; everything is undone in one click. Plates, boxes on loan and boxes with a stock alert are never suggested.
+- **Manufacturer barcodes** (2D-coded tubes, preprinted labels): tube record › **＋ Barcode**, then scan with a handheld scanner or the camera. A box can have one too (**More › Barcode…**). The code finds the item in the search, with the scanner, and on import (“Barcode” column). A code is used only once.
+- **Read a whole rack at once**: box record › **More › Rack scan…**. Drop the file from your reader (Micronic, Thermo, Ziath, FluidX…: CSV, text or Excel, one line per tube, its position then its code). The map shows what is in place, what moved, and what is new, unreadable or missing. Nothing is saved until you agree. Without a rack reader, scan the tubes one by one, in position order.
 
 ## Save changes safely
 
@@ -205,7 +254,7 @@ In a box, each tube is a square in the colour of its cap. To take several, tap *
 
 ### Without an open computer
 
-Use your Files app or team file share to open `Plans (consultation).pdf` and look up a box, shelf, or tag. The phone browses the shared folder; it does not run the desktop program.
+Use your Files app or team file share to open `Plans (view only).pdf`: each piece of equipment is drawn on one page, with the owners' colours. Boxes and tubes are listed from A to Z; tap a letter to jump there, and a line to see the box on the map. The phone browses the shared folder; it does not run the desktop program.
 
 ## If the launcher does not open
 

@@ -45,6 +45,23 @@ class Placement(Base):
         self.assertEqual(lignes[3], chr(ord(lignes[0]) + 1))
         self.assertEqual(lignes[5], chr(ord(lignes[3]) + 1))
 
+    def test_les_aliquots_d_un_meme_echantillon_ont_le_meme_bouchon(self):
+        bouchons = lambda nom: [t.bouchon for t in self.etat().apres.tubes if t.nom == nom]
+        appliquer(self, "placer_tubes", texte="Sérum A ×3\nSérum B ×2", boite="BX17", communs=dict(bouchon="auto"))
+        self.assertEqual((len(bouchons("Sérum A")), len(set(bouchons("Sérum A"))), len(set(bouchons("Sérum B")))), (3, 1, 1))
+        self.assertNotEqual(bouchons("Sérum A")[0], bouchons("Sérum B")[0])
+        # Un aliquot de plus, un autre jour, reprend la couleur des siens.
+        appliquer(self, "ajouter_tubes", boite="BX17", noms="Sérum A", bouchon="auto")
+        self.assertEqual(len(set(bouchons("Sérum A"))), 1)
+
+    def test_places_libres_ou_ranger_une_boite(self):
+        toutes = api.calcul(self.d, dict(calcul="places_libres", parametres={}))["places"]
+        self.assertIn("FIFI-1-4-1-3", toutes)
+        appliquer(self, "ranger", contenu="Neuve", ou="FIFI-1-4-1-3")
+        siennes = api.calcul(self.d, dict(calcul="places_libres", parametres=dict(appareil="FIFI")))["places"]
+        self.assertNotIn("FIFI-1-4-1-3", siennes)
+        self.assertTrue(siennes and all(p.startswith("FIFI-") for p in siennes))
+
     def test_une_ligne_fausse_bloque_tout_et_est_signalee(self):
         texte = "Nom\tBoîte\tPosition\nOK1\tBX17\tI9\nKO\tBX999\t\nKO2\tBX17\tZ42"
         plan = placement.planifier(self.etat().apres, placement.tableau(texte))
@@ -63,6 +80,46 @@ class Placement(Base):
         plan = api.calcul(self.d, dict(calcul="plan_placement",
                                        parametres=dict(texte="RB1-9\nRB1-10", communs=dict(tags="LEC2"))))
         self.assertEqual({x["boite"] for x in plan["tubes"]}, {"BX17"})
+
+    def test_position_sans_boite_est_celle_de_la_boite_choisie(self):
+        texte = "Nom\tPosition\nEn I9\tI9\nOù c'est libre\t\nEncore I9\tI9"
+        plan = placement.planifier(self.etat().apres, placement.tableau(texte), "BX17")
+        self.assertEqual({x["nom"]: x["position"] for x in plan["tubes"]}["En I9"], "I9")
+        self.assertEqual([(e["ligne"], "I9" in e["message"]) for e in plan["erreurs"]], [(4, True)])
+
+    def test_le_trop_plein_va_dans_la_boite_de_la_suite(self):
+        inv = self.etat().apres
+        libres = len(api.metier.positions_libres(inv, api.metier.trouver_boite(inv, "BX17")))
+        lignes = [[f"T{n:03d}"] for n in range(libres + 3)]
+        plan = placement.planifier(inv, lignes, "BX17")
+        self.assertEqual((plan["manque"], len(plan["erreurs"]), len(plan["tubes"])), (3, 3, libres))
+        self.assertTrue(all(e["place"] for e in plan["erreurs"]))
+        self.assertNotIn("BX17", [s["boite"] for s in plan["suggestions"]])
+        autre = next(b for b in inv.boites if b.id != "BX17" and len(api.metier.positions_libres(inv, b)) >= 3)
+        r = appliquer(self, "placer_tubes", lignes=lignes, boite="BX17", suite=autre.id, exiger_tag=False)
+        boites = [t.boite for t in self.etat().apres.tubes if t.id in r["resultat"]]
+        self.assertEqual((boites.count("BX17"), boites.count(autre.id)), (libres, 3))
+
+    def test_colonnes_reconnues_et_laissees_de_cote(self):
+        code = "FR0123456789"
+        texte = f"Sample\tBarcode\tKeep until\tHazard\tMachin\nP1\t{code}\t2031-05-01\tBSL2\tAcme"
+        plan = placement.planifier(self.etat().apres, placement.tableau(texte), "BX17")
+        self.assertEqual((plan["erreurs"], plan["ignorees"]), ([], ["Machin"]))
+        r = appliquer(self, "placer_tubes", texte=texte, boite="BX17", communs=dict(bouchon="auto"))
+        t = next(t for t in self.etat().apres.tubes if t.id == r["resultat"][0])
+        self.assertEqual((t.code, t.garder_jusqu_au.isoformat()), (code, "2031-05-01"))
+        self.assertTrue(t.bouchon)
+        # Un code-barres ne sert qu'une fois : ni celui d'un tube rangé, ni deux fois dans la liste.
+        plan = placement.planifier(self.etat().apres, placement.tableau(f"Nom\tCode-barres\nA\t{code}\nB\tX1\nC\tX1"), "BX17")
+        self.assertEqual([e["ligne"] for e in plan["erreurs"]], [2, 4])
+
+    def test_un_tag_au_moins_quand_il_est_exige(self):
+        inv = self.etat().apres
+        b = api.metier.trouver_boite(inv, "BX17")
+        b.tags, b.heriter_tags = [], False
+        with self.assertRaises(Erreur):
+            placement.placer(inv, [["Seul"]], "BX17", exiger_tag=True)
+        self.assertEqual(len(placement.placer(inv, [["Seul"]], "BX17", exiger_tag=True, communs=dict(tags="Alice"))), 1)
 
     def test_fichier_csv_windows(self):
         contenu = "Nom;Notes\nTubé 1;é\n".encode("cp1252")

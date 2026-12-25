@@ -19,7 +19,8 @@ from .lecture import normaliser, texte
 
 # Colonnes reconnues en plus de celles des classeurs (titres courants dans les fichiers des labos).
 SYNONYMES = {
-    "nom": ("nom", "name", "nom du tube", "echantillon", "sample", "sample name", "identifiant", "tube"),
+    "nom": ("nom", "name", "nom du tube", "tube name", "echantillon", "sample", "sample name", "identifiant", "tube",
+            "probenname", "nombre de la muestra", "muestra", "名称", "样品", "样品名称", "이름", "시료", "시료명"),
     "type_echantillon": ("type", "type d'echantillon", "sample type"),
     "boite": ("boite", "box", "id boite", "box id", "boite id"),
     "adresse": ("adresse", "address", "emplacement", "location"),
@@ -27,9 +28,12 @@ SYNONYMES = {
     "date_congelation": ("congele le", "date de congelation", "freezing date", "date congelation", "frozen on"),
     "nombre": ("nombre", "nb", "n tubes", "aliquots", "copies", "nombre de tubes", "number of tubes"),
     "precieux": ("precieux", "precious"),
+    "quantite": ("quantite", "quantity", "amount"),
+    "risque": ("risque", "risque biologique", "hazard", "biohazard"),
+    "code": ("code-barres", "code barres", "barcode", "2d barcode"),
 }
-COMMUNES = ("nom", "type_echantillon", "tags", "notes", "boite", "position", "date_congelation", "bouchon",
-            "quantite", "groupe", "precieux", "provenance", "lien", "issu_de")
+COMMUNES = ("nom", "type_echantillon", "type_tube", "tags", "notes", "boite", "position", "date_congelation", "bouchon",
+            "quantite", "groupe", "precieux", "provenance", "lien", "issu_de", "risque", "code", "garder_jusqu_au")
 FOIS = re.compile(r"(?:\s+[xX]\s?|\s*[×✕]\s*)(\d{1,3})\s*$")
 
 
@@ -102,24 +106,26 @@ def _date(v):
 
 
 def lire_liste(inv, lignes):
-    """Lignes de cellules → (tubes demandés, colonnes reconnues, erreurs).
+    """Lignes de cellules → (tubes demandés, colonnes reconnues, erreurs, titres de colonnes non reconnus).
 
     Avec en-tête, chaque colonne est rattachée par son titre ; sans en-tête, la 1re colonne
     est le nom. « ×3 » à la fin d'un nom (ou une colonne Nombre) demande 3 tubes identiques.
     """
     lignes = [[texte(c) for c in l] for l in lignes if any(texte(c) for c in l)]
     if not lignes:
-        return [], [], []
+        return [], [], [], []
     titres = _titres(inv)
     premiere = [titres.get(normaliser(c)) for c in lignes[0]]
     entete = "nom" in premiere or sum(1 for c in premiere if c) >= 2
+    ignorees = []
     if entete:
+        ignorees = [c for c, cle in zip(lignes[0], premiere) if c and not cle]
         colonnes, lignes, debut = premiere, lignes[1:], 2
     else:
         colonnes, debut = ["nom"] + [None] * (max(len(l) for l in lignes) - 1), 1
     if "nom" not in colonnes:
         raise Erreur("USAGE", "Aucune colonne « Nom » trouvée dans l'en-tête.")
-    demandes, erreurs = [], []
+    demandes, erreurs, codes = [], [], {}
     for i, l in enumerate(lignes):
         d = dict(ligne=i + debut, champs={})
         for cle, v in zip(colonnes, l):
@@ -151,21 +157,32 @@ def lire_liste(inv, lignes):
             if iso is None:
                 erreurs.append(dict(ligne=d["ligne"], message=f"Date illisible : « {d['date_congelation']} »."))
             d["date_congelation"] = iso or ""
+        if d.get("code"):
+            cle_code, porteur = d["code"].casefold(), metier.porteur_du_code(inv, d["code"])
+            if porteur or cle_code in codes or d["nombre"] > 1:
+                erreurs.append(dict(ligne=d["ligne"], message=f"Le code « {d['code']} » est déjà celui de « "
+                                    f"{(getattr(porteur, 'nom', '') or porteur.contenu) if porteur else codes.get(cle_code, nom)} »."))
+            codes[cle_code] = nom
+        if d.get("garder_jusqu_au"):
+            iso = _date(d["garder_jusqu_au"])
+            if iso is None:
+                erreurs.append(dict(ligne=d["ligne"], message=f"Date illisible : « {d['garder_jusqu_au']} »."))
+            d["garder_jusqu_au"] = iso or ""
         if "adresse" in d:
             boite, _, pos = d.pop("adresse").partition(":")
             d.setdefault("boite", boite.strip())
             if pos.strip():
                 d.setdefault("position", pos.strip())
         demandes.append(d)
-    noms_colonnes = sorted({c for c in colonnes if c})
-    return demandes, noms_colonnes, erreurs
+    noms_colonnes = list(dict.fromkeys(c for c in colonnes if c))      # dans l'ordre du tableau collé
+    return demandes, noms_colonnes, erreurs, ignorees
 
 
 # --- Suggestions --------------------------------------------------------------------
 
 def _prefixe(a, b):
     n = 0
-    for x, y in zip(normaliser(a), normaliser(b)):
+    for x, y in zip(a, b):
         if x != y:
             break
         n += 1
@@ -177,27 +194,35 @@ def _temperature(inv, b):
     return app.temperature if app else ""
 
 
-def suggerer(inv, nombre=1, tags=(), type_echantillon="", noms=(), appareil=None, temperature=None,
-             reserve=None, limite=6):
+def suggerer(inv, *demande, **options):
+    """Voir _suggerer ; l'inventaire ne bouge pas pendant la recherche, ses objets se trouvent par index."""
+    with inv.fige():
+        return _suggerer(inv, *demande, **options)
+
+
+def _suggerer(inv, nombre=1, tags=(), type_echantillon="", noms=(), appareil=None, temperature=None,
+              reserve=None, limite=6, sauf=None):
     """Boîtes proposées, avec les raisons expliquées à l'utilisateur (§ 11.2).
 
     Seules les boîtes « détaillées » (dont les tubes sont listés) sont proposées : une boîte
     « simple » peut être pleine sans que le logiciel le sache.
     """
-    reserve = reserve or {}
+    reserve, par_boite = reserve or {}, metier.occupants(inv)
+    prefixes = [normaliser(n) for n in noms[:20]]
     voulus = {normaliser(t) for t in tags}
     type_n = normaliser(type_echantillon)
     app_id = metier.trouver_appareil(inv, appareil).id if appareil else None
     res = []
     for b in inv.boites:
-        if not b.detaillee or not inv.appareil(b.appareil) or (app_id and b.appareil != app_id):
+        if not b.detaillee or b.id == sauf or not inv.appareil(b.appareil) or (app_id and b.appareil != app_id):
             continue
         if temperature and normaliser(temperature) not in normaliser(_temperature(inv, b)):
             continue
-        libres = [p for p in metier.positions_libres(inv, b) if p not in reserve.get(b.id, ())]
+        pris, reserves = par_boite.get(b.id, {}), reserve.get(b.id, ())
+        libres = [p for p in metier.positions_boite(inv, b) if p not in pris and p not in reserves]
         if not libres:
             continue
-        tubes = [t for t in inv.tubes if t.boite == b.id and t.statut in metier.STATUTS_PRESENTS]
+        tubes = list(pris.values())
         score, raisons = 0, []
         communs = [t for t in b.tags + inv.tags_herites_boite(b) if normaliser(t) in voulus]
         if communs:
@@ -206,8 +231,7 @@ def suggerer(inv, nombre=1, tags=(), type_echantillon="", noms=(), appareil=None
         if type_n and any(normaliser(t.type_echantillon) == type_n for t in tubes):
             score += 2
             raisons.append(f"contient déjà du « {type_echantillon} »")
-        proche = max((_prefixe(n, x) for n in noms[:20] for x in [t.nom for t in tubes] + [b.contenu]), default=0)
-        if proche >= 3:
+        if prefixes and any(_prefixe(n, normaliser(x)) >= 3 for x in {t.nom for t in tubes} | {b.contenu} for n in prefixes):
             score += 2
             raisons.append("noms proches")
         if tubes:
@@ -240,21 +264,32 @@ def _boite(inv, ref):
                      + (" Plusieurs boîtes portent ce contenu." if trouvees else ""))
 
 
-def planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs=None):
+def planifier(inv, *demande, **options):
     """Calcule où va chaque tube. Ne modifie rien.
 
-    Renvoie dict(tubes=[…], boites={id: …}, erreurs=[…], colonnes=[…]).
+    Renvoie dict(tubes=[…], boites={id: …}, erreurs=[…], colonnes=[…], ignorees=[titres non reconnus], manque=n).
+    `suite` : la boîte qui reçoit les tubes en trop quand la boîte choisie est pleine ; si rien n'est
+    choisi, les `suggestions` renvoyées sont celles qui conviennent aux `manque` tubes sans place.
     """
+    with inv.fige():
+        return _planifier(inv, *demande, **options)
+
+
+def _planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs=None, suite=None):
     communs = communs or {}
-    demandes, colonnes, erreurs = lire_liste(inv, lignes)
+    demandes, colonnes, erreurs, ignorees = lire_liste(inv, lignes)
     pris = {}  # {boîte: {positions réservées par ce plan}}
-    plan = []
+    plan, par_boite = [], metier.occupants(inv)
 
     def libres(b, depuis=None):
-        toutes = metier.positions_boite(inv, b)
+        occupes, toutes = par_boite.get(b.id, {}), metier.positions_boite(inv, b)
+        if not toutes:                                          # sachet, vrac : pas de places, parfois une limite
+            limite = inv.g_boite(b.gabarit).get("capacite")
+            ici = sum(1 for t in inv.tubes if t.boite == b.id and t.statut in metier.STATUTS_PRESENTS)
+            return [(None, None)] * (1000 if limite is None else max(0, limite - ici - sum(x["boite"] == b.id for x in plan)))
         if depuis:
             toutes = toutes[toutes.index(depuis):]
-        return [p for p in toutes if not metier.tube_en(inv, b.id, p) and p not in pris.get(b.id, set())]
+        return [p for p in toutes if p not in occupes and p not in pris.get(b.id, set())]
 
     def poser(d, b, p):
         pris.setdefault(b.id, set()).add(p)
@@ -263,15 +298,17 @@ def planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, comm
     # 1. Les lignes qui disent elles-mêmes où aller.
     reste = []
     for d in demandes:
+        if boite and d.get("position"):
+            d.setdefault("boite", boite)            # une position sans boîte : celle de la boîte choisie
         if not d.get("boite"):
             reste.append(d)
             continue
         try:
             b = _boite(inv, d["boite"])
-            if not metier.positions_boite(inv, b):
+            if d.get("position") and not metier.positions_boite(inv, b):
                 raise Erreur("USAGE", f"La boîte {metier.adresse(inv, b)} n'a pas de positions numérotées.")
             depart = metier.lire_position(inv, b, d["position"]) if d.get("position") else None
-            if depart and (metier.tube_en(inv, b.id, depart) or depart in pris.get(b.id, set())):
+            if depart and (depart in par_boite.get(b.id, {}) or depart in pris.get(b.id, set())):
                 raise Erreur("PLACE_OCCUPEE", f"{d['position']} est déjà occupée dans {metier.adresse(inv, b)}.")
             places = libres(b, depart)[:d["nombre"]] if not depart or d["nombre"] > 1 else [depart]
             if len(places) < d["nombre"]:
@@ -282,30 +319,36 @@ def planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, comm
             erreurs.append(dict(ligne=d["ligne"], message=e.message))
 
     # 2. Les autres : la boîte choisie, sinon les suggestions, l'une après l'autre.
-    total = sum(d["nombre"] for d in reste)
+    total, manque = sum(d["nombre"] for d in reste), 0
     sugg = []
+
+    def chercher(nombre, sauf=None, tags=()):
+        tags = [*tags, *(t.strip() for t in str(communs.get("tags") or "").split(",") if t.strip())]
+        tags += [t.strip() for d in reste for t in str(d.get("tags") or "").split(",") if t.strip()]
+        return suggerer(inv, nombre, tags, communs.get("type") or next(
+            (d.get("type_echantillon") for d in reste if d.get("type_echantillon")), ""),
+            [d["nom"] for d in reste], communs.get("appareil") or None, communs.get("temperature") or None,
+            reserve=pris, limite=50, sauf=sauf)
     if reste:
         if boite:
             b = _boite(inv, boite)
             file = [(b, metier.lire_position(inv, b, position) if position else None)]
+            if suite:
+                file.append((_boite(inv, suite), None))
         else:
-            tags = [t.strip() for t in str(communs.get("tags") or "").split(",") if t.strip()]
-            tags += [t.strip() for d in reste for t in str(d.get("tags") or "").split(",") if t.strip()]
-            sugg = suggerer(inv, total, tags, communs.get("type") or next(
-                (d.get("type_echantillon") for d in reste if d.get("type_echantillon")), ""),
-                [d["nom"] for d in reste], communs.get("appareil") or None, communs.get("temperature") or None,
-                reserve=pris, limite=50)
+            sugg = chercher(total)
             file = [(metier.trouver_boite(inv, s["boite"]), None) for s in sugg]
         curseur = []  # positions encore libres de la boîte en cours
         groupe_prec = None
         for i, d in enumerate(reste):
             groupe = d.get("groupe") or (f"#{i}" if d["nombre"] > 1 else None)
-            for _ in range(d["nombre"]):
+            for k in range(d["nombre"]):
                 while not curseur and file:
                     b, depart = file.pop(0)
                     curseur = [(b, p) for p in libres(b, depart)]
                 if not curseur:
-                    erreurs.append(dict(ligne=d["ligne"], message=f"Plus de place pour « {d['nom']} »"
+                    manque += d["nombre"] - k
+                    erreurs.append(dict(ligne=d["ligne"], place=True, message=f"Plus de place pour « {d['nom']} »"
                                         + (" dans la boîte choisie." if boite else " dans les boîtes détaillées.")))
                     break
                 b = curseur[0][0]
@@ -320,6 +363,10 @@ def planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, comm
                 b, p = curseur.pop(0)
                 poser(d, b, p)
 
+    if manque and boite and not suite:
+        b = _boite(inv, boite)
+        sugg = chercher(manque, b.id, b.tags)
+
     boites = {}
     for x in plan:
         b = metier.trouver_boite(inv, x["boite"])
@@ -328,16 +375,18 @@ def planifier(inv, lignes, boite=None, position=None, nouvelle_ligne=False, comm
         boites[b.id]["positions"].append(x["position"])
     tubes = [{k: v for k, v in x.items() if not k.startswith("_")} for x in plan]
     for x in tubes:
-        x["adresse"] = f"{boites[x['boite']]['adresse']}:{x['position']}"
+        x["adresse"] = boites[x["boite"]]["adresse"] + (f":{x['position']}" if x["position"] else "")
     erreurs.sort(key=lambda e: e["ligne"])
-    return dict(tubes=tubes, boites=boites, erreurs=erreurs, colonnes=colonnes,
+    return dict(tubes=tubes, boites=boites, erreurs=erreurs, colonnes=colonnes, ignorees=ignorees, manque=manque,
                 demandes=sum(d["nombre"] for d in demandes), suggestions=sugg[:6], _plan=plan)
 
 
-def placer(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs=None):
-    """Crée les tubes du plan. Refuse tout si une seule ligne pose problème."""
+def placer(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs=None, exiger_tag=False, suite=None):
+    """Crée les tubes du plan. Refuse tout si une seule ligne pose problème.
+
+    exiger_tag : chaque tube porte au moins un tag, le sien ou celui de sa boîte (voir metier.ajouter_tubes)."""
     communs = communs or {}
-    p = planifier(inv, lignes, boite, position, nouvelle_ligne, communs)
+    p = planifier(inv, lignes, boite, position, nouvelle_ligne, communs, suite)
     if p["erreurs"]:
         raise Erreur("USAGE", f"{len(p['erreurs'])} ligne(s) à corriger avant de ranger : "
                      + " ; ".join(f"ligne {e['ligne']} : {e['message']}" for e in p["erreurs"][:5]),
@@ -345,26 +394,36 @@ def placer(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs
     if not p["_plan"]:
         raise Erreur("USAGE", "Aucun tube à ranger.")
     congele = _date(communs.get("congele") or "")
-    crees = []
+    crees, idents, bouchons, serie = [], metier.nouveaux_ids("TU", (y.id for y in inv.tubes)), {}, {}
     for x in p["_plan"]:
         b = metier.trouver_boite(inv, x["boite"])
+        if b.id not in bouchons:
+            bouchons[b.id] = iter(metier.couleurs_bouchons(inv, b, communs.get("bouchon"), [y["nom"] for y in p["_plan"] if y["boite"] == b.id], serie))
+        bouchon = next(bouchons[b.id])
         acceptes = metier.types_acceptes_boite(inv, b)
         type_saisi = x.get("type_tube") or communs.get("type_tube")
+        if (suite and not x.get("type_tube") and type_saisi and b.id != _boite(inv, boite).id
+                and metier.ident_type_tube(inv, type_saisi) not in acceptes):
+            type_saisi = None       # la boîte de la suite ne prend pas ce type : le sien
         ident_type = metier.ident_type_tube(inv, type_saisi) if type_saisi else (acceptes[0] if acceptes else "TT01")
         if ident_type not in acceptes:
             raise Erreur("USAGE", f"Le type « {metier.nom_type_tube(inv, ident_type)} » n'est pas accepté par "
                          f"le gabarit « {inv.g_boite(b.gabarit)['noms'][0]} ».")
         tags = [t for t in str(x.get("tags") or "").split(",")] + [t for t in str(communs.get("tags") or "").split(",")]
         noms_tags, _ = metier.resoudre_tags(inv, tags)
+        if exiger_tag and not noms_tags and not (b.tags or (b.heriter_tags and inv.tags_herites_boite(b))):
+            raise Erreur("USAGE", "Ajoutez au moins un tag (propriétaire ou projet) : il permet de retrouver le tube.")
         jour_congele = x.get("date_congelation") or congele
         champs = dict(communs.get("champs") or {})
         champs.update(x.get("champs") or {})
-        t = Tube(metier.nouvel_id("TU", [y.id for y in inv.tubes]), b.id, *x["_cle"], x["nom"],
+        t = Tube(next(idents), b.id, *x["_cle"], x["nom"],
                  x.get("type_echantillon") or communs.get("type") or "",
                  type_tube=metier.nom_type_tube(inv, ident_type),
                  tags=noms_tags, notes=x.get("notes") or communs.get("notes") or "",
                  date_congelation=date.fromisoformat(jour_congele) if jour_congele else None,
-                 bouchon=x.get("bouchon") or communs.get("bouchon") or "",
+                 bouchon=x.get("bouchon") or bouchon,
+                 risque=lecture.cle_valeur("risque", x.get("risque"), "aucun"), code=x.get("code") or "",
+                 garder_jusqu_au=date.fromisoformat(x["garder_jusqu_au"]) if x.get("garder_jusqu_au") else None,
                  quantite=x.get("quantite") or "", groupe=x.get("groupe") or "",
                  provenance=x.get("provenance") or "", lien=x.get("lien") or "", issu_de=x.get("issu_de") or "",
                  precieux=normaliser(x.get("precieux")) in ("oui", "yes", "x", "1", "vrai", "true"),

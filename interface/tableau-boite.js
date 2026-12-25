@@ -311,6 +311,16 @@
     return bouton;
   }
 
+  /** Amène une ligne dans la partie visible du tableau, sans bouger la fiche : la carte du tube ouvert reste à l'écran.
+   * `avecSuite` : ses petits tubes, dessous, doivent se voir aussi. */
+  function montrerLigne(ligne, avecSuite = false) {
+    const zone = ligne?.closest(".tableau-boite-defilement");
+    if (!zone) return;
+    const z = zone.getBoundingClientRect(), l = ligne.getBoundingClientRect(), haut = z.top + (zone.querySelector("thead")?.offsetHeight || 0);
+    if (l.top < haut || (avecSuite && l.bottom + 3 * l.height > z.bottom)) zone.scrollTop += l.top - haut;
+    else if (l.bottom > z.bottom) zone.scrollTop += l.bottom - z.bottom;
+  }
+
   /**
    * Tableau des tubes d'une boîte (ou des puits d'une plaque posée, avec `source`).
    * On écrit directement dans les cases : Entrée enregistre et descend d'une ligne, Échap annule,
@@ -321,12 +331,13 @@
    * creer(nom, puits), vider(lignes) }.
    */
   function dessiner(b, tubes, source = null) {
-    // La ligne du tube choisi en 3D défile jusqu'à l'écran.
-    requestAnimationFrame(() => document.querySelector(".tableau-boite-ligne.est-ouvert")?.scrollIntoView({ block: "nearest" }));
     const config = lire(b);
+    // Redessiné (enregistrement, actualisation), le tableau reste où il était ; rouvert, il repart du haut.
+    const affiche = document.querySelector(".tableau-boite");
+    if (affiche?.dataset.boite !== b.id || !affiche.getClientRects().length) config.defilement = config.ligneMontree = null;
     const plaque = Boolean((source && !source.portoir) || b.plaque);
     let colonnes = [], ordre = [], visibles = [], parCle = new Map(), colonnesVisibles = [];
-    const enveloppe = h("section", { class: "tableau-boite" + (source ? " tableau-boite-puits" : ""),
+    const enveloppe = h("section", { class: "tableau-boite" + (source ? " tableau-boite-puits" : ""), "data-boite": b.id,
       "aria-label": traduire(plaque ? "Puits" : "Tubes") });
     const rendre = () => {
       colonnes = catalogueColonnes(tubes, config);
@@ -420,7 +431,7 @@
           ondblclick: () => { delete config.largeurs[cle]; sauver(b, config); rendre(); }
         });
       }
-      const tableau = h("div", { class: "tableau-boite-defilement" },
+      const tableau = h("div", { class: "tableau-boite-defilement", onscroll: () => { config.defilement = [tableau.scrollTop, tableau.scrollLeft]; } },
         h("table", {},
           h("thead", {}, h("tr", {},
             h("th", { class: "tableau-boite-commandes", scope: "col",
@@ -445,6 +456,9 @@
             ligneNouveau(),
             lignes.flatMap((tube) => [ligneTube(tube), ...lignesMicrotubes(tube)]))));
       if (Object.keys(config.largeurs).length) appliquerLargeurs(tableau.querySelector("table"));
+      // La première colonne change de largeur avec la langue et la taille du texte ; la ligne de saisie s'y accole.
+      const premiere = tableau.querySelector("th");
+      if (premiere && window.ResizeObserver) new ResizeObserver(() => tableau.style.setProperty("--premiere-colonne", `${premiere.offsetWidth}px`)).observe(premiere);
       const panneau = config.panneau ? construirePanneau(b, config, colonnes, ordre, visibles, rendre) : null;
       const selectionActive = barreSelection(b, lignes, config, rendre, source);
       const enPresse = source ? [] : presse.tubes.filter((id) => etat.tubes[id]);
@@ -462,13 +476,18 @@
       // au-dessus, sinon le clic suivant tombait sur la ligne d'à côté.
       enveloppe.replaceChildren(...[barreActions, panneau, bandeauColler, aide, tableau, selectionActive].filter(Boolean));
       // La case où l'on écrivait reste active après l'enregistrement (le tableau est redessiné).
+      const place = config.defilement;
       requestAnimationFrame(() => {
+        if (place) [tableau.scrollTop, tableau.scrollLeft] = place;
+        // Le tube qu'on vient de choisir, en 3D ou ailleurs, défile une fois jusqu'à l'écran.
+        const ouvert = !source && ui.tube;
+        if (ouvert && config.ligneMontree !== ouvert) montrerLigne(enveloppe.querySelector(".tableau-boite-ligne.est-ouvert"), microtubes(etat.tubes[ouvert] || {}).length > 0);
+        config.ligneMontree = ouvert || null;
         const actif = document.activeElement;
         const recent = config.reprise && Date.now() - (config.repriseQuand || 0) < 8000;
         if (!recent || (actif && actif !== document.body && !enveloppe.contains(actif))) return;
         const champ = enveloppe.querySelector(`[data-cible="${CSS.escape(config.reprise)}"]`);
-        if (champ && champ !== actif) { champ.focus({ preventScroll: true }); champ.select?.();
-          if (config.reprise.endsWith("|microtube")) champ.closest("tr")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+        if (champ && champ !== actif) { champ.focus({ preventScroll: true }); champ.select?.(); montrerLigne(champ.closest("tr")); }
       });
       const reprendre = (cible) => { config.reprise = cible; config.repriseQuand = Date.now(); };
 

@@ -8,6 +8,7 @@ from __future__ import annotations  # « X | None » avec Python 3.9
 
 import json
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date
 
@@ -119,6 +120,7 @@ class Appareil:
     consigne_panne: str = ""
     photo: str = ""  # photo descriptive de l'appareil, en data URI JPEG/PNG/WebP
     photo_sha256: str = ""  # empreinte comparable ; l'image est conservée dans Cryothèque.xlsx
+    rythmes_entretien: str = ""  # « degivrage=12m; azote=7j » : combien de temps entre deux gestes du même genre
     ordre: int = 0  # rang choisi parmi les appareils ; 0 = jamais rangé, à la suite des autres
 
 
@@ -236,6 +238,12 @@ class Boite:
     couleur: str = ""  # couleur d'affichage manuelle, distincte des tags
     photo: str = ""  # image du couvercle/de l'intérieur, en data URI JPEG/PNG/WebP
     photo_sha256: str = ""  # empreinte comparable ; l'image elle-même reste dans Cryothèque.xlsx
+    verifiee_le: date | None = None  # dernier contrôle devant l'appareil (programme/controle.py)
+    verifiee_par: str = ""
+    constat: str = ""  # conforme, ecarts ou introuvable
+    stock_min: int | None = None  # prévenir quand il reste ce nombre de tubes, ou moins
+    code: str = ""  # code-barres déjà collé sur la boîte ou le rack
+    garder_jusqu_au: date | None = None  # fin de garde écrite pour elle (programme/garde.py)
 
     @property
     def cle(self):
@@ -271,6 +279,8 @@ class Tube:
     date_ajout: date | None = None
     champs: dict = field(default_factory=dict)
     variables_modele: list = field(default_factory=list)
+    code: str = ""  # code-barres du fabricant ou du laboratoire, unique
+    garder_jusqu_au: date | None = None  # fin de garde écrite pour lui
 
 
 CHAMP_MICROTUBES = "personnel_microtubes"
@@ -344,6 +354,7 @@ class Inventaire:
     tubes: list = field(default_factory=list)
     tags: list = field(default_factory=list)
     emprunts: list = field(default_factory=list)  # historique de prêts conservé dans Détails.xlsx
+    entretiens: list = field(default_factory=list)  # carnet d'entretien des appareils, dans Détails.xlsx
     sauter_i: bool = False
     notation_positions: str = "alphanumerique"
     ordre_remplissage: str = "ligne"
@@ -390,30 +401,65 @@ class Inventaire:
                        **{k: [o for o in getattr(self, k) if o.appareil == ident]
                           for k in ("etages", "racks", "tiroirs", "contenants", "objets_poses")})
 
+    @contextmanager
+    def fige(self):
+        """Rien ne bouge dans l'inventaire pendant ce bloc : chercher un objet ne parcourt plus toute une liste."""
+        if "_index" in self.__dict__:
+            yield self
+            return
+        index = {}
+        for genre, objets, cle in (("appareil", self.appareils, lambda x: x.id), ("boite", self.boites, lambda x: x.id),
+                                   ("etage", self.etages, lambda x: (x.appareil, x.numero)), ("tag", self.tags, lambda x: x.nom),
+                                   ("rack", self.racks, lambda x: (x.appareil, x.etage, x.position)),
+                                   ("tiroir", self.tiroirs, lambda x: (x.parent, x.numero))):
+            place = index[genre] = {}
+            for x in objets:
+                place.setdefault(cle(x), x)     # le premier, comme en parcourant la liste
+        self._index = index
+        try:
+            yield self
+        finally:
+            del self._index
+
+    def __getstate__(self):
+        """L'index ne sort jamais du bloc où il vaut : une copie n'en hérite pas."""
+        return {k: v for k, v in self.__dict__.items() if k != "_index"}
+
+    def _indexe(self, genre, cle):
+        """(trouvé dans l'index ?, objet ou None)"""
+        index = self.__dict__.get("_index")
+        return (False, None) if index is None else (True, index[genre].get(cle))
+
     def appareil(self, ident):
-        return next(a for a in self.appareils if a.id == ident)
+        su, trouve = self._indexe("appareil", ident)
+        return trouve if su and trouve else next(a for a in self.appareils if a.id == ident)
 
     def etage(self, appareil, numero):
-        return next((e for e in self.etages if e.appareil == appareil and e.numero == numero), None)
+        su, trouve = self._indexe("etage", (appareil, numero))
+        return trouve if su else next((e for e in self.etages if e.appareil == appareil and e.numero == numero), None)
 
     def rack_a(self, appareil, etage, position):
-        return next((r for r in self.racks
+        su, trouve = self._indexe("rack", (appareil, etage, position))
+        return trouve if su else next((r for r in self.racks
                      if r.appareil == appareil and r.etage == etage and r.position == position), None)
 
     def tiroirs_de(self, parent):
         return sorted((t for t in self.tiroirs if t.parent == parent), key=lambda t: t.numero)
 
     def tiroir(self, parent, numero):
-        return next((t for t in self.tiroirs if t.parent == parent and t.numero == numero), None)
+        su, trouve = self._indexe("tiroir", (parent, numero))
+        return trouve if su else next((t for t in self.tiroirs if t.parent == parent and t.numero == numero), None)
 
     def contenant(self, ident):
         return next((c for c in self.contenants if c.id == ident), None)
 
     def boite(self, ident):
-        return next(b for b in self.boites if b.id == ident)
+        su, trouve = self._indexe("boite", ident)
+        return trouve if su and trouve else next(b for b in self.boites if b.id == ident)
 
     def tag(self, nom):
-        return next((t for t in self.tags if t.nom == nom), None)
+        su, trouve = self._indexe("tag", nom)
+        return trouve if su else next((t for t in self.tags if t.nom == nom), None)
 
     # --- adresses ----------------------------------------------------------
     def adresse_boite(self, b):

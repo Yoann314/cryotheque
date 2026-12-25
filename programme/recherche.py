@@ -12,18 +12,54 @@ from .erreurs import Erreur
 from .lecture import normaliser
 
 
+_RESSEMBLANCES = {}     # mot cherché → {mot d'une fiche: ressemblant ?} ; les mêmes mots reviennent dans des milliers de fiches
+TIRETS = str.maketrans("", "", "-_/.")
+SEPARATEURS = str.maketrans("", "", " -_/.")
+
+
 def _mot_present(mot, texte, mots):
     if mot in texte:
         return True
+    # « px-458 » trouve pX458, « hek293t » trouve HEK 293T, « antigfp » trouve anti-GFP.
+    # Un nombre seul, non : « 293 » serait dans toutes les adresses en 2-9-3.
+    if len(mot) > 3 and not mot.translate(SEPARATEURS).isdigit():
+        blancs = SEPARATEURS if any(c.isdigit() for c in mot) else TIRETS
+        serre = mot.translate(blancs)
+        if len(serre) > 2 and serre in texte.translate(blancs):
+            return True
     # Fautes de frappe : seulement pour les mots sans chiffre (ELS468 ≠ ELS469).
     if len(mot) < 4 or any(c.isdigit() for c in mot):
         return False
-    return bool(difflib.get_close_matches(mot, mots, n=1, cutoff=0.8))
+    vus = _RESSEMBLANCES.get(mot)
+    if vus is None:
+        if len(_RESSEMBLANCES) >= 60:
+            _RESSEMBLANCES.clear()
+        vus = _RESSEMBLANCES[mot] = {}
+    comparaison = None
+    for autre in mots:
+        proche = vus.get(autre)
+        if proche is None:
+            if comparaison is None:
+                comparaison = difflib.SequenceMatcher(b=mot)
+            comparaison.set_seq1(autre)
+            proche = vus[autre] = (comparaison.real_quick_ratio() >= 0.8 and comparaison.quick_ratio() >= 0.8
+                                   and comparaison.ratio() >= 0.8)
+        if proche:
+            return True
+    return False
 
 
-def _correspond(requete, champs):
-    texte = normaliser(" ".join(str(c) for c in champs if c))
-    mots = texte.replace("-", " ").replace("/", " ").split()
+def _correspond(requete, champs, memoire=None, cle=None):
+    """memoire : ce que contient chaque fiche, déjà mis en minuscules sans accents ; champs n'est lu que la première fois."""
+    if not requete:
+        return True
+    trouve = memoire.get(cle) if memoire is not None else None
+    if trouve is None:
+        texte = normaliser(" | ".join(str(c) for c in (champs() if callable(champs) else champs) if c))
+        trouve = texte, texte.replace("|", " ").replace("-", " ").replace("/", " ").split()
+        if memoire is not None:
+            memoire[cle] = trouve
+    texte, mots = trouve
     return all(any(_mot_present(terme, texte, mots) for terme in alternatives) for alternatives in requete)
 
 
@@ -102,8 +138,15 @@ def _clauses_glossaire(inv, mots):
     return clauses
 
 
-def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
-    """Renvoie (boîtes, tubes) : listes de dicts avec adresse, ID, libellé et tags."""
+def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False, memoire=None):
+    """Renvoie (boîtes, tubes) : listes de dicts avec adresse, ID, libellé et tags.
+
+    memoire : dictionnaire gardé d'une recherche à l'autre, tant que cet inventaire-là ne change pas."""
+    with inv.fige():
+        return _chercher(inv, texte, tags, mode, sauf, inclure_anciens, {} if memoire is None else memoire)
+
+
+def _chercher(inv, texte, tags, mode, sauf, inclure_anciens, memoire):
     if mode not in ("et", "ou"):
         raise Erreur("USAGE", "Le mode de recherche des tags doit valoir « et » ou « ou ».")
     tags = list(tags)
@@ -137,15 +180,19 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
         tous = [v in portes for v in voulus]
         return all(tous) if mode == "et" else any(tous)
 
-    photo = metier.photo(inv)
+    if "photo" not in memoire:
+        memoire["photo"] = metier.photo(inv)
+    photo = memoire["photo"]
+    textes = memoire.setdefault("textes", {})
     boites, tubes = [], []
     for b in inv.boites:
         adr = metier.adresse(inv, b)
         herites = inv.tags_herites_boite(b)
         if motif and not fnmatch.fnmatchcase(normaliser(adr), motif):
             continue
-        if tags_ok(b.tags + herites) and _correspond(clauses, [b.id, adr, b.contenu, b.remarques, b.risque,
-                                                                   inv.format_cherchable(b)] + b.tags + herites):
+        if tags_ok(b.tags + herites) and _correspond(
+                clauses, lambda: [b.id, adr, b.contenu, b.remarques, b.risque, b.code, inv.format_cherchable(b)] + b.tags + herites,
+                textes, b.id):
             boites.append(dict(id=b.id, adresse=adr, contenu=b.contenu, risque=b.risque,
                                tags=b.tags, tags_herites=herites))
     ids = {b.id for b in inv.boites}
@@ -166,15 +213,18 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
         if motif and not fnmatch.fnmatchcase(normaliser(adr.split(":")[0]), motif):
             continue
         petits = microtubes(t)
-        champs = [t.id, adr, t.nom, t.type_echantillon, t.notes, t.provenance, t.risque, t.cycles,
-                  t.issu_de, t.groupe] + [v for k, v in t.champs.items() if k != CHAMP_MICROTUBES]
-        for m in petits:
-            champs += [m.nom, *m.tags, *m.champs.values()]
+
+        def champs():
+            res = [t.id, adr, t.nom, t.type_echantillon, t.notes, t.provenance, t.risque, t.cycles,
+                   t.issu_de, t.groupe, t.code] + [v for k, v in t.champs.items() if k != CHAMP_MICROTUBES]
+            for m in petits:
+                res += [m.nom, *m.tags, *m.champs.values()]
+            return res + t.tags + herites
         if any(terme not in normaliser(t.type_echantillon) for terme in types_demandes):
             continue
         if any(not _date_correspond(t.date_congelation, expression) for expression in dates_demandees):
             continue
-        if tags_ok(t.tags + herites + [x for m in petits for x in m.tags]) and _correspond(clauses, champs + t.tags + herites):
+        if tags_ok(t.tags + herites + [x for m in petits for x in m.tags]) and _correspond(clauses, champs, textes, t.id):
             correspondances.add(normaliser(t.id))
             if t.id in visibles:
                 trouves[t.id] = (t, adr, herites, False)
@@ -217,8 +267,9 @@ def chercher(inv, texte="", tags=(), mode="et", sauf=(), inclure_anciens=False):
         boites = [b for b in boites if b["id"] in boites_tubes_correspondants]
     if mots:
         phrase = " ".join(mots)
-        boites.sort(key=lambda b: _rang(phrase, b["contenu"], b["id"], b["adresse"]))
-        tubes.sort(key=lambda t: min(_rang(phrase, t["nom"], t["id"], t["adresse"]),
+        codes = {x.id: x.code for x in (*inv.boites, *inv.tubes) if x.code}
+        boites.sort(key=lambda b: _rang(phrase, b["contenu"], b["id"], b["adresse"], codes.get(b["id"], "")))
+        tubes.sort(key=lambda t: min(_rang(phrase, t["nom"], t["id"], t["adresse"], codes.get(t["id"], "")),
                                      *(_rang(phrase, m["nom"]) for m in t.get("microtubes", ())), 4))
     return boites, tubes
 

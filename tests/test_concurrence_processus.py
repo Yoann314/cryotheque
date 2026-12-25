@@ -71,7 +71,8 @@ except Erreur as e:
                 lot.reference = vraie(dossier).reference
             return lot
 
-        with mock.patch.dict(lecture_rapide._lots, clear=True), mock.patch.object(lecture, "lire", lire):
+        with (mock.patch.dict(lecture_rapide._lots, clear=True), mock.patch.dict(lecture_rapide._rapproches, clear=True),
+              mock.patch.object(lecture, "lire", lire)):
             essai = application.executer(self.d, lambda c: None)
         self.assertEqual(essai["effets"], [])
         self.assertGreater(len(passages), 1)

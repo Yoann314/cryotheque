@@ -195,7 +195,9 @@ COULEURS_TAGS = [
 # Choix proposés dans un inventaire en anglais (les autres s'écrivent pareil dans les deux langues).
 _CHOIX_EN = {"Souris": "Mouse", "Humain": "Human", "Autre": "Other", "Sec": "Dry", "sec": "dry",
              "Héparine": "Heparin", "Aucun": "None", "Ampicilline": "Ampicillin", "Kanamycine": "Kanamycin",
-             "Chloramphénicol": "Chloramphenicol", "Spectinomycine": "Spectinomycin"}
+             "Chloramphénicol": "Chloramphenicol", "Spectinomycine": "Spectinomycin", "Formol": "Formalin", "Méthanol": "Methanol",
+             "Acétone": "Acetone", "Négatif": "Negative", "Positif": "Positive", "Non fait": "Not done", "Sang total": "Whole blood",
+             "Sérum": "Serum", "LCR": "CSF", "Biopsie": "Biopsy", "Eau": "Water", "Sol": "Soil", "Sédiment": "Sediment"}
 
 
 def choix_en_langue(choix, langue="fr"):

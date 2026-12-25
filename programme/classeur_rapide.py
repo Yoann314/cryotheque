@@ -1,4 +1,4 @@
-"""Lecture des classeurs en valeurs seules, et écriture des onglets techniques, bien plus vite qu'openpyxl.
+"""Lecture des classeurs en valeurs seules, bien plus vite qu'openpyxl (l'écriture : modeles/generateur/ecrivain.py).
 
 openpyxl construit un objet et un style par cellule. Pour lire l'inventaire, seules les valeurs comptent :
 elles sont prises directement dans les fichiers XML du classeur, avec les mêmes conversions qu'openpyxl
@@ -9,20 +9,17 @@ Tout ce qui sort de l'ordinaire renvoie à openpyxl (voir `valeurs`).
 import io
 import re
 
-from datetime import datetime, timezone
 from xml.etree.ElementTree import fromstring
-from xml.sax.saxutils import escape
-from zipfile import ZIP_DEFLATED, ZipFile
+from xml.sax.saxutils import unescape
+from zipfile import ZipFile
 
 from openpyxl import load_workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.styles.numbers import BUILTIN_FORMATS, is_date_format, is_timedelta_format
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel
-from openpyxl.utils.exceptions import IllegalCharacterError
-from openpyxl.worksheet._writer import WorksheetWriter
-from openpyxl.writer.excel import ExcelWriter
+
+from modeles.generateur.ecrivain import enregistrer, poser_lignes, styles_rapides     # noqa: F401 (utilisés d'ici)
 
 _M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -69,7 +66,7 @@ class _Feuille:
 
 
 class ClasseurRapide:
-    def __init__(self, octets):
+    def __init__(self, octets, memoire=None):
         with ZipFile(io.BytesIO(octets)) as z:
             presents = set(z.namelist())
             racine = fromstring(z.read("xl/workbook.xml"))
@@ -87,7 +84,9 @@ class ClasseurRapide:
                     continue
                 chemin = cible[1:] if cible.startswith("/") else f"xl/{cible}"
                 titre = feuille.get("name")
-                self._feuilles[titre] = _lire_feuille(titre, z.read(chemin), textes, dates, epoque)
+                xml = z.read(chemin)
+                lue = memoire.lire(titre, xml, dates, epoque) if memoire is not None and not textes else None
+                self._feuilles[titre] = lue or _lire_feuille(titre, xml, textes, dates, epoque)
 
     @property
     def sheetnames(self):
@@ -227,85 +226,141 @@ def lignes_d_un_onglet(octets, noms):
         return lignes
 
 
-def valeurs(octets):
+def valeurs(octets, memoire=None):
     """Classeur en lecture seule. Un fichier abîmé échoue ici comme il échouait avec openpyxl."""
     try:
-        return ClasseurRapide(octets)
+        return ClasseurRapide(octets, memoire)
     except Exception:
         return load_workbook(io.BytesIO(octets), data_only=True)
 
 
-def modifiable(octets, sans=()):
+# Ce que seul un classeur retouché dans Excel contient : ses lignes ne se recopient pas telles quelles.
+_RETOUCHES = (' t="s"', "x14ac", "<mergeCells", "<hyperlinks", "<legacyDrawing", 't="shared"', 't="array"', "<!--", "<![CDATA[")
+_RANGEE = re.compile(r'<row r="(\d+)"(?: [A-Za-z]+="[^"<>]*")*(?: ?/>|>.*?</row>)', re.S)
+_RANGEE_BRUTE = re.compile(rb'<row r="(\d+)"(?: [A-Za-z]+="[^"<>]*")*(?: ?/>|>.*?</row>)', re.S)
+_DERNIERE = re.compile(rb'.*<c r="([A-Z]{1,3})', re.S)
+_TEXTE = re.compile(r"<is><t(?: [^>]*)?>([^<]*)</t></is>")
+
+
+class Memoire:
+    """Grands onglets d'un fichier tels qu'on les a lus la dernière fois. Une écriture n'y change que quelques lignes :
+    à la lecture suivante, seules celles-là sont analysées, les autres sont reconnues à leur texte."""
+    GRAND = 200_000     # octets ; un petit onglet se relit aussi vite
+
+    def __init__(self):
+        self.onglets = {}   # titre → (dates, époque, {n° de ligne: (empreinte du texte, dernière colonne, valeurs)})
+
+    def lire(self, titre, xml, dates, epoque):
+        """L'onglet, ou None quand il vaut mieux le lire comme les autres."""
+        if len(xml) < self.GRAND or b"<mergeCells" in xml or b"<!--" in xml or b"<![CDATA[" in xml:
+            return None
+        debut, ouvre, reste = xml.partition(b"<sheetData>")
+        corps, ferme, fin = reste.partition(b"</sheetData>")
+        if not ouvre or not ferme:
+            return None
+        avant = self.onglets.get(titre)
+        connues = avant[2] if avant and avant[:2] == (dates, epoque) else {}
+        gardees, nouvelles, ici = {}, {}, 0
+        for m in _RANGEE_BRUTE.finditer(corps):
+            if m.start() != ici:
+                return None
+            ici, brut, numero = m.end(), m[0], int(m[1])
+            marque, connue = (len(brut), hash(brut)), connues.get(numero)
+            if connue and connue[0] == marque:
+                gardees[numero] = connue
+            else:
+                nouvelles[numero] = brut
+                gardees[numero] = marque
+        if ici != len(corps):
+            return None
+        if nouvelles:
+            lues = _lire_feuille(titre, debut + ouvre + b"".join(nouvelles.values()) + ferme + fin, [], dates, epoque)._lignes
+            for numero, brut in nouvelles.items():
+                derniere = _DERNIERE.match(brut)
+                gardees[numero] = (gardees[numero], column_index_from_string(derniere[1].decode()) if derniere else 0, lues.get(numero))
+        self.onglets[titre] = (dates, epoque, gardees)
+        return _Feuille(titre, {n: v for n, (_, _, v) in gardees.items() if v},
+                        max((n for n, (_, c, _v) in gardees.items() if c), default=1),
+                        max((c for _, c, _v in gardees.values()), default=1) or 1)
+
+
+class RangeesBrutes:
+    """Onglet dont les lignes sont tenues telles qu'elles sont écrites dans le fichier : celles qui ne changent pas
+    n'ont pas à être relues puis réécrites cellule par cellule."""
+
+    def __init__(self, titre, debut, rangees, fin):
+        self.titre, self.debut, self.rangees, self.fin = titre, debut, rangees, fin
+
+    def xml(self, numeros):
+        """La feuille réduite à ces lignes."""
+        return (self.debut + "<sheetData>" + "".join(self.rangees[n] for n in sorted(numeros) if n in self.rangees)
+                + self.fin).encode("utf-8")
+
+    def entetes(self):
+        return _lire_feuille(self.titre, self.xml([1]), [], {}, CALENDAR_WINDOWS_1900)
+
+    @staticmethod
+    def lire(xml, repere):
+        """Texte d'une cellule d'une ligne ; None quand il vaut mieux relire la ligne."""
+        debut = xml.find(f'<c r="{repere}"')
+        if debut < 0:
+            return ""
+        fin = xml.find("<c ", debut + 3)
+        cellule = xml[debut:fin if fin > 0 else len(xml)]
+        texte = _TEXTE.search(cellule)
+        if texte:
+            return unescape(texte[1])
+        return "" if "<is>" not in cellule and "<v>" not in cellule and "<f>" not in cellule else None
+
+
+def rangees_brutes(octets, noms):
+    """RangeesBrutes d'un onglet, ou None quand le classeur a été enregistré par Excel ou sort de l'ordinaire."""
+    with ZipFile(io.BytesIO(octets)) as z:
+        racine = fromstring(z.read("xl/workbook.xml"))
+        liens = {r.get("Id"): r.get("Target") for r in fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        titre, cible = next(((f.get("name"), liens[f.get(f"{_R}id")]) for f in racine.find(f"{_M}sheets")
+                             if f.get("name") in noms), (None, None))
+        if cible is None:
+            return None
+        chemin = cible[1:] if cible.startswith("/") else f"xl/{cible}"
+        dossier, _, nom = chemin.rpartition("/")
+        if f"{dossier}/_rels/{nom}.rels" in z.namelist():
+            return None
+        xml = z.read(chemin).decode("utf-8")
+    if any(x in xml for x in _RETOUCHES):
+        return None
+    debut, ouvre, reste = xml.partition("<sheetData>")
+    corps, ferme, fin = reste.partition("</sheetData>")
+    if not ouvre or not ferme:
+        return None
+    rangees, ici = {}, 0
+    for m in _RANGEE.finditer(corps):
+        if m.start() != ici:
+            return None
+        rangees[int(m[1])] = m[0]
+        ici = m.end()
+    return RangeesBrutes(titre, debut, rangees, ferme + fin) if ici == len(corps) and 1 in rangees else None
+
+
+def modifiable(octets, sans=(), remplacees=None):
     """Classeur openpyxl complet ; les onglets `sans` y sont vides : ils vont être réécrits en entier,
-    et les relire cellule par cellule est ce qui coûte le plus cher dans une modification."""
+    et les relire cellule par cellule est ce qui coûte le plus cher dans une modification.
+    remplacees : {titre: xml} des onglets à lire autrement (réduits aux seules lignes à modifier)."""
     lecteur = ExcelReader(io.BytesIO(octets))
-    if sans:
-        ouvrir, vides = lecteur.archive.open, set()
+    if sans or remplacees:
+        ouvrir, autres = lecteur.archive.open, {}
         lire_feuilles = lecteur.read_worksheets
 
         def feuilles():
-            vides.update(lien.target for feuille, lien in lecteur.parser.find_sheets() if feuille.name in sans)
+            for feuille, lien in lecteur.parser.find_sheets():
+                if feuille.name in sans:
+                    autres[lien.target] = _FEUILLE_VIDE
+                elif feuille.name in (remplacees or {}):
+                    autres[lien.target] = remplacees[feuille.name]
             lire_feuilles()
 
-        lecteur.archive.open = lambda nom, *a, **k: (io.BytesIO(_FEUILLE_VIDE) if nom in vides
+        lecteur.archive.open = lambda nom, *a, **k: (io.BytesIO(autres[nom]) if nom in autres
                                                      else ouvrir(nom, *a, **k))
         lecteur.read_worksheets = feuilles
     lecteur.read()
-    return lecteur.wb
-
-
-# --- Écriture des onglets techniques ------------------------------------------------------------
-
-def poser_lignes(ws, colonnes, lignes):
-    """Confie à `enregistrer` les lignes d'un onglet masqué que le logiciel réécrit en entier (textes et nombres
-    seulement, sans mise en forme). Passer par des cellules openpyxl prenait dix fois plus de temps."""
-    ws._lignes_directes = [[ligne.get(col.cle) for col in colonnes] for ligne in lignes]
-
-
-class _Ecrivain(ExcelWriter):
-    def write_worksheet(self, ws):
-        lignes = getattr(ws, "_lignes_directes", None)
-        if not lignes:
-            return super().write_worksheet(ws)
-        ecrivain = WorksheetWriter(ws)
-        ecrivain.write()
-        ws._rels = ecrivain._rels
-        with open(ecrivain.out, "rb") as f:
-            debut, fin = f.read().decode("utf-8").split("</sheetData>")
-        ecrivain.cleanup()
-        rangees = _xml_lignes(lignes, 2)
-        debut = re.sub(r'<dimension ref="[^"]*"', f'<dimension ref="A1:{get_column_letter(ws.max_column)}'
-                       f'{len(lignes) + 1}"', debut)
-        self._archive.writestr(ws.path[1:], f"{debut}{rangees}</sheetData>{fin}".encode("utf-8"))
-        self.manifest.append(ws)
-
-
-def _xml_lignes(lignes, premiere):
-    lettres = [get_column_letter(j) for j in range(1, max(map(len, lignes)) + 1)]
-    morceaux = []
-    for n, valeurs_ligne in enumerate(lignes, start=premiere):
-        morceaux.append(f'<row r="{n}">')
-        for lettre, v in zip(lettres, valeurs_ligne):
-            if v is None or v == "":
-                continue
-            if isinstance(v, bool) or not isinstance(v, (str, int, float)):
-                raise TypeError(f"Valeur inattendue dans un onglet technique : {type(v).__name__}")
-            if isinstance(v, str):
-                v = v[:32767]
-                garder = ' xml:space="preserve"' if v != v.strip() or "\n" in v else ""
-                morceaux.append(f'<c r="{lettre}{n}" t="inlineStr"><is><t{garder}>{escape(v)}</t></is></c>')
-            else:
-                morceaux.append(f'<c r="{lettre}{n}"><v>{v}</v></c>')
-        morceaux.append("</row>")
-    texte = "".join(morceaux)
-    if ILLEGAL_CHARACTERS_RE.search(texte):
-        raise IllegalCharacterError("Caractère interdit dans un onglet technique.")
-    return texte
-
-
-def enregistrer(wb):
-    tampon = io.BytesIO()
-    archive = ZipFile(tampon, "w", ZIP_DEFLATED, allowZip64=True)
-    wb.properties.modified = datetime.now(tz=timezone.utc).replace(tzinfo=None)
-    _Ecrivain(wb, archive).save()
-    return tampon.getvalue()
+    return styles_rapides(lecteur.wb)

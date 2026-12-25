@@ -3,10 +3,8 @@
 Les états gardés dans « historique » disparaissent avec le dossier de l'inventaire : ces copies, non.
 Une copie part à l'ouverture, toutes les quatre heures et à la fermeture, seulement si l'inventaire a changé.
 """
-import base64
 import contextlib
 import hashlib
-import io
 import json
 import os
 import re
@@ -17,11 +15,10 @@ import tempfile
 import threading
 import time
 import unicodedata
-import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import lecture, noms_reseau, sauvegarde, stockage
+from . import lecture, noms_reseau, reprise, sauvegarde, stockage
 from .erreurs import Erreur
 
 DOSSIER_PERSONNEL = ".cryotheque"   # dans le dossier de la personne : chaque ordinateur a ses propres chemins
@@ -100,6 +97,7 @@ class Copies:
         self.travail = None
         self.fil = None
         self.erreur = None
+        self.trouvees = {}
 
     # --- Réglages de cet ordinateur, un par inventaire
 
@@ -155,11 +153,12 @@ class Copies:
         liste = []
         for p in archives:
             with contextlib.suppress(OSError):
-                liste.append(dict(nom=p.name, date=f"{p.name[:10]}T{p.name[11:13]}:{p.name[14:16]}",
+                liste.append(dict(id=reprise.identifiant(p), nom=p.name, date=f"{p.name[:10]}T{p.name[11:13]}:{p.name[14:16]}",
                                   taille=p.stat().st_size))
         erreur = self.erreur or r.get("erreur") or None
         depuis = time.time() - (r.get("faite") or r.get("choisi") or 0)
-        return dict(possible=True, dossier=dossier, meme_disque=meme_disque, copies=liste, travail=self.travail,
+        trouvees = [dict({k: v for k, v in x.items() if k != "chemin"}, id=i) for i, x in self.trouvees.items()]
+        return dict(possible=True, dossier=dossier, meme_disque=meme_disque, copies=liste, travail=self.travail, trouvees=trouvees,
                     erreur=erreur, alerte=bool(dossier and r.get("erreur") and depuis > ALERTE))
 
     # --- Copie
@@ -180,7 +179,7 @@ class Copies:
         r = self.reglages()
         return bool(r.get("dossier")) and r.get("signature") != self.signature()
 
-    def copier(self):
+    def copier(self, delai=None):
         r = self.reglages()
         if not r.get("dossier"):
             raise Erreur("USAGE", "Choisissez d'abord un dossier de sauvegarde.")
@@ -189,7 +188,7 @@ class Copies:
                          "reconnectez le serveur ; la copie sera retentée.")
         signature = self.signature()
         with self.seul:
-            contenu = sauvegarde.rassembler(self.source, telle_quelle=True)
+            contenu = sauvegarde.rassembler(self.source, telle_quelle=True, etats=False)
         rangement = self.rangement()
         rangement.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="cryo-copie-") as provisoire:
@@ -204,6 +203,7 @@ class Copies:
                 stockage.remplacer(partielle, arrivee)
             finally:
                 partielle.unlink(missing_ok=True)
+        sauvegarde.copier_etats(self.source, rangement, contenu[1]["etats"], delai)
         self.regler(signature=signature, faite=time.time(), erreur="")
         noms = {p.name for p in self.archives()}
         for nom in noms - a_garder(noms):
@@ -222,23 +222,23 @@ class Copies:
                              "endroit se perdrait avec lui.")
         self.regler(dossier=str(dossier), signature="", choisi=time.time(), faite=0, erreur="")
 
-    def extraire(self, nom):
-        """Les classeurs d'une copie, prêts pour la page d'import, qui montre l'aperçu avant de remplacer."""
-        archive = self.rangement() / nom if NOM.fullmatch(nom) and self.reglages().get("dossier") else None
-        if not archive or not archive.is_file():
+    # --- Reprise d'une copie, de cet ordinateur ou d'un autre
+
+    def chercher(self, dossier):
+        """Les sauvegardes d'un autre dossier : un ordinateur neuf n'en connaît aucune."""
+        lues = reprise.chercher(dossier)
+        self.trouvees = {reprise.identifiant(x["chemin"]): x for x in lues}
+        if not lues:
+            raise Erreur("INTROUVABLE", "Aucune sauvegarde de Cryothèque dans ce dossier.")
+
+    def designee(self, ident):
+        """Le fichier d'une copie que la page a montrée."""
+        if self.raison:
+            raise Erreur("USAGE", "La sauvegarde se règle sur l'ordinateur qui fait tourner Cryothèque.")
+        connues = {reprise.identifiant(p): p for p in self.archives()} | {i: Path(x["chemin"]) for i, x in self.trouvees.items()}
+        if ident not in connues:
             raise Erreur("INTROUVABLE", "Cette copie n'existe plus.")
-        sortie = io.BytesIO()
-        try:
-            with zipfile.ZipFile(archive) as z, zipfile.ZipFile(sortie, "w") as petite:
-                attendues = json.loads(z.read("manifeste.json"))["fichiers"]
-                for fichier in (n for n in z.namelist() if sauvegarde.est_classeur(n)):
-                    octets = z.read(fichier)
-                    if hashlib.sha256(octets).hexdigest() != attendues[fichier]:
-                        raise ValueError(fichier)
-                    petite.writestr(fichier, octets)
-        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
-            raise Erreur("FICHIERS_INVALIDES", "Cette copie est abîmée. Choisissez-en une autre.") from e
-        return dict(nom=nom, contenu=base64.b64encode(sortie.getvalue()).decode())
+        return connues[ident]
 
     # --- Travail en arrière-plan
 
@@ -252,7 +252,7 @@ class Copies:
             try:
                 fonction()
             except Exception as e:  # la page doit toujours recevoir une explication
-                self.erreur = (e.message if isinstance(e, Erreur) else
+                self.erreur = (e.message if isinstance(e, Erreur) else "Ce dossier ne peut pas être lu." if "recherche" in (travail, self.travail) else
                                "Le dossier de sauvegarde refuse l'écriture ou n'a plus de place.")
                 print(f"Sauvegarde : {e}", flush=True)
                 if travail == "copie":
@@ -284,8 +284,15 @@ class Copies:
         elif action == "arreter":   # les copies déjà faites restent où elles sont
             self.erreur = None
             self.regler(dossier="", erreur="")
-        elif action == "extraire":
-            return self.extraire(str(demande.get("nom") or ""))
+        elif action == "parcourir_reprise":
+            def parcourir_reprise():
+                choix = demander_dossier()
+                if choix:
+                    self.travail = "recherche"
+                    self.chercher(choix)
+            self._lancer("choix", parcourir_reprise)
+        elif action == "chercher":
+            self._lancer("recherche", lambda: self.chercher(demande.get("dossier")))
         else:
             raise Erreur("USAGE", "Action de sauvegarde inconnue.")
         return self.etat()
@@ -309,5 +316,5 @@ class Copies:
             if self.fil:
                 self.fil.join(120)
             if self.a_faire() and Path(self.reglages()["dossier"]).is_dir():
-                self._lancer("copie", self.copier)
+                self._lancer("copie", lambda: self.copier(delai=20))
                 self.fil.join(120)

@@ -88,9 +88,18 @@ def gabarits_etage(etage):
     return list(dict.fromkeys([etage["gabarit"], *(g for _, g in racks_poses(etage))]))
 
 
+def _nom_piece(v, quoi):
+    """Nom libre d'un étage ou d'un rack dans une description ; vide : son nom de départ."""
+    nom = str(v or "").strip()
+    if len(nom) > 40:
+        raise Erreur("USAGE", "Le nom d'un étage fait 40 caractères au plus." if quoi == "étage" else "Le nom d'un rack fait 40 caractères au plus.")
+    return nom
+
+
 def _lire_poses(inv, poses, racks, gabarit, i):
     """Racks présents sur un étage. Chacun peut donner son format (genre, tiroirs, places par tiroir) et,
-    dans un appareil que l'on modifie, la place où il se trouvait (depuis = [étage, position])."""
+    dans un appareil que l'on modifie, la place où il se trouvait (depuis = [étage, position]). Son nom est
+    facultatif : absent, celui d'avant reste."""
     if not isinstance(poses, list):
         raise Erreur("USAGE", f"Étage {i} : liste des racks posés illisible.")
     res = {}
@@ -105,6 +114,8 @@ def _lire_poses(inv, poses, racks, gabarit, i):
         else:
             ident = _gabarit_rack(inv, p["gabarit"])["id"] if p.get("gabarit") else gabarit
         res[position] = dict(position=position, gabarit=ident)
+        if "nom" in p:
+            res[position]["nom"] = _nom_piece(p["nom"], "rack")
         if p.get("depuis"):
             ancienne = p["depuis"]
             if not isinstance(ancienne, (list, tuple)) or len(ancienne) != 2:
@@ -176,7 +187,7 @@ def lire_description(inv, d, pour=None):
     """Valide la description envoyée par l'assistant et la met au propre.
 
     d = {nom, type, temperature, piece, gabarit_boite, tags, dimensions: [l, h, p],
-         etages: [{disposition, racks, gabarit, places, poses}]   (vertical, paillasse)
+         etages: [{disposition, nom, racks, gabarit, places, poses}]   (vertical, paillasse)
          tiroirs: [places, …]}                               (congélateur à tiroirs)
     `pour` : ID de l'appareil décrit (son propre nom n'est pas un doublon).
 
@@ -376,6 +387,8 @@ def lire_description(inv, d, pour=None):
             res["etages"].append(plateau)
         else:
             res["etages"].append(dict(disposition=disp))
+        if "nom" in e:
+            res["etages"][-1]["nom"] = _nom_piece(e["nom"], "étage")
         if e.get("depuis") is not None:
             res["etages"][-1]["depuis"] = origine
     return res
@@ -447,6 +460,11 @@ def bilan(inv, d):
     return dict(racks=racks, emplacements=emplacements, places=places, avertissements=avert, compatibles=compatibles)
 
 
+def _noms_poses(etage):
+    """{position: nom} des racks dont la description donne le nom."""
+    return {p["position"]: p["nom"] for p in etage.get("poses") or [] if "nom" in p}
+
+
 def _ids(inv, prefixe, objets):
     return nouvel_id(prefixe, [o.id for o in objets] + list(inv.archives) + list(inv.ids_reserves))
 
@@ -499,13 +517,14 @@ def construire(inv, d):
         return app
     for n, e in enumerate(d["etages"], start=1):
         cap = e.get("racks") or e.get("places") or 0
-        inv.etages.append(Etage(_ids(inv, "ET", inv.etages), app.id, n, cap, e["disposition"],
+        inv.etages.append(Etage(_ids(inv, "ET", inv.etages), app.id, n, cap, e["disposition"], nom=e.get("nom", ""),
                                 colonnes_plateau=e.get("colonnes_plateau", 0), rangees_plateau=e.get("rangees_plateau", 0),
                                 hauteur_utile=e.get("hauteur_utile", 0),
                                 taille_carreau_cm=e.get("taille_carreau_cm", 10.0 if e["disposition"] == "ouverte" else 0)))
         if e["disposition"] == "racks":
+            noms = _noms_poses(e)
             for pos, gabarit in racks_poses(e):
-                _ajouter_rack(inv, app, n, pos, gabarit)
+                _ajouter_rack(inv, app, n, pos, gabarit, noms.get(pos))
     return app
 
 
@@ -699,12 +718,14 @@ def redefinir_appareil(inv, ref, description, ranger=False, perdues=None):
             if ancien:
                 et.tags, et.heriter_tags, et.remarques, et.nom = (ancien.tags, ancien.heriter_tags,
                                                                   ancien.remarques, ancien.nom)
+            et.nom = e.get("nom", et.nom)
             inv.etages.append(et)
             if ancien and et.disposition == ancien.disposition == "ouverte":
                 deplacees.update(_places_plateau(ancien, et))
                 etageres[ancien.numero] = ancien, et
             if e["disposition"] != "racks":
                 continue
+            noms_racks = _noms_poses(e)
             for pos, gabarit in racks_poses(e):
                 g = _gabarit_rack(inv, gabarit)
                 origine = suivi[1].get((n, pos)) if suivi else (n, pos)
@@ -717,6 +738,8 @@ def redefinir_appareil(inv, ref, description, ranger=False, perdues=None):
                 else:
                     r = Rack(nouvel("RK", inv.racks), nom_rack(inv, app, g, pos), app.id, n, pos, g["id"],
                              couleur=couleur_palette(inv, ordinal=len(inv.racks)))
+                if pos in noms_racks:
+                    r.nom = noms_racks[pos] or nom_rack(inv, app, g, pos)
                 inv.racks.append(r)
                 for t in range(1, (g["tiroirs"] or 1) + 1):
                     tiroir(r.id, t, g["places"] or 1)
@@ -883,6 +906,8 @@ def dupliquer_appareil(inv, ref, nom):
     """« Un deuxième appareil identique » (§ 6.4.9), vide, sous un autre nom."""
     d = decrire(inv, trouver_appareil(inv, ref))
     d["nom"] = nom
+    for e in d.get("etages") or []:
+        e.pop("nom", None)          # les noms des étages parlent de ce que l'original contient
     if d.get("rangees"):
         d["rangees_tiroirs"] = [[{**t, "nom": ""} for t in r] for r in d.pop("rangees")]
     return creer_appareil(inv, d)
@@ -1172,7 +1197,7 @@ def _reforme(t, places, forme):
 
 def modifier_tiroir(inv, ref, tiroir, nom=None, tags=None, remarques=None, heriter_tags=None):
     """Nom libre, tags et remarques d'un tiroir ou d'une étagère de congélateur (le numéro reste l'adresse)."""
-    parent, app, _ = _parent_tiroirs(inv, ref)
+    parent, *_ = _parent_tiroirs(inv, ref)
     t = inv.tiroir(parent, _compte(tiroir, "Numéro du tiroir"))
     if not t:
         raise Erreur("INTROUVABLE", f"Tiroir {tiroir} inconnu.")

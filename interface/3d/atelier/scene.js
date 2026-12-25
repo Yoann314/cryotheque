@@ -11,8 +11,8 @@ import { creerEnvironnement, creerRendu, eclairer, porterOmbre } from "../lumier
 import { construireAppareil } from "../objets/appareil.js";
 import { garnir } from "../objets/garniture.js";
 import { decrireAppareil } from "../objets/plan-appareil.js";
-import { contact, matieres, sansCibles, traits } from "../outils.js";
-import { famille, hauteurMini, numerosFacade, parDessus, planLocal } from "./modele.js";
+import { contact, matieres, sansCibles, scenesVues, traits } from "../outils.js";
+import { cotes, enCm, etirer, famille, hauteurMini, numerosFacade, parDessus, planLocal, reglerHauteur } from "./modele.js";
 
 const V = THREE.Vector3, { clamp, lerp } = THREE.MathUtils;
 const adoucir = (t) => 1 - (1 - t) ** 3;
@@ -47,15 +47,18 @@ export class Theatre {
     this.rendu.setSize(l, h, false);
     return true;
   }
-  effacer() {
-    this.rendu.setScissor(0, 0, this.l, this.h);
+  effacer({ x, y, l, h } = { x: 0, y: 0, l: this.l, h: this.h }) {
+    this.rendu.setScissor(x, this.h - y - h, l, h);
     this.rendu.clear();
   }
-  dessiner(vue, { x, y, l, h }) {
+  /** `dessus` : par-dessus ce qui est déjà dessiné là, sans l'effacer ; `dans` : rectangle où l'image se coupe. */
+  dessiner(vue, { x, y, l, h }, dessus = false, dans = { x, y, l, h }) {
     if (l < 2 || h < 2) return;
     this.rendu.setViewport(x, this.h - y - h, l, h);
-    this.rendu.setScissor(x, this.h - y - h, l, h);
+    this.rendu.setScissor(dans.x, this.h - dans.y - dans.h, dans.l, dans.h);
+    this.rendu.autoClearColor = !dessus;
     this.rendu.render(vue.scene, vue.camera);
+    this.rendu.autoClearColor = true;
   }
   fermer() { this.ajuster(2, 2, true); this.effacer(); }
 }
@@ -95,6 +98,53 @@ function bornes(m, d) {
 export function milieux(m, contenu = null) {
   const d = decrireAppareil(planLocal(m, contenu));
   return bornes(m, d).map(({ y0, y1 }) => (y0 + y1) / 2 + 0.36 + d.rehausse);
+}
+
+// Cotes saisies au clavier, en centimètres
+
+const RANGS = { largeur: 0, hauteur: 1, profondeur: 2 };
+/** Largeur, hauteur et profondeur que demande le contenu, en cm. */
+function naturelles(m) {
+  const d = decrireAppareil(planLocal({ ...m, dimensions: [null, null, null] }));
+  return { d, cm: [d.largeur, d.hauteur, d.profondeur].map((v) => Math.round(v * UNITE_CM)) };
+}
+/** Oublie une cote saisie devenue plus petite que le contenu : on ne rapetisse pas les boîtes. */
+export function desserrer(m) {
+  if (!m.voulu?.some(Boolean)) return;
+  const { cm } = naturelles(m);
+  m.voulu.forEach((v, i) => { if (v && v < cm[i]) { m.voulu[i] = null; if (m.dimensions[i] === v) m.dimensions[i] = null; } });
+}
+/** Donne à l'appareil la cote voulue : autant de places qu'il en tient, puis la mesure exacte.
+ *  En hauteur, les clayettes s'écartent ou se resserrent ; sans clayette, on compte les étages. */
+export function reglerCote(m, axe, voulu) {
+  const i = RANGS[axe];
+  if (axe === "hauteur" && m.niveaux.some((n) => n.genre === "tablette")) {
+    const mobiles = m.niveaux.filter((n) => n.genre === "tablette");
+    for (let tour = 0; tour < 4; tour++) {
+      const { d, cm } = naturelles(m), ecart = voulu - cm[1], limites = bornes(m, d);
+      if (Math.abs(ecart) < 1) break;
+      for (const n of mobiles) {
+        const j = m.niveaux.indexOf(n), { y0, y1 } = limites[j];
+        const libre = enCm((y1 - y0) / d.k - (limites[j + 1] ? ECART_ETAGE : 0));
+        reglerHauteur(m, n.id, Math.round(clamp(libre + ecart / mobiles.length, enCm(hauteurMini(m, j, 0)), 120)));
+      }
+    }
+    return true;
+  }
+  const { min, max } = cotes(m)[axe], avant = structuredClone(m);
+  let choix = null;
+  for (let n = min; n <= max; n++) {
+    const essai = structuredClone(avant);
+    etirer(essai, axe, n);
+    if (choix && naturelles(essai).cm[i] > voulu) break;
+    choix = essai;
+  }
+  Object.assign(m, choix);
+  if (axe !== "hauteur" && voulu >= naturelles(m).cm[i]) {
+    m.voulu ||= [null, null, null];
+    m.voulu[i] = m.dimensions[i] = voulu;
+  }
+  return true;
 }
 
 /** Construit l'appareil du modèle et relie chaque pièce du modèle à ses objets 3D. */
@@ -219,6 +269,7 @@ export class Vue {
   constructor(theatre, { ombres = false } = {}) {
     this.theatre = theatre;
     this.scene = new THREE.Scene();
+    scenesVues.add(this.scene);                   // ses textures restent en mémoire tant qu'elle est affichée
     this.soleil = eclairer(this.scene, theatre.environnement);
     this.scene.background = null;                 // le dégradé est celui de la page, derrière la toile
     this.soleil.castShadow = ombres;
@@ -236,6 +287,7 @@ export class Vue {
     this.partants = [];
     this.tenu = null;
     this.ouverture = 0; this.ouvertureVoulue = 0;
+    this.ecart = 0.45;                             // au-delà de l'angle droit, porte grande ouverte ; 0 : vers nous, sans rien couvrir à côté
     this.angle = { lacet: 0, tangage: 0, zoom: 1 };
     this.cam = null;                               // caméra montrée ; `but` : celle qu'elle rejoint
     this.but = null;
@@ -329,8 +381,8 @@ export class Vue {
   /** Ouvre la porte ou le couvercle ; une porte s'écarte assez pour ne jamais cacher l'intérieur. */
   ouvrir() {
     const { d } = this.montage, v = this.ouverture, lacet = this.cam?.lacet ?? this.angle.lacet;
-    const angle = Math.min(Math.PI, Math.PI / 2 + 0.45 + Math.max(0, d.paillasse ? Math.abs(lacet) : lacet));
-    if (d.azote || d.coffre) d.porte.rotation.x = -Math.PI * 0.58 * v;
+    const angle = Math.min(Math.PI, Math.PI / 2 + this.ecart + Math.max(0, d.paillasse ? Math.abs(lacet) : lacet));
+    if (d.azote || d.coffre) d.porte.rotation.x = -Math.PI * (this.ecart < 0.45 && d.azote ? 0.42 : 0.58) * v;   // au salon, le couvercle reste sur sa charnière
     else if (d.animerPorte) { const x = v * (d.allure === "placard" ? 1 : angle / 1.75); d.animerPorte(x, x); }
     else for (const porte of d.portes || (d.porte ? [d.porte] : [])) porte.rotation.y = angle * v;
   }
@@ -462,6 +514,7 @@ export class Vue {
     for (const x of this.partants) demonter(x.g);
     this.scene.traverse((o) => { if (o.isLight) o.dispose?.(); if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } });
     this.scene.clear();
+    scenesVues.delete(this.scene);
     this.montage = null;
   }
 }

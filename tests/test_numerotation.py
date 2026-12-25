@@ -59,7 +59,7 @@ class Numerotation(unittest.TestCase):
         positions = [flux.find(pdf._chaine(f"Étage {n}")[1:-1]) for n in (3, 2, 1)]
         self.assertTrue(all(p >= 0 for p in positions), positions)
         self.assertEqual(positions, sorted(positions))
-        self.assertIn(pdf._chaine("Avant -> fond")[1:-1], flux)
+        self.assertIn("avant ".encode("cp1252").hex().encode(), flux)      # « avant → fond » : la flèche vient d'une autre police
 
 
 if __name__ == "__main__":

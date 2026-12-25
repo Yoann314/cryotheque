@@ -1,11 +1,10 @@
 """Revue annuelle des objets associés à un propriétaire (cahier § 15.6)."""
 
-import io
 
-from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from modeles.generateur import ecrivain
 from modeles.generateur.texte_securise import sans_formule
 
 from . import classeur_recu, metier
@@ -59,7 +58,7 @@ def en_excel(inv, proprietaire):
     source = _personne(inv, proprietaire)
     lignes = _lignes(inv, source.nom)
     anglais = inv.langue != "fr"
-    wb = Workbook()
+    wb = ecrivain.classeur_neuf()
     ws = wb.active
     ws.title = "Annual review" if anglais else "Revue annuelle"
     entetes = ENTETES_EN if anglais else ENTETES
@@ -94,9 +93,7 @@ def en_excel(inv, proprietaire):
     meta.append(["Cryotheque-Revue", VERSION])
     meta.append(["inventaire_id", inv.id])
     meta.append(["proprietaire", source.nom])
-    f = io.BytesIO()
-    sans_formule(wb).save(f)
-    return f.getvalue()
+    return ecrivain.enregistrer(sans_formule(wb))
 
 
 def _charger(inv, contenu, proprietaire_attendu=None):

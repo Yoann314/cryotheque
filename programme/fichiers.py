@@ -13,7 +13,6 @@ d'appareil inscrit dedans.
 """
 
 import hashlib
-import io
 import json
 import os
 import re
@@ -224,14 +223,12 @@ def nom_de_classeur_sur(nom):
 
 def construire(inv, identifiant, chemin, revision, suivi=None):
     """Classeur d'un appareil : (octets, cases du plan, cases de tubes)."""
-    from modeles.generateur import ecriture
+    from modeles.generateur import ecrivain, ecriture
     from modeles.generateur.texte_securise import sans_formule
     wb, cases, grilles = ecriture.construire_classeur_appareil(
         inv, identifiant, Path(chemin).stem, revision, suivi,
         "../" + ecriture.NOMS_FICHIERS[inv.langue][0], onglet("chercher", inv.langue))
-    tampon = io.BytesIO()
-    sans_formule(wb).save(tampon)
-    return tampon.getvalue(), cases, grilles
+    return ecrivain.enregistrer(sans_formule(wb)), cases, grilles
 
 
 def contenu_configuration(inv, parametres):
@@ -250,21 +247,28 @@ def contenu_configuration(inv, parametres):
     return hashlib.sha256(texte.encode("utf-8")).hexdigest()[:32]
 
 
+APPARUS = ("verifiee_le", "verifiee_par", "constat", "stock_min", "code", "garder_jusqu_au")
+
+
+HORS_CLASSEUR = ("ordre", "rythmes_entretien")
+
+
 def contenus(inv):
     """{identifiant d'appareil: empreinte de tout ce que montre son classeur}."""
     communs = [inv.palettes, inv.id, inv.nom, inv.langue, inv.notation_positions, inv.ordre_remplissage, inv.sauter_i,
                inv.bibliotheque_variables]
     tags = {t.nom: (t.categorie, t.couleur) for t in inv.tags}
     hotes = {b.id: b.appareil for b in inv.boites}
-    # Le rang d'un appareil parmi les autres ne se voit pas dans son classeur : le changer n'en réécrit aucun.
-    parts = {a.id: [{k: v for k, v in vars(a).items() if k != "ordre"}] for a in inv.appareils}
+    # Le rang d'un appareil et ses rythmes d'entretien ne se voient pas dans son classeur : les changer n'en réécrit aucun.
+    parts = {a.id: [{k: v for k, v in vars(a).items() if k not in HORS_CLASSEUR}] for a in inv.appareils}
     utiles = {a.id: set(a.tags) for a in inv.appareils}
     gabarits = {a.id: set() for a in inv.appareils}
     for genre in ("etages", "racks", "tiroirs", "contenants", "boites", "objets_poses", "tubes"):
         for o in getattr(inv, genre):
             hote = hotes.get(o.boite) if genre == "tubes" else o.appareil
             if hote in parts:
-                parts[hote].append(vars(o))
+                # Ce qui est apparu depuis et ne sert pas encore ne fait réécrire aucun classeur.
+                parts[hote].append({k: v for k, v in vars(o).items() if v or k not in APPARUS})
                 utiles[hote].update(o.tags)
                 if genre in ("racks", "boites"):
                     gabarits[hote].add(o.gabarit)

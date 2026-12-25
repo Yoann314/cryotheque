@@ -249,7 +249,7 @@ class Lecteur:
         app = self.appareil_du_titre(titre, g)
         lignes = sorted({r for r, _ in g})
         racks_col, places_col, mode = {}, {}, None
-        etage, tiroir_auto, entete, etiquettes_bloc = None, 0, 0, []
+        etage, tiroir_auto, etiquettes_bloc = None, 0, []
         vus = set()
 
         def noter(niveau, a, e, rk, ti, pl, texte, cel):
@@ -275,7 +275,7 @@ class Lecteur:
                                            f"Racks numérotés {numeros} : lus comme 1 à {len(numeros)}.",
                                            ", ".join(map(str, numeros)), "Vérifier la correspondance des racks."))
                 racks_col = {c: renum[int(m.group(1))] for c, m in entetes.items()}
-                places_col, tiroir_auto, entete, etage = {}, 0, r, None
+                places_col, tiroir_auto, etage = {}, 0, None
                 etiquettes_bloc = []
                 for c, v in cases.items():
                     if c in entetes:

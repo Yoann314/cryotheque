@@ -13,8 +13,8 @@ ACTIONS = {
                "contenu*, ou*, tags, risque, gabarit, lignes, colonnes, types, empiler"),
     "deplacer": ("boîtes", "Déplace une boîte ; echanger=true permute avec la boîte en place ; sur une étagère, empiler=true la pose au-dessus et avec_dessus=true emporte ce qu'elle porte (sinon, ce qui était dessus descend).",
                  "boite*, vers*, echanger, empiler, avec_dessus"),
-    "modifier": ("boîtes", "Change le nom, la note (remarques), les tags, le risque ou la couleur d'une boîte.",
-                 "boite*, contenu, remarques, tags, risque, couleur, heriter_tags, " + _REGLAGES),
+    "modifier": ("boîtes", "Change le nom, la note (remarques), les tags, le risque, la couleur ou l'alerte de stock d'une boîte (stock_min : prévenir quand il reste ce nombre de tubes ou moins, 0 pour ne plus prévenir ; garder_jusqu_au = AAAA-MM-JJ, vide pour retirer la date).",
+                 "boite*, contenu, remarques, tags, risque, couleur, stock_min, code, garder_jusqu_au, heriter_tags, " + _REGLAGES),
     "parametrer_boite": ("boîtes", "Change ensemble le format et les réglages d'une boîte (empreinte : calcul apercu_parametrage_boite).",
                          "boite*, contenu*, empreinte, gabarit, lignes, colonnes, types, remarques, tags, risque, couleur, heriter_tags, " + _REGLAGES),
     "changer_format_boite": ("boîtes", "Change le format d'une boîte (empreinte : calcul apercu_format_boite).", "boite*, gabarit*, empreinte"),
@@ -23,6 +23,10 @@ ACTIONS = {
     "trier_boite": ("boîtes", "Range les tubes d'une boîte dans l'ordre (empreinte : calcul plan_tri).",
                     "boite, critere, compacter, garder_groupes, empreinte"),
     "retirer": ("boîtes", "Met une boîte à la corbeille.", "boite*"),
+    "eliminer": ("boîtes", "Note ce qui vient d'être détruit (liste d'ID de boîtes et de tubes, voir le calcul a_eliminer) : un tube reste dans l'inventaire "
+                 "comme « jeté », une boîte va à la corbeille avec ses tubes.", "objets*"),
+    "regrouper_boites": ("boîtes", "Verse des boîtes peu remplies dans d'autres, puis met les boîtes vidées à la corbeille : [{de, vers, tubes}] ; tubes : "
+                         "[{tube, vers: position}], tel que le propose le calcul faire_place (sinon les places sont choisies). vides : liste de boîtes déjà vides à retirer en même temps.", "regroupements, vides"),
     "modifier_photo_boite": ("boîtes", "Enregistre la photo d'une boîte (data:image/…;base64) ; vide : la retire.", "boite*, photo"),
     "creer_groupe_positions": ("boîtes", "Délimite un groupe de positions dans une boîte.", "boite*, titre*, positions, couleur"),
     "ajouter_positions_groupe": ("boîtes", "Ajoute des positions à un groupe.", "boite*, groupe*, positions"),
@@ -33,10 +37,15 @@ ACTIONS = {
     "ajouter_tubes": ("tubes", "Ajoute des tubes : un nom par ligne ; variables = {clé: valeur}.",
                       "boite*, noms, position, type, type_tube, bouchon, tags, notes, modele, variables, exiger_tag"),
     "placer_tubes": ("tubes", "Range une liste de tubes, dans une ou plusieurs boîtes (à prévoir avec le calcul plan_placement).",
-                     "lignes, texte, boite, position, nouvelle_ligne, communs"),
-    "modifier_tube": ("tubes", "Change un tube : note (notes), statut, quantité, variables (champs = {clé: valeur})…",
-                      "tube*, nom, notes, statut, type, type_tube, bouchon, congele, quantite, precieux, risque, cycles, issu_de, tags, champs, lien_b414, lien_cle, heriter_tags"),
+                     "lignes, texte, boite, position, suite, nouvelle_ligne, communs"),
+    "modifier_tube": ("tubes", "Change un tube : note (notes), statut, quantité, code-barres (code), variables (champs = {clé: valeur})…",
+                      "tube*, nom, notes, statut, type, type_tube, bouchon, congele, quantite, precieux, risque, cycles, issu_de, tags, champs, lien_b414, lien_cle, heriter_tags, code, garder_jusqu_au"),
+    "ranger_scan_rack": ("tubes", "Met une boîte d'accord avec le fichier d'un lecteur de rack, en une fois : tubes déplacés, arrivés, nouveaux, codes associés. "
+                         "lectures = [{position, code}] (calcul lire_scan_rack) ; manquants = perdu (défaut) ou laisser.", "boite*, lectures*, manquants"),
     "modifier_tubes": ("tubes", "Change plusieurs tubes d'un coup : modifications = [{tube, champ: valeur, position}].", "modifications"),
+    "modifier_lot": ("tubes", "Le même changement sur plusieurs boîtes et tubes (liste d'ID), en un seul enregistrement : tags à ajouter ou à retirer, corbeille=true, "
+                     "ou valeurs = {statut, type, type_tube, bouchon, congele, quantite, precieux, risque, notes, champs} pour les tubes (garder_jusqu_au vaut aussi pour les boîtes).",
+                     "objets*, ajouter_tags, retirer_tags, valeurs, corbeille"),
     "modifier_microtubes": ("tubes", "Petits tubes rangés dans un Falcon : modifications = [{microtube (nom ou ID), statut (sorti = pris, present = remis), nom, bouchon, tags, champs, retirer: true}] ; ajouts = [{nom, bouchon}] ou noms (un par ligne).",
                             "tube*, modifications, ajouts, noms, bouchon"),
     "deplacer_tube": ("tubes", "Déplace un tube, dans sa boîte ou vers une autre.", "tube*, boite*, position"),
@@ -47,9 +56,19 @@ ACTIONS = {
                        "tube*, nombre*, quantite, nom, vers, type_tube, epuiser"),
     "ajouter_variables_tube": ("tubes", "Ajoute des variables à la fiche d'un tube.", "tube*, variables"),
     "affecter_tube_groupe": ("tubes", "Place un tube dans un groupe de positions.", "tube*, groupe"),
-    # Prêts, corbeille, historique
-    "emprunter": ("prêts", "Note qu'une personne emprunte une boîte ou un tube.", "objet*, emprunteur*, retour_prevu, remarques"),
-    "rendre_emprunt": ("prêts", "Enregistre le retour d'un emprunt.", "emprunt*"),
+    # Contrôle, prêts, corbeille, historique
+    "controler_boite": ("contrôle", "Note ce qu'on a vu en ouvrant une boîte : sans écart, « tout est là ». manquants et retrouves : ID de tubes (perdus, "
+                        "ou notés sortis mais présents) ; trouves : [{position, nom}] ou [{position, tube: ID connu ailleurs}] ; introuvable=true : la boîte n'est pas à sa place.",
+                        "boite*, manquants, retrouves, trouves, introuvable"),
+    "emprunter": ("prêts", "Note qu'une personne emprunte une boîte ou un tube (objet), ou plusieurs d'un coup (objets = liste d'ID).", "objet, objets, emprunteur*, retour_prevu, remarques"),
+    "rendre_emprunt": ("prêts", "Enregistre le retour d'un emprunt, ou de plusieurs (emprunts = liste d'ID).", "emprunt, emprunts"),
+    "noter_entretien": ("entretien", "Ajoute une ligne au carnet d'entretien d'un appareil. genre : degivrage, nettoyage, maintenance, azote, temperature, panne ou autre ; "
+                        "mesure : niveau d'azote ou température lue, en clair ; prochaine : date de la visite suivante ; une panne reste ouverte tant que termine_le manque.",
+                        "appareil*, genre*, date, mesure, par, remarques, termine_le, prochaine"),
+    "modifier_entretien": ("entretien", "Corrige une ligne du carnet, ou clôt une panne avec termine_le.", "entretien*, genre, date, mesure, par, remarques, termine_le"),
+    "retirer_entretien": ("entretien", "Retire une ligne du carnet d'entretien.", "entretien*"),
+    "regler_entretien": ("entretien", "Fixe le rythme d'un entretien pour un appareil : tous_les = « 7j », « 2 semaines », « 12 mois »… ; vide : plus de rythme.",
+                         "appareil*, genre*, tous_les"),
     "restaurer": ("corbeille", "Sort un objet de la corbeille, à sa place ou ailleurs.", "id*, vers, type_objet"),
     "supprimer_definitivement": ("corbeille", "Efface pour de bon un objet de la corbeille. Irréversible.", "type_objet*, objet*"),
     "vider_corbeille": ("corbeille", "Efface pour de bon toute la corbeille. Irréversible.", ""),
@@ -67,6 +86,8 @@ ACTIONS = {
     "traiter_mouvements": ("Excel", "Applique ou refuse les demandes de l'onglet Mouvements (numéros de lignes ; refuser = {ligne: motif}).", "appliquer, refuser"),
     "importer_donnees": ("imports", "Importe un tableau, ou remplace l'inventaire par une archive (contenu en base64 ; à lire d'abord avec le calcul lire_import).",
                          "nom, contenu, fichiers, lignes, correspondance, mode, boite, appareil, creer_boites"),
+    "reprendre_sauvegarde": ("imports", "Remplace l'inventaire par une sauvegarde complète (archive .zip sur cet ordinateur) et reprend son historique, "
+                             "si elle vient de cet inventaire ou s'il est encore vide.", "fichier*"),
     "recevoir_tournee": ("imports", "Refait les mouvements rapportés par un téléphone parti sans réseau. Aperçu : l'état de chaque mouvement ; garder = [uid…] retient ceux-là.",
                          "retour*, garder"),
     "recevoir_labguru": ("imports", "Écrit dans une boîte ce que Labguru a de différent, en une fois (préparé par cryo_labguru_synchroniser, à préférer).",
@@ -116,7 +137,7 @@ ACTIONS = {
     "ajouter_gabarit_boite": ("configuration", "Crée un format de boîte ; genre : grille.", "nom_fr*, nom_en, genre, lignes, colonnes, hauteur, types, lien"),
     "modifier_gabarit_boite": ("configuration", "Change un format de boîte de l'équipe, tant qu'aucune boîte ne l'utilise.", "id, nom_fr, nom_en, genre, lignes, colonnes, hauteur, types, lien"),
     "modifier_lien_fournisseur": ("configuration", "Enregistre l'adresse web du fournisseur d'un modèle (vide : la retire) ; quoi = boite:GB01, rack:GR01, "
-                                  "tube:TT01, objet:<type>, modele:MT01 ou appareil:<ID>. Liens actuels : cryo_configuration, partie « liens_fournisseurs ».",
+                                  "tube:TT01, objet:<type>, modele:MT01, appareil:<ID> ou contenu:<ID de boîte> (ce que la boîte contient). Liens actuels : cryo_configuration, partie « liens_fournisseurs ».",
                                   "quoi*, lien"),
     "supprimer_gabarit_boite": ("configuration", "Supprime un format de boîte inutilisé.", "gabarit*"),
     "ajouter_tag": ("configuration", "Crée un tag avant de le poser ; un tag nouveau se crée aussi en le posant sur un objet.", "nom*, categorie, couleur, synonymes, description"),
@@ -126,9 +147,16 @@ ACTIONS = {
     "reattribuer_proprietaire": ("configuration", "Donne à une personne tout ce qui porte le tag d'une autre.", "ancien*, nouveau*"),
     "ajouter_categorie": ("configuration", "Crée une catégorie de tags.", "nom*, icone, un_seul, obligatoire, description"),
     "ajouter_type": ("configuration", "Crée un type d'échantillon.", "nom*"),
+    "installer_types": ("configuration", "Ajoute des types tout prêts, avec leurs champs et leur modèle de colonnes. Identifiants : calcul "
+                        "« types_prets ».", "types*"),
+    "renommer_type": ("configuration", "Renomme un type d'échantillon, sur ses tubes aussi.", "type*, nom*"),
+    "supprimer_type": ("configuration", "Retire un type d'échantillon qu'aucun tube n'utilise.", "type*"),
+    "premiers_pas": ("configuration", "Règle un inventaire neuf d'un seul geste : nom, personnes, activités (animal, moleculaire, culture, "
+                     "microbiologie, proteines, clinique, plantes, terrain).", "nom, personnes, profils"),
     "ajouter_champ": ("configuration", "Ajoute une variable à un type d'échantillon.", "type*, libelle*, genre, unite, choix, obligatoire, aide"),
     "modifier_champ": ("configuration", "Change une variable d'un type d'échantillon.", "type*, cle*, libelle, visible, choix, aide, unite"),
     "modifier_seuil_cycles": ("configuration", "Fixe le nombre de décongélations qui déclenche une alerte.", "type*, seuil_cycles"),
+    "modifier_duree_garde": ("configuration", "Fixe la durée de garde d'un type d'échantillon, en mois depuis la congélation ; vide : aucune.", "type*, mois"),
     "enregistrer_variable": ("configuration", "Crée ou change une variable commune.", "cle, libelle, genre, unite, choix, aide"),
     "fusionner_variables": ("configuration", "Fusionne deux variables.", "garder, absorber"),
     "enregistrer_modele_tubes": ("configuration", "Crée ou change un modèle de tubes ; colonnes commence par « nom ».", "id, nom, colonnes"),
@@ -141,13 +169,15 @@ ACTIONS = {
 }
 
 CALCULS = {
-    "plan_placement": ("Prévoit où iraient les tubes d'une liste, sans rien écrire.", "lignes, texte, boite, position, nouvelle_ligne, communs"),
-    "suggestions": ("Propose des boîtes pour ranger des tubes, avec les raisons.", "nombre, tags, type, noms, appareil, temperature"),
+    "plan_placement": ("Prévoit où iraient les tubes d'une liste, sans rien écrire (suite : la boîte qui reçoit le trop-plein).",
+                       "lignes, texte, boite, position, suite, nouvelle_ligne, communs"),
+    "suggestions": ("Propose des boîtes pour ranger des tubes, avec les raisons.", "nombre, tags, type, noms, appareil, temperature, sauf"),
     "plan_tri": ("Prévoit le tri d'une boîte et donne l'empreinte à fournir à trier_boite.", "boite, critere, compacter, garder_groupes"),
     "apercu_format_boite": ("Prévoit un changement de format.", "boite, gabarit"),
     "apercu_parametrage_boite": ("Prévoit un changement de réglages.", "boite, gabarit, lignes, colonnes, types"),
     "apercu_duplication_boites": ("Prévoit la copie d'une boîte.", "boite, nombre, nom, noms, destinations"),
-    "plan_urgence": ("Prépare le transfert des boîtes d'un appareil en panne.", "appareil"),
+    "plan_urgence": ("Prépare le transfert des boîtes d'un appareil en panne : destinations, personnes à prévenir. accepter : "
+                     "appareils plus froids ou plus chauds à utiliser aussi.", "appareil*, accepter"),
     "previsualiser_revue": ("Lit une revue annuelle remplie (xlsx en base64).", "contenu, proprietaire"),
     "lire_fichier": ("Lit un tableau (csv ou xlsx en base64).", "nom, contenu"),
     "lire_import": ("Analyse un fichier à importer (base64).", "nom, contenu, feuille, fichiers"),
@@ -155,9 +185,28 @@ CALCULS = {
     "exporter_gabarit": ("Exporte un modèle ; type : appareil, rack ou boite.", "type, id"),
     "etiquettes": ("Tableau d'étiquettes pour une imprimante de laboratoire (Brady, Zebra, Dymo…), une ligne par étiquette. quoi : tubes, petits ou "
                    "boites ; colonnes : nom, adresse, appareil, boite, position, date, type, quantite, bouchon, tags, notes, id, qr, champ:<variable> ; "
-                   "excel : ajoute le classeur (base64).", "quoi, boite, appareil, ids, colonnes, exemplaires, excel"),
+                   "excel : ajoute le classeur (base64) ; csv : le même tableau en CSV, pour Brady Workstation et les logiciels anciens.",
+                   "quoi, boite, appareil, ids, colonnes, exemplaires, excel, csv"),
     "statistiques": ("Remplissage, tags et évolution.", ""),
     "historique_liste": ("Liste les sauvegardes.", ""),
+    "activite": ("Raconte ce qui a changé, du plus récent au plus ancien : un enregistrement par entrée, en faits lisibles.",
+                 "debut, limite, q, auteur, genre (ajouts, deplacements, corbeille, sorties, modifications, controles), objet (id d'une boîte ou d'un tube)"),
+    "lire_scan_rack": ("Lit le fichier d'un lecteur de rack (texte, ou contenu en base64 : csv, txt, xlsx) et le compare à une boîte : ok, associe (code donné à un tube "
+                       "qui n'en avait pas), deplace, arrive (d'une autre boîte), nouveau, illisible, manque. Rend les lectures à passer à ranger_scan_rack.",
+                       "boite, nom, contenu, texte"),
+    "stocks": ("Boîtes suivies par une alerte de stock : tubes restants, seuil, lien du fournisseur ; celles à recommander d'abord.", ""),
+    "types_prets": ("Types d'échantillons tout prêts à installer (identifiant, nom, champs, déjà présent ou non) et activités de laboratoire qui les "
+                    "réunissent.", ""),
+    "pistes_recherche": ("Quand une recherche ne trouve rien : les demandes voisines qui trouvent quelque chose (raison : langue, sans un mot, anciens), "
+                         "avec le nombre de boîtes et de tubes.", "q, mode, inclure_anciens"),
+    "places_libres": ("Les adresses où une boîte peut être rangée, dans l'ordre du plan ; d'un seul appareil si appareil est donné.", "appareil"),
+    "faire_place": ("Comment libérer des places : les boîtes vides, et les boîtes peu remplies à réunir (même appareil, mêmes propriétaires, un point commun), "
+                    "tube par tube. seuil : remplissage maximal en % (50 par défaut) ; souple : propose aussi des boîtes sans point commun.",
+                    "appareil, personne, seuil, souple"),
+    "a_eliminer": ("Ce dont la durée de garde est passée, ou le sera dans « jours » jours (0 par défaut) : par boîte, les tubes, leur date et d'où elle vient (tube, "
+                   "boîte ou type d'échantillon) ; entiere=true : toute la boîte peut partir. personne : seulement ce qui lui appartient.", "jours, personne"),
+    "controle": ("Où en est le contrôle physique : par appareil, les boîtes dans l'ordre des emplacements, la date de leur dernier contrôle et celles à revoir "
+                 "(jamais vues, ou vues il y a plus de « mois » mois ; 12 par défaut).", "mois, appareil"),
     "historique_apercu": ("Consulte une sauvegarde.", "sauvegarde, empreinte, debut, limite, q"),
 }
 

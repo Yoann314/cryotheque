@@ -15,7 +15,7 @@ from pathlib import Path
 from modeles.generateur.ecriture import mise_en_page
 
 from . import (application, export, fenetre, gabarits, historique, importation, initialisation, labguru, lecture, metier, migration, mise_a_jour, mouvements, noms_reseau, mcp, pdf,
-               placement, pont_labguru, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tournee, tri)
+               pistes, placement, pont_labguru, recherche, revue, sauvegarde, serveur, statistiques, stockage, structure, tournee, tri)
 from .erreurs import Erreur
 
 
@@ -100,6 +100,8 @@ def analyseur():
     c.add_argument("--depuis", help="date AAAA-MM-JJ")
     c.add_argument("--objet")
     lecture("historique", "liste les états des classeurs conservés avant les écritures")
+    c = ecriture("reprendre-copie", "remplacer l'inventaire ouvert par une sauvegarde, avec son historique")
+    c.add_argument("--fichier", required=True, help="archive de sauvegarde complète")
     c = lecture("historique-voir", "consulte un inventaire tel qu'il était dans une sauvegarde")
     c.add_argument("sauvegarde")
     c.add_argument("--q", default="", help="filtrer sur un ID, un nom ou une adresse")
@@ -615,6 +617,19 @@ def lancer(a):
         sortir(dict(fichier=a.sortie, modele=modele["nom"]), lambda: print(f"Gabarit écrit : {a.sortie}"))
         return 0
 
+    if a.commande == "reprendre-copie":
+        from . import api
+        r = api.agir(dossier, dict(action="reprendre_sauvegarde", parametres=dict(fichier=str(Path(a.fichier).absolute())),
+                                   appliquer=a.appliquer, apercu=a.apercu), a.auteur, origine="CLI")
+        cree, operations = r["resultat"]["cree"], r["resultat"]["operations"]
+        sortir(r, lambda: print("\n".join(
+            [f"{r['resultat']['inventaire']} : {cree['appareils']} appareil(s), {cree['boites']} boîte(s), {cree['tubes']} tube(s), "
+             f"{operations} opération(s) d'historique."]
+            + (["Cette sauvegarde vient d'un autre inventaire : son historique n'est pas repris."] if r["resultat"]["autre"] else [])
+            + ["Sauvegarde reprise." if r["applique"] else
+               f"Rien n'a été écrit. Pour appliquer : même commande avec --appliquer --apercu {r['apercu']}"])))
+        return 0
+
     if hasattr(a, "appliquer"):
         r = application.executer(dossier, _operation(a, dossier), appliquer=a.appliquer, auteur=a.auteur,
                                  resolutions=_resolutions(a.garder), apercu=a.apercu,
@@ -702,6 +717,7 @@ def lancer(a):
     if a.commande == "chercher":
         boites, tubes = recherche.chercher(inv, " ".join(a.texte), a.tag,
                                            "ou" if a.ou else "et", a.sauf_tag, a.inclure_anciens)
+        voisines = [] if boites or tubes or a.tag or a.sauf_tag else pistes.pistes(inv, " ".join(a.texte), "ou" if a.ou else "et", a.inclure_anciens)
 
         def afficher():
             for b in boites:
@@ -710,8 +726,11 @@ def lancer(a):
             for t in tubes:
                 print(f"{t['adresse']:<18} {t['id']:<6} {t['nom']} ({t['type']})")
             print(f"{len(boites)} boîte(s), {len(tubes)} tube(s).")
+            for p in voisines:
+                print(f"  Essayez « {p['demande']} »{' avec --inclure-anciens' if p['raison'] == 'anciens' else ''} : "
+                      f"{p['boites']} boîte(s), {p['tubes']} tube(s).")
 
-        sortir(dict(boites=boites, tubes=tubes, conflits=r.conflits), afficher)
+        sortir(dict(boites=boites, tubes=tubes, conflits=r.conflits, **({"pistes": voisines} if voisines else {})), afficher)
     elif a.commande == "ou":
         base = a.adresse.split(":")[0]
         try:

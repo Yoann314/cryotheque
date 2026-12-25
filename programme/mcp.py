@@ -3,7 +3,7 @@
 import json
 import sys
 
-from . import actions, api, application, labguru, metier, mise_a_jour, mouvements, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
+from . import actions, api, application, labguru, metier, mise_a_jour, mouvements, pistes, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -53,6 +53,22 @@ _TOUS = [
     _outil("cryo_verifier", "Signale les conflits Excel, saisies non intégrées, verrous et demandes en attente.",
            lecture_seule=True),
     _outil("cryo_stats", "Calcule les statistiques de remplissage et d'évolution.", lecture_seule=True),
+    _outil("cryo_activite", "Raconte ce qui a changé dans l'inventaire, du plus récent au plus ancien : qui, quand, quoi. Avec objet, l'histoire d'une boîte ou d'un tube.",
+           {"q": {"type": "string"}, "auteur": {"type": "string"}, "objet": {"type": "string", "description": "ID d'une boîte ou d'un tube"},
+            "genre": {"type": "string", "enum": ["ajouts", "deplacements", "corbeille", "sorties", "modifications", "controles"]},
+            "debut": {"type": "integer", "minimum": 0}, "limite": {"type": "integer", "minimum": 1, "maximum": 200}}, (), True),
+    _outil("cryo_stocks", "Boîtes suivies par une alerte de stock : tubes restants, seuil, lien du fournisseur ; celles à recommander d'abord. Le seuil se règle avec cryo_action, action modifier, paramètre stock_min.", lecture_seule=True),
+    _outil("cryo_a_eliminer", "Ce dont la durée de garde est passée, boîte par boîte : tubes, dates, boîtes qui peuvent partir entières. La durée se règle avec cryo_action : modifier_duree_garde (par type d'échantillon), modifier ou modifier_tube avec garder_jusqu_au (AAAA-MM-JJ). Une fois détruit : action eliminer.",
+           {"jours": {"type": "integer", "minimum": 0, "maximum": 3660, "description": "Montre aussi ce qui arrive à terme dans ce délai"},
+            "personne": {"type": "string", "description": "Seulement ce qui appartient à cette personne"}}, (), True),
+    _outil("cryo_faire_place", "Comment libérer des places : boîtes vides à retirer et boîtes peu remplies à réunir, tube par tube (même appareil, mêmes propriétaires). Pour enregistrer une fois les tubes déplacés : cryo_action, action regrouper_boites.",
+           {"appareil": {"type": "string", "description": "Nom ou ID, pour un seul appareil"},
+            "personne": {"type": "string", "description": "Seulement les boîtes de cette personne"},
+            "seuil": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Remplissage maximal d'une boîte à vider, en % (50 par défaut)"},
+            "souple": {"type": "boolean", "description": "Propose aussi des boîtes sans projet ni nom en commun"}}, (), True),
+    _outil("cryo_controle", "Où en est le contrôle physique de l'inventaire : boîtes à revoir devant chaque appareil, dans l'ordre des emplacements, date et constat du dernier contrôle. Pour enregistrer un contrôle : cryo_action, action controler_boite.",
+           {"mois": {"type": "integer", "minimum": 1, "maximum": 120, "description": "Une boîte est à revoir après ce délai (12 par défaut)"},
+            "appareil": {"type": "string", "description": "Nom ou ID, pour un seul appareil"}}, (), True),
     _outil("cryo_historique", "Liste les états sauvegardés avant les écritures.", lecture_seule=True),
     _outil("cryo_historique_voir", "Consulte les boîtes et les tubes présents dans une sauvegarde.",
            {"sauvegarde": {"type": "string"}, "q": {"type": "string"}}, ("sauvegarde",), True),
@@ -226,8 +242,10 @@ def _appeler(dossier, auteur, nom, args, session=None):
         parents = {t.id: t.boite for t in r.apres.tubes}
         for tube in tubes:
             tube["boite"] = parents.get(tube["id"])
-        return {"boites": boites, "tubes": tubes,
-                "objets_poses": [] if tags else recherche.chercher_objets(r.apres, str(args.get("q") or ""), mode, sauf)}
+        objets = [] if tags else recherche.chercher_objets(r.apres, str(args.get("q") or ""), mode, sauf)
+        vide = not (boites or tubes or objets or tags or sauf)
+        return dict(boites=boites, tubes=tubes, objets_poses=objets,
+                    **({"pistes": pistes.pistes(r.apres, args.get("q"), mode, bool(args.get("inclure_anciens")))} if vide else {}))
     if nom == "cryo_ou":
         ref = str(args["adresse"]).strip()
         _lot, r = application.consulter(dossier)
@@ -293,6 +311,16 @@ def _appeler(dossier, auteur, nom, args, session=None):
                 "salle_attente": len(etat["salle_attente"])}
     if nom == "cryo_stats":
         return api.calcul(dossier, {"calcul": "statistiques", "parametres": {}})
+    if nom == "cryo_activite":
+        return api.calcul(dossier, {"calcul": "activite", "parametres": args})
+    if nom == "cryo_stocks":
+        return api.calcul(dossier, {"calcul": "stocks", "parametres": {}})
+    if nom == "cryo_a_eliminer":
+        return api.calcul(dossier, {"calcul": "a_eliminer", "parametres": args})
+    if nom == "cryo_faire_place":
+        return api.calcul(dossier, {"calcul": "faire_place", "parametres": args})
+    if nom == "cryo_controle":
+        return api.calcul(dossier, {"calcul": "controle", "parametres": args})
     if nom == "cryo_historique":
         return api.calcul(dossier, {"calcul": "historique_liste", "parametres": {}})
     if nom == "cryo_historique_voir":

@@ -1,10 +1,10 @@
 """Cache mémoire des réponses de lecture, invalidé par les fichiers sources."""
 from collections import OrderedDict
-from copy import deepcopy
 from pathlib import Path
 from threading import RLock
 
 from . import fichiers, lecture, stockage
+from .copie import Garde
 from .erreurs import Erreur
 from .stockage import absolu
 
@@ -13,6 +13,8 @@ _lots = OrderedDict()
 _verrou = RLock()
 _chemins, _details = {}, {}     # inventaire → ses classeurs, et le repère de Détails.xlsx quand on les a cherchés
 _partage = OrderedDict()
+_rapproches = {}
+_memoires_partage = []          # [(rapprochement partagé, ce que les recherches en ont déjà préparé)]
 
 
 def _repere(chemin):
@@ -50,7 +52,7 @@ def lire_lot(dossier):
         entree = _lots.get(cle)
         if entree and entree[0] == avant:
             _lots.move_to_end(cle)
-            return deepcopy(entree[1])
+            return entree[1].tirer()[0]
         for _essai in range(5):
             # Un autre poste a pu enregistrer pendant la lecture : des classeurs d'avant et d'après mélangés
             # passeraient pour des saisies faites dans Excel. On relit jusqu'à tenir un état d'un seul tenant.
@@ -62,7 +64,7 @@ def lire_lot(dossier):
                 lot = None
             apres = signature(dossier)
             if lot is not None and apres == avant:
-                _lots[cle] = (avant, deepcopy(lot))
+                _lots[cle] = (avant, Garde(lot))
                 _lots.move_to_end(cle)
                 while len(_lots) > 2:
                     _lots.popitem(last=False)
@@ -72,10 +74,33 @@ def lire_lot(dossier):
         raise Erreur("VERROUILLE", "D'autres personnes enregistrent sans arrêt. Réessayez dans un instant.")
 
 
-def dernier_lot(dossier):
-    """Copie de la dernière lecture, sans rien demander au serveur ; None s'il n'y en a pas encore."""
-    entree = _lots.get(str(absolu(str(dossier))))
-    return deepcopy(entree[1]) if entree else None
+def lire_rapproche(dossier):
+    """(lot, rapprochement) sans aucune résolution, comme `rapprocher(lire_lot(…))` : un geste sur deux porte sur
+    l'inventaire que le précédent vient de laisser, déjà lu et rapproché."""
+    from .rapprochement import rapprocher
+    cle = str(absolu(str(dossier)))
+    with _verrou:
+        entree = _rapproches.get(cle)
+        if entree and entree[0] == signature(dossier):
+            return entree[1].tirer()
+        lot = lire_lot(dossier)
+        r = rapprocher(lot)
+        _rapproches.clear()
+        _rapproches[cle] = (_lots[cle][0], Garde(lot, r))
+        return lot, r
+
+
+def dernier_rapproche(dossier):
+    """La même chose d'après la dernière lecture, sans rien demander au serveur ; None s'il n'y en a pas encore."""
+    from .rapprochement import rapprocher
+    cle = str(absolu(str(dossier)))
+    lu, entree = _lots.get(cle), _rapproches.get(cle)
+    if entree and lu and entree[0] == lu[0]:
+        return entree[1].tirer()
+    if not lu:
+        return None
+    lot = lu[1].tirer()[0]
+    return lot, rapprocher(lot)
 
 
 def consulter(dossier):
@@ -92,13 +117,19 @@ def consulter(dossier):
         if signature(dossier) == avant:
             _partage.clear()
             _partage[cle] = (avant, resultat)
+            _memoires_partage[:] = [(resultat[1], {})]
         else:
             _partage.pop(cle, None)
         return resultat
 
 
+def memoire_de(lu):
+    """Ce qu'une lecture partagée permet de garder d'une demande à l'autre ; oublié dès que l'inventaire change."""
+    return next((m for r, m in _memoires_partage if r is lu[1]), None)
+
+
 def etat(dossier, annulation=None):
-    from . import api, pdf_differe
+    from . import api, application, pdf_differe
     cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
@@ -119,4 +150,4 @@ def etat(dossier, annulation=None):
     return dict(donnees, annulation=annulation or dict(annuler=False, retablir=False,
                 annuler_description="", retablir_description=""),
                 verrou=stockage.lire_verrou(dossier), excel_ouvert=stockage.marques_excel(lecture.chemins(dossier)),
-                pdf_etat=pdf_differe.statut(dossier, donnees["revision"]))
+                pdf_etat=pdf_differe.rattraper(dossier, donnees["revision"], lambda: application.consulter(dossier)[1].apres))

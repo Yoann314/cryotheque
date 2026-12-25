@@ -462,11 +462,12 @@ function tiroirInox(groupe,r,t,prof,pas) {
   plateau.receiveShadow = true;
   // Une étagère n'a pas de tiroir : sa tablette fait partie du rack.
   const cible = etagere ? {type:"rack",cle:r.cle,rack:r.cle,texte:r.nom}
-    : {type:"tiroir",cle:t.cle,rack:r.cle,fixe:false,texte:t.libelle+" — faire coulisser le tiroir"};
+    : {type:"tiroir",cle:t.cle,rack:r.cle,fixe:false,texte:`${t.nom || t.libelle} — faire coulisser le tiroir`};
   groupe.add(cliquable(plateau,cible));
   if (t.libelle && !etagere) {
-    const marque=marquage([t.libelle],0.265,0.072,pas-0.081,0.07);
-    marque.position.x=w-0.202;
+    // Nommé, le tiroir porte son nom en entier ; sinon son numéro, discret, dans l'angle.
+    const marque=t.nom ? marquage([`${t.libelle} · ${t.nom}`],w*0.8,w*0.8*0.19,pas-0.1,0.07) : marquage([t.libelle],0.265,0.072,pas-0.081,0.07);
+    marque.position.x=t.nom ? w/2 : w-0.202;
     groupe.add(cliquable(marque,cible));
   }
 }
@@ -545,7 +546,7 @@ export function construireTiroir(d, r, t, prof) {
       }
     }
     if (!r.lateral) {
-    const texte = r.fixe ? t.texte : `${t.libelle} — faire coulisser le tiroir`;
+    const texte = r.fixe ? t.texte : `${t.nom || t.libelle} — faire coulisser le tiroir`;
     // Volume invisible du tiroir : rack sorti, tout le tiroir se prend d'un clic.
     const volume = new THREE.Mesh(new THREE.BoxGeometry(r.largeur-0.04,pas*0.92,prof),new THREE.MeshBasicMaterial({visible:false}));
     volume.position.set(r.largeur/2,pas*0.46,-prof/2);

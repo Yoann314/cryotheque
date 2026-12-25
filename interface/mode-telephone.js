@@ -63,7 +63,7 @@
   function preparer() {
     if (!enTelephone()) return;
     if (sans3d()) ui.liste = true;
-    ui.excel = ui.tableur = ui.rangement = null;
+    ui.excel = ui.tableur = null;
     ui.en3d = ui.boite ? !boiteAPlat() : !ui.liste;
     ui.duplicationBoites = null;
     ui.panneauFiltres = false;
@@ -77,7 +77,7 @@
     let barre = $("tel-nav");
     if (!barre) document.body.append(barre = h("nav", { id: "tel-nav", "aria-label": "Navigation" }));
     barre.hidden = Boolean(ui.boite);
-    const sortis = tousSortis().length, page = ui.config || ui.recherche ? "" : ui.telSortis ? "sortis" : "appareils";
+    const sortis = tousSortis().length, page = ui.config || ui.recherche || pageLecture() ? "" : ui.telSortis ? "sortis" : "appareils";
     const bouton = (cle, symbole, nom, onclick, nombre = 0) => h("button", { type: "button", class: `tel-nav-${cle}`, "aria-current": page === cle ? "page" : null, onclick },
       icone(symbole), h("span", {}, nom), nombre ? h("b", {}, String(nombre)) : null);
     barre.replaceChildren(
@@ -193,7 +193,7 @@
       visibles.length ? h("div", { class: "tel-appareils" }, visibles.map((a) =>
         h("button", { type: "button", class: "tel-appareil", onclick: () => aller(a.id) }, vignetteAppareil(a),
           h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(a.nom)),
-            h("small", {}, texteBrut(`${compter(boites[a.id] || 0, "boîte", "boîtes")} · ${compter(tubes[a.id] || 0, "tube", "tubes")}`))),
+            h("small", {}, texteBrut(`${compter(boites[a.id] || 0, "boîte", "boîtes")} · ${compter(tubes[a.id] || 0, "tube", "tubes")}`)), alerteEntretien(a)),
           a.temperature ? h("span", { class: "tel-degres" }, texteBrut(afficherTemperature(a.temperature).replace(/\s*\(.*\)/, ""))) : null)))
         : h("p", { class: "aide" }, "Aucun appareil pour l'instant. Ajoutez-les depuis l'ordinateur."),
     ].filter(Boolean));
@@ -232,7 +232,7 @@
           x.m ? tuile("", teinteBouchon(x.m.bouchon)) : tuile(x.t.position, couleurTube(x.t)), (x.m || x.t).nom,
           [[x.m ? x.t.nom : "", etat.boites[x.t.boite].contenu].filter(Boolean).join(" · "), etat.boites[x.t.boite].adresse], boutonStatut(x.t, "discret", x.m))
         : ligne(() => ouvrir(x.id), carre(x), x.contenu, x.adresse)))
-        : h("p", { class: "aide" }, "Rien trouvé."),
+        : h("div", { class: "tel-rien" }, h("p", { class: "aide" }, "Rien trouvé."), !lignesTubes.length && !boites.length ? pistesRecherche() : null),
       trouves.length > MAX ? h("p", { class: "aide" }, "Précisez la recherche pour voir les suivants.") : null,
     ].filter(Boolean));
   }
@@ -263,7 +263,9 @@
         h("ul", { class: "tel-liste" }, siennes.map((b) => ligne(() => ouvrirBoite(b.id), carre(b), b.contenu, adresseCourte(b),
           h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0)),
             b.capacite ? h("i", { style: `--taux:${Math.min(100, Math.round(100 * (compte[b.id] || 0) / b.capacite))}%` }) : null))))))
-        : [h("div", { class: "tel-vide" }, icone("📦"), h("p", {}, "Aucune boîte dans cet appareil."))]));
+        : [h("div", { class: "tel-vide" }, icone("📦"), h("p", {}, "Aucune boîte dans cet appareil."))]),
+      h("div", { class: "tel-pied" }, h("button", { type: "button", onclick: () => dialogueEntretien({ appareil: a.id }) }, "🔧 Noter un entretien…"),
+        boites.length ? h("button", { type: "button", onclick: () => ouvrirPlanUrgence(a.id) }, "🚨 Plan d'urgence") : null));
   }
 
   /** Les boîtes sous le nom de leur étagère (ou canister), dans l'ordre de l'appareil. */
@@ -333,7 +335,7 @@
       const t = parPlace.get(p.texte), choisi = choix ? Boolean(t && choix.ids.has(t.id)) : t ? ui.tube === t.id : ui.position === p.texte;
       let appui = null;
       const lacher = () => clearTimeout(appui);
-      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${t?.statut === "sorti" ? " sorti" : ""}`, disabled: choix && !t || null,
+      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${enGrille && t && (courts.get(t.id) || "").length > 3 ? " serre" : ""}${t?.statut === "sorti" ? " sorti" : ""}`, disabled: choix && !t || null,
         "aria-pressed": String(choisi), "aria-label": t ? `${p.texte} — ${t.nom}` : `${p.texte} — ${traduire("place libre")}`,
         style: [enGrille ? `grid-area:${p.ligne + 1}/${p.colonne + 1}` : "", t && couleurTube(t) ? `--couleur-tube:${couleurTube(t)};--encre-teinte:${contrasteCouleur(couleurTube(t))}` : ""].filter(Boolean).join(";") || null,
         // Un appui long commence un choix de plusieurs tubes.
@@ -395,7 +397,7 @@
       entete(refermer, "Fermer la boîte",
         h("h2", {}, texteBrut(b.contenu)),
         h("small", {}, texteBrut([adresseCourte(b),
-          b.capacite ? `${tubes.length} / ${b.capacite} ${traduire(b.plaque ? "puits remplis" : "tubes")}` : `${tubes.length} ${traduire("tube(s)")}`].join(" · ")))),
+          b.capacite ? `${tubes.length} / ${b.capacite} ${traduire(b.plaque ? "puits remplis" : "tubes")}` : accorder(`${tubes.length} ${traduire("tube(s)")}`)].join(" · ")))),
       b.risque ? h("p", { class: "alerte-urgence" }, "☣ ", texteBrut(b.risque)) : null,
       emprunt ? h("div", { class: "alerte-urgence" }, `Prêtée à ${emprunt.emprunteur}`,
         h("button", { type: "button", onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")) : null,
@@ -445,6 +447,7 @@
         return [termeFourni(d.libelle || cle), d.genre === "date" ? window.formaterDateLocale(v) : v];
       });
     if (t.congele) details.unshift([traduire("Congelé le"), window.formaterDateLocale(t.congele)]);
+    if (t.code) details.unshift([traduire("Code-barres"), t.code]);
     if (Number(t.cycles)) details.push([traduire("Cycles congélation / décongélation"), t.cycles]);
     const utilisable = ["present", "sorti"].includes(t.statut) && !emprunt;
     return h("div", { class: "tel-fiche" },
@@ -476,6 +479,7 @@
       utilisable ? rubrique("Utiliser ou aliquoter", false, panneauUsage(t)) : null,
       utilisable ? rubrique("Plus", false, h("div", { class: "tel-gestes" },
         h("button", { type: "button", onclick: () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: [t.id] }) }, icone("🎫"), h("span", {}, "Étiquette")),
+        h("button", { type: "button", onclick: () => dialogueCode(t) }, icone("▥"), h("span", {}, "Code-barres")),
         h("button", { type: "button", onclick: () => retirer(t, "epuise") }, "Épuisé"),
         h("button", { type: "button", class: "danger", onclick: async () => {
           if (await confirmerCorbeille("Mettre le tube à la corbeille ?", [`${t.position || ""} — ${t.nom}`], "Mettre à la corbeille")) retirer(t, "corbeille");
@@ -537,6 +541,7 @@
       nouveau ? champ("Nom du tube", h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200 })) : null,
       boites.length > 12 ? champ("Chercher une boîte", h("input", { type: "search", autocomplete: "off", oninput: (e) => remplirBoites(e.target.value) })) : null,
       champ("Boîte", choixBoite), zonePlace, pleine,
+      nouveau ? h("button", { type: "button", class: "lien", onclick: () => { d.close(); rangerNouvelleBoite(); } }, "Ranger plutôt une nouvelle boîte") : null,
       h("div", { class: "actions" }, valider, h("button", { type: "button", onclick: () => d.close() }, "Annuler"))),
     ].filter(Boolean));
     d.showModal();

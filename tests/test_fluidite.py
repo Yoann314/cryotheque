@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 
 from modeles.generateur import demos
 from modeles.generateur.ecriture import ecrire_inventaire
-from programme import application, lecture, metier, serveur
+from programme import application, metier, serveur
 from tests import aides
 
 
@@ -38,7 +38,7 @@ class Reponses(unittest.TestCase):
 
         def faux_serveur(_adresse, gestionnaire):
             recu["gestionnaire"] = gestionnaire
-            return SimpleNamespace(server_port=8000)
+            return SimpleNamespace(server_port=8000, ferme=False)
         with patch.object(serveur.lecture, "lire", return_value=SimpleNamespace(inv=SimpleNamespace(id="test"))), \
                 patch.object(serveur, "Serveur", faux_serveur):
             httpd = serveur.creer("fictif", "test", partager=partager, securise=partager, code="code")
@@ -76,6 +76,33 @@ class Reponses(unittest.TestCase):
         self.assertEqual((statut, entetes["Content-Encoding"]), (200, "gzip"))
         self.assertEqual(gzip.decompress(corps), clair)
         self.assertLess(len(corps), len(clair) / 2)
+
+    def echange(self, *demandes, ferme=False):
+        """Plusieurs demandes d'un téléphone sur la même connexion : ce que le serveur renvoie, d'un bloc."""
+        recu = {}
+
+        def faux_serveur(_adresse, gestionnaire):
+            recu["gestionnaire"] = gestionnaire
+            return SimpleNamespace(server_port=8000, ferme=ferme)
+        with patch.object(serveur.lecture, "lire", return_value=SimpleNamespace(inv=SimpleNamespace(id="test"))), \
+                patch.object(serveur, "Serveur", faux_serveur):
+            httpd = serveur.creer("fictif", "test", partager=True, securise=True, code="code")
+        reseau = FauxReseau(b"".join(demandes))
+        recu["gestionnaire"](reseau, ("127.0.0.1", 1), httpd)
+        return [r.split(b" ", 1)[0].decode() for r in reseau.sortie.getvalue().split(b"HTTP/1.1 ")[1:]]
+
+    def test_connexion_gardee_en_reseau(self):
+        fichier = b"GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:8000\r\n\r\n"
+        self.assertEqual(self.echange(fichier, fichier, fichier), ["200", "200", "200"])
+        # Une demande refusée sans être lue : la suite ne passe pas pour une nouvelle demande.
+        piege = b"POST /api/action HTTP/1.1\r\nHost: 127.0.0.1:8000\r\nContent-Length: %d\r\n\r\n" % len(fichier)
+        self.assertEqual(self.echange(piege, fichier, fichier), ["403"])
+        avec_corps = b"GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:8000\r\nContent-Length: %d\r\n\r\n" % len(fichier)
+        self.assertEqual(self.echange(avec_corps, fichier), ["200"])
+
+    def test_partage_arrete_les_connexions_gardees_aussi(self):
+        fichier = b"GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:8000\r\n\r\n"
+        self.assertEqual(self.echange(fichier, fichier, ferme=True), ["503"])
 
 
 class TextesDesPlans(unittest.TestCase):

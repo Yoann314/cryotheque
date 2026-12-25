@@ -5,8 +5,6 @@ différemment → conflit. Le logiciel ne tranche jamais seul, et une case vidé
 ou une ligne disparue ne suffit jamais à supprimer une boîte.
 """
 
-import copy
-import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -14,8 +12,9 @@ from datetime import date
 from modeles.generateur.schema import valeur as valeur_schema
 
 from . import metier, objets_poses, piles, temperature
+from .copie import copier
 from .erreurs import Erreur
-from .lecture import boite_depuis_ligne, entier, normaliser, texte
+from .lecture import boite_depuis_ligne, entier, normaliser, saisies_de_grille, texte
 from .migration import plusieurs_boites
 
 
@@ -27,6 +26,11 @@ class Rapprochement:
     conflits: list = field(default_factory=list)
     avertissements: list = field(default_factory=list)
     retraits: list = field(default_factory=list)  # (boîte, données de corbeille) confirmés
+    photo: dict = None           # metier.photo(apres), tant que rien n'y a touché : la prendre coûte cher
+
+    def prendre_photo(self):
+        photo, self.photo = self.photo, None    # une seule fois : elle pèse autant que l'inventaire
+        return photo or metier.photo(self.apres)
 
 
 def _choix(resolutions, *cles):
@@ -127,7 +131,7 @@ def rapprocher(lot, resolutions=None):
                                      detaillee=any(t.boite == ident for t in inv.tubes))
                 ref[ident] = metier.photo_boite(inv, avec_photo(b, True))
 
-    avant = copy.deepcopy(inv)
+    avant = copier(inv)
     if lot.reference:
         avant.objets_poses = [objets_poses.ObjetPose(**p)
                               for p in lot.reference.get("objets_poses", {}).values()]
@@ -331,7 +335,8 @@ def rapprocher(lot, resolutions=None):
     objets_poses.rapprocher(apres, lot.reference, avert, conflits)
 
     # Changements = ce qu'Excel apporte par rapport à la publication.
-    changements = metier.differences(metier.photo(avant), metier.photo(apres))
+    photo = metier.photo(apres)
+    changements = metier.differences(metier.photo(avant), photo)
 
     # Retraits confirmés par l'utilisateur.
     retraits = []
@@ -344,7 +349,7 @@ def rapprocher(lot, resolutions=None):
         raise Erreur("USAGE", "--garder ne correspond à aucun conflit : " + ", ".join(sorted(inutiles)))
 
     return Rapprochement(avant=avant, apres=apres, changements=changements, conflits=conflits,
-                         avertissements=avert, retraits=retraits)
+                         avertissements=avert, retraits=retraits, photo=None if retraits else photo)
 
 
 def _premiere_ligne(txt):
@@ -394,16 +399,14 @@ def _reprendre_grilles(lot, inv, avert, conflit, resolutions):
         if g.get("colonnes_inconnues"):
             avert.append(f"{g['onglet_inconnues']} : colonne ajoutée dans le tableau de tubes. "
                          "Les valeurs seront conservées dans « À vérifier » à la synchronisation.")
-        ecrit = texte(g.get("texte_ecrit")).replace("\r\n", "\n")
-        saisi = texte(g.get("valeur")).replace("\r\n", "\n")
+        if "intacte" in g and g["intacte"] == g["valeur"]:
+            continue
         lieu = f"{g.get('onglet')} {g.get('cellule')}"
         tube = tubes.get(texte(g.get("tube")))
         try:
-            avant_table = json.loads(texte(g.get("valeurs_tableau")) or "{}")
+            ecrit, saisi, avant_table, changements = saisies_de_grille(g)
         except (ValueError, TypeError):
             raise Erreur("FICHIERS_INVALIDES", f"Tableau illisible : {lieu}.")
-        table = g.get("saisies_tableau") or {}
-        changements = {k: v for k, v in table.items() if v != texte(avant_table.get(k))}
         nom_grille = _premiere_ligne(saisi)
         if "nom" in changements:
             if saisi != ecrit and nom_grille != changements["nom"]:

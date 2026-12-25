@@ -35,7 +35,7 @@ class Catalogue(unittest.TestCase):
     def test_chaque_action_est_decrite_avec_ses_parametres(self):
         code = branches("_operation")
         self.assertEqual(set(code) - set(actions.ACTIONS), set(), "action absente de programme/actions.py")
-        self.assertEqual(set(actions.ACTIONS) - set(code), {"annuler", "retablir"})
+        self.assertEqual(set(actions.ACTIONS) - set(code), {"annuler", "retablir", "reprendre_sauvegarde"})
         for nom, exiges in code.items():
             obligatoires, facultatifs = actions.parametres(actions.ACTIONS[nom][2])
             self.assertLessEqual(exiges, set(obligatoires) | set(facultatifs), nom)

@@ -8,7 +8,7 @@ let lecturesMaj = 0;
 let relancerApres = false;      // « Installer et relancer » : un seul clic pour les deux
 
 function configMiseAJour() {
-  const zone = h("section", { class: "bloc", id: "suivi-maj" });
+  const zone = h("div", { class: "page", id: "suivi-maj" });
   remplirMiseAJour(zone);
   setTimeout(surveillerMiseAJour, 0);
   return zone;
@@ -38,54 +38,40 @@ function choixMajAutomatique(s) {
 
 function remplirMiseAJour(zone) {
   const s = suiviMaj;
-  const ligne = (titre, valeur) => h("p", {}, h("strong", {}, titre, " : "), texteBrut(valeur));
-  const bouton = (titre, action, actif = true, classe = null) => h("button", {
-    disabled: !actif || demandeMajEnCours || !!s?.travail || null,
-    class: classe,
-    onclick: () => agirMiseAJour(action),
-  }, titre);
-  const contenu = [h("h2", {}, "Mise à jour")];
-  if (!s) contenu.push(h("p", {}, "Chargement…"));
-  else if (!s.possible) {
+  const page = (actions, ...contenu) => zone.replaceChildren(pageReglage("Mise à jour", null, actions, ...contenu));
+  const nouveautes = (titre, entrees) => (entrees?.length ? cartePage(titre, null, listeNouveautes(entrees.slice(0, 1)),
+    entrees.length > 1 ? h("details", {}, h("summary", {}, "Versions précédentes"), listeNouveautes(entrees.slice(1))) : null) : null);
+  if (!s) return page(null, vide("Chargement…"));
+  if (!s.possible) {
     const raisons = {
       demo: "La démo en ligne est mise à jour par GitHub.",
       source: "Cette copie de développement se met à jour depuis les sources.",
       partage: "La mise à jour se fait sur l'ordinateur qui fait tourner Cryothèque.",
     };
-    contenu.push(h("p", {}, raisons[s.raison]));
-    if (s.connues?.length) contenu.push(h("h3", {}, "Nouveautés"), ...listeNouveautes(s.connues));
-  } else {
-    const date = (v) => v?.date ? new Date(v.date).toLocaleString(langueCryo) : traduire("Date inconnue");
-    const version = (v) => v ? `${v.version} · ${date(v)}` : traduire("Aucune");
-    contenu.push(ligne("Version en marche", version(s.version)),
-      ligne("Version installée", version(s.installee)),
-      ligne("Version publiée", version(s.publiee)),
-      s.nouveautes.length ? h("section", { class: "nouveautes-a-venir" },
-        h("h3", {}, s.a_relancer ? "Nouveautés après la relance" : "Ce que la mise à jour apporte"), ...listeNouveautes(s.nouveautes)) : null,
-      choixMajAutomatique(s),
-      s.automatique ? null : h("label", { class: "champ" }, h("span", {}, "Versions recherchées"),
-        h("select", { disabled: demandeMajEnCours || !!s.travail || null, onchange: (e) => agirMiseAJour("canal", undefined, e.target.value) },
-          h("option", { value: "stable", selected: s.canal === "stable" || null }, "Versions stables"),
-          h("option", { value: "essai", selected: s.canal === "essai" || null }, "Dernières versions"))),
-      h("div", { class: "actions" }, bouton("Rechercher", "rechercher"),
-        s.a_relancer ? bouton("Relancer", "relancer", true, "principal")
-          : bouton("Installer et relancer", "installer", s.nouvelle, s.nouvelle ? "principal" : null),
-        bouton("Revenir à la version précédente", "revenir", !!s.precedente)),
-      s.precedente ? ligne("Version précédente", version(s.precedente)) : null);
-    if (s.travail) {
-      const titres = { recherche: "Recherche en cours…", telechargement: "Téléchargement…", essai: "Vérification de l'inventaire…", pose: "Installation…" };
-      contenu.push(h("p", { role: "status" }, titres[s.travail] || "Mise à jour en cours…"));
-      if (s.travail === "telechargement")
-        contenu.push(h("progress", { max: 1, value: s.part }));
-    }
-    if (s.a_relancer) contenu.push(h("p", {}, "La version installée attend la relance."));
-    else if (s.publiee && !s.nouvelle) contenu.push(h("p", {}, "La version installée est à jour."));
-    if (s.echec) contenu.push(h("p", {}, "La dernière relance a échoué. Recherchez une nouvelle version avant de réessayer."));
-    if (s.erreur) contenu.push(h("p", { class: "alerte-urgence", role: "alert" }, s.erreur));
-    if (s.connues.length) contenu.push(h("h3", {}, "Dans cette version"), ...listeNouveautes(s.connues.slice(0, 1)),
-      s.connues.length > 1 ? h("details", {}, h("summary", {}, "Versions précédentes"), ...listeNouveautes(s.connues.slice(1))) : null);
+    return page(null, etatPage("✓", "bon", raisons[s.raison], null), nouveautes("Nouveautés", s.connues));
   }
-  zone.replaceChildren(...contenu.filter(Boolean));
+  const libre = !demandeMajEnCours && !s.travail;
+  const bouton = (titre, action, classe = null) => h("button", { type: "button", disabled: !libre || null, class: classe, onclick: () => agirMiseAJour(action) }, titre);
+  const du = (v) => (v?.date ? ` · ${window.formaterDateLocale(v.date, { day: "numeric", month: "long", year: "numeric" })}` : "");
+  const version = (v) => texteBrut(v ? `${traduire("Version")} ${v.version}${du(v)}` : traduire("Aucune"));
+  const travaux = { recherche: "Recherche en cours…", telechargement: "Téléchargement…", essai: "Vérification de l'inventaire…", pose: "Installation…" };
+  const etat = s.travail ? etatPage("⌛", "", travaux[s.travail] || "Mise à jour en cours…", version(s.publiee || s.version))
+    : s.a_relancer ? etatPage("✓", "attention", "La nouvelle version est installée", "Elle démarrera à la prochaine ouverture, ou tout de suite si vous relancez Cryothèque.", bouton("Relancer", "relancer", "principal"))
+      : s.nouvelle ? etatPage("↓", "attention", "Une nouvelle version est disponible", version(s.publiee), bouton("Installer et relancer", "installer", "principal"))
+        : etatPage("✓", "bon", s.publiee ? "Cryothèque est à jour" : "Aucune mise à jour trouvée pour l'instant", version(s.version));
+  page([bouton("Rechercher", "rechercher"), s.precedente ? plusDActions(traduire("Mise à jour"), () => [["↶ Revenir à la version précédente", async () => {
+    if (libre && await confirmer("Revenir à la version précédente ?", [version(s.precedente), "L'inventaire ne change pas."], "Revenir")) agirMiseAJour("revenir");
+  }]]) : null], etat,
+  s.travail === "telechargement" ? h("progress", { max: 1, value: s.part }) : null,
+  s.echec ? h("p", { class: "aide" }, "La dernière relance a échoué. Recherchez une nouvelle version avant de réessayer.") : null,
+  s.erreur ? h("p", { class: "alerte-urgence", role: "alert" }, s.erreur) : null,
+  s.nouveautes.length ? cartePage(s.a_relancer ? "Nouveautés après la relance" : "Ce que la mise à jour apporte", null, listeNouveautes(s.nouveautes)) : null,
+  h("section", { class: "bloc page-carte" }, choixMajAutomatique(s),
+    s.automatique ? null : h("label", { class: "champ" }, h("span", {}, "Versions recherchées"),
+      h("select", { disabled: !libre || null, onchange: (e) => agirMiseAJour("canal", undefined, e.target.value) },
+        h("option", { value: "stable", selected: s.canal === "stable" || null }, "Versions stables"),
+        h("option", { value: "essai", selected: s.canal === "essai" || null }, "Dernières versions")))),
+  nouveautes("Dans cette version", s.connues));
 }
 
 function actualiserBadgeMaj() {

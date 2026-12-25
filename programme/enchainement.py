@@ -45,19 +45,19 @@ class Enchainement:
                 self._signal.notify_all()
 
     def prevoir(self, calculer):
-        """Aperçu d'un geste pendant que d'autres s'écrivent : calculer(lot, opérations en route).
+        """Aperçu d'un geste pendant que d'autres s'écrivent : calculer((lot, rapprochement), opérations en route).
         None s'il vaut mieux attendre : rien n'est en route, ou la suite n'est pas prévisible."""
         with self._signal:
             en_route = list(self._file)
         if not en_route:
             return None
-        lot = lecture_rapide.dernier_lot(self.dossier)
-        if lot is None:
+        lu = lecture_rapide.dernier_rapproche(self.dossier)
+        if lu is None:
             return None
-        avant = [g for g in en_route if g.revision is None or lot.revision < g.revision]
+        avant = [g for g in en_route if g.revision is None or lu[0].revision < g.revision]
         if any(g.operation is None for g in avant):
             return None
         try:
-            return calculer(lot, [g.operation for g in avant])
+            return calculer(lu, [g.operation for g in avant])
         except Exception:       # y compris un refus : il peut venir d'un geste en route qui n'aboutira pas
             return None

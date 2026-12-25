@@ -2,7 +2,8 @@
 
 const jeton = document.querySelector('meta[name="jeton"]').content;
 const $ = (id) => document.getElementById(id);
-const afficherTemperature = (temperature) => window.CryoTemperature?.afficher(temperature, langueCryo) ?? String(temperature ?? "");
+const afficherTemperature = (temperature) => (window.CryoTemperature?.afficher(temperature, langueCryo) ?? String(temperature ?? "")).replace(/(^|[\s(])-(?=\d)/g, "$1−")
+  .replace(/\((azote|nitrogen)\)|^ambiante$/i, (x, gaz) => (gaz ? `(${traduire("azote")})` : traduire("ambiante")));
 const CLE_ACTIONS_EN_ATTENTE = "cryotheque-actions-en-attente";
 let actionsEnAttente = (() => {
   try {
@@ -112,6 +113,8 @@ const terme = (valeur) => texteBrut(termeFourni(valeur));
 const PAGES_A_PART = ["miseajour", "sauvegarde", "labguru", "telephones", "etiquettes"];   // ouvertes depuis le menu, hors des onglets de Configuration
 
 let etat = null;
+/** Nom d'un fichier ou d'un onglet Excel, tel qu'il est écrit dans cet inventaire (français ou anglais). */
+const dansExcel = (francais, anglais) => (etat?.configuration?.langue === "en" ? anglais : francais);
 const photosBoitesCache = new Map();
 const photosBoitesEnChargement = new Set();
 const photosAppareilsCache = new Map();
@@ -142,7 +145,6 @@ const ui = {
   recherche: null,       // résultat de recherche ou null
   deplacement: null,     // {type: "boite" | "tube", id}
   config: null,          // onglet de l'écran Configuration
-  rangement: null,       // écran « Ranger des tubes » (liste collée, série, plan de placement)
   excel: null,           // vue Excel : classeur, feuille et cellule choisis
   tableur: null,         // vue tableur : portée, modifications en attente, sélection
   urgence: null,
@@ -152,8 +154,9 @@ const ui = {
   importation: null,
   salleAttente: false,
   attenteForm: null,
-  rapportPersonne: null,
   revueAnnuelle: null,
+  selection: null,       // liste précise ouverte depuis l'accueil : { titre, boites, tubes }
+  listeTout: false,      // la vue Liste montre tout l'inventaire, même avec une boîte ouverte à côté
   // Le logiciel s'ouvre toujours en 3D ; la liste et la 2D restent un choix du moment.
   en3d: true,
   liste: false,
@@ -199,13 +202,20 @@ const TRACES_ICONES = {
   "🧫": "M3 10c0-3 4-5 9-5s9 2 9 5-4 5-9 5-9-2-9-5zm0 0v4c0 3 4 5 9 5s9-2 9-5v-4M9 9h.1m5 2h.1",
   "🧊": "m12 3 8 4v10l-8 4-8-4V7zm-8 4 8 4 8-4m-8 4v10",
   "⏱": "M9 2h6m-3 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 3v4l3 2",
+  "🔧": "M14.500 6.500a4.500 4.500 0 0 1 5.600-2.200l-2.800 2.800 1.600 1.600 2.800-2.800a4.500 4.500 0 0 1-6 5.700L8 19.300a2.100 2.100 0 0 1-3-3l7.700-7.700a4.500 4.500 0 0 1 1.800-2.100z",
+  "💧": "M12 3c3.800 4.600 6 7.900 6 11a6 6 0 0 1-12 0c0-3.100 2.200-6.400 6-11zM9 14.500a3 3 0 0 0 2.500 2.800",
+  "🌡": "M10 13.500V5a2 2 0 1 1 4 0v8.500a4 4 0 1 1-4 0zM12 9v7M17 6h3M17 9.500h3",
+  "🧽": "M4 11h16v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 14.500h16M8.500 7.500h.1M13 5h.1M16.500 8h.1",
   "❄": "M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2",
   "☰": "M4 6h16M4 12h16M4 18h16",
   "⚙": "M12 3v2m0 14v2M3 12h2m14 0h2M5.5 5.5 7 7m10 10 1.5 1.5m0-13L17 7M7 17l-1.5 1.5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
   "🧬": "M6 3c0 8 12 10 12 18M18 3C18 11 6 13 6 21M7 7h10M7 17h10M9 12h6",
   "🧩": "M4 4h6c-1 4 4 4 3 0h7v7c-4-1-4 4 0 3v6h-7c1-4-4-4-3 0H4v-6c4 1 4-4 0-3z",
   "🔀": "M3 6h3c6 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3",
-  "🤝": "m3 10 4-4 4 1 2-1 8 5-4 7-3-1-2 2-2-1-2 1-5-5zM9 10l3-2 4 3",
+  "🛒": "M3 4h2.500l2 11h10l2-8H6.200M9 20h.01M16.500 20h.01",
+  "▥": "M4 6v12M7 6v12M10 6v9M13 6v12M16 6v9M20 6v12M18.500 6v9",
+  "📋": "M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 3h6v4H9zM9 14l2 2 4-4",
+  "🤝": "M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-4 2-6 6-6 1.500 0 2.700.3 3.700.9M14.500 18H21m-2.500-2.500L21 18l-2.500 2.500",
   "🚪": "M4 21h16M7 21V4l10-2v19M14 12h.1",
   "🏢": "M4 21V4h16v17M8 8h2m4 0h2M8 12h2m4 0h2m-5 9v-5h3v5",
   "⚠": "M12 3 2 21h20zm0 6v5m0 3v.2",
@@ -218,6 +228,15 @@ const TRACES_ICONES = {
   "↶": "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   "↷": "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   "↩": "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  // Une horloge dont l'aiguille repart en arrière.
+  "🕘": "M4.200 9.500A8.200 8.200 0 1 1 4 14M4 4.500v5h5M12 8v4.500l3 1.800",
+  // Activités du laboratoire (premiers pas) : souris, microbe, flacon, goutte, pousse, relief.
+  "🐭": "M4 15.500C4 11.500 7.300 8.500 11.500 8.500c1.500-2.700 5-2.700 5.300 0 .1 1-.3 1.700-.9 2.200 2.900.6 5.100 2.900 5.100 4.800 0 1.200-1.400 2-3 2H7.500M4 15.500c0 1.300 1.400 2 3.500 2M7.500 17.500C6 20 3.500 20 2.500 18M17.500 13.500h.1",
+  "🦠": "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12M12 2.500V6M12 18v3.500M2.500 12H6M18 12h3.500M5.300 5.300l2.500 2.500M16.200 16.200l2.500 2.500M18.700 5.300l-2.500 2.500M7.800 16.200l-2.500 2.500M10.500 10.500h.1M14 12.500h.1M11 14.500h.1",
+  "⚗": "M8.500 3.500l4.300 2.500v5l-4.300 2.500L4.200 11V6zM12.800 11l4.300-2.500 4.300 2.500v5l-4.300 2.500-4.300-2.500zM8.500 13.500v5M17 18.500V22",
+  "🩸": "M12 3c3.800 4.600 6 7.900 6 11a6 6 0 0 1-12 0c0-3.100 2.200-6.400 6-11M9 14.500a3 3 0 0 0 2.700 2.800",
+  "🌱": "M12 21v-9M12 13c0-4.300-3-6.500-8.500-6.500C3.500 10.800 6.500 13 12 13M12 10.500C12 7 14.700 4.500 20.500 4.500c0 4-3.200 6-8.500 6M8 21h8",
+  "🏞": "M2.500 19 9 8l4 6.500 2.500-3.500 6 8zM17.500 4a1.900 1.900 0 1 0 0 3.800 1.900 1.900 0 0 0 0-3.800",
   "⌛": "M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9",
   "≡": "M4 6h16M4 12h16M4 18h10",
 };
@@ -266,7 +285,8 @@ function message(texte, erreur = false, action = null) {
   const m = $("message");
   // Rouvert à chaque fois : le dernier ouvert passe devant une fenêtre de dialogue.
   const montrer = (oui) => { m.hidden = !oui; try { m.togglePopover?.(false); if (oui) m.togglePopover?.(true); } catch { /* navigateur ancien */ } };
-  m.textContent = traduire(texte);
+  const complet = traduire(texte);
+  m.textContent = complet.length > 420 ? `${complet.slice(0, 400)}…` : complet;
   if (action) m.append(h("button", { type: "button", onclick: () => { montrer(false); action[1](); } }, action[0]));
   m.className = erreur ? "erreur" : "";
   montrer(true);
@@ -369,8 +389,7 @@ async function retirerActionEnAttente(action) {
   if (etat) dessiner(); else dessinerBandeaux();
 }
 
-/** connu : étiquette (ETag) de la réponse déjà reçue ; rend null si le serveur n'a rien de nouveau. */
-async function appel(url, corps, connu = null) {
+async function appel(url, corps) {
   let reponse;
   const controleur = new AbortController();
   // Le programme tourne sur cet ordinateur : s'il s'arrête, on le sait aussitôt. S'il tarde, c'est le dossier partagé
@@ -381,8 +400,7 @@ async function appel(url, corps, connu = null) {
   try {
     reponse = await fetch(url, {
       method: corps ? "POST" : "GET",
-      headers: { "X-Cryotheque": jeton, "Content-Type": "application/json",
-        ...(connu ? { "If-None-Match": connu } : {}) },
+      headers: { "X-Cryotheque": jeton, "Content-Type": "application/json" },
       body: corps ? JSON.stringify(corps) : undefined,
       signal: controleur.signal,
     });
@@ -392,10 +410,8 @@ async function appel(url, corps, connu = null) {
   } finally {
     clearTimeout(minuteur);
   }
-  if (connu && reponse.status === 304) return null;
   const donnees = await reponse.json();
   if (!reponse.ok) throw Object.assign(new Error(donnees.message), donnees, { code: donnees.erreur, status: reponse.status });
-  if (url === "/api/etat") etiquetteEtat = reponse.headers.get("ETag");
   return donnees;
 }
 
@@ -444,7 +460,7 @@ async function confirmerCorbeille(titre, lignes, bouton) {
 }
 
 const decrire = (e) =>
-  `${e.adresse || e.objet} — ${e.champ} : ${e.avant || "(vide)"} → ${e.apres || "(vide)"}`;
+  `${e.adresse || e.objet} — ${nomChamp(e.champ)} : ${e.avant || traduire("(vide)")} → ${e.apres || traduire("(vide)")}`;
 
 const ESSAIS_ECRITURE = 8;
 /** Un collègue enregistrait au même instant : la demande peut repartir seule de l'état à jour.
@@ -455,25 +471,28 @@ const ecritureCroisee = (e, enregistrement) => ["VERROUILLE", "REPRISE_REQUISE"]
 /* Écrire les classeurs prend une seconde ou deux. Le serveur sait déjà, dès la simulation, à quoi
  * ressemblera l'inventaire : l'interface le montre aussitôt, et l'enregistrement se termine derrière.
  * En cas d'échec, l'état d'avant est rendu. */
-const CHAMPS_DU_POSTE = ["revision", "annulation", "verrou", "excel_ouvert", "pdf_etat"];
+const CHAMPS_DU_POSTE = ["etat_id", "revision", "annulation", "verrou", "excel_ouvert", "pdf_etat"];
 
 function montrerEtatPrevu(prevu) {
   if (!prevu || !etat || ui.recherche || ui.historique || ui.importation) return null;
   const avant = etat;
   etat = { ...prevu };
-  for (const cle of CHAMPS_DU_POSTE) etat[cle] = avant[cle];
+  for (const cle of CHAMPS_DU_POSTE) if (cle !== "etat_id") etat[cle] = avant[cle];
   photosBoitesCache.clear();
   photosAppareilsCache.clear();
   if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
   if (ui.tube && !etat.tubes[ui.tube]) ui.tube = null;
-  dessiner();
+  saisiesAvant = CryoSaisies.relever("exterieur");
+  dessiner("action");
   return avant;
 }
 
+let saisiesAvant = null;
 function rendreEtat(avant) {
   if (!avant) return;
   etat = avant;
-  dessiner();
+  dessiner("exterieur");
+  CryoSaisies.remettre(saisiesAvant, "exterieur");   // l'enregistrement a échoué : rien à retaper
 }
 
 const memeInventaire = (a, b) => {
@@ -483,14 +502,17 @@ const memeInventaire = (a, b) => {
 
 // Deux gestes rapprochés : le second part pendant que le premier s'enregistre. Relire l'inventaire entre les
 // deux ferait revenir l'écran en arrière ; la relecture du dernier vaut pour tous.
-let numeroAction = 0, relectureDue = false, volEnCours = null;
+let actionsEnCours = 0, numeroAction = 0, relectureDue = false, volEnCours = null;
 
 /** Simule, fait confirmer les saisies Excel en attente, montre le résultat, puis enregistre. */
 async function agir(...demande) {
   const numero = ++numeroAction;
+  CryoSaisies.debutAction(demande[1]);
+  actionsEnCours++;
   try { return await executerAction(numero, ...demande); }
   finally {
-    if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true }); }
+    actionsEnCours--;
+    if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true, mode: "action" }); }
   }
 }
 
@@ -504,22 +526,21 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
     return null;
   }
   try {
-    const essai = await appel("/api/action", { action, parametres, resolutions, etat: true });
-    const prevu = essai.etat;
+    const essai = await appel("/api/action", { action, parametres, resolutions, etat: true, connu: etatConnu() });
+    const prevu = assemblerEtat(essai.etat);
     delete essai.etat;
     if (apercuValide && essai.apercu !== apercuValide)
       return { apercu_modifiee: true, apercu: essai };
     if (action === "restaurer_historique") {
-      const exemples = essai.effets.slice(0, 8).map(decrire);
+      const faits = parametres.tout ? ui.historique?.passe?.detail?.faits || [] : [];
       const lignes = [
-        `Sauvegarde : ${parametres.sauvegarde}`,
-        parametres.tout ? "L'inventaire complet, y compris les boîtes, tubes, demandes et la corbeille, sera restauré." :
-          `L'objet ${parametres.objet} sera restauré depuis cet état.`,
-        `${essai.effets.length} changement(s) seront inscrits dans le journal.`,
-        ...exemples,
-        essai.effets.length > exemples.length ? `… et ${essai.effets.length - exemples.length} autre(s).` : "",
+        parametres.tout ? "Tout l'inventaire redevient ce qu'il était à ce moment : boîtes, tubes, demandes et corbeille." :
+          "Cet élément retrouve la fiche et la place qu'il avait à ce moment.",
+        ...faits.slice(0, 6).map((f) => texteBrut([traduire(GESTES[f.geste][1]), " : ", sujetDuFait(f)].map((x) => x.valeur ?? traduire(x)).join(""))),
+        parametres.tout ? "Vous pourrez encore revenir en arrière : l'état actuel est gardé dans l'historique." : "",
       ].filter(Boolean);
-      if (essai.effets.length && !(await confirmer("Confirmer la restauration historique", lignes, "Restaurer"))) return null;
+      if (essai.effets.length && !(await confirmer(parametres.tout ? "Revenir à cet état ?" : "Récupérer cet élément ?", lignes,
+        parametres.tout ? "Revenir à cet état" : "Récupérer"))) return null;
     }
     if (action === "restaurer" && essai.restauration?.adresse && !(await confirmer(
       "L'emplacement d'origine n'est plus disponible", [essai.restauration.adresse,
@@ -551,7 +572,7 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
       enregistrerFileEnAttente();
     }
     if (avant && numero !== numeroAction) relectureDue = true;
-    else { relectureDue = false; await charger({ prevu: Boolean(avant) }); }
+    else { relectureDue = false; await charger({ prevu: Boolean(avant), mode: "action" }); }
     if (action === "restaurer_historique" && ui.historique) await chargerHistorique();
     message(r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}` :
       r.applique ? action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : "Enregistré."
@@ -590,24 +611,59 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
   }
 }
 
-let etiquetteEtat = null;
+/** Les derniers états reçus, par leur numéro : le serveur n'envoie ensuite que l'écart avec celui que la page montre. */
+const etatsRecus = new Map();
+function assemblerEtat(recu) {
+  if (!recu?.etat_id) return recu;
+  let entier = recu;
+  if (recu.depuis) {
+    const base = etatsRecus.get(recu.depuis);
+    if (!base) return null;
+    const { depuis, change, tubes, boites, ...reste } = recu;
+    const fiches = (avant, { change: nouvelles, retire }) => {
+      if (!retire.length && !Object.keys(nouvelles).length) return avant;
+      const apres = { ...avant, ...nouvelles };
+      for (const id of retire) delete apres[id];
+      return apres;
+    };
+    entier = { ...base, ...change, ...reste, tubes: fiches(base.tubes, tubes), boites: fiches(base.boites, boites) };
+  }
+  etatsRecus.delete(entier.etat_id);
+  etatsRecus.set(entier.etat_id, entier);
+  while (etatsRecus.size > 4) etatsRecus.delete(etatsRecus.keys().next().value);
+  return entier;
+}
+
+/** Le numéro de l'état affiché, si la page peut encore y appliquer un écart. */
+const etatConnu = () => (etatsRecus.has(etat?.etat_id) ? etat.etat_id : undefined);
+
+/** L'inventaire tel qu'il est : l'écart avec ce que la page montre, ou tout si l'un des deux l'a oublié. */
+async function lireEtat() {
+  const connu = etatConnu();
+  return (connu && assemblerEtat(await appel(`/api/etat?connu=${connu}`))) || assemblerEtat(await appel("/api/etat"));
+}
+
+/** L'inventaire peut arriver avant les derniers fichiers de la page : on ne dessine qu'une fois tous lus. */
+const pageLue = document.readyState !== "loading" ? Promise.resolve()
+  : new Promise((suite) => document.addEventListener("readystatechange", suite, { once: true }));
 
 /** Relit l'inventaire. siChange : simple vérification (retour sur la fenêtre, PDF terminé) ; quand rien n'a
  *  bougé, la page et la salle 3D restent telles quelles au lieu d'être reconstruites.
  *  prevu : l'écran montre déjà l'état attendu ; seul un écart le fait redessiner. */
-async function charger({ siChange = false, prevu = false } = {}) {
+async function charger({ siChange = false, prevu = false, mode = "exterieur", discret = false } = {}) {
   try {
     const revisionAvant = etat?.revision;
-    const nouvelEtat = await appel("/api/etat", undefined, siChange && etat ? etiquetteEtat : null);
-    if (!nouvelEtat) { dessinerBandeaux(); return; }
-    if (prevu && etat && memeInventaire(nouvelEtat, etat)) {
+    const nouvelEtat = await lireEtat();
+    await pageLue;
+    const meme = Boolean(etat?.etat_id) && nouvelEtat.etat_id === etat.etat_id;
+    if (prevu && etat && (meme || memeInventaire(nouvelEtat, etat))) {
       for (const cle of CHAMPS_DU_POSTE) etat[cle] = nouvelEtat[cle];
       dessinerEntete();
       return;
     }
     if (siChange && etat && nouvelEtat.revision === revisionAvant) {
-      const sansPdf = (e) => JSON.stringify({ ...e, pdf_etat: null });
-      if (sansPdf(nouvelEtat) === sansPdf(etat)) {   // seul le PDF de consultation a avancé
+      const sansPdf = (e) => JSON.stringify(meme ? CHAMPS_DU_POSTE.filter((k) => k !== "pdf_etat").map((k) => e[k]) : { ...e, pdf_etat: null, etat_id: null });
+      if (sansPdf(nouvelEtat) === sansPdf(etat)) {   // rien de nouveau, ou seul le PDF de consultation a avancé
         etat.pdf_etat = nouvelEtat.pdf_etat;
         dessinerBandeaux();
         return;
@@ -621,47 +677,13 @@ async function charger({ siChange = false, prevu = false } = {}) {
     if (ui.recherche) await chercher($("recherche").value, false);
     if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
     if (ui.tube && !etat.tubes[ui.tube]) ui.tube = null;
-    dessiner();
+    dessiner(mode);
   } catch (e) {
     if (e.status === 401) { window.location.replace("/"); return; }
+    if (discret) return;
     message(e.message, true);
     if (e.erreur === "REPRISE_REQUISE") $("vue").replaceChildren(h("p", {}, e.message));
     if (actionsEnAttente.length) dessinerBandeaux();
-  }
-}
-
-async function ouvrirHistorique() {
-  try {
-    const r = await appel("/api/calcul", { calcul: "historique_liste" });
-    ui.historique = { sauvegardes: r.sauvegardes, sauvegarde: "", empreinte: "", detail: null,
-      q: "", debut: 0, chargement: false, erreur: "" };
-    if (r.sauvegardes.length) {
-      ui.historique.sauvegarde = r.sauvegardes[0].id;
-      await chargerHistorique();
-    }
-    dessiner();
-  } catch (e) {
-    message(e.message, true);
-  }
-}
-
-async function chargerHistorique(debut = 0) {
-  const hst = ui.historique;
-  if (!hst?.sauvegarde || hst.chargement) return;
-  hst.chargement = true;
-  try {
-    hst.detail = await appel("/api/calcul", { calcul: "historique_apercu", parametres: {
-      sauvegarde: hst.sauvegarde, q: hst.q, debut, limite: 50,
-    } });
-    hst.empreinte = hst.detail.empreinte;
-    hst.debut = debut;
-    hst.erreur = "";
-  } catch (e) {
-    hst.erreur = e.message;
-    hst.detail = null;
-  } finally {
-    hst.chargement = false;
-    dessiner();
   }
 }
 
@@ -810,17 +832,12 @@ function trouvees() {
 async function chercher(texte, redessiner = true) {
   const generation = ++generationRecherche;
   if (texte.trim()) {
-    ui.salleAttente = false;
-    ui.urgence = null;
-    ui.emprunts = false;
-    ui.statistiques = null;
-    ui.rapportPersonne = null;
-    ui.revueAnnuelle = null;
+    fermerPagesLecture();
     // Les réponses remplacent les pages de réglages ; une saisie en cours, elle, n'est jamais perdue.
     if (redessiner) {
       ui.config = null;
       if (ui.tableur && !ui.tableur.modifs.size) ui.tableur = null;
-      if (ui.tableur || ui.rangement) message("Enregistrez ou quittez cette page pour voir les réponses.");
+      if (ui.tableur) message("Enregistrez ou quittez cette page pour voir les réponses.");
     }
   }
   if (!texte.trim()) ui.recherche = null;
@@ -830,7 +847,7 @@ async function chercher(texte, redessiner = true) {
         + "&mode=" + encodeURIComponent(ui.modeTags)
         + "&anciens=" + (ui.filtres.inclureAnciens || ui.filtres.statut && !["present", "sorti"].includes(ui.filtres.statut) ? "1" : "0"));
       if (generation !== generationRecherche || texte !== $("recherche").value) return;
-      ui.recherche = r;
+      ui.recherche = Object.assign(r, { demande: texte });
     } catch (e) { if (generation === generationRecherche) message(e.message, true); }
   }
   PetitsTubes.retenir(ui.recherche?.tubes || []);
@@ -877,14 +894,38 @@ $("boite-dialogue").addEventListener("close", () => {
   if (etat) dessiner();
 });
 
+/** Quitte les pages que l'on ne fait que lire : historique, statistiques, emprunts, liste précise… */
+const PAGES_LECTURE = ["historique", "statistiques", "emprunts", "controle", "stocks", "garde", "place", "entretien", "personnes", "personne", "salleAttente", "selection"];
+const pageLecture = () => PAGES_LECTURE.some((p) => ui[p]);
+
+function fermerPagesLecture() {
+  for (const p of [...PAGES_LECTURE, "urgence", "revueAnnuelle"]) ui[p] = null;
+}
+
+/** Quitte toute page ouverte par-dessus l'inventaire, réglages et recherche compris. */
+function fermerPages() {
+  fermerPagesLecture();
+  Object.assign(ui, { importation: null, config: null, tableur: null, recherche: null });
+  $("recherche").value = "";
+}
+
 function ouvrirBoite(id, tube = null) {
   fermerFiche();
-  ui.rapportPersonne = null;
+  ui.personne = null;
   ui.revueAnnuelle = null;
+  if (ui.liste && !ui.appareil) ui.listeTout = true;
   ui.boite = id;
   ui.tube = tube;
   ui.appareil = etat.boites[id].appareil;
   dessiner();
+}
+
+/** Les boîtes de part et d'autre de celle-ci dans le même appareil, dans l'ordre des adresses : [avant, après]. */
+function boitesVoisines(b) {
+  const suite = Object.values(etat.boites).filter((x) => x.appareil === b.appareil && x.adresse)
+    .sort((x, y) => x.adresse.localeCompare(y.adresse, undefined, { numeric: true }) || String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
+  const i = suite.findIndex((x) => x.id === b.id);
+  return i < 0 ? [null, null] : [suite[i - 1] || null, suite[i + 1] || null];
 }
 
 function contrasteCouleur(hex) {
@@ -892,7 +933,8 @@ function contrasteCouleur(hex) {
   const canaux = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
   const l = 0.2126 * canaux[0] + 0.7152 * canaux[1] + 0.0722 * canaux[2];
-  return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? "#111827" : "#ffffff";
+  // Au moins 4,5:1 quelle que soit la teinte : entre le bleu nuit et le blanc, il reste une bande où seul le noir suffit.
+  return (l + 0.05) / 0.0596 >= 4.5 ? "#111827" : 1.05 / (l + 0.05) >= 4.5 ? "#ffffff" : "#000000";
 }
 
 function formatsPlace(adresse) {
@@ -961,6 +1003,7 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
     ui.boite = place.boite;
     return dessiner();
   }
+  if (place.boite && ui.deplacement?.type === "nouvelle") return message("Choisissez une place libre pour ranger cette boîte.", true);
   if (place.boite) return ouvrirBoite(place.boite);
   fermerFiche();
   ui.nouvelle = place.adresse;
@@ -968,6 +1011,66 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
   ui.nouvelleValeurs = valeurs;
   dessiner();
   $("boite-dialogue").querySelector('input[name="contenu"]')?.focus();
+}
+
+/** Racks, étages ou canisters où il reste de la place (pour ce format, s'il est donné), avec leurs places libres dans l'ordre du plan. */
+async function rangementsLibres(gabarit = null) {
+  const adresses = (await appel("/api/calcul", { calcul: "places_libres", parametres: {} })).places;
+  const libres = new Set(adresses);
+  const tient = (p) => p && libres.has(p.adresse) && (!gabarit || p.compatibles?.includes(gabarit) !== false);
+  return etat.appareils.flatMap((a) => a.blocs.flatMap((bloc, k) => (bloc.lignes[0]?.groupes || []).map((_, i) => {
+    // Une étagère ouverte n'est qu'un seul rangement, même dessinée en plusieurs colonnes.
+    const ouverte = a.etages?.[k]?.disposition === "ouverte";
+    if (ouverte && i) return { places: [] };
+    const r = a.racks?.find((x) => x.etage === a.etages?.[k]?.numero && x.position === i + 1);
+    return { appareil: a, nom: [titreBloc(bloc), termeFourni((r?.nom || bloc.entetes[i] || "").replace(/\s+/g, " ").trim())].filter(Boolean).map((t) => texteBrut(t).valeur).join(" · "),
+      places: bloc.lignes.flatMap((l) => (ouverte ? l.groupes.flat() : l.groupes[i] || []).filter(tient).map((p) => p.adresse)) };
+  }))).filter((r) => r.places.length);
+}
+
+/** Le rangement, puis la place, choisis dans deux listes : rien n'est proposé d'avance. */
+function champsPlaceLibre(liste) {
+  const invite = () => h("option", { value: "", selected: true, disabled: true }, "Choisissez…"), groupes = new Map();
+  const places = h("select", { name: "vers", required: true, disabled: true }, invite());
+  liste.forEach((r, i) => groupes.set(r.appareil, [...(groupes.get(r.appareil) || []), h("option", { value: i },
+    texteBrut(`${r.nom} — ${accorder(`${r.places.length} ${traduire("place(s) libre(s)")}`)}`))]));
+  const changer = (e) => { places.disabled = false; places.replaceChildren(invite(), ...liste[Number(e.target.value)].places.map((p) => h("option", { value: p }, texteBrut(p)))); };
+  return [champ("Rangement", h("select", { required: true, onchange: changer }, invite(), [...groupes].map(([a, options]) => h("optgroup", { label: texteBrut(a.nom) }, options)))), champ("Place", places)];
+}
+
+/** Déplacer une boîte sans la glisser, pratique d'un congélateur à l'autre : le rack, puis la place, dans une liste. */
+async function deplacerParListe(b) {
+  let liste;
+  try { liste = await rangementsLibres(b.gabarit); } catch (e) { return message(e.message, true); }
+  if (!liste.length) return message("Aucune place libre pour ce format.", true, ["Faire de la place", () => ouvrirPlace()]);
+  dialogueReglage(texteBrut(`${traduire("Déplacer")} « ${b.contenu} »`), "Déplacer", async (v) => {
+    const r = await agir("deplacer", { boite: b.id, vers: v.vers });
+    if (r?.applique) { ui.deplacement = null; window.Vue3D?.reposer?.("boite", b.id); ouvrirBoite(b.id); }
+    return r;
+  }, h("p", { class: "aide" }, traduire("Actuellement"), " : ", texteBrut(b.adresse)), champsPlaceLibre(liste));
+}
+
+/** « + Boîte » : c'est à l'utilisateur de montrer la place, sur le plan ou en 3D ; rien n'est proposé d'avance. */
+function rangerNouvelleBoite({ appareil = ui.appareil } = {}) {
+  if (!etat.appareils.some((a) => (!appareil || a.id === appareil) && a.places > a.boites))
+    return message(appareil ? "Cet appareil n'a plus de place libre." : "Aucune place libre.", true, ["Faire de la place", () => ouvrirPlace({ appareil: appareil || "" })]);
+  if (enTelephone()) return rangerParListe();       // sur un téléphone, les listes vont plus vite que le plan
+  fermerFiche();
+  ui.deplacement = { type: "nouvelle" };
+  dessiner();
+}
+
+/** La même chose sans le plan : le rangement et la place se choisissent dans des listes. */
+async function rangerParListe() {
+  let liste;
+  try { liste = await rangementsLibres(); } catch (e) { return message(e.message, true); }
+  if (!liste.length) return message("Aucune place libre.", true, ["Faire de la place", () => ouvrirPlace()]);
+  dialogueReglage("Où ranger cette boîte ?", "Continuer", (v) => {
+    const { appareil } = liste.find((r) => r.places.includes(v.vers));
+    ui.deplacement = null;
+    cliquerPlace({ adresse: v.vers }, appareil.gabarit_boite);
+    return { applique: true };
+  }, champsPlaceLibre(liste));
 }
 
 /** La case d'étagère {appareil, plateau, colonne, rangee} d'une adresse (de n'importe quelle couche), ou null. */
@@ -1223,30 +1326,34 @@ function dessinerEntete() {
   dessinerBandeaux();
 }
 
-function dessiner() {
+/** Reconstruit la page. `mode` dit pourquoi (voir saisies.js) : ce qui est en cours de frappe reste en place. */
+function dessiner(mode) {
   if (!etat) return;
+  const pourquoi = mode === "exterieur" || mode === "action" ? mode : "geste";
+  const saisies = CryoSaisies.relever(pourquoi), deja = dessinEnCours;
+  dessinEnCours = true;
+  try { toutDessiner(); } finally { dessinEnCours = deja; }
+  CryoSaisies.remettre(saisies, pourquoi);
+}
+let dessinEnCours = false;
+
+function toutDessiner() {
   ModeTelephone.preparer();
   const telephone = enTelephone();
   appliquerCouleursVue();
   $("nom").textContent = etat.nom;
   document.title = `${etat.nom} — Cryothèque`;
   dessinerEntete();
-  const enPause = Boolean(ui.historique || ui.importation);
-  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "labguru", "telephones", "etiquettes", "mise-a-jour", "corbeille", "annuler", "retablir", "actualiser", "filtres-bouton"])
+  if (ui.listeTout && !ui.boite) Object.assign(ui, { listeTout: false, appareil: ui.liste ? null : ui.appareil });
+  const enPause = Boolean(ui.importation?.source);   // une grille en cours : on termine, ou on ferme
+  for (const id of ["recherche", "salle-attente", "configuration", "sauvegarde", "labguru", "telephones", "etiquettes", "mise-a-jour", "corbeille", "historique", "emprunts", "controle", "stocks", "garde", "place", "entretien", "statistiques", "personnes", "annuler", "retablir", "actualiser", "filtres-bouton"])
     $(id).hidden = enPause;
-  $("importer").hidden = Boolean(ui.historique);
-  document.querySelector(".choix-langue").hidden = Boolean(ui.historique);
-  $("historique").setAttribute("aria-pressed", String(Boolean(ui.historique)));
-  $("accueil").setAttribute("aria-current", String(!ui.appareil && !ui.recherche && !ui.config && !ui.rangement));
+  for (const id of ["historique", "emprunts", "controle", "stocks", "garde", "place", "entretien", "statistiques", "personnes"]) $(id).setAttribute("aria-pressed", String(Boolean(ui[id])));
+  const page = pageLecture() || ui.config || ui.tableur;
+  $("accueil").setAttribute("aria-current", String(!ui.appareil && !ui.recherche && !page));
   dessinerFiltres();
   dessinerBarreAppareils();
   $("appareils").hidden = enPause;
-  if (ui.historique) {
-    $("fiche").hidden = true;
-    $("vue").className = "vue-historique";
-    $("vue").replaceChildren(dessinerHistorique());
-    return;
-  }
   $("vue").className = "";
   if (ui.importation) {
     $("fiche").hidden = true;
@@ -1264,13 +1371,20 @@ function dessiner() {
   $("etiquettes").setAttribute("aria-pressed", String(ui.config === "etiquettes"));
   $("version-telephone").textContent = traduire(telephone ? "Version complète" : "Version téléphone");
   if (ui.config) dessinerConfiguration();
-  else if (ui.rapportPersonne) dessinerRapportPersonne();
+  else if (ui.historique) dessinerHistorique();
+  else if (ui.personnes) dessinerPersonnes();
+  else if (ui.personne) dessinerPersonne();
   else if (ui.salleAttente) dessinerSalleAttente();
   else if (ui.statistiques) dessinerStatistiques();
-  else if (ui.rangement) dessinerRangement();
   else if (ui.tableur) dessinerTableur();
   else if (ui.emprunts) dessinerEmprunts();
+  else if (ui.controle) dessinerControle();
+  else if (ui.stocks) dessinerStocks();
+  else if (ui.garde) dessinerGarde();
+  else if (ui.place) dessinerPlace();
+  else if (ui.entretien) dessinerEntretien();
   else if (ui.urgence && !ui.recherche) dessinerUrgence();
+  else if (ui.selection) dessinerSelection();
   else if (ui.en3d && ui.falcon && ui.falcon === ui.tube) dessiner3d();
   else if (ui.revele && ui.en3d) dessiner3d();
   else if (telephone && ui.recherche) ModeTelephone.resultats();
@@ -1278,9 +1392,10 @@ function dessiner() {
   else if (telephone && !appareil) ModeTelephone.accueil();
   else if (telephone && ui.boite && !ui.en3d) ModeTelephone.plan(etat.boites[ui.boite]);
   else if (telephone && ui.liste && !ui.boite) ModeTelephone.liste(appareil);
+  else if (!ui.excel && departAttendu()) dessinerDepart();
   else if (ui.excel && !ui.boite && !ui.nouvelle && !ui.deplacement) dessinerExcel();
-  else if (ui.liste && appareil && planBoiteAuCentre()) dessinerBoiteCentrale(etat.boites[ui.boite]);
-  else if (ui.liste && !ui.deplacement && !ui.nouvelle) dessinerListeVue(appareil);
+  else if (ui.liste && !ui.listeTout && appareil && planBoiteAuCentre()) dessinerBoiteCentrale(etat.boites[ui.boite]);
+  else if (ui.liste && !ui.deplacement && !ui.nouvelle) dessinerListeVue(ui.listeTout ? null : appareil);
   else if (ui.en3d) dessiner3d();
   else if (appareil && planBoiteAuCentre()) dessinerBoiteCentrale(etat.boites[ui.boite]);
   else if (appareil) dessinerPlan(appareil);
@@ -1309,7 +1424,11 @@ function effacerFiltres() {
 
 function basculerFiltres(ouvrir = !ui.panneauFiltres) {
   ui.panneauFiltres = ouvrir;
-  if (ouvrir) $("menu-principal").open = false;
+  if (ouvrir) {
+    $("menu-principal").open = false;
+    // Un filtre agit sur l'inventaire : la page lue par-dessus s'efface.
+    if (pageLecture()) { fermerPagesLecture(); dessiner(); }
+  }
   dessinerFiltres();
   if (ouvrir) $("tags").querySelector("button, select, input")?.focus({ preventScroll: true });
 }
@@ -1390,7 +1509,7 @@ function dessinerFiltres() {
   $("filtres-bouton").setAttribute("aria-expanded", String(Boolean(ui.panneauFiltres)));
   const panneau = $("tags");
   const ferme = panneau.hidden;
-  panneau.hidden = !ui.panneauFiltres || Boolean(ui.historique || ui.importation);
+  panneau.hidden = !ui.panneauFiltres || Boolean(ui.importation);
   if (panneau.hidden) return;
   placerFiltres();
   const position = panneau.querySelector(".filtres-corps")?.scrollTop || 0;
@@ -1432,7 +1551,7 @@ function dessinerFiltres() {
       filtresAvancesUI(),
       h("section", {}, h("h3", {}, "Couleurs des tubes"), choixCouleurs())),
     h("div", { class: "filtres-pied" },
-      h("span", { "aria-live": "polite" }, texteBrut(`${boites.length} ${traduire("boîte(s)")} · ${tubes.length} ${traduire("tube(s)")}`)),
+      h("span", { "aria-live": "polite" }, texteBrut(accorder(`${boites.length} ${traduire("boîte(s)")} · ${tubes.length} ${traduire("tube(s)")}`))),
       h("button", { type: "button", class: "principal", onclick: () => basculerFiltres(false) }, "Voir"))].filter(Boolean));
   if (!ferme) panneau.querySelector(".filtres-corps").scrollTop = position;
   if (champActif) panneau.querySelector(`[data-filtre="${champActif}"]`)?.focus({ preventScroll: true });
@@ -1463,20 +1582,10 @@ function choisirVue(mode) {
   ui.en3d = mode === "3d";
   if (!ui.en3d) ui.falcon = null;
   ui.liste = mode === "liste";
-  ui.urgence = null;
-  ui.config = ui.rangement = ui.tableur = null;
-  ui.recherche = null;
-  $("recherche").value = "";
+  fermerPages();
   if (!ui.excel) localStorage.setItem("cryotheque-vue", mode);
   if (!ui.excel) localStorage.setItem("cryotheque-3d", ui.en3d ? "oui" : "non");
   dessiner();
-}
-
-function dessinerListeVue(appareil) {
-  const boites = Object.values(etat.boites).filter((b) => appareil ? b.appareil === appareil.id :
-    !ui.salle || etat.appareils.some((a) => a.id === b.appareil && a.piece === ui.salle));
-  boites.sort((a, b) => String(a.adresse).localeCompare(String(b.adresse), undefined, { numeric: true }));
-  dessinerListe("Boîtes", boites, []);
 }
 
 function choixCouleurs() {
@@ -1592,8 +1701,9 @@ function dessinerBoiteCentrale(b) {
 }
 
 /** Une couleur ou un type fourni se traduit ; un tag, un groupe ou un champ de l'équipe garde son nom. */
+const majuscule = (x) => String(x ?? "").replace(/^./u, (c) => c.toUpperCase());
 const nomLegende = (valeur) => ["Non renseigné", "Bouchon non défini"].includes(valeur) ? traduire(valeur)
-  : ["bouchon", "type"].includes(ui.coloration) ? termeFourni(valeur) : valeur;
+  : ["bouchon", "type"].includes(ui.coloration) ? majuscule(termeFourni(valeur)) : valeur;
 
 function legendeCouleurs(tubes) {
   const comptes = new Map();
@@ -1684,7 +1794,7 @@ async function renommerSalle(ancien) {
 async function supprimerSalle(ancien) {
   const nombre = etat.appareils.filter((a) => (a.piece || "").trim() === ancien).length;
   if (!await confirmer(`Supprimer la salle « ${ancien} » ?`,
-    [nombre ? `Ses ${nombre} appareil(s) seront conservés et déplacés dans « Sans salle ».` : "Cette salle est vide."], "Supprimer la salle")) return;
+    [nombre ? `${nombre} appareil(s) à déplacer dans « Sans salle ». Rien n'est supprimé.` : "Cette salle est vide."], "Supprimer la salle")) return;
   if (nombre && !await agir("supprimer_salle", { ancien })) return;
   localStorage.setItem(CLE_SALLES_VIDES, JSON.stringify(sallesVides().filter((s) => s !== ancien)));
   choisirSalle(null);
@@ -1740,6 +1850,7 @@ function menuAppareil(a, ancre) {
       const nom = await demanderTexte("Renommer l'appareil", "Le nom sert d'adresse : les étiquettes déjà imprimées garderont l'ancien.", a.nom, "Renommer");
       if (nom && nom !== a.nom) agir("modifier_appareil", { appareil: a.id, nom });
     } }, "✎ Renommer…"),
+    h("button", { onclick: () => { pop.hidePopover(); ouvrirPlace({ appareil: a.id }); } }, "📦 Faire de la place…"),
     [[-1, "← Déplacer à gauche"], [1, "→ Déplacer à droite"]].map(([pas, texte]) => (Pieces.voisin(a.id, pas)
       ? h("button", { onclick: () => { pop.hidePopover(); Pieces.decaler(a.id, pas); } }, texte) : null)),
     h("p", { class: "menu-titre" }, "Ranger dans la salle"),
@@ -1772,8 +1883,9 @@ function dessinerBarreAppareils() {
       "＋ Ajouter un appareil"),
     h("div", { class: "appareils-caches" }));
   const liste = h("div", { class: "liste-appareils" },
-    h("button", { "aria-current": String(!ui.appareil && !ui.recherche), onclick: () => aller(null) }, "Vue d'ensemble"),
-    ...visibles.map((a) => h("button", zonePiece(poigneePiece({ "data-appareil": a.id, "aria-current": String(ui.appareil === a.id && !ui.recherche),
+    h("button", { "aria-current": String(!ui.appareil && !ui.recherche && !pageLecture() && !ui.config),
+      onclick: () => aller(null) }, "Vue d'ensemble"),
+    ...visibles.map((a) => h("button", zonePiece(poigneePiece({ "data-appareil": a.id, "aria-current": String(ui.appareil === a.id && !ui.recherche && !pageLecture() && !ui.config),
       title: "Glisser : changer l'ordre. Clic droit : salle, renommer, supprimer",
       onclick: () => aller(a.id), oncontextmenu: (e) => { e.preventDefault(); menuAppareil(a, e.currentTarget); } }, piece(a)), piece(a)),
       texteBrut(a.nom))));
@@ -1815,103 +1927,13 @@ function aller(appareil) {
     localStorage.setItem(CLE_SALLE, ui.salle);
     etat = { ...etat };
   }
-  ui.historique = null;
-  ui.importation = null;
+  fermerPages();
   ui.telSortis = false;
+  ui.listeTout = false;
   ui.appareil = appareil;
-  ui.salleAttente = false;
-  ui.urgence = null;
-  ui.emprunts = false;
-  ui.statistiques = null;
-  ui.rapportPersonne = null;
-  ui.revueAnnuelle = null;
-  ui.config = ui.rangement = ui.tableur = null;
-  ui.recherche = null;
-  $("recherche").value = "";
   if (!ui.deplacement) fermerFiche();
   dessiner();
   $("vue").scrollTop = 0;
-}
-
-function ouvrirRapportPersonne(nom) {
-  Object.assign(ui, { rapportPersonne: nom, config: null, rangement: null, tableur: null,
-    emprunts: false, urgence: null, statistiques: null, recherche: null, boite: null, tube: null, appareil: null,
-    revueAnnuelle: null });
-  dessiner();
-}
-
-function dessinerRapportPersonne() {
-  const nom = ui.rapportPersonne;
-  const porte = (x) => x.tags.includes(nom) || x.tags_herites.includes(nom);
-  const boites = Object.values(etat.boites).filter(porte);
-  const tubes = Object.values(etat.tubes).filter(porte);
-  const parAppareil = new Map(etat.appareils.map((a) => [a.id, a.nom]));
-  const items = [
-    ...boites.map((b) => ({ type: "Boîte", id: b.id, appareil: b.appareil, adresse: b.adresse, nom: b.contenu,
-      ouvrir: () => ouvrirBoite(b.id) })),
-    ...tubes.map((t) => ({ type: "Tube", id: t.id, appareil: etat.boites[t.boite]?.appareil, adresse: t.adresse, nom: t.nom,
-      ouvrir: () => ouvrirBoite(t.boite, t.id) })),
-  ].sort((a, b) => String(parAppareil.get(a.appareil) || "").localeCompare(parAppareil.get(b.appareil) || "")
-    || a.adresse.localeCompare(b.adresse, "fr", { numeric: true }));
-  const autres = etat.tags.filter((t) => t.nom !== nom && ["personne", "person"].includes((t.categorie || "").toLowerCase()));
-  const lignes = items.map((x) => h("tr", {}, h("td", {}, parAppareil.get(x.appareil) || ""),
-    h("td", {}, texteBrut(x.adresse)), h("td", {}, x.type), h("td", {}, texteBrut(x.nom)),
-    h("td", {}, texteBrut(x.id)), h("td", {}, h("button", { onclick: x.ouvrir }, "Ouvrir"))));
-  const blocTransfert = autres.length ? h("details", { class: "bloc" }, h("summary", {}, "Réattribuer ce propriétaire en lot"),
-    h("p", { class: "aide" }, "Tous les appareils, boîtes et tubes associés à ce tag seront réattribués ; l'ancien tag sera archivé."),
-    formulaire(async (v) => {
-      const cible = v.nouveau;
-      if (!cible || cible === nom) return message("Choisissez un autre propriétaire.", true);
-      const ok = await confirmer("Réattribuer tous ses objets ?",
-        [`Les appareils, éléments de structure, boîtes et tubes associés à ${nom} seront concernés.`,
-          `Le tag ${nom} sera remplacé par ${cible} puis archivé.`], "Réattribuer en lot");
-      if (!ok) return;
-      const r = await agir("reattribuer_proprietaire", { ancien: nom, nouveau: cible });
-      if (r?.applique) { ui.rapportPersonne = cible; dessiner(); }
-    }, champ("Nouveau propriétaire", h("select", { name: "nouveau", required: true },
-      h("option", { value: "" }, "— Choisir —"), autres.map((t) => h("option", { value: t.nom }, texteBrut(t.nom))))),
-    h("div", { class: "actions" }, h("button", { class: "principal" }, "Réattribuer")))) : null;
-  $("vue").className = "";
-  $("vue").replaceChildren(h("section", { class: "bloc" },
-    panneauRevueAnnuelle(nom),
-    h("div", { class: "actions" }, h("button", { onclick: () => { ui.rapportPersonne = null; ui.config = "tags"; dessiner(); } }, "Retour aux tags")),
-    h("h2", {}, `Rapport — ${nom}`),
-    h("p", {}, `${items.length} objet(s) : ${boites.length} boîte(s), ${tubes.length} tube(s), par appareil.`),
-    barreExport({ tag: nom }, () => imprimer(`Rapport — ${nom}`,
-      h("table", { class: "tableau" }, h("tr", {}, ["Appareil", "Adresse", "Type", "Nom", "ID"].map((x) => h("th", {}, x))),
-        items.map((x) => h("tr", {}, [parAppareil.get(x.appareil) || "", x.adresse, x.type, x.nom, x.id].map((v) => h("td", {}, texteBrut(v))))))),
-    lignes.length ? h("table", { class: "tableau" },
-      h("tr", {}, ["Appareil", "Adresse", "Type", "Nom", "ID", ""].map((x) => h("th", {}, x))), lignes)
-      : h("p", { class: "aide" }, "Aucun objet n'est associé à ce propriétaire.")), blocTransfert,
-    h("button", { onclick: () => aller(null) }, "Vue d'ensemble")));
-}
-
-function panneauRevueAnnuelle(nom) {
-  const revue = ui.revueAnnuelle?.proprietaire === nom ? ui.revueAnnuelle : null;
-  return h("div", { class: "bloc revue-annuelle" },
-    h("h3", {}, "Revue annuelle"),
-    h("p", { class: "aide" }, "Téléchargez la liste Excel, faites choisir Garder, Jeter ou Transférer pour chaque objet, puis chargez le classeur rempli. Les tags hérités sont signalés ; leur transfert se fait depuis le contenant qui les porte."),
-    h("div", { class: "actions" },
-      h("button", { class: "principal", onclick: () => exporter("revue", { tag: nom }) }, "Télécharger la revue annuelle Excel"),
-      h("label", { class: "bouton-fichier" }, "Charger la revue remplie…",
-        h("input", { type: "file", accept: ".xlsx,.xlsm", onchange: (e) => {
-          const fichier = e.target.files[0];
-          e.target.value = "";
-          chargerRevueAnnuelle(fichier, nom);
-        } }))),
-    revue ? h("div", {},
-      h("p", {}, "Revue prête : " + revue.apercu.total + " objet(s), " + revue.apercu.garder
-        + " à garder, " + revue.apercu.jeter + " à jeter, " + revue.apercu.transferer + " à transférer."),
-      revue.apercu.decisions.length ? h("details", {},
-        h("summary", {}, "Afficher les décisions"),
-        h("ul", { class: "liste" }, revue.apercu.decisions.map((x) =>
-          h("li", {}, (x.decision === "garder" ? "Garder" : x.decision === "jeter" ? "Jeter"
-            : "Transférer vers " + x.cible) + " — " + x.id + " · " + x.adresse + " · " + x.nom)))) :
-        h("p", {}, "Aucun objet dans cette revue."),
-      h("div", { class: "actions" },
-        h("button", { class: "principal", disabled: !revue.apercu.total || null,
-          onclick: appliquerRevueAnnuelle }, "Appliquer les décisions"),
-        h("button", { onclick: () => { ui.revueAnnuelle = null; dessiner(); } }, "Annuler la revue"))) : null);
 }
 
 async function fichierEnBase64(fichier) {
@@ -1961,7 +1983,7 @@ function bandeauActionEnAttente() {
     const effets = action.apercu.effets || [];
     return h("div", { class: "bandeau attente-hors-ligne", role: "alert" },
       h("strong", {}, "Aperçu de la modification différée"),
-      h("p", {}, `${effets.length} changement(s) seront inscrits dans le journal.`,
+      h("p", {}, `${effets.length} changement(s) à inscrire dans le journal.`,
         action.message ? ` ${action.message}` : ""),
       h("ul", {}, effets.slice(0, 8).map(decrire)),
       effets.length > 8 ? h("p", {}, `… et ${effets.length - 8} autre(s).`) : null,
@@ -2005,8 +2027,6 @@ function dessinerBandeaux() {
     }, 2000);
   } else if (etat.pdf_etat?.erreur) {
     b.push(h("p", { class: "alerte-urgence" }, traduire("Le PDF n'a pas pu être mis à jour.")));
-  } else if (etat.pdf_etat?.a_actualiser) {
-    b.push(h("p", { class: "alerte-urgence" }, traduire("Le PDF de consultation est périmé.")));
   }
   if (etat.excel_ouvert.length)
     b.push(h("div", { class: "bandeau" }, `Ouvert dans Excel : ${etat.excel_ouvert.map((n) => n.replace(/^~\$|^\.~lock\.|#$/g, "")).join(", ")}. Fermez ce fichier avant de modifier ici ce qu'il contient.`));
@@ -2050,9 +2070,13 @@ function dessinerBandeaux() {
       ["attente", "attente_form"].includes(ui.deplacement.type)
         ? h("span", {}, "Ranger l'élément à la place libre : ", texteBrut(ui.deplacement.contenu),
             " — choisissez un appareil puis une place libre. ")
+        : ui.deplacement.type === "nouvelle"
+        ? h("span", {}, h("strong", {}, "Où ranger la nouvelle boîte ?"), " ", ui.appareil ? "Cliquez sur la place libre de votre choix." : "Ouvrez un appareil, puis cliquez sur la place libre de votre choix.")
         : ui.deplacement.type === "boite"
         ? `Déplacement de « ${etat.boites[ui.deplacement.id]?.contenu} » : cliquez sur la place de destination. `
         : `Déplacement du tube « ${etat.tubes[ui.deplacement.id]?.nom} » : ouvrez une boîte, puis cliquez sur une position libre. `,
+      ui.deplacement.type === "boite" ? h("button", { onclick: () => deplacerParListe(etat.boites[ui.deplacement.id]) }, "Choisir dans une liste")
+        : ui.deplacement.type === "nouvelle" ? h("button", { onclick: rangerParListe }, "Choisir dans une liste") : null,
       h("button", { onclick: () => { ui.deplacement = null; dessiner(); } }, "Annuler")));
   $("bandeaux").replaceChildren(...b);
 }
@@ -2087,161 +2111,8 @@ const NOMS_ALLURES = { frigo: "Réfrigérateur", combine: "Combiné réfrigérat
   etagere: "Étagère sur pieds", etagere_murale: "Étagère murale", paillasse: "Paillasse", placard: "Placard à rideaux",
   armoire: "Armoire à produits", incubateur: "Incubateur à CO₂" };
 
-function dessinerEnsemble() {
-  $("vue").className = "";
-  const barre = barreExport({}, null);
-  const enCours = etat.emprunts.filter((e) => e.actif);
-  const retards = enCours.filter((e) => e.retard).length;
-  barre.prepend(h("button", { onclick: ouvrirEmprunts, title: "Suivi des emprunts en cours et des retards" },
-    `Emprunts en cours : ${enCours.length} · retards : ${retards}`));
-  barre.prepend(h("button", { onclick: () => exporter("biosafety"), title: "Export du registre des risques biologiques" },
-    "🧪 Registre biosécurité"));
-  barre.prepend(h("button", { onclick: ouvrirStatistiques, title: "Remplissage, propriétaires et évolution" },
-    "📊 Statistiques"));
-  barre.prepend(h("button", { onclick: pdfConsultation,
-    title: "Index, plans, boîtes et tubes de A à Z, par tag : à mettre sur le serveur pour les téléphones" }, "📱 PDF de consultation"));
-  // Les alertes sont regroupées par sujet et repliées : les appareils restent visibles d'emblée.
-  const sujets = [["peremption", "Péremption"], ["appareil_plein", "Appareils presque pleins"],
-    ["boite_pleine", "Boîtes presque pleines"], ["", "Boîtes sans propriétaire"]];
-  const groupes = new Map(sujets.map(([cle]) => [cle, []]));
-  for (const a of etat.alertes || []) {
-    let libelle = texteBrut(`${a.nom} (${a.adresse})`), ouvrir = () => ouvrirBoite(a.boite);
-    if (a.type === "peremption") {
-      libelle = a.etat === "perime" ? `Périmé le ${window.formaterDateLocale(a.date)} : ${a.nom}`
-        : `Périme bientôt (${window.formaterDateLocale(a.date)}) : ${a.nom}`;
-      const t = etat.tubes[a.tube];
-      ouvrir = t ? () => ouvrirBoite(t.boite, t.id) : null;
-    } else if (a.type === "appareil_plein") {
-      libelle = texteBrut(a.nom);
-      ouvrir = () => aller(a.appareil);
-    }
-    (groupes.get(a.type) || groupes.get("")).push(h("li", {}, ouvrir ? h("button", { onclick: ouvrir }, libelle) : libelle));
-  }
-  const blocAlertes = etat.alertes?.length ? h("section", { class: "alertes-inventaire" },
-    h("h2", {}, "À surveiller"),
-    sujets.filter(([cle]) => groupes.get(cle).length).map(([cle, titre]) => h("details", { name: "alertes" },
-      h("summary", {}, h("span", {}, titre), h("b", {}, String(groupes.get(cle).length))),
-      h("ul", {}, groupes.get(cle))))) : null;
-  // replaceChildren écrirait « null » en toutes lettres pour un bloc absent.
-  $("vue").replaceChildren(...[barre, blocAlertes].filter(Boolean), h("div", { class: "cartes" }, etat.appareils.filter(dansSalleCourante).map((a) => {
-    const taux = a.places ? Math.round((100 * a.boites) / a.places) : 0;
-    const piece = { piece: "appareil", appareil: a.id };
-    return h("button", zonePiece(poigneePiece({ class: "carte", title: "Glisser pour changer l'ordre", onclick: () => aller(a.id) }, piece), piece),
-          h("strong", {}, texteBrut(a.nom)),
-      h("div", {}, `${traduire(NOMS_ALLURES[a.allure] || a.type)} · ${afficherTemperature(a.temperature)}`, ui.salle === null && a.piece ? ` · ${a.piece}` : ""),
-      a.alerte_maintenance ? h("div", { class: "alerte-urgence" },
-        a.alerte_maintenance === "en_retard" ? `Maintenance en retard (${window.formaterDateLocale(a.prochaine_maintenance)})`
-          : `Maintenance à prévoir (${window.formaterDateLocale(a.prochaine_maintenance)})`) : null,
-      h("div", { class: "jauge" }, h("i", { style: `width:${taux}%` })),
-      h("div", {}, `${a.boites} boîte(s), ${a.places - a.boites} place(s) libre(s)`));
-  }), h("button", { class: "carte nouvelle", onclick: () => window.ouvrirNouvelAppareil?.() },
-    h("strong", {}, "＋ Nouvel appareil"), h("div", { class: "aide" }, "Décris ton appareil en quelques étapes"))));
-}
-
-async function ouvrirStatistiques() {
-  try {
-    const statistiques = await appel("/api/calcul", { calcul: "statistiques", parametres: {} });
-    Object.assign(ui, { statistiques, rapportPersonne: null, revueAnnuelle: null, config: null,
-      rangement: null, tableur: null, emprunts: false, urgence: null, recherche: null,
-      boite: null, tube: null, appareil: null });
-    $("recherche").value = "";
-    dessiner();
-  } catch (e) { message(e.message, true); }
-}
-
-function dessinerStatistiques() {
-  const s = ui.statistiques;
-  const taux = (x) => x === null || x === undefined ? "—" : x + " %";
-  const table = (entetes, lignes) => lignes.length
-    ? h("table", { class: "tableau" }, h("tr", {}, entetes.map((x) => h("th", {}, x))),
-      lignes.map((ligne) => h("tr", {}, ligne.map((x) => h("td", {}, texteBrut(x ?? "—"))))))
-    : h("p", { class: "aide" }, "Aucune donnée pour cette section.");
-  $("vue").className = "";
-  $("vue").replaceChildren(h("section", { class: "bloc" },
-    h("h2", {}, "Statistiques"),
-    h("p", { class: "aide" }, "Occupation calculée sur la capacité réelle. Le remplissage par tag n'est défini que pour les places couvertes par un tag posé sur un appareil, un contenant, un étage, un rack ou un tiroir."),
-    h("p", {}, "Actualisé le " + s.date + " · Évolution fondée sur le journal des modifications."),
-    h("div", { class: "actions" },
-      h("button", { class: "principal", onclick: () => exporter("stats") }, "Exporter les statistiques Excel"),
-      h("button", { onclick: ouvrirStatistiques }, "Actualiser"),
-      h("button", { onclick: () => aller(null) }, "Vue d'ensemble")),
-    h("h3", {}, "Appareils et estimation"),
-    table(["Appareil", "Boîtes", "Places", "Libres", "Remplissage", "Solde sur 6 mois", "Boîtes / mois", "Estimation"],
-      s.appareils.map((x) => [x.appareil, x.boites, x.places, x.libres, taux(x.remplissage_pct),
-        x.net_6_mois, x.net_par_mois ?? "—", traduire(x.estimation) || "—"])),
-    h("h3", {}, "Étages"),
-    table(["Appareil", "Étage", "Boîtes", "Places", "Libres", "Remplissage"],
-      s.etages.map((x) => [x.appareil, termeFourni(x.etage), x.boites, x.places, x.libres, taux(x.remplissage_pct)])),
-    h("h3", {}, "Racks"),
-    table(["Appareil", "Rack", "Nom", "Boîtes", "Places", "Libres", "Remplissage"],
-      s.racks.map((x) => [x.appareil, x.rack, x.nom, x.boites, x.places, x.libres, taux(x.remplissage_pct)])),
-    h("h3", {}, "Contenants"),
-    table(["Appareil", "Contenant", "Boîtes", "Places", "Libres", "Remplissage"],
-      s.contenants.map((x) => [x.appareil, x.contenant, x.boites, x.places, x.libres, taux(x.remplissage_pct)])),
-    h("h3", {}, "Tags"),
-    table(["Tag", "Catégorie", "Boîtes", "Tubes", "Places affectées", "Places occupées", "Remplissage"],
-      s.tags.map((x) => [x.tag, termeFourni(x.categorie), x.boites, x.tubes, x.places_affectees, x.places_occupees,
-        taux(x.remplissage_pct)])),
-    h("h3", {}, "Évolution mensuelle"),
-    h("p", { class: "aide" }, s.evenements_6_mois + " création(s) ou retrait(s) de boîte(s) dans les six derniers mois."),
-    table(["Mois", "Nouvelles boîtes", "Retraits", "Solde"],
-      s.evolution.map((x) => [x.mois, x.creations, x.retraits, x.net]))));
-}
-
-function dessinerHistorique() {
-  const hst = ui.historique;
-  const detail = hst.detail;
-  const fermerHistorique = () => { ui.historique = null; dessiner(); };
-  const select = h("select", { "aria-label": "Sauvegarde" }, h("option", { value: "" }, "Choisir une sauvegarde"),
-    hst.sauvegardes.map((s) => h("option", { value: s.id, selected: s.id === hst.sauvegarde || null },
-      `${s.date} · ${s.operation}`)));
-  select.addEventListener("change", async () => {
-    hst.sauvegarde = select.value;
-    hst.detail = null;
-    hst.empreinte = "";
-    await chargerHistorique(0);
-  });
-  const recherche = formulaire(() => {
-    hst.q = recherche.querySelector("input").value.trim();
-    chargerHistorique(0);
-  }, champ("Chercher dans cet état", h("input", { value: hst.q, placeholder: "ID, nom ou adresse" })),
-  h("div", { class: "actions" }, h("button", { class: "principal" }, "Rechercher")));
-  const items = detail?.elements || [];
-  const restaurer = (x) => agir("restaurer_historique", {
-    sauvegarde: hst.sauvegarde, empreinte: hst.empreinte, objet: x.id, type_objet: x.type_objet,
-  });
-  return h("section", { class: "bloc historique" },
-    h("div", { class: "actions" },
-      h("button", { onclick: fermerHistorique }, "← Retour à l'inventaire"),
-      detail ? h("button", { class: "danger", onclick: () => agir("restaurer_historique", {
-        sauvegarde: hst.sauvegarde, empreinte: hst.empreinte, tout: true,
-      }) }, "Restaurer tout l'inventaire") : null),
-    h("h2", {}, "Retour dans le temps"),
-    h("p", { class: "aide" }, "Chaque sauvegarde correspond à l'état juste avant une écriture. La restauration crée une nouvelle écriture journalisée et garde toutes les sauvegardes."),
-    h("p", { class: "aide" }, "Restaurer une boîte rétablit sa fiche et son adresse ; ses tubes gardent leur état courant. Pour revenir exactement à un état global, restaurez tout l'inventaire."),
-    h("label", {}, "État sauvegardé", select),
-    !hst.sauvegardes.length ? h("p", {}, "Aucune sauvegarde disponible pour cet inventaire.") : null,
-    hst.chargement ? h("p", { class: "aide" }, "Lecture de la sauvegarde…") : null,
-    hst.erreur ? h("p", { class: "alerte-urgence" }, texteBrut(hst.erreur)) : null,
-    detail ? h("div", {},
-      h("p", {}, `${detail.inventaire} — ${detail.date} — après ${detail.operation}`),
-      h("p", {}, `${detail.appareils} appareil(s), ${detail.boites} boîte(s), ${detail.tubes} tube(s). ` +
-        `${detail.changements} différence(s) avec l'état courant.`),
-      recherche,
-      h("p", { class: "aide" }, `${detail.total_elements} objet(s) correspondant(s).`),
-      items.length ? h("ul", { class: "liste" }, items.map((x) => h("li", {},
-        h("div", {}, h("strong", {}, `${x.type_objet === "boite" ? "Boîte" : "Tube"} ${x.id}`),
-          h("div", {}, texteBrut([x.nom, x.adresse || traduire("sans adresse"), ...String(x.details).split(" · ").map(motHistorique)].join(" · "))),
-          x.tags?.length ? h("small", {}, texteBrut(x.tags.join(", "))) : null),
-        h("button", { onclick: () => restaurer(x) }, "Restaurer cet objet"))))
-        : h("p", { class: "aide" }, "Aucun objet dans cette page."),
-      detail.total_elements > detail.debut + items.length ? h("div", { class: "actions" },
-        h("button", { onclick: () => chargerHistorique(detail.debut + items.length) }, "Charger la suite")) : null,
-      detail.exemples_changements.length ? h("details", {},
-        h("summary", {}, `Voir les premiers changements (${detail.changements})`),
-        h("ul", {}, detail.exemples_changements.map((e) => h("li", {}, decrire(e))))) : null)
-      : null);
-}
+/** « Congélateur » dès que la même armoire est réglée sous zéro. */
+const natureAppareil = (a) => (a.allure === "frigo" && /^\s*[-−–]/.test(a.temperature || "") ? "Congélateur à tiroirs" : NOMS_ALLURES[a.allure] || termeFourni(a.type));
 
 /** Une place du plan. `plateau` : sa case sur une étagère ouverte, où l'on pose aussi des objets. */
 function casePlan(place, gabaritDefaut = null, plateau = null) {
@@ -2279,7 +2150,7 @@ function casePlan(place, gabaritDefaut = null, plateau = null) {
       || (o.type === "objet_pose" && Boolean(plateau) && placeObjetPossible(plateau, null, o.id)),
     (o) => (o.type === "objet_pose" ? poserObjet(o.id, plateau) : o.type === "boite" ? deposerBoite(o.id, place) : deposerTube(o.id, b.id)));
   return h("button", b.empruntee ? attributs : glissable(attributs, { type: "boite", id: b.id }),
-    texteBrut(b.contenu), b.remarques ? h("span", { class: "marque-note", title: texteBrut(b.remarques), "aria-label": "Note" }) : null, detail ? h("small", {}, texteBrut(detail)) : null);
+    h("span", { class: "case-nom" }, texteBrut(b.contenu)), b.remarques ? h("span", { class: "marque-note", title: texteBrut(b.remarques), "aria-label": "Note" }) : null, detail ? h("small", {}, texteBrut(detail)) : null);
 }
 
 /** Boîte « fantôme » d'une duplication : couleur et nom de la future copie, en transparence. */
@@ -2490,29 +2361,30 @@ function casier2d({ titre, places, niveaux, colonnes, gabarit, tags = [], couleu
 }
 
 function dessinerPlan(a) {
-  $("vue").className = ["boite", "attente", "attente_form", "duplication_boites"].includes(ui.deplacement?.type)
+  $("vue").className = ["boite", "nouvelle", "attente", "attente_form", "duplication_boites"].includes(ui.deplacement?.type)
     ? "destination" : "";
   const barre = h("div", { class: "barre-export" }, h("button", { onclick: () => ouvrirPlanUrgence(a.id),
     title: "Préparer les transferts en cas de panne" }, "🚨 Plan d'urgence"));
+  const presses = a.echeances.filter((e) => e.alerte);
+  const alerte = a.panne || presses.length ? h("p", { class: "alerte-urgence alerte-entretien" }, a.panne ? h("button", { type: "button", class: "lien", onclick: () => ouvrirEntretien(a.id) }, "Panne en cours") : null,
+    presses.map((e) => h("button", { type: "button", class: "lien", onclick: () => ouvrirEntretien(a.id) }, texteBrut(`${traduire(nomGenre(e.genre))} · ${accorder(traduire(delaiParle(e)))}`)))) : null;
   const consigne = a.consigne_panne || a.contact_alarme || a.emplacement_cle
     ? h("div", { class: "bloc consigne-appareil" },
-      a.alerte_maintenance ? h("p", { class: "alerte-urgence" },
-        a.alerte_maintenance === "en_retard" ? `Maintenance en retard : ${window.formaterDateLocale(a.prochaine_maintenance)}`
-          : `Maintenance à prévoir : ${window.formaterDateLocale(a.prochaine_maintenance)}`) : null,
       a.contact_alarme ? h("p", {}, `Contact alarme : ${a.contact_alarme}`) : null,
       a.emplacement_cle ? h("p", {}, `Clé : ${a.emplacement_cle}`) : null,
-      a.consigne_panne ? h("p", {}, a.consigne_panne) : null,
-      a.consigne_panne ? h("button", { onclick: () => imprimerConsigne(a) }, "Imprimer la consigne panne") : null) : null;
+      a.consigne_panne ? h("p", {}, a.consigne_panne) : null) : null;
+  barre.prepend(h("button", { onclick: () => imprimerConsigne(a), title: "Qui prévenir et quoi sauver en cas de panne" }, "🖨 Affiche pour la porte"));
   barre.prepend(h("button", { onclick: () => imprimerPlanPorte(a), title: "Une feuille A4 à scotcher sur la porte" }, "🖨 Plan de porte A4"));
   barre.prepend(h("button", { class:"modifier-direct", onclick: () => editerAppareil(a), title: "Modifier les propriétés et la structure" }, "Modifier cet appareil"));
   barre.append(h("button", { class: "danger", title: "Supprimer cet appareil (après confirmation)", onclick: () => supprimerAppareil(a) }, "🗑 Supprimer"));
   const frigo = aTiroirs(a);
   if (a.genre !== "tiroirs" && etagesARacks(a).length)
-    barre.prepend(h("button", { class: "ajouter-rack2d", onclick: () => dialogueAjoutRack(a) },
+    barre.prepend(h("button", { class: "ajouter-rack2d", onclick: () => ajouterPiece(a) },
       frigo ? "＋ Ajouter un tiroir" : "＋ Ajouter un rack"));
+  if (a.places > a.boites) barre.prepend(h("button", { class: "principal", title: "Vous montrez ensuite la place, sur le plan", onclick: () => rangerNouvelleBoite({ appareil: a.id }) }, "＋ Boîte"));
   barre.prepend(h("div", { class: "plan-titre" }, h("h2", {}, texteBrut(a.nom)),
     h("span", {}, traduire(`${afficherTemperature(a.temperature)} · ${a.boites} boîte(s), ${a.places - a.boites} place(s) libre(s)`))));
-  $("vue").replaceChildren(...[barre, consigne].filter(Boolean), a.genre === "tiroirs" ? planTiroirs(a)
+  $("vue").replaceChildren(...[barre, alerte, consigne].filter(Boolean), a.genre === "tiroirs" ? planTiroirs(a)
     : h("div", { class: "meuble-2d" + (a.genre === "azote" ? " cuve" : frigo ? " etroit" : "") },
       a.blocs.map((bloc, k) => planEtage(a, bloc, a.etages[k], frigo)).reverse()));
 }
@@ -2538,9 +2410,9 @@ function planCasier(a, bloc, etage, i, frigo) {
     if (i >= (a.description?.etages?.[etage.numero - 1]?.racks || 0)) return null;
     const texte = frigo ? "Ajouter un tiroir" : "Ajouter un rack";
     return h("button", zonePiece({ type: "button", class: "rack-libre2d", "aria-label": `${traduire(texte)} — ${traduire("Étage")} ${etage.numero}, ${traduire("Place")} ${i + 1}`,
-      onclick: () => dialogueAjoutRack(a, { etage: etage.numero, position: i + 1 }) }, { piece: "rack", appareil: a.id, etage: etage.numero, position: i + 1 }), h("b", {}, "+"), h("span", {}, texte));
+      onclick: () => ajouterPiece(a, { etage: etage.numero, position: i + 1 }) }, { piece: "rack", appareil: a.id, etage: etage.numero, position: i + 1 }), h("b", {}, "+"), h("span", {}, texte));
   }
-  const niveaux = bloc.lignes.map((l, k) => ({ libelle: l.libelle, places: (l.groupes[i] || []).filter(Boolean),
+  const niveaux = bloc.lignes.map((l, k) => ({ libelle: r?.noms?.[k] || l.libelle, places: (l.groupes[i] || []).filter(Boolean),
     piece: r && r.genre === "tiroirs" ? { piece: "tiroir", appareil: a.id, etage: r.etage, rack: r.position, tiroir: k + 1 } : null }))
     .filter((n) => n.places.length).reverse();
   if (!niveaux.length) return null;
@@ -2553,6 +2425,7 @@ function planCasier(a, bloc, etage, i, frigo) {
   return casier2d({ titre: nom, places, tiroir, tags: r?.tags || [], couleur: r?.couleur, gabarit: a.gabarit_boite,
     haut: ["falcon", "etagere_falcon"].includes(r?.genre), piece: r ? { piece: "rack", id: r.id, appareil: a.id, etage: r.etage, position: r.position } : null,
     niveaux: seul ? [{ ...niveaux[0], libelle: "" }] : niveaux, colonnes: seul && max > 4 ? Math.max(3, Math.ceil(max / 3)) : max,
+    renommer: r ? { titre: tiroir ? "Renommer ce tiroir" : a.genre === "azote" ? "Renommer ce portoir" : "Renommer ce rack", action: () => renommerRack(a.id, r.id) } : null,
     retirer: r ? { titre: tiroir ? "Supprimer ce tiroir" : "Supprimer ce rack", action: () => supprimerRack(a.id, r.id) } : null });
 }
 
@@ -2587,217 +2460,19 @@ function planPlateau(a, places, numero, p) {
   return h("div", { class: "plateau-2d", style: `--colonnes:${p.colonnes}` }, cases);
 }
 
-async function ouvrirPlanUrgence(appareil) {
-  try {
-    const plan = await appel("/api/calcul", { calcul: "plan_urgence", parametres: { appareil } });
-    Object.assign(ui, { urgence: plan, appareil, config: null, rangement: null, tableur: null,
-      recherche: null, boite: null, tube: null, position: null, rapportPersonne: null,
-      revueAnnuelle: null, statistiques: null });
-    $("recherche").value = "";
-    dessiner();
-  } catch (e) { message(e.message, true); }
-}
-
-function dessinerUrgence() {
-  const p = ui.urgence;
-  const lignes = p.transferts.map((x) => [x.prioritaire ? "⚠" : "", x.contenu, x.origine,
-    x.destination, x.appareil]);
-  const imprimable = [
-    h("h2", {}, `Plan d'urgence — ${p.nom}`),
-    h("p", {}, `Température : ${afficherTemperature(p.temperature)}. ${p.boites} boîte(s) dans l'appareil source ; ${p.transferts.length} transfert(s) proposé(s).`),
-    !p.temperature_connue ? h("p", { class: "alerte-urgence" }, "Température source inconnue : aucun transfert automatique proposé.") :
-      p.appareils.length ? h("p", {}, `Appareils de même température avec place : ${p.appareils.join(", ")}.`) :
-        h("p", { class: "alerte-urgence" }, "Aucun autre appareil de même température ne dispose de place."),
-    p.empruntees ? h("p", { class: "aide" }, `${p.empruntees} boîte(s) prêtée(s) exclue(s) du transfert automatique.`) : null,
-    p.transferts.length ? listePapier(lignes, ["Priorité", "Contenu", "Origine", "Destination", "Appareil"]) :
-      h("p", {}, "Aucune boîte ne peut être transférée automatiquement."),
-    p.sans_place.length ? h("div", { class: "alerte-urgence" },
-      h("strong", {}, `${p.sans_place.length} boîte(s) sans destination dans les appareils compatibles`),
-      listePapier(p.sans_place.map((x) => [x.contenu, x.origine]), ["Contenu", "Origine"])) : null,
-    h("p", {}, "Après le transfert physique, enregistrez le plan pour mettre à jour l'inventaire."),
-  ];
-  $("vue").className = "plan-urgence";
-  $("vue").replaceChildren(h("section", { class: "bloc" }, ...imprimable,
-    h("div", { class: "actions" },
-      h("button", { onclick: () => imprimer(`Plan d'urgence — ${p.nom}`,
-        ...imprimable.filter(Boolean).map((el) => el.cloneNode(true))) }, "🖨 Imprimer le plan"),
-      h("button", { class: "principal", disabled: !p.transferts.length, onclick: () => appliquerPlanUrgence() },
-        "Enregistrer les transferts effectués"),
-      h("button", { onclick: () => { ui.urgence = null; dessiner(); } }, "Retour à l'appareil"))));
-}
-
-function ouvrirEmprunts() {
-  Object.assign(ui, { emprunts: true, urgence: null, recherche: null, config: null, rangement: null, tableur: null,
-    boite: null, tube: null, position: null, appareil: null, rapportPersonne: null, revueAnnuelle: null,
-    statistiques: null });
-  $("recherche").value = "";
-  dessiner();
-}
-
-function dessinerEmprunts() {
-  const actifs = etat.emprunts.filter((e) => e.actif).sort((a, b) => Number(b.retard) - Number(a.retard)
-    || String(a.retour_prevu || "9999-12-31").localeCompare(String(b.retour_prevu || "9999-12-31")));
-  const ligne = (e) => {
-    const b = etat.boites[e.objet], t = etat.tubes[e.objet];
-    return h("li", { class: e.retard ? "emprunt-retard" : "" },
-      h("strong", {}, texteBrut(e.nom)), ` — ${e.emprunteur}`,
-      h("div", { class: "adresse" }, texteBrut(e.adresse)),
-      e.adresse_origine && e.adresse_origine !== e.adresse
-        ? h("div", { class: "adresse" }, `Emplacement d'origine : ${e.adresse_origine}`) : null,
-      h("div", {}, e.retour_prevu ? `Retour prévu : ${window.formaterDateLocale(e.retour_prevu)}` : "Aucune date de retour prévue",
-        e.retard ? " · En retard" : ""),
-      h("div", { class: "actions" },
-        b ? h("button", { onclick: () => ouvrirBoite(b.id) }, "Ouvrir la boîte")
-          : t ? h("button", { onclick: () => ouvrirBoite(t.boite, t.id) }, "Ouvrir le tube") : null,
-        h("button", { class: "principal", onclick: () => agir("rendre_emprunt", { emprunt: e.id }) }, "Enregistrer le retour")));
-  };
-  $("vue").className = "";
-  $("vue").replaceChildren(h("section", { class: "bloc" },
-    h("h2", {}, "Emprunts en cours"),
-    actifs.length ? h("ul", { class: "liste" }, actifs.map(ligne)) : h("p", {}, "Aucun emprunt en cours."),
-    h("button", { onclick: () => aller(null) }, "Retour à l'inventaire")));
-}
-
-function ouvrirSalleAttente() {
-  Object.assign(ui, { salleAttente: true, attenteForm: null, deplacement: null, nouvelle: null,
-    gabaritNouvelle: null,
-    emprunts: false, urgence: null, statistiques: null, rapportPersonne: null, revueAnnuelle: null,
-    config: null, rangement: null, tableur: null, recherche: null, boite: null, tube: null });
-  $("recherche").value = "";
-  dessiner();
-}
-
-function commencerAttente(item, formulaireAjout = false) {
-  Object.assign(ui, { salleAttente: false, attenteForm: null, deplacement: {
-    type: formulaireAjout ? "attente_form" : "attente", ligne: item.ligne, id: item.id,
-    contenu: item.objet, tags: item.valeur || "" }, appareil: null, en3d: false,
-    recherche: null, urgence: null, statistiques: null, rapportPersonne: null, revueAnnuelle: null,
-    config: null, rangement: null, tableur: null, boite: null, tube: null, nouvelle: null,
-    gabaritNouvelle: null });
-  $("recherche").value = "";
-  dessiner();
-  message("Choisissez un appareil, puis une place libre dans son plan.");
-}
-
-function dessinerSalleAttente() {
-  const items = etat.salle_attente || [];
-  const liste = items.length ? h("ul", { class: "liste" }, items.map((item) => h("li", { class: "bloc" },
-    h("strong", {}, texteBrut(item.objet)),
-    h("div", { class: "adresse" }, [item.date, item.demandeur, item.commentaire].filter(Boolean).join(" · ")),
-    item.valeur ? h("div", {}, "Tags : ", texteBrut(item.valeur)) : null,
-    h("div", { class: "actions" },
-      h("button", { class: "principal", onclick: () => commencerAttente(item) }, "Prendre en main · choisir une place"),
-      h("button", { onclick: () => commencerAttente(item, true) }, "Vers le formulaire d'ajout"),
-      h("button", { class: "danger", onclick: async () => {
-        if (await confirmer("Retirer cet élément de la salle d'attente ?", [item.objet], "Retirer"))
-          await agir("retirer_attente", { ligne: item.ligne, id: item.id });
-      } }, "Retirer")))))
-  : h("p", {}, "La salle d'attente est vide.");
-  const formulaireAttente = formulaire(async (v) => {
-    const elements = v.contenus.split(/\r?\n/).map((contenu) => contenu.trim()).filter(Boolean)
-      .map((contenu) => ({ contenu, tags: v.tags, origine: "interface" }));
-    if (!elements.length) return message("Saisissez au moins un contenu, un par ligne.", true);
-    await agir("ajouter_attente", { elements, origine: "interface" });
-  },
-    champ("Contenu des boîtes (un par ligne)", h("textarea", { name: "contenus", rows: 3, required: true })),
-    champBloc("Tags communs", selecteurPuces("tags", "", optionsTags(), { placeholder: "Choisir ou créer un tag…" })),
-    h("div", { class: "actions" }, h("button", { class: "principal" }, "Ajouter à la salle d'attente")));
-  $("vue").className = "";
-  $("vue").replaceChildren(h("section", { class: "bloc" },
-    h("h2", {}, `Salle d'attente · ${items.length}`),
-    h("p", { class: "aide" }, "Les demandes proviennent de l'onglet Mouvements, de la commande IA ou d'un import. Prendre en main permet de choisir une place libre ; le formulaire permet d'ajouter des tags et un risque biologique."),
-    h("div", { class: "actions" },
-      h("label", { class: "bouton-fichier" }, "Importer CSV / Excel…", h("input", { type: "file", accept: ".csv,.xlsx,.xlsm", onchange: async (e) => {
-        const fichier = e.target.files[0]; e.target.value = "";
-        if (!fichier) return;
-        if (fichier.size > 5_000_000) return message("Le fichier dépasse 5 Mo.", true);
-        try {
-          const lu = await appel("/api/calcul", { calcul: "lire_import_attente",
-            parametres: { nom: fichier.name, contenu: await fichierEnBase64(fichier) } });
-          if (await confirmer("Ajouter les éléments importés ?", [`${lu.elements.length} boîte(s) seront mises en attente.`], "Importer"))
-            await agir("ajouter_attente", { elements: lu.elements, origine: `import ${fichier.name}` });
-        } catch (erreur) { message(erreur.message, true); }
-      } })),
-      h("button", { onclick: () => aller(null) }, "Vue d'ensemble")),
-    items.length ? liste : null,
-    h("h3", {}, "Ajouter une demande"), formulaireAttente,
-    h("datalist", { id: "liste-tags" }, etat.tags.map((t) => h("option", { value: t.nom })))));
-}
-
-async function appliquerPlanUrgence() {
-  const p = ui.urgence;
-  if (!p?.transferts.length) return;
-  const ok = await confirmer("Les boîtes ont-elles déjà été transférées physiquement ?",
-    p.transferts.map((x) => `${x.contenu} : ${x.origine} → ${x.destination}`),
-    "Oui, enregistrer les transferts");
-  if (!ok) return;
-  const r = await agir("transfert_urgence", { empreinte: p.empreinte,
-    deplacements: p.transferts.map((x) => ({ boite: x.boite, vers: x.destination })) });
-  if (r?.applique) await ouvrirPlanUrgence(p.appareil);
-}
-
-function dessinerListe(titre, boites, tubes, portee = null) {
-  $("vue").className = "";
-  const entete = `${traduire(titre)} · ${boites.length}` + (tubes.length ? ` · ${traduire("Tubes")} : ${tubes.length}` : "");
-  $("vue").replaceChildren(h("div", { class: "bloc" },
-    portee ? barreExport(portee, () => imprimerListe(entete, boites, tubes)) : null,
-    h("h3", {}, entete),
-    h("ul", { class: "liste" },
-      boites.map((b) => h("li", { class: "resultat" }, h("button", { title: b.remarques ? texteBrut(b.remarques) : null, onclick: () => ouvrirBoite(b.id) },
-        h("span", { class: "adresse" }, texteBrut(b.adresse)), ` ${b.contenu} `, b.tags.map((t) => puce(t)), b.remarques ? iconeInterface("📝") : null),
-        boutonReveler(b.id))),
-      tubes.map((t) => h("li", { class: "resultat" }, h("button", { title: t.notes ? texteBrut(t.notes) : null, onclick: () => ouvrirBoite(t.boite, t.id) },
-        h("span", { class: "adresse" }, texteBrut(t.adresse)), texteBrut(` ${t.nom} (${t.type ? termeFourni(t.type) : traduire("tube")})`),
-        petitsTrouves(t),
-        t.notes ? iconeInterface("📝") : null,
-        t.genealogie ? h("span", { class: "badge-genealogie" }, " ↳ descendant de la correspondance") : null),
-        etat.boites[t.boite] ? boutonReveler(t.boite, t.id) : null)))));
-}
-
-/** « › ALQ-01.07 » : le petit tube du Falcon qui porte le nom cherché. */
-function petitsTrouves(t) {
-  const petits = ui.recherche?.tubes.find((x) => x.id === t.id)?.microtubes;
-  return petits?.length ? h("b", { class: "petit-trouve" }, texteBrut(` › ${petits.slice(0, 3).map((m) => m.nom).join(", ")}${petits.length > 3 ? "…" : ""}`)) : null;
-}
-
-function boutonReveler(boite, tube = null) {
-  return h("button", { type: "button", class: "reveler-3d", title: "Montrer sa position dans la 3D",
-    onclick: () => revelerEn3D(boite, tube) }, "📍 Voir en 3D");
-}
-
-function dessinerResultats() {
-  const texte = $("recherche").value.trim();
-  const boitesSource = ui.recherche ? ui.recherche.boites.map((b) => etat.boites[b.id]).filter(Boolean)
-    : Object.values(etat.boites);
-  const tubesSource = ui.recherche ? ui.recherche.tubes.map((t) => etat.tubes[t.id]).filter(Boolean)
-    : Object.values(etat.tubes);
-  const tubes = tubesSource.filter((t) => filtreTube(t, etat.boites[t.boite]));
-  const boitesAvecTubes = new Set(tubes.map((t) => t.boite));
-  const filtreTubeActif = Boolean(ui.filtres.type || ui.filtres.souche || ui.filtres.resistance
-    || ui.filtres.lignee || ui.filtres.statut || ui.filtres.lien
-    || ui.filtres.inclureAnciens || ui.filtres.date);
-  const boites = boitesSource.filter((b) => filtreCommunBoite(b) && correspond(b)
-    && (!ui.risquesSeulement || b.risque || boitesAvecTubes.has(b.id))
-    && (!filtreTubeActif || boitesAvecTubes.has(b.id))
-    && (!ui.filtres.precieux || b.precieuse || boitesAvecTubes.has(b.id)));
-  const titre = ui.risquesSeulement ? "Échantillons à risque biologique"
-    : ui.tags.size || ui.tagsExclus.size || ui.modePersonnel ? "Boîtes portant ces tags" : "Résultats";
-  const portee = texte ? { q: texte } : ui.tags.size === 1 && !ui.tagsExclus.size && !ui.modePersonnel
-    ? { tag: [...ui.tags][0] } : null;
-  dessinerListe(titre, boites, tubes, portee);
-  if (ui.recherche?.objets_poses?.length && !filtreTubeActif && !ui.filtres.precieux) {
-    $("vue").append(h("section", { class: "bloc" }, h("h3", {}, traduire("Objets posés")),
-      h("ul", { class: "liste" }, ui.recherche.objets_poses.map((o) => h("li", {},
-        h("button", { onclick: () => { aller(o.appareil); ouvrirObjetPose(o.id); } },
-          h("span", { class: "adresse" }, texteBrut(o.adresse)), " ", texteBrut(o.nom)))))));
-  }
-}
-
 // --- Fiche (panneau de droite) ------------------------------------------------
 
 function champ(libelle, element) {
   return h("label", {}, libelle, element);
 }
+/** Une date, avec ses réponses courantes à portée de clic : [["1 semaine", 7]…] (en jours, à partir d'aujourd'hui). */
+function champJour(libelle, nom, valeur, raccourcis, attributs = {}) {
+  const jour = h("input", { type: "date", name: nom, value: valeur || "", "aria-label": libelle, ...attributs });
+  return champGroupe(libelle, h("div", { class: "champ-jour" }, jour, raccourcis.map(([texte, jours]) => h("button", { type: "button",
+    onclick: () => { jour.value = dansJours(jours); jour.dispatchEvent(new Event("change", { bubbles: true })); } }, texte))));
+}
+/** La plupart des tubes se rangent le jour même. */
+const champCongele = (valeur) => champJour("Congelé le", "congele", valeur, [["Aujourd'hui", 0]]);
 /** Comme champ(), pour un groupe de choix (pastilles) : pas de <label> englobant. */
 function champGroupe(libelle, element) {
   return h("div", { class: "champ-groupe" }, h("span", { class: "champ-groupe-titre" }, traduire(libelle)), element);
@@ -3229,6 +2904,12 @@ function installerPoigneeFiche() {
 }
 
 function dessinerFiche() {
+  const saisies = dessinEnCours ? null : CryoSaisies.relever("geste");
+  refaireFiche();
+  CryoSaisies.remettre(saisies, "geste");
+}
+
+function refaireFiche() {
   const boiteDialogue = $("boite-dialogue");
   if (ui.nouvelle) {
     $("fiche").hidden = true;
@@ -3356,9 +3037,11 @@ function afficherDialogueNouvelleBoite(dialogue) {
   const initiale = familles.find((f) => f.formats.includes(defaut)) || familles[0];
   const valeurs = ui.nouvelleValeurs;
   // Venue de la vitrine (format déjà choisi) : on passe directement au format, sans redemander la famille.
-  const choix = { famille: initiale?.id, format: defaut?.id, surMesure: false, etape: valeurs && ui.gabaritNouvelle && !horsFamille ? 2 : 1,
+  const choix = valeurs?.choix || { famille: initiale?.id, format: defaut?.id, surMesure: false, etape: valeurs && ui.gabaritNouvelle && !horsFamille ? 2 : 1,
     lignes: 9, colonnes: 9, capacite: 10, genre: "grille", nom: attente?.contenu || valeurs?.nom || "",
     tags: attente?.tags || valeurs?.tags || "", risque: attente?.risque || "", type: "" };
+  if (valeurs?.choix && !familles.some((f) => f.id === choix.famille && f.formats.some((g) => g.id === choix.format)))
+    Object.assign(choix, { famille: initiale?.id, format: defaut?.id, surMesure: false, type: "", etape: 1 });
   // Venue de la vitrine « Que voulez-vous poser ? » : le retour y ramène, au même endroit, au lieu
   // d'ouvrir une autre liste de familles.
   const vitrine = valeurs?.vitrine;
@@ -4805,25 +4488,24 @@ function panneauDuplicationBoites(b) {
         texteBrut(d.nombre > 1 ? `${traduire("Créer")} ${d.nombre} ${traduire("copies")}` : traduire("Créer la copie")))));
 }
 
-/** Nom de la boîte, dans l'en-tête : un clic l'ouvre, Entrée (ou un clic ailleurs) l'enregistre, Échap annule. */
-/** Lien vers le fournisseur d'un modèle : « boite:GB01 », « rack:… », « tube:… », « objet:… », « modele:… », « appareil:… ». */
+/** Lien vers le fournisseur d'un modèle : « boite:GB01 », « rack:… », « tube:… », « objet:… », « modele:… », « appareil:… », « contenu:BX12 ». */
 const champLienFournisseur = (quoi = null) => champ("Lien du fournisseur", h("input", { name: "lien", type: "text", inputmode: "url", maxlength: 500, autocomplete: "off",
   placeholder: "https://…", value: (quoi && etat.configuration?.liens_fournisseurs?.[quoi]) || "" }));
+function reglerLienFournisseur(quoi, nom) {
+  const d = $("dialogue"), lien = etat.configuration?.liens_fournisseurs?.[quoi];
+  const enregistrer = async (valeur) => { if ((await agir("modifier_lien_fournisseur", { quoi, lien: valeur }))?.applique) d.close(); };
+  d.replaceChildren(h("h3", {}, "Lien du fournisseur"), h("p", {}, h("strong", {}, typeof nom === "string" ? texteBrut(nom) : nom)),
+    formulaire((v) => enregistrer(v.lien), champLienFournisseur(quoi),
+      h("p", { class: "aide" }, "La page où commander cet article. Toute l'équipe la retrouve d'un clic."),
+      h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
+        lien ? h("button", { type: "button", onclick: () => enregistrer("") }, "Retirer le lien") : null,
+        h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
+  d.showModal();
+  d.querySelector("input").select();
+}
 function lienFournisseur(quoi, nom, siConnu = false) {
-  const lien = etat.configuration?.liens_fournisseurs?.[quoi];
+  const lien = etat.configuration?.liens_fournisseurs?.[quoi], regler = () => reglerLienFournisseur(quoi, nom);
   if (siConnu && !lien) return null;
-  const regler = () => {
-    const d = $("dialogue");
-    const enregistrer = async (valeur) => { if ((await agir("modifier_lien_fournisseur", { quoi, lien: valeur }))?.applique) d.close(); };
-    d.replaceChildren(h("h3", {}, "Lien du fournisseur"), h("p", {}, h("strong", {}, typeof nom === "string" ? texteBrut(nom) : nom)),
-      formulaire((v) => enregistrer(v.lien), champLienFournisseur(quoi),
-        h("p", { class: "aide" }, "La page où commander cet article. Toute l'équipe la retrouve d'un clic."),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer"),
-          lien ? h("button", { type: "button", onclick: () => enregistrer("") }, "Retirer le lien") : null,
-          h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
-    d.showModal();
-    d.querySelector("input").select();
-  };
   // L'adresse a été vérifiée à l'enregistrement ; on la revérifie, un classeur se modifie aussi à la main.
   if (!/^https?:\/\//i.test(lien || "")) return h("button", { type: "button", class: "lien-fournisseur vide", onclick: regler }, "＋ ", traduire("Lien du fournisseur"));
   return h("span", { class: "lien-fournisseur" },
@@ -4831,6 +4513,7 @@ function lienFournisseur(quoi, nom, siConnu = false) {
     h("button", { type: "button", title: traduire("Changer le lien"), "aria-label": traduire("Changer le lien"), onclick: regler }, "✎"));
 }
 
+/** Nom de la boîte, dans l'en-tête : un clic l'ouvre, Entrée (ou un clic ailleurs) l'enregistre, Échap annule. */
 function titreModifiable(cle, nom, enregistrer) {
   if (ui.titreModifie !== cle) return h("h2", {}, h("button", { type: "button", class: "titre-modifiable",
     title: traduire("Cliquez pour renommer"), onclick: () => { ui.titreModifie = cle; ui.noteOuverte = null; dessinerFiche(); } },
@@ -4905,7 +4588,7 @@ function ficheBoite(b) {
   const enDuplication = ui.duplicationBoites?.source === b.id;
   const outil = (icone, libelle, onclick, classe = "") => h("button", { type: "button",
     class: `outil-boite${classe ? ` ${classe}` : ""}`, title: libelle, onclick },
-    iconeInterface(icone), h("span", {}, libelle));
+    iconeInterface(icone) || h("b", { "aria-hidden": "true" }, texteBrut(icone)), h("span", {}, libelle));
   const contenu = {
     tubes: () => [
       tube ? ficheTube(tube) : null,
@@ -4915,7 +4598,7 @@ function ficheBoite(b) {
     ajout: () => ui.deplacement
       ? h("p", { class: "aide" }, traduire("Terminez le déplacement en cours avant d'ajouter des tubes."))
       : ajoutTubes(b),
-    reglages: () => reglagesBoite(b),
+    reglages: () => [reglagesBoite(b), reglageStock(b), reglageGarde(b)],
     photo: () => panneauPhotoBoite(b),
   }[onglet]();
   return [
@@ -4929,7 +4612,10 @@ function ficheBoite(b) {
           b.plaque ? h("span", { class: "boite-entete-format" }, terme(gabarit?.nom || `Plaque ${capacite} puits`))
             : format ? h("span", { class: "boite-entete-format" }, terme(format)) : null,
           lienFournisseur(`boite:${b.gabarit}`, terme(gabarit?.nom || format || ""), true),
-          h("span", { class: "id-discret" }, texteBrut(b.id))))),
+          h("span", { class: "id-discret" }, texteBrut(b.id)), b.code ? ligneCode(b) : null)),
+      ui.deplacement || enDuplication ? null : h("div", { class: "boite-voisines" }, boitesVoisines(b).map((v, i) => h("button", { type: "button", disabled: !v || null,
+        "aria-label": i ? "Boîte suivante" : "Boîte précédente", "aria-keyshortcuts": i ? "Alt+ArrowDown" : "Alt+ArrowUp",
+        title: v ? texteBrut(`${traduire(i ? "Boîte suivante" : "Boîte précédente")} (Alt ${i ? "↓" : "↑"})\n${v.contenu} · ${v.adresse}`) : null, onclick: () => ouvrirBoite(v.id) }, i ? "›" : "‹")))),
     capacite ? h("div", { class: "boite-remplissage" },
       h("div", { class: "boite-remplissage-chiffres" },
         h("span", {}, h("strong", {}, String(tubes.length)), ` / ${capacite} ${traduire(b.plaque ? "puits remplis" : "tubes")}`),
@@ -4945,6 +4631,12 @@ function ficheBoite(b) {
     emprunt ? h("div", { class: "alerte-urgence" }, `Prêtée à ${emprunt.emprunteur}`,
       emprunt.retour_prevu ? ` · retour prévu ${window.formaterDateLocale(emprunt.retour_prevu)}` : "",
       h("button", { onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")) : null,
+    b.constat === "introuvable" ? h("div", { class: "alerte-urgence" }, "Introuvable au dernier contrôle",
+      h("button", { onclick: () => ouvrirControle(b.id) }, "Contrôler")) : null,
+    b.stock_min && tubes.length <= b.stock_min ? h("div", { class: "alerte-urgence" }, tubes.length ? `Stock bas : reste ${tubes.length}` : "Stock épuisé",
+      h("button", { onclick: ouvrirStocks }, "Voir les stocks")) : null,
+    b.garder_jusqu_au && b.garder_jusqu_au < dansJours(0) ? h("div", { class: "alerte-urgence" }, `Durée de garde passée depuis le ${window.formaterDateLocale(b.garder_jusqu_au)}`,
+      h("button", { onclick: () => ouvrirGarde({ ouvertes: new Set([b.id]) }) }, "Voir ce qui est à éliminer")) : null,
     window.bandeLabguru?.(b),
     blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques })),
     h("div", { class: "boite-outils", role: "toolbar", "aria-label": traduire("Actions sur la boîte") },
@@ -4958,7 +4650,15 @@ function ficheBoite(b) {
       emprunt ? null : outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre la boîte à la corbeille ?", [`${b.adresse} — ${b.contenu}`], "Mettre à la corbeille"))
           await agir("retirer", { boite: b.id });
-      }, "danger")),
+      }, "danger"),
+      outil("⋯", "Plus", (e) => menuFlottant(texteBrut(b.contenu), [
+        emprunt ? ["↩ Enregistrer le retour", () => agir("rendre_emprunt", { emprunt: emprunt.id })] : ["🤝 Prêter…", () => dialoguePret([b.id], b.contenu)],
+        emprunt ? null : ["📦 Déplacer ailleurs…", () => deplacerParListe(b)],
+        ["📋 Contrôler", () => ouvrirControle(b.id)],
+        ["▥ Code-barres…", () => dialogueCode(b)],
+        b.positions?.length ? ["▦ Scan de rack…", () => ouvrirScanRack(b)] : null,
+        ["🕘 Son histoire", () => ouvrirHistorique({ id: b.id, nom: b.contenu })],
+        ui.en3d ? null : ["📍 Voir en 3D", () => revelerEn3D(b.id)]], e.currentTarget))),
     enDuplication ? h("section", { class: "boite-carte" },
       h("div", { class: "boite-carte-titre" }, iconeInterface("⧉"), h("strong", {}, traduire("Dupliquer cette boîte")),
         h("button", { type: "button", class: "boite-carte-fermer", "aria-label": "Fermer", onclick: annulerDuplicationBoites }, "✕")),
@@ -4992,6 +4692,13 @@ function familleFormat(g) {
   const seulement = (...codes) => g.types_codes?.length && g.types_codes.every((c) => codes.includes(c));
   return seulement("TT08") ? "lames" : seulement("TT04", "TT05") ? "falcon" : "grille";
 }
+
+/** Sous les réglages : prévenir quand la boîte se vide, et où recommander ce qu'elle contient. */
+const reglageStock = (b) => h("section", { class: "reglage-stock" },
+  h("label", {}, h("input", { type: "checkbox", role: "switch", class: "interrupteur", checked: b.stock_min ? true : null, onchange: (e) => agir("modifier", { boite: b.id, stock_min: e.target.checked ? 3 : 0 }) }),
+    h("span", {}, "Prévenir quand elle se vide")),
+  b.stock_min ? h("label", {}, h("span", {}, "Seuil"), h("input", { type: "number", min: 1, max: 9999, value: b.stock_min, onchange: (e) => agir("modifier", { boite: b.id, stock_min: e.target.value || 0 }) }), h("span", {}, "tubes ou moins")) : null,
+  b.stock_min ? lienFournisseur(`contenu:${b.id}`, b.contenu) : null);
 
 /** Onglet « Réglages » : couleur, format, types de tubes et risques ; le reste est replié. */
 function reglagesBoite(b) {
@@ -5081,7 +4788,6 @@ function reglagesBoite(b) {
 const ICONES_RUBRIQUES = {
   "Modifier les informations": ["✏"],
   "Utiliser ou aliquoter": ["🧪"],
-  "Prêter ce tube": ["🤝"],
   "Généalogie": ["🧬"],
   "Groupe de positions": ["📐"],
 };
@@ -5130,10 +4836,10 @@ function placesFalcon(b, tubes) {
     const t = tubes[i];
     if (t) {
       const attributs = { class: "falcon-place pleine" + (ui.tube === t.id ? " active" : ""),
-        title: `${i + 1} — ${t.nom}`, style: couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : "",
+        title: texteBrut(`${i + 1} — ${t.nom}`), style: couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : "",
         onclick: () => { ui.tube = ui.tube === t.id ? null : t.id; ui.position = null; dessiner(); } };
-      return h("button", glissable(attributs, { type: "tube", id: t.id }),
-        texteBrut(t.nom));
+      return h("button", glissable(attributs, { type: "tube", id: t.id }), h("span", { class: "falcon-bouchon", "aria-hidden": "true" }),
+        h("span", { class: "falcon-nom" }, texteBrut(t.nom)), t.quantite ? h("small", {}, texteBrut(window.formaterQuantiteLocale(t.quantite))) : null);
     }
     return h("button", deposable({ class: "falcon-place vide place-vide", title: "Place libre : ajouter un tube",
       onclick: () => ajouterIci(b) }, (o) => o.type === "tube", (o) => deposerTube(o.id, b.id)),
@@ -5184,9 +4890,13 @@ function grille(b, tubes) {
         : deposable(attributs, (o) => o.type === "tube", (o) => deposerTube(o.id, b.id, p.texte)),
         // Lames : fente numérotée 1…n, comme sur la boîte et dans la 3D.
         b.lames ? [h("b", { class: "repere-lame" }, String(rang + 1)), t ? texteBrut(t.nom) : null]
-          : texteBrut(t ? t.nom : p.texte));
+          : t ? [h("span", { class: "nom-long" }, texteBrut(t.nom)), h("span", { class: `nom-court${nomCourt(t.nom).valeur.length > 2 ? " serre" : ""}`, "aria-hidden": "true" }, nomCourt(t.nom))]
+            : h("span", { class: "nom-vide" }, p.texte));
     }));
 }
+
+/** Sur un petit rond, « RNA-07 » devient « 07 » : ce qui distingue un tube de ses voisins est à la fin. */
+const nomCourt = (nom) => texteBrut(String(nom ?? "").match(/\d{1,4}(?=\D{0,2}$)/)?.[0] || String(nom ?? "").slice(0, 3));
 
 async function cliquerPosition(b, position, tube) {
   if (ui.deplacement?.type === "tube") {
@@ -5243,7 +4953,7 @@ function saisieNomsTubes(existants, libres) {
       compter();
     } }, "Générer"));
   compter();
-  return { noms, compteur, serie };
+  return { noms, compteur, serie, compter };
 }
 
 function ajoutTubes(b) {
@@ -5265,33 +4975,42 @@ function ajoutTubes(b) {
   const precedent = Object.values(etat.tubes).filter((t) => t.boite === b.id && t.bouchon).at(-1);
   const occupes = Object.values(etat.tubes).filter((t) => t.boite === b.id && ["present", "sorti"].includes(t.statut)).length;
   const libres = Number.isFinite(b.capacite) ? Math.max(0, b.capacite - occupes) : null;
-  const { noms, compteur, serie } = saisieNomsTubes(
-    Object.values(etat.tubes).filter((t) => t.boite === b.id).map((t) => t.nom), libres);
+  if (ui.serie?.boite !== b.id) ui.serie = { boite: b.id, texte: "", suite: "" };
+  const saisie = saisieAjout(b, ui.serie, libres, ui.position);
   const herites = [...b.tags, ...(b.tags_herites || [])];
   return formulaire(async (v) => {
-    const position = ui.position;
     // Y06 : un nom et au moins un tag (celui de la boîte compte) ; le serveur fait la même vérification.
-    if (!herites.length && !String(v.tags || "").trim())
+    if (!herites.length && !String(v.tags || "").trim() && ($("fiche").querySelector(".selecteur-saisie")?.focus(), true))
       return message("Ajoutez au moins un tag (propriétaire ou projet) : il permet de retrouver le tube.", true);
-    const r = await agir("ajouter_tubes", { ...v, boite: b.id, position, exiger_tag: true });
+    let demande;
+    try { demande = await saisie.valeurs(); } catch (e) { return message(e.message, true); }
+    const { plan, ...ou } = demande;
+    if (plan.erreurs.length) return message(plan.manque ? "Pas assez de places : choisissez où ranger la suite." : "Corrigez les lignes signalées avant de ranger.", true);
+    const r = await agir("placer_tubes", { ...ou, exiger_tag: true,
+      communs: { type: v.type, tags: v.tags, type_tube: v.type_tube, bouchon: v.bouchon, congele: v.congele, notes: v.notes } });
     // Les tubes rangés s'affichent aussitôt dans l'onglet « Tubes ».
-    if (r) { ui.position = null; ui.ongletBoite = "tubes"; dessiner(); }
+    if (r?.applique) { ui.serie = null; ui.position = null; ui.ongletBoite = "tubes"; dessiner(); }
     const nouveaux = Array.isArray(r?.resultat) ? r.resultat.filter((id) => etat.tubes[id]) : [];
-    if (nouveaux.length) message(nouveaux.length > 1 ? `${nouveaux.length} ${traduire("tubes rangés.")}` : "Tube rangé.", false,
+    const ailleurs = etat.boites[nouveaux.map((id) => etat.tubes[id].boite).find((id) => id !== b.id)];
+    if (nouveaux.length) message((nouveaux.length > 1 ? `${nouveaux.length} ${traduire("tubes rangés.")}` : traduire("Tube rangé."))
+      + (ailleurs ? ` ${traduire("La suite est dans :")} ${ailleurs.contenu} (${ailleurs.adresse}).` : ""), false,
       ["Imprimer les étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: nouveaux })]);
   },
     champ(ui.position ? `Noms des tubes, rangés à partir de ${ui.position}`
-                      : "Noms des tubes, rangés dans les premières places libres", noms),
-    compteur, serie,
+                      : "Noms des tubes, rangés dans les premières places libres", saisie.noms),
+    saisie.champs,
     champTags(""),
-    herites.length ? h("p", { class: "aide" }, traduire("Hérités de la boîte"), " : ", texteBrut(herites.join(", "))) : null,
+    herites.length ? h("p", { class: "aide" }, traduire("Hérités de la boîte"), " : ", texteBrut(herites.join(", ")))
+      : h("p", { class: "aide" }, "Au moins un tag, par exemple votre nom ou le projet."),
     champ("Type d'échantillon", h("select", { name: "type" },
       h("option", { value: "" }, "—"), etat.types.map((t) => h("option", { value: t }, terme(t))))),
     typesTubes.length < 2 ? h("input", { type: "hidden", name: "type_tube", value: typesTubes[0] || "" }) : champ("Type de tube", h("select", { name: "type_tube" },
       typesTubes.map((t, i) => h("option", { value: t, selected: i === 0 || null }, terme(t))))),
     champGroupe("Couleur du bouchon", nuancierBouchon("bouchon", "auto", [["auto", "Automatique (palette)", "A"],
       ["@precedent", "Comme le tube précédent", "↺", !precedent], ["", "Sans couleur", "∅"]])),
-    h("div", { class: "actions" }, h("button", { class: "principal" }, "Ranger les tubes")));
+    h("div", { class: "ajout-communs" }, champCongele(),
+      champ("Note pour tous", h("input", { name: "notes", maxlength: 500 }))),
+    h("div", { class: "actions ajout-pied" }, h("button", { class: "principal" }, "Ranger les tubes")));
 }
 
 /**
@@ -5413,8 +5132,6 @@ function formeEtVolumeTube(t, emprunt) {
 function ficheTube(t) {
   // Un autre tube : ses rubriques repartent repliées, comme à la première ouverture.
   if (ui.tubeRubriques !== t.id) { ui.tubeRubriques = t.id; ui.rubriquesOuvertes.clear(); }
-  const outilTube = (icone, libelle, onclick, classe = "") => h("button", { type: "button", class: `outil-fiche ${classe}`,
-    title: libelle, onclick }, h("span", { class: "outil-icone", "aria-hidden": "true" }, icone), h("span", {}, libelle));
   const type = etat.configuration?.types.find((ty) => ty.nom === t.type);
   const boiteTube = etat.boites[t.boite];
   const groupesPositions = boiteTube?.groupes_positions || [];
@@ -5437,6 +5154,11 @@ function ficheTube(t) {
     const definition = bibliotheque[cle] || { cle, libelle: cle, genre: "texte" };
     visibles.push({ ...definition, libelle: termeFourni(definition.libelle) });
   }
+  const faits = [[traduire("Quantité"), t.quantite && window.formaterQuantiteLocale(t.quantite)], [traduire("Congelé le"), t.congele && window.formaterDateLocale(t.congele)],
+    ...visibles.map((c) => [termeFourni(c.libelle), t.champs[c.cle] && (c.genre === "date" ? window.formaterDateLocale(t.champs[c.cle]) : t.champs[c.cle])]),
+    [traduire("Groupe"), groupePosition?.titre], [traduire("Cycles"), Number(t.cycles) || null], [traduire("Risque"), t.risque], [traduire("À garder jusqu'au"), t.garde_fin && window.formaterDateLocale(t.garde_fin)],
+    ...[...new Set([t.lien, t.lien_b414, t.lien_cle])].filter(Boolean).map((lien) => [traduire("Lien"), lienExterneTube("Lien", "Ouvrir le lien", lien)]),
+  ].filter(([, v]) => v !== null && v !== undefined && v !== false && String(v).trim());
   const enregistrer = (v) => {
     if (window.normaliserQuantiteLocale(v.quantite) === window.normaliserQuantiteLocale(t.quantite)) delete v.quantite;
     const champs = {};
@@ -5459,13 +5181,14 @@ function ficheTube(t) {
       h("div", { class: "fiche-entete-texte" },
         h("h3", {}, texteBrut(t.nom)),
         t.tags.length ? h("div", { class: "tags-tube" }, t.tags.map((nom) => puce(nom))) : null,
-        h("small", {}, texteBrut([termeFourni(t.type_tube), termeFourni(t.type), t.quantite, t.congele].filter(Boolean).join(" · "))),
+        h("small", {}, t.precieux ? h("b", { class: "tube-precieux" }, "Précieux") : null, texteBrut([termeFourni(t.type_tube), termeFourni(t.type)].filter(Boolean).join(" · "))),
         h("div", { class: "fiche-adresse" },
           t.position ? h("span", { class: "adresse-pastille" }, `${traduire("Position")} ${t.position}`) : null,
           h("span", { class: "id-discret" }, texteBrut(t.id)),
           t.statut === "sorti" ? h("span", { class: "badge-sorti", title: "Sorti de la boîte : sa place lui reste réservée" },
             "🧺", h("span", {}, "Sorti")) : null,
-          lienFournisseur(`tube:${etat.configuration?.types_tubes_catalogue?.find((x) => x.nom === t.type_tube)?.id}`, termeFourni(t.type_tube), true))),
+          lienFournisseur(`tube:${etat.configuration?.types_tubes_catalogue?.find((x) => x.nom === t.type_tube)?.id}`, termeFourni(t.type_tube), true),
+          ligneCode(t))),
       h("button", { type: "button", class: "fermer", "aria-label": "Fermer la fiche du tube", title: "Fermer la fiche du tube",
         onclick: () => { ui.tube = null; dessiner(); } }, "✕")),
     ui.en3d && window.CryoTableauBoite?.estFalcon(t) && CryoTableauBoite.microtubes(t).length
@@ -5480,23 +5203,29 @@ function ficheTube(t) {
     t.alerte_peremption ? h("p", { class: "alerte-urgence" },
       t.alerte_peremption === "perime" ? `Périmé le ${window.formaterDateLocale(t.peremption)}`
         : `Périme bientôt le ${window.formaterDateLocale(t.peremption)}`) : null,
+    utilisable && gardePassee(t) ? h("p", { class: "alerte-urgence" }, `Durée de garde passée depuis le ${window.formaterDateLocale(t.garde_fin)}`) : null,
     alerteCycles ? h("p", { class: "alerte-urgence" },
       `⚠ ${t.cycles} cycles — seuil d'alerte : ${seuilCycles}`) : null,
-    t.precieux ? h("strong", {}, traduire("Précieux")) : null,
     window.CryoTableauBoite?.estFalcon(t) ? PetitsTubes.panneau(t) : null,
+    faits.length ? h("dl", { class: "tube-faits" }, faits.map(([k, v]) => h("div", {}, h("dt", {}, texteBrut(k)), h("dd", {}, v instanceof Node ? v : texteBrut(String(v)))))) : null,
+    h("div", { class: "tube-gestes", role: "group", "aria-label": "Actions sur le tube" },
+      emprunt ? h("button", { type: "button", class: "principal", onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")
+        : !utilisable ? h("button", { type: "button", class: "geste-remettre", onclick: () => agir("modifier_tube", { tube: t.id, statut: "present" }) }, "↩ Remettre")
+        : h("button", { type: "button", class: t.statut === "sorti" ? "geste-remettre" : "geste-sortir", onclick: () => agir("modifier_tube", { tube: t.id, statut: t.statut === "sorti" ? "present" : "sorti" }) },
+          t.statut === "sorti" ? "↩ Remettre" : "📤 Sortir"),
+      utilisable ? h("button", { type: "button", onclick: () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); } }, "✥ Déplacer") : null,
+      h("button", { type: "button", onclick: () => CryoEtiquettes.ouvrir({ boite: t.boite, tubes: [t.id] }) }, "🎫 Étiquette"),
+      utilisable && t.statut === "present" ? h("button", { type: "button", onclick: () => dialoguePret([t.id], t.nom) }, "🤝 Prêter") : null,
+      plusDActions(t.nom, () => [
+        ["▥ Code-barres…", () => dialogueCode(t)],
+        ["🕘 Son histoire", () => ouvrirHistorique({ id: t.id, nom: t.nom })],
+        labguruRelie() ? ["📝 Noter dans Labguru", () => noterDansLabguru([t])] : null,
+        utilisable ? "-" : null,
+        utilisable ? ["⌛ Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })] : null,
+        utilisable ? ["🗑 Mettre à la corbeille", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), { classe: "danger" }] : null])),
     blocNote(`tube:${t.id}`, t.notes, (notes) => agir("modifier_tube", { tube: t.id, notes })),
-    rubrique("Détails et actions", false,
-      emprunt ? h("div", { class: "actions" },
-        h("button", { class: "principal", onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour"))
-        : h("div", { class: "barre-fiche" },
-          outilTube("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); }),
-          outilTube("🎫", "Étiquette", () => CryoEtiquettes.ouvrir({ boite: t.boite, tubes: [t.id] })),
-          outilTube("⌛", "Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })),
-          labguruRelie() ? outilTube("📝", "Noter dans Labguru", () => noterDansLabguru([t])) : null,
-          outilTube("🗑", "Retirer", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), "danger")),
-      formeEtVolumeTube(t, emprunt),
-      ...[...new Set([t.lien, t.lien_b414, t.lien_cle])].map((lien) => lienExterneTube("Lien", "Ouvrir le lien", lien)),
-      window.experiencesLabguru?.(t),
+    window.experiencesLabguru?.(t),
+    h("div", { class: "tube-replis" },
       rubrique("Modifier les informations", false, formulaire(enregistrer,
         champ("Nom", h("input", { name: "nom", value: t.nom, required: true })),
         h("div", { class: "colonnes" },
@@ -5509,7 +5238,7 @@ function ficheTube(t) {
             etat.types.map((x) => h("option", { value: x, selected: x === t.type || null }, terme(x))))),
           champ("Quantité restante", h("input", { name: "quantite", placeholder: "ex. 0,5 mL",
             value: window.formaterQuantiteLocale(t.quantite || "") })),
-          champ("Congelé le", h("input", { name: "congele", type: "date", value: t.congele || "" })),
+          champCongele(t.congele),
           visibles.map((c) => saisieChamp(c, t.champs[c.cle]))),
         champGroupe("Couleur", nuancierBouchon("bouchon", t.bouchon || "", [["", "Sans couleur", "∅"]])),
         champTags(t.tags),
@@ -5521,20 +5250,14 @@ function ficheTube(t) {
               parentsPossibles.map((x) => h("option", { value: x.id, selected: x.id === t.issu_de || null },
                 texteBrut(`${x.nom} — ${x.id}`))))),
             champ("Cycles congélation / décongélation", h("input", { name: "cycles", type: "number", min: 0, step: 1, value: t.cycles || 0 })),
+            champ("À garder jusqu'au", h("input", { name: "garder_jusqu_au", type: "date", value: t.garde_selon === "tube" ? t.garde_fin : "" })),
             champ("Hériter les tags du contenant", h("select", { name: "heriter_tags" },
               [["oui", "Oui"], ["non", "Non"]].map(([v, lib]) => h("option", {
                 value: v, selected: String(t.heriter_tags !== false ? "oui" : "non") === v || null }, lib))))),
           champRisques(t.risque || ""),
           h("label", { class: "coche" }, h("input", { type: "checkbox", name: "precieux", checked: t.precieux || null }), " Précieux")),
-        h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer le tube")))),
+        h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer le tube"))), formeEtVolumeTube(t, emprunt)),
       utilisable ? rubrique("Utiliser ou aliquoter", false, panneauUsage(t)) : null,
-      emprunt || t.statut !== "present" ? null : rubrique("Prêter ce tube", false,
-        formulaire((v) => agir("emprunter", { objet: t.id, ...v }),
-          h("div", { class: "colonnes" },
-            champ("Emprunté par", h("input", { name: "emprunteur", required: true })),
-            champ("Retour prévu", h("input", { name: "retour_prevu", type: "date" }))),
-          champ("Motif / remarques", h("input", { name: "remarques" })),
-          h("div", { class: "actions" }, h("button", { class: "principal" }, "Enregistrer l'emprunt")))),
       groupesPositions.length ? rubrique("Groupe de positions", false,
         formulaire((v) => agir("affecter_tube_groupe", { tube: t.id, groupe: v.groupe }),
           champ("Groupe", h("select", { name: "groupe" },
@@ -5691,37 +5414,35 @@ function panneauUsage(t) {
   return zone;
 }
 
+/** Corbeille : ce qu'on y a mis, la restauration à un clic, la suppression définitive dans le menu ⋯. */
 function ficheCorbeille() {
-  const tubes = Object.values(etat.tubes).filter((t) => t.statut === "corbeille");
-  const compte = compterCorbeille();
-  const total = compte.total;
+  const FAMILLES = { boite: ["📦", "Boîte"], tube: ["🧪", "Tube"], objet_pose: ["🧫", "Objet"], appareil: ["❄", "Appareil"], rack: ["🗄", "Rack"], tiroir: ["🗄", "Tiroir"], etage: ["🗄", "Étage"] };
+  const lignes = [
+    ...etat.corbeille.map((c) => ({ type: c.type_objet, id: c.id, tubes: c.tubes, origine: c.origine,
+      nom: ["tiroir", "etage"].includes(c.type_objet) ? `${traduire(FAMILLES[c.type_objet][1])} ${c.nom}` : c.nom,
+      restaurer: () => agir("restaurer", { id: c.id, type_objet: c.type_objet }) })),
+    ...Object.values(etat.tubes).filter((t) => t.statut === "corbeille").map((t) => ({ type: "tube", id: t.id, nom: t.nom, origine: t.adresse,
+      restaurer: () => agir("modifier_tube", { tube: t.id, statut: "present" }) })),
+  ].filter((x) => FAMILLES[x.type]);
+  const carte = (x) => h("li", { "data-cherche": `${x.nom} ${x.origine}`.toLowerCase() },
+    h("span", { class: "page-picto", title: FAMILLES[x.type][1] }, iconeInterface(FAMILLES[x.type][0])),
+    h("span", { class: "page-ligne-texte" }, h("strong", {}, texteBrut(x.nom || traduire(FAMILLES[x.type][1]))),
+      h("small", {}, texteBrut([x.origine, x.tubes ? accorder(`${x.tubes} ${traduire("tube(s)")}`) : ""].filter(Boolean).join(" · ")))),
+    h("button", { type: "button", onclick: () => restaurerDepuisCorbeille(x.type, x.id, x.restaurer) }, "Restaurer"),
+    plusDActions(x.nom || traduire(FAMILLES[x.type][1]), () => [["🗑 Supprimer définitivement…",
+      () => supprimerDefinitivementCorbeille(x.type, x.id, texteBrut(x.nom), x.tubes || 0), { classe: "danger" }]]));
+  const liste = h("ul", { class: "page-lignes" }, lignes.map(carte));
   return [
-    h("h2", {}, "Corbeille"),
-    total ? null : h("p", {}, "La corbeille est vide."),
-    h("ul", { class: "liste" },
-      etat.corbeille.filter((c) => c.type_objet === "boite").map((c) => h("li", {}, h("div", {}, `Boîte « ${c.nom} » (${c.origine}) `,
-        c.tubes ? ` — ${c.tubes} ${traduire("tube(s)")}` : ""),
-        h("button", { onclick: () => restaurerDepuisCorbeille("boite", c.id,
-          () => agir("restaurer", { id: c.id, type_objet: c.type_objet })) }, "Restaurer"),
-        h("button", { class: "danger", onclick: () => supprimerDefinitivementCorbeille("boite", c.id, `Boîte « ${c.nom} »`, c.tubes) }, "Supprimer définitivement"))),
-      etat.corbeille.filter((c) => ["appareil", "rack", "tiroir", "etage", "objet_pose"].includes(c.type_objet)).map((c) => {
-        const libelle = c.type_objet === "appareil" ? traduire("Appareil") :
-          c.type_objet === "rack" ? traduire("Rack") : c.type_objet === "objet_pose" ? traduire("Objet") :
-            c.type_objet === "tiroir" ? traduire("Tiroir") : traduire("Étage");
-        const nom = c.type_objet === "rack" ? c.nom : `${libelle} ${c.nom}`;
-        return h("li", {}, h("div", {}, `${nom} (${c.origine}) `),
-          h("button", { onclick: () => agir("restaurer", { id: c.id, type_objet: c.type_objet }) }, "Restaurer"),
-          h("button", { class: "danger", onclick: () => supprimerDefinitivementCorbeille(
-            c.type_objet, c.id, `${libelle} « ${c.nom} »`) }, "Supprimer définitivement"));
-      }),
-      tubes.map((t) => h("li", {}, h("div", {}, `Tube « ${t.nom} » (${t.adresse}) `),
-        h("button", { onclick: () => restaurerDepuisCorbeille("tube", t.id,
-          () => agir("modifier_tube", { tube: t.id, statut: "present" })) }, "Restaurer"),
-        h("button", { class: "danger", onclick: () => supprimerDefinitivementCorbeille("tube", t.id, `Tube « ${t.nom} »`) }, "Supprimer définitivement")))),
+    h("div", { class: "corbeille-entete" }, h("h2", {}, "Corbeille"),
+      lignes.length ? h("button", { type: "button", class: "danger", onclick: viderCorbeille }, "Vider la corbeille…") : null),
+    lignes.length > 12 ? h("input", { type: "search", placeholder: "Chercher dans la corbeille…", "aria-label": "Chercher dans la corbeille…", oninput: (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      for (const li of liste.children) li.hidden = !li.dataset.cherche.includes(q);
+    } }) : null,
+    lignes.length ? liste : vide("La corbeille est vide."),
     h("label", { class: "coche-sans-demande" }, h("input", { type: "checkbox", checked: !corbeilleSansDemande() || null,
       onchange: (e) => reglerCorbeilleSansDemande(!e.currentTarget.checked) }),
       h("span", {}, "Demander confirmation avant chaque mise à la corbeille")),
-    total ? h("div", { class: "actions" }, h("button", { class: "danger", onclick: viderCorbeille }, "Vider la corbeille")) : null,
   ];
 }
 
@@ -5764,11 +5485,19 @@ $("accueil").addEventListener("click", () => { ui.tags.clear(); ui.tagsExclus.cl
 $("accueil").addEventListener("dblclick", (e) => { e.preventDefault(); renommerLabo(); });
 $("renommer-labo").addEventListener("click", () => renommerLabo());
 $("actualiser").addEventListener("click", async () => { await charger(); message("Fichiers relus."); });
-$("corbeille").addEventListener("click", () => { ui.salleAttente = false; fermerFiche(); ui.corbeille = true; dessiner(); });
-$("historique").addEventListener("click", () => {
-  if (ui.historique) { ui.historique = null; dessiner(); }
-  else ouvrirHistorique();
+$("corbeille").addEventListener("click", () => { fermerPagesLecture(); fermerFiche(); ui.corbeille = true; dessiner(); });
+const basculerPage = (id, ouverte, ouvrir) => $(id).addEventListener("click", () => {
+  if (ouverte()) { fermerPages(); dessiner(); } else ouvrir();
 });
+basculerPage("historique", () => ui.historique && !ui.historique.objet, () => ouvrirHistorique());
+basculerPage("emprunts", () => ui.emprunts, () => ouvrirEmprunts());
+basculerPage("controle", () => ui.controle, () => ouvrirControle());
+basculerPage("stocks", () => ui.stocks, () => ouvrirStocks());
+basculerPage("garde", () => ui.garde, () => ouvrirGarde());
+basculerPage("place", () => ui.place, () => ouvrirPlace());
+basculerPage("entretien", () => ui.entretien, () => ouvrirEntretien());
+basculerPage("personnes", () => ui.personnes || ui.personne, () => ouvrirPersonnes());
+basculerPage("statistiques", () => ui.statistiques, () => ouvrirStatistiques());
 $("importer").addEventListener("click", () => window.CryoImport?.ouvrir());
 $("scanner").addEventListener("click", ouvrirScanner);
 $("telephones").addEventListener("click", () => (ui.config === "telephones" ? aller(ui.appareil) : ouvrirConfiguration("telephones")));
@@ -5776,7 +5505,7 @@ $("version-telephone").addEventListener("click", ModeTelephone.basculer);
 $("annuler").addEventListener("click", () => agir("annuler"));
 $("retablir").addEventListener("click", () => agir("retablir"));
 $("configuration").addEventListener("click", () => (ui.config && !PAGES_A_PART.includes(ui.config) ? aller(ui.appareil) : ouvrirConfiguration()));
-$("salle-attente").addEventListener("click", ouvrirSalleAttente);
+$("salle-attente").addEventListener("click", () => ouvrirSalleAttente());
 $("filtres-bouton").addEventListener("click", () => basculerFiltres());
 // Le menu ☰ se referme dès qu'on a choisi une action (les listes de préférences restent ouvertes).
 document.querySelector(".menu-contenu").addEventListener("click", (e) => {
@@ -5830,6 +5559,39 @@ $("recherche").addEventListener("input", (e) => {
   clearTimeout(chercher.minuteur);
   chercher.minuteur = setTimeout(() => chercher(e.target.value), 200);
 });
+// Une douchette tape le code puis Entrée : l'objet s'ouvre tout de suite. Entrée ouvre aussi une réponse unique.
+$("recherche").addEventListener("keydown", async (e) => {
+  if (e.key === "ArrowDown" && !e.altKey && e.target.value.trim()) {
+    e.preventDefault();
+    if (ui.recherche?.demande !== e.target.value) { clearTimeout(chercher.minuteur); await chercher(e.target.value); }
+    lignesOuvrables()[0]?.focus();
+    return;
+  }
+  if (e.key !== "Enter" || !e.target.value.trim()) return;
+  e.preventDefault();
+  clearTimeout(chercher.minuteur);
+  const texte = e.target.value;
+  let o = null;
+  try { o = objetDuCode(texte); } catch { /* un mot ordinaire */ }
+  if (!o) {
+    await chercher(texte);
+    const r = ui.recherche;
+    if (!r || r.boites.length + r.tubes.length !== 1) return;
+    o = r.boites.length ? { boite: r.boites[0] } : { tube: etat.tubes[r.tubes[0].id] };
+  }
+  fermerPages();
+  if (o.boite) ouvrirBoite(o.boite.id); else ouvrirBoite(o.tube.boite, o.tube.id);
+});
+/** Les noms à ouvrir, de haut en bas : ↓ et ↑ passent de l'un à l'autre, Entrée ouvre. */
+const lignesOuvrables = () => [...$("vue").querySelectorAll(".liste-ouvrir")].filter((b) => b.offsetParent);
+$("vue").addEventListener("keydown", (e) => {
+  if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey || !e.target.classList?.contains("liste-ouvrir")) return;
+  const lignes = lignesOuvrables(), n = lignes.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
+  e.preventDefault();
+  if (n < 0) { $("recherche").focus(); return; }
+  lignes[n]?.focus();
+  lignes[n]?.scrollIntoView({ block: "nearest" });
+});
 document.addEventListener("cryotheque:langue", () => {
   remplirPalettesInterface();
   window.Vue3D?.invalider?.();  // écrans, enseignes et étiquettes de la 3D sont peints : ils se refont dans la langue choisie
@@ -5839,12 +5601,24 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("menu-principal").open) { $("menu-principal").open = false; return; }
   if (e.key === "Escape" && ui.panneauFiltres) { basculerFiltres(false); $("filtres-bouton").focus(); return; }
   if (e.key === "Escape" && !$("dialogue").open) {
-    if (ui.historique) ui.historique = null;
+    if (ui.historique?.passe) ui.historique.passe = null;
+    else if (!ui.boite && !ui.corbeille) fermerPagesLecture();
     fermerFiche();
     dessiner();
   }
-  if (e.defaultPrevented || $("dialogue").open || !(e.metaKey || e.ctrlKey) || e.altKey) return;
   const cible = e.target;
+  const ecrit = cible?.matches?.("input, textarea, select, [contenteditable='true']");
+  // « / » ou Cmd/Ctrl+K : chercher ; Alt+↑ ↓ : la boîte d'avant, la boîte d'après.
+  if (etat && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
+    if ((e.key === "/" && !ecrit && !e.metaKey && !e.ctrlKey) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey)) {
+      e.preventDefault(); $("recherche").focus(); $("recherche").select(); return;
+    }
+    if (e.altKey && !e.metaKey && !e.ctrlKey && !ecrit && ["ArrowUp", "ArrowDown"].includes(e.key) && etat.boites[ui.boite] && !ui.deplacement && !ui.duplicationBoites) {
+      const v = boitesVoisines(etat.boites[ui.boite])[e.key === "ArrowDown" ? 1 : 0];
+      e.preventDefault(); if (v) ouvrirBoite(v.id); return;
+    }
+  }
+  if (e.defaultPrevented || $("dialogue").open || !(e.metaKey || e.ctrlKey) || e.altKey) return;
   // Copier-coller de tubes dans la boîte ouverte (Cmd/Ctrl+C, Cmd/Ctrl+V).
   const boiteOuverte = ui.boite && etat?.boites?.[ui.boite];
   const tableur = window.CryoTableauBoite;
@@ -5862,7 +5636,7 @@ document.addEventListener("keydown", (e) => {
       return;
     }
   }
-  if (cible?.matches?.("input, textarea, select, [contenteditable='true']")) return;
+  if (ecrit) return;
   if (ui.tableur?.modifs?.size) return message("Enregistrez ou quittez le tableur avant d'annuler une action.", true);
   const touche = e.key.toLowerCase();
   if (touche === "z") {
@@ -5884,9 +5658,16 @@ document.addEventListener("paste", (e) => {
   tableur.coller(b);
 });
 window.addEventListener("focus", () => {
-  // Au retour d'Excel : relire, sans effacer un formulaire en cours de saisie.
-  if (!document.activeElement?.matches("input, textarea, select")) charger({ siChange: true });
+  // Au retour d'Excel : relire. Un formulaire en cours de saisie reste tel quel (saisies.js).
+  if (!actionsEnCours) charger({ siChange: true });
 });
+/** Une page laissée ouverte suit ce que les collègues enregistrent, dès que personne ne s'en sert. */
+function suivreLesCollegues() {
+  if (!etat || actionsEnCours || document.visibilityState !== "visible" || !CryoSaisies.tranquille(15000)
+      || ui.importation || ui.tableur || ui.deplacement || document.querySelector("dialog[open]")) return null;
+  return charger({ siChange: true, discret: true });
+}
+setInterval(suivreLesCollegues, 60000);
 // Signes de vie : le programme lancé par double-clic s'arrête quand plus aucun onglet n'est ouvert.
 setInterval(() => fetch("/api/battement", { headers: { "X-Cryotheque": jeton } }).catch(() => {}), 20000);
 window.addEventListener("online", rejouerActionEnAttente);

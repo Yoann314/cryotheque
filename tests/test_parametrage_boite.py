@@ -85,7 +85,7 @@ class PanneauParametrageBoite(Base):
         fiche = source.split("function ficheBoite(b) {", 1)[1].split("/** Rubrique repliable", 1)[0]
         # Refonte du panneau (contrôle Luna) : le paramétrage est l'onglet « Réglages » (reglagesBoite),
         # la duplication une carte ouverte par le bouton « Dupliquer ».
-        self.assertIn("reglages: () => reglagesBoite(b)", fiche)
+        self.assertRegex(fiche, r"reglages: \(\) => \[?reglagesBoite\(b\)")
         self.assertIn('traduire("Dupliquer cette boîte")', fiche)
         for ancien in ("Remplir ou réorganiser", "Groupes de positions", "Emprunter cette boîte",
                        "Imprimer et exporter", "Changer le format de la boîte", "Modifier la boîte"):
@@ -96,7 +96,7 @@ class PanneauParametrageBoite(Base):
 
     def test_libelles_du_parametrage_sont_traduits_en_anglais(self):
         langues = (Path(__file__).parents[1] / "interface" / "langues.js").read_text(encoding="utf-8")
-        for libelle in ("Paramétrage de la boîte", "Ajouter des boîtes identiques", "Lignes", "Colonnes",
+        for libelle in ("Paramétrage de la boîte", "Lignes", "Colonnes",
                         "Types de tubes", "Enregistrer les réglages"):
             self.assertRegex(langues, rf'"{re.escape(libelle)}":\s*"[^"]+"')
 

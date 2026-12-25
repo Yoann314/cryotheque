@@ -1,12 +1,12 @@
 from unittest.mock import patch
 
-from programme import api, application
+from programme import api, rapprochement
 from tests.test_socle import Base
 
 
 class RechercheCache(Base):
     def test_recherches_reutilisent_le_rapprochement_et_voient_excel(self):
-        with patch.object(application, "rapprocher", wraps=application.rapprocher) as rapprocher:
+        with patch.object(rapprochement, "rapprocher", wraps=rapprochement.rapprocher) as rapprocher:
             premier = api.chercher(self.d, "FIFI")
             api.chercher(self.d, "RB1")
             self.assertEqual(rapprocher.call_count, 1)

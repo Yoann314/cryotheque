@@ -1,16 +1,12 @@
 """« Plans (consultation).pdf » (§ 17.2) : recréé à chaque enregistrement, lisible sur un
-téléphone sans le logiciel. Index, plan de chaque étage, boîtes par ordre alphabétique,
-tubes, et liste par tag. Signets et liens pour naviguer au doigt.
-
-Écrit sans bibliothèque : un petit générateur PDF (polices standard Helvetica, encodage
-Windows, donc accents français compris ; le texte reste cherchable dans le lecteur).
+téléphone sans le logiciel. Index, plan de chaque appareil, boîtes et tubes par ordre alphabétique,
+et liste par tag. Signets et liens pour naviguer au doigt. Et le plan A4 d'une boîte.
 """
 
-import os
 import html
 import re
-import zlib
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 from modeles.generateur import catalogue
@@ -20,55 +16,7 @@ from modeles.generateur.modele import ObjetPose
 from . import metier, objets_poses, stockage, temperature as affichage_temperature
 from .erreurs import Erreur
 from .lecture import normaliser
-
-LARGEUR, HAUTEUR = 595, 842  # A4 portrait, en points : toutes les impressions sont en A4
-MARGE = 22
-
-# Largeur moyenne des caractères d'Helvetica (en 1/1000 de la taille), assez juste pour couper les lignes.
-_LARGEURS = {**{c: 556 for c in "0123456789abcdeghnopqu"}, **{c: 500 for c in "ckszvxy"},
-             **{c: 278 for c in "fijlrt .,:;!|'"}, **{c: 722 for c in "ABCDHKNRUVXY"},
-             **{c: 667 for c in "EPS"}, **{c: 611 for c in "FTZ"}, **{c: 778 for c in "GOQ"},
-             "m": 833, "w": 722, "M": 833, "W": 944, "I": 278, "J": 500, "L": 556, "-": 333, "/": 278,
-             "(": 333, ")": 333, "×": 584, "—": 1000, "·": 278}
-
-
-def largeur(texte, taille, gras=False):
-    return sum(_LARGEURS.get(c, 600 if gras else 556) for c in texte) * taille / 1000 * (1.05 if gras else 1)
-
-
-def couper(texte, taille, place, lignes_max=3):
-    """Coupe un texte en lignes de largeur `place` (mots coupés si besoin)."""
-    mots, lignes, courant = str(texte).split(), [], ""
-    for mot in mots:
-        essai = f"{courant} {mot}".strip()
-        if largeur(essai, taille) <= place:
-            courant = essai
-            continue
-        if courant:
-            lignes.append(courant)
-        while largeur(mot, taille) > place and len(mot) > 1:
-            n = max(1, int(len(mot) * place / largeur(mot, taille)))
-            lignes.append(mot[:n])
-            mot = mot[n:]
-        courant = mot
-    if courant:
-        lignes.append(courant)
-    if len(lignes) > lignes_max:
-        lignes = lignes[:lignes_max]
-        lignes[-1] = lignes[-1][:-1] + "…"
-    return lignes
-
-
-def _chaine(texte):
-    o = str(texte).encode("cp1252", "replace")
-    return b"(" + o.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
-
-
-def _rvb(couleur):
-    c = (couleur or "#ffffff").lstrip("#")
-    if len(c) != 6:
-        return (1, 1, 1)
-    return tuple(int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+from .pdf_document import HAUTEUR, LARGEUR, MARGE, Document, _chaine, _rvb, couper, largeur
 
 
 def _contenu_objet_pose(inv, objet):
@@ -220,304 +168,372 @@ footer{{flex:none;margin-top:auto;height:6mm;padding-top:2mm;font-size:7pt;color
 </body></html>'''
 
 
-class Document:
-    def __init__(self, titre):
-        self.titre = titre
-        self.revision = None
-        self.marque = ""
-        self.pages = []      # [[commandes]]
-        self.liens = []      # [[(rect, n° de page cible)]]
-        self.signets = []    # [(titre, n° de page)]
-
-    def page(self):
-        self.pages.append([])
-        self.liens.append([])
-        return len(self.pages) - 1
-
-    def _cmd(self, c):
-        self.pages[-1].append(c)
-
-    def texte(self, x, y, texte, taille=10, gras=False, couleur="#000000"):
-        r, v, b = _rvb(couleur)
-        self._cmd(b"BT /F%d %.1f Tf %.3f %.3f %.3f rg %.1f %.1f Td " % (2 if gras else 1, taille, r, v, b, x, HAUTEUR - y)
-                  + _chaine(texte) + b" Tj ET")
-
-    def rect(self, x, y, l, h, fond=None, trait="#888888", epaisseur=0.5):
-        c = b"%.2f w " % epaisseur
-        if fond:
-            c += b"%.3f %.3f %.3f rg " % _rvb(fond)
-        if trait:
-            c += b"%.3f %.3f %.3f RG " % _rvb(trait)
-        c += b"%.1f %.1f %.1f %.1f re " % (x, HAUTEUR - y - h, l, h)
-        c += b"B" if fond and trait else b"f" if fond else b"S"
-        self._cmd(c)
-
-    def ligne(self, x1, y1, x2, y2, couleur="#999999", epaisseur=0.5):
-        self._cmd(b"%.2f w %.3f %.3f %.3f RG %.1f %.1f m %.1f %.1f l S" % ((epaisseur,) + _rvb(couleur)
-                  + (x1, HAUTEUR - y1, x2, HAUTEUR - y2)))
-
-    def lien(self, x, y, l, h, page):
-        self.liens[-1].append(((x, HAUTEUR - y - h, x + l, HAUTEUR - y), page))
-
-    def octets(self):
-        objets = []
-
-        def ajouter(corps):
-            objets.append(corps)
-            return len(objets)
-
-        catalogue = ajouter(None)
-        pages_obj = ajouter(None)
-        f1 = ajouter(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-        f2 = ajouter(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
-        ids_pages = [ajouter(None) for _ in self.pages]
-        for i, cmds in enumerate(self.pages):
-            flux = zlib.compress(b"\n".join(cmds))
-            contenu = ajouter(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(flux) + flux + b"\nendstream")
-            annots = [ajouter(b"<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [%.1f %.1f %.1f %.1f] "
-                              b"/Dest [%d 0 R /XYZ null null null] >>" % (r + (ids_pages[cible],)))
-                      for r, cible in self.liens[i] if 0 <= cible < len(ids_pages)]
-            objets[ids_pages[i] - 1] = (
-                b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Contents %d 0 R "
-                b"/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >>" % (pages_obj, LARGEUR, HAUTEUR, contenu, f1, f2)
-                + (b" /Annots [" + b" ".join(b"%d 0 R" % a for a in annots) + b"]" if annots else b"") + b" >>")
-        objets[pages_obj - 1] = (b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % p for p in ids_pages)
-                                 + b"] /Count %d >>" % len(ids_pages))
-        signets = [(t, p) for t, p in self.signets if 0 <= p < len(ids_pages)]
-        racine_signets = ajouter(None) if signets else None
-        if signets:
-            ids = [ajouter(None) for _ in signets]
-            for k, (t, p) in enumerate(signets):
-                corps = b"<< /Title " + _chaine_unicode(t) + b" /Parent %d 0 R /Dest [%d 0 R /Fit]" % (racine_signets, ids_pages[p])
-                if k:
-                    corps += b" /Prev %d 0 R" % ids[k - 1]
-                if k < len(ids) - 1:
-                    corps += b" /Next %d 0 R" % ids[k + 1]
-                objets[ids[k] - 1] = corps + b" >>"
-            objets[racine_signets - 1] = b"<< /Type /Outlines /First %d 0 R /Last %d 0 R /Count %d >>" % (
-                ids[0], ids[-1], len(ids))
-        objets[catalogue - 1] = (b"<< /Type /Catalog /Pages %d 0 R" % pages_obj
-                                 + (b" /Outlines %d 0 R /PageMode /UseOutlines" % racine_signets if signets else b"")
-                                 + b" >>")
-        infos = ajouter(b"<< /Title " + _chaine_unicode(self.titre) + b" /Producer (Cryotheque) >>")
-
-        sortie = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-        if self.revision is not None:
-            sortie += f"%Cryotheque-Revision: {self.revision}\n".encode("ascii")
-        positions = []
-        for i, corps in enumerate(objets, start=1):
-            positions.append(len(sortie))
-            sortie += b"%d 0 obj\n" % i + corps + b"\nendobj\n"
-        xref = len(sortie)
-        sortie += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objets) + 1)
-        sortie += b"".join(b"%010d 00000 n \n" % p for p in positions)
-        sortie += b"trailer\n<< /Size %d /Root %d 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
-            len(objets) + 1, catalogue, infos, xref)
-        return bytes(sortie)
-
-
-def _chaine_unicode(texte):
-    """Chaîne UTF-16 (titres de signets et métadonnées : tous les caractères)."""
-    return b"<FEFF" + str(texte).encode("utf-16-be").hex().upper().encode() + b">"
-
-
 # --- Contenu ------------------------------------------------------------------------
 
+BLEU, GRIS = "#1f5f99", "#5b6770"
+# Français, puis anglais : le PDF suit la langue des classeurs.
+MOTS = {
+    "titre": ("Plans (consultation)", "Plans (view only)"),
+    "jour": ("Plans de consultation · mis à jour le {}", "Plans to consult · updated {}"),
+    "aide": ("Touchez une lettre, une ligne ou un appareil pour y aller.", "Tap a letter, a line or a piece of equipment to go there."),
+    "boites": ("Boîtes de A à Z", "Boxes from A to Z"),
+    "tubes": ("Tubes de A à Z", "Tubes from A to Z"),
+    "tags": ("Par tag", "By tag"),
+    "tags_aide": ("Propriétaires, projets, équipes", "Owners, projects, teams"),
+    "boites_aide": ("Contenu et adresse. Touchez une ligne pour voir la boîte sur le plan.", "Contents and address. Tap a line to see the box on the map."),
+    "tubes_aide": ("Nom, puis adresse de la boîte et position.", "Name, then address of the box and position."),
+    "appareils": ("Appareils", "Equipment"),
+    "boite": ("boîte", "box"), "boites_n": ("boîtes", "boxes"), "tube": ("tube", "tube"), "tubes_n": ("tubes", "tubes"),
+    "sorti": (" (sorti)", " (taken out)"),
+    "suite": (" (suite)", " (continued)"),
+    "rien": ("(rien)", "(nothing)"),
+    "libre": ("place libre", "free place"),
+    "sens": ("Dans une rangée : avant → fond.", "In a row: front → back."),
+    "couleur": ("Couleur : propriétaire de la boîte.", "Colour: owner of the box."),
+    "lecture": ("Ce fichier se lit seulement : il est recréé à chaque enregistrement.", "This file is view only: it is created again each time the inventory is saved."),
+    "demande": ("Pour demander un changement : Détails.xlsx, onglet Mouvements.", "To ask for a change: Details.xlsx, Movements sheet."),
+}
+
+
+def _dire(inv):
+    rang = 0 if inv.langue == "fr" else 1
+    return lambda cle: MOTS[cle][rang]
+
+
+def _nombre(dit, n, cle):
+    return f"{n} {dit(cle + 's_n' if n > 1 else cle)}"
+
+
+def _temperature(inv, a, unite):
+    texte = affichage_temperature.afficher(a.temperature, unite, inv.langue)
+    return texte if inv.langue == "fr" else texte.replace("(azote)", "(nitrogen)").replace("ambiante", "room temperature")
+
+
+def _naturel(texte):
+    """« HeLa 2 » avant « HeLa 10 »."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", normaliser(texte)) if x]
+
+
+def _clair(couleur, part=0.24):
+    return "#" + "".join(f"{round(255 - (255 - 255 * c) * part):02x}" for c in _rvb(couleur))
+
+
 def _entete(doc, titre, sous_titre=""):
-    doc.rect(0, 0, LARGEUR, 44, fond="#1f5f99", trait=None)
-    doc.texte(MARGE, 22, titre, 14, True, "#ffffff")
+    doc.rect(0, 0, doc.l, 44, fond=BLEU, trait=None)
+    doc.texte(MARGE, 22, couper(titre, 14, doc.l - 2 * MARGE - 60, 1)[0] if titre else "", 14, True, "#ffffff")
     if sous_titre:
         doc.texte(MARGE, 36, sous_titre, 8, False, "#dce6f1")
-    doc.texte(LARGEUR - MARGE - 44, 36, "‹ index", 8, False, "#ffffff")
-    doc.lien(LARGEUR - MARGE - 50, 26, 56, 16, 0)
+    if len(doc.pages) > 1:
+        doc.texte(doc.l - MARGE - 44, 36, "‹ index", 9, False, "#ffffff")
+        doc.lien(doc.l - MARGE - 60, 14, 72, 30, 0)
 
 
 def _pied(doc, inv, numero):
-    doc.texte(MARGE, HAUTEUR - 12, doc.marque, 6, False, "#888888")
-    doc.texte(LARGEUR - MARGE - 20, HAUTEUR - 12, str(numero + 1), 7, False, "#888888")
+    doc.texte(MARGE, doc.h - 12, doc.marque, 6, False, "#888888")
+    doc.texte(doc.l - MARGE - 20, doc.h - 12, str(numero + 1), 7, False, "#888888")
 
 
-def _plans(doc, inv, a, rendu, unite="C"):
-    """Une page par étage (ou plus, si l'étage est large ou haut)."""
+CASE_MIN, ECART_RACK, TITRE_BLOC = 25, 6, 25
+
+
+def _paquets(largeurs, colonnes_max):
+    """Les racks d'un étage trop large se répartissent en plusieurs rangées de racks."""
+    paquets, courant = [], []
+    for i, n in enumerate(largeurs):
+        if courant and sum(largeurs[j] for j in courant) + n > colonnes_max:
+            paquets.append(courant)
+            courant = []
+        courant.append(i)
+    return paquets + ([courant] if courant else [])
+
+
+def _plans(doc, inv, a, rendu, dit, unite, page_de):
+    """Un appareil par page quand il tient, l'étage du haut en premier, comme sur le meuble. Renvoie sa première page."""
     boites = {b.id: b for b in inv.boites}
     objets = objets_poses.noms_par_adresse(inv, a)
-    premiere = None
-    # Les étages hauts apparaissent d'abord dans le PDF ; l'étage 1 se lit
-    # ainsi au bas du document, comme sur le meuble.
-    for bloc in reversed(rendu["blocs"]):
-        groupes = len(bloc["lignes"][0]["groupes"]) if bloc["lignes"] else 0
-        largeurs = [len(g) for g in bloc["lignes"][0]["groupes"]] if groupes else []
-        # Découper les racks en paquets pour garder des cases lisibles (≥ 33 pt).
-        utile = LARGEUR - 2 * MARGE - 26
-        paquets, courant = [], []
-        for i, n in enumerate(largeurs):
-            if courant and (sum(largeurs[j] for j in courant) + n) * 33 > utile:
-                paquets.append(courant)
-                courant = []
-            courant.append(i)
-        if courant:
-            paquets.append(courant)
-        for paquet in paquets or [[]]:
-            colonnes = sum(largeurs[j] for j in paquet) or 1
-            cote = min(70, (utile - 4 * (len(paquet) - 1)) / colonnes)
-            haut = max(30, min(46, cote * 0.75))
-            lignes = (bloc["lignes"] if a.type == "tiroirs"
-                      else list(reversed(bloc["lignes"])))
-            par_page = int((HAUTEUR - 44 - 40 - 30) // (haut + 2))
-            for debut in range(0, max(1, len(lignes)), max(1, par_page)):
-                n = doc.page()
-                premiere = n if premiere is None else premiere
-                titre = " · ".join(t for t in bloc["titre"] if t) or a.nom
-                suite = ("" if len(paquets) == 1 else f" (rack {paquet[0] + 1})" if len(paquet) == 1
-                         else f" (racks {paquet[0] + 1}-{paquet[-1] + 1})")
-                temperature = affichage_temperature.afficher(a.temperature, unite, inv.langue)
-                _entete(doc, f"{a.nom} — {titre}{suite}", f"{rendu['type']} · {temperature} · {a.piece}".strip(" ·"))
-                y = 58
-                x0 = MARGE + 26
-                x = x0
+    blocs = [b for b in reversed(rendu["blocs"]) if b["lignes"]]
+    groupes = [[len(g) for g in b["lignes"][0]["groupes"]] for b in blocs]
+    etiquette = max([14, *(largeur(l["libelle"], 7, True) + 6 for b in blocs for l in b["lignes"])])
+
+    def colonnes_max(utile, racks):
+        return int((utile - etiquette - ECART_RACK * (racks - 1)) // CASE_MIN)
+
+    racks = max([1, *(len(g) for g in groupes)])
+    plus_large = max([1, *(sum(g) for g in groupes)])
+    paysage = plus_large > colonnes_max(LARGEUR - 2 * MARGE, racks) and plus_large > 12
+    utile = (HAUTEUR if paysage else LARGEUR) - 2 * MARGE
+    haut_page = LARGEUR if paysage else HAUTEUR
+    limite = max(1, colonnes_max(utile, racks))
+    sections = []           # [(titre, entêtes, lignes, racks montrés)]
+    for bloc, largeurs in zip(blocs, groupes):
+        titre = " · ".join(t for t in bloc["titre"] if t) or a.nom
+        lignes = bloc["lignes"] if a.type == "tiroirs" else list(reversed(bloc["lignes"]))
+        sections += [(titre, bloc["entetes"], lignes, paquet, largeurs) for paquet in _paquets(largeurs, limite)]
+    plus_large = max([1, *(sum(s[4][j] for j in s[3]) for s in sections)])
+    plus_de_racks = max([1, *(len(s[3]) for s in sections)])
+
+    # Les canisters d'une cuve se rangent côte à côte ; les étages d'un congélateur restent l'un sur l'autre.
+    cote, de_front = min(64, (utile - etiquette - ECART_RACK * (plus_de_racks - 1)) / plus_large), 1
+    if a.type == "azote":
+        for n in range(len(sections), 1, -1):
+            essai = ((utile - 10 * (n - 1)) / n - etiquette - ECART_RACK * (plus_de_racks - 1)) / plus_large
+            if essai >= 40:
+                cote, de_front = min(64, essai), n
+                sections.reverse()          # de gauche à droite : 1, 2, 3…
+                break
+    etages = [sections[i:i + de_front] for i in range(0, len(sections), de_front)]
+    rangees = [max(len(s[2]) for s in etage) for etage in etages]
+    debut_y, fin_y = 70, haut_page - 34
+    ideal = min(46, max(40, cote * 0.8))
+    serre = ((fin_y - debut_y) - TITRE_BLOC * len(etages)) / max(1, sum(rangees)) - 2
+    haut = min(ideal, serre) if serre >= 21 else 30
+
+    proprietaires, premiere, y = {}, None, None
+    personne = "Personne" if inv.langue == "fr" else "Person"
+    for b in boites.values():
+        if b.appareil == a.id and (tag := inv.tag_principal(b, personne)):
+            proprietaires.setdefault(tag.nom, tag.couleur)
+    temperature = _temperature(inv, a, unite)
+
+    def nouvelle_page():
+        nonlocal premiere
+        n = doc.page(paysage)
+        _entete(doc, a.nom + ("" if premiere is None else dit("suite")),
+                " · ".join(x for x in (rendu["type"], temperature, a.piece, _nombre(dit, rendu["boites"], "boite")) if x))
+        premiere = n if premiere is None else premiere
+        x = MARGE
+        for nom, couleur in sorted(proprietaires.items(), key=lambda p: _naturel(p[0])):
+            place = largeur(nom, 7) + 20
+            if x + place > doc.l - MARGE - 60:
+                doc.texte(x, 58, "…", 7, False, GRIS)
+                break
+            doc.rect(x, 52, 7, 7, fond=couleur or "#9aa7b0", trait=None)
+            doc.texte(x + 10, 58, nom, 7, False, GRIS)
+            x += place
+        doc.texte(MARGE, doc.h - 22, f"{dit('couleur')} {dit('sens') if plus_large > 1 else ''}", 6.5, False, GRIS)
+        _pied(doc, inv, n)
+        return n
+
+    def case(x, y, place):
+        if place is None:
+            return
+        b = boites.get(place["boite"])
+        contenu = b.contenu if b else objets.get(place["adresse"])
+        if b:
+            principal = inv.tag_principal(b, personne)
+            couleur = (principal and principal.couleur) or "#9aa7b0"
+            doc.rect(x, y, cote - 2, haut, fond=_clair(couleur), trait="#8b98a1", epaisseur=0.4)
+            doc.rect(x, y, 2.6, haut, fond=couleur, trait=None)
+            page_de[b.id] = len(doc.pages) - 1
+        else:
+            doc.rect(x, y, cote - 2, haut, fond="#eef1f3" if contenu else None, trait="#d3dade", epaisseur=0.4)
+        numero = place["adresse"].split("-")[-1]
+        doc.texte(x + cote - 4 - largeur(numero, 5), y + haut - 2.5, numero, 5, False, "#7d8a92")
+        if contenu:
+            # Un mot long rapetisse plutôt que d'être coupé ; le bas de la case reste au numéro de la place.
+            mot = max(largeur(m, 1) for m in contenu.split()) if contenu.split() else 1
+            taille = max(4.2, min(7 if cote > 50 else 6 if cote > 36 else 5.6, (cote - 8) / mot))
+            while taille > 4.6 and len(couper(contenu, taille, cote - 7.8, 99)) > (haut - 7) // (taille + 0.7):
+                taille -= 0.4
+            for k, l in enumerate(couper(contenu, taille, cote - 7.8, max(1, int((haut - 7) // (taille + 0.7))))):
+                doc.texte(x + 4.2, y + taille + 1 + k * (taille + 0.7), l, taille, False, "#111820")
+
+    for etage, n_rangees in zip(etages, rangees):
+        par_page = max(1, int((fin_y - debut_y - TITRE_BLOC) // (haut + 2)))
+        for debut in range(0, n_rangees, par_page):
+            reste = min(par_page, n_rangees - debut)
+            if y is None or y + TITRE_BLOC + reste * (haut + 2) > fin_y + 1:
+                nouvelle_page()
+                y = debut_y
+            for k, (titre, entetes, lignes, paquet, largeurs) in enumerate(etage):
+                x0 = MARGE + k * ((utile + 10) / de_front)
+                doc.texte(x0, y + 7, titre + (dit("suite") if debut else ""), 9, True, BLEU)
+                x = x0 + etiquette
                 for j in paquet:
-                    if bloc["entetes"][j]:
-                        doc.texte(x + 1, y + 6, bloc["entetes"][j], 7.5, True, "#333333")
-                    x += largeurs[j] * cote + 4
-                y += 14
-                for ligne in lignes[debut:debut + par_page]:
-                    doc.texte(MARGE, y + haut / 2 - 1, ligne["libelle"], 7, True, "#555555")
-                    sens = "Avant -> fond" if inv.langue == "fr" else "Front -> back"
-                    doc.texte(MARGE, y + haut / 2 + 8, sens, 5.2, False, "#666666")
-                    x = x0
+                    if entetes[j]:
+                        doc.texte(x + 1, y + 18, couper(entetes[j], 6.5, max(20, largeurs[j] * cote), 1)[0], 6.5, True, GRIS)
+                    x += largeurs[j] * cote + ECART_RACK
+                for i, ligne in enumerate(lignes[debut:debut + par_page]):
+                    haut_ligne = y + 21 + i * (haut + 2)
+                    doc.texte(x0, haut_ligne + haut / 2 + 2.5, ligne["libelle"], 7, True, GRIS)
+                    x = x0 + etiquette
                     for j in paquet:
                         for place in ligne["groupes"][j]:
-                            if place is None:
-                                doc.rect(x, y, cote - 2, haut, fond="#eeeeee", trait=None)
-                            else:
-                                b = boites.get(place["boite"])
-                                principal = b and inv.tag_principal(b, "Personne" if inv.langue == "fr" else "Person")
-                                doc.rect(x, y, cote - 2, haut, fond=(principal.couleur if principal else "#e5e7eb") if b
-                                         else "#e5e7eb" if place["adresse"] in objets else "#ffffff",
-                                         trait="#777777" if b else "#bbbbbb")
-                                doc.texte(x + 2, y + 7, place["adresse"].split("-")[-1], 5.5, False, "#666666")
-                                contenu = b.contenu if b else objets.get(place["adresse"])
-                                if contenu:
-                                    taille = 7 if cote > 50 else 6
-                                    lignes_max = max(1, int((haut - 9) // (taille + 1)))
-                                    for k, l in enumerate(couper(contenu, taille, cote - 6, lignes_max)):
-                                        doc.texte(x + 2, y + 15 + k * (taille + 1), l, taille, k == 0)
+                            case(x, haut_ligne, place)
                             x += cote
-                        x += 4
-                    y += haut + 2
-                doc.texte(MARGE, HAUTEUR - 26, "Couleur : propriétaire (tag Personne). Blanc : place libre. Gris : pas de place.",
-                          6.5, False, "#666666")
-                _pied(doc, inv, n)
+                        x += ECART_RACK
+            y += TITRE_BLOC + reste * (haut + 2)
     return premiere
 
 
-def _liste(doc, inv, titre, lignes, sous_titre=""):
-    """Liste sur plusieurs pages : lignes = [(texte gauche, texte droit, gras?)]."""
-    premiere, y = None, None
-    for gauche, droite, gras in lignes:
-        if y is None or y > HAUTEUR - (60 if gras else 34):  # pas de titre seul en bas de page
+COLONNES, ENTRE_COLONNES, INTERLIGNE = 2, 18, 11.5
+
+
+def _liste(doc, inv, dit, titre, lignes, sous_titre="", reperes=None):
+    """Liste en deux colonnes : lignes = [(texte, à droite, titre ?, page liée ou None)]. Remplit reperes : [(titre, page)]."""
+    premiere, colonne, y = None, 0, None
+    place = (LARGEUR - 2 * MARGE - ENTRE_COLONNES * (COLONNES - 1)) / COLONNES
+    for gauche, droite, gras, page in lignes:
+        if y is not None and y > HAUTEUR - (62 if gras else 32):  # pas de titre seul en bas de colonne
+            colonne, y = colonne + 1, 62
+        if y is None or colonne == COLONNES:
             n = doc.page()
             premiere = n if premiere is None else premiere
-            _entete(doc, titre + (" (suite)" if n != premiere else ""), sous_titre)
+            _entete(doc, titre + (dit("suite") if n != premiere else ""), sous_titre)
             _pied(doc, inv, n)
-            y = 62
+            colonne, y = 0, 62
+        x = MARGE + colonne * (place + ENTRE_COLONNES)
         if gras:
-            y += 4
-            doc.texte(MARGE, y, gauche, 10, True, "#1f5f99")
-            doc.texte(LARGEUR - MARGE - largeur(droite, 8), y, droite, 8, False, "#666666")
-            y += 14
+            y += 5
+            doc.texte(x, y, gauche, 10, True, BLEU)
+            if droite:
+                doc.texte(x + place - largeur(droite, 7.5), y, droite, 7.5, False, GRIS)
+            if reperes is not None:
+                reperes.append((gauche, len(doc.pages) - 1))
+            y += 13
             continue
-        doc.texte(MARGE, y, couper(gauche, 8.5, 230, 1)[0] if gauche else "", 8.5)
-        doc.texte(MARGE + 238, y, droite, 8.5, True)
-        doc.ligne(MARGE, y + 3.5, LARGEUR - MARGE, y + 3.5, "#e5e7eb")
-        y += 12.5
+        a_droite = largeur(droite, 7.5, True)
+        doc.texte(x, y, (couper(gauche, 8, max(60, place - a_droite - 8), 1) or [""])[0], 8)
+        doc.texte(x + place - a_droite, y, droite, 7.5, True)
+        doc.ligne(x, y + 3.2, x + place, y + 3.2, "#e5e7eb")
+        if page is not None:
+            doc.lien(x, y - 8.3, place, INTERLIGNE, page)
+        y += INTERLIGNE
     if premiere is None:
         premiere = doc.page()
         _entete(doc, titre, sous_titre)
-        doc.texte(MARGE, 70, "(rien)", 9, False, "#888888")
+        doc.texte(MARGE, 70, dit("rien"), 9, False, "#888888")
         _pied(doc, inv, premiere)
     return premiere
 
 
 def consultation(inv, unite="C"):
-    from .api import rendu_appareil  # import local : api dépend de ce module par l'application
+    with inv.fige():
+        return _consultation(inv, unite)
 
-    doc = Document(f"Plans (consultation) — {inv.nom}")
-    doc.revision = inv.revision
-    doc.marque = marque(inv.revision)
-    doc.page()  # l'index, rempli à la fin quand les numéros de pages sont connus
-    pages_app = []
-    for a in inv.appareils:
-        rendu = rendu_appareil(inv, a, couches=True)
-        p = _plans(doc, inv, a, rendu, unite)
-        if p is not None:
-            pages_app.append((a, rendu, p))
-            doc.signets.append((a.nom, p))
 
-    adresse = {b.id: metier.adresse(inv, b) for b in inv.boites}
-    boites = sorted(inv.boites, key=lambda b: normaliser(b.contenu))
-    lignes, lettre = [], None
-    for b in boites:
-        l = (normaliser(b.contenu)[:1] or "#").upper()
+def _par_lettre(elements, nom):
+    """Trie par nom, avec un titre à chaque nouvelle initiale (les chiffres et les signes ensemble)."""
+    lettre = None
+    for x in sorted(elements, key=lambda x: _naturel(nom(x))):
+        l = normaliser(nom(x))[:1].upper()
+        l = l if l.isalpha() else "0-9"
         if l != lettre:
             lettre = l
-            lignes.append((l, "", True))
-        lignes.append((b.contenu, adresse[b.id], False))
-    p_boites = _liste(doc, inv, "Boîtes de A à Z", lignes, "Contenu, puis adresse (appareil-étage-rack-tiroir-place)")
-    doc.signets.append(("Boîtes de A à Z", p_boites))
+            yield l, None
+        yield None, x
 
-    tubes = sorted((t for t in inv.tubes if t.boite in adresse and t.statut in metier.STATUTS_PRESENTS),
-                   key=lambda t: normaliser(t.nom))
+
+LIENS_TUBES = 5000          # au-delà, un lien par tube pèserait plus lourd que le reste du fichier
+
+
+def _consultation(inv, unite):
+    from .api import rendu_appareil  # import local : api dépend de ce module par l'application
+
+    dit = _dire(inv)
+    doc = Document(f"{dit('titre')} — {inv.nom}")
+    doc.revision = inv.revision
+    doc.marque = marque(inv.revision)
+    # L'index se remplit à la fin, quand les numéros de pages sont connus : ses pages sont réservées.
+    n_index = 1 + max(0, -(-(len(inv.appareils) - 44) // 56))       # 44 appareils sous les listes, 56 par page ensuite
+    for _ in range(n_index):
+        doc.page()
+
+    pages_app, page_de = [], {}
+    for a in inv.appareils:
+        rendu = rendu_appareil(inv, a, couches=True)
+        p = _plans(doc, inv, a, rendu, dit, unite, page_de)
+        pages_app.append((a, rendu, p))
+
+    adresse = {b.id: metier.adresse(inv, b) for b in inv.boites}
+    lettres_boites, lettres_tubes = [], []
+    p_boites = _liste(doc, inv, dit, dit("boites"), [
+        (l, "", True, None) if b is None else (b.contenu, adresse[b.id], False, page_de.get(b.id))
+        for l, b in _par_lettre(inv.boites, lambda b: b.contenu)], dit("boites_aide"), lettres_boites)
+    tubes = [t for t in inv.tubes if t.boite in adresse and t.statut in metier.STATUTS_PRESENTS]
     p_tubes = None
     if tubes:
-        p_tubes = _liste(doc, inv, "Tubes de A à Z", [(t.nom + (" (sorti)" if t.statut == "sorti" else ""),
-                                                       inv.adresse_tube(t), False) for t in tubes],
-                         "Nom, puis adresse de la boîte : position")
-        doc.signets.append(("Tubes de A à Z", p_tubes))
+        lies = len(tubes) <= LIENS_TUBES
+        p_tubes = _liste(doc, inv, dit, dit("tubes"), [
+            (l, "", True, None) if t is None else (t.nom + (dit("sorti") if t.statut == "sorti" else ""), inv.adresse_tube(t), False,
+                                                   page_de.get(t.boite) if lies else None)
+            for l, t in _par_lettre(tubes, lambda t: t.nom)], dit("tubes_aide"), lettres_tubes)
 
-    lignes = []
+    lignes, triees = [], sorted(inv.boites, key=lambda b: _naturel(b.contenu))
     for t in sorted((t for t in inv.tags if t.etat == "actif"), key=lambda t: (t.categorie, normaliser(t.nom))):
-        porteurs = [b for b in boites if t.nom in b.tags or t.nom in inv.tags_herites_boite(b)]
-        if not porteurs:
-            continue
-        lignes.append((t.nom, f"{t.categorie} · {len(porteurs)} boîte(s)", True))
-        lignes += [(b.contenu, adresse[b.id], False) for b in porteurs]
-    p_tags = _liste(doc, inv, "Par tag", lignes, "Propriétaires, projets, équipes")
-    doc.signets.append(("Par tag", p_tags))
+        porteurs = [b for b in triees if t.nom in b.tags or t.nom in inv.tags_herites_boite(b)]
+        if porteurs:
+            lignes.append((t.nom, f"{t.categorie} · {_nombre(dit, len(porteurs), 'boite')}", True, None))
+            lignes += [(b.contenu, adresse[b.id], False, page_de.get(b.id)) for b in porteurs]
+    p_tags = _liste(doc, inv, dit, dit("tags"), lignes, dit("tags_aide"))
 
-    # Index (page 1), avec liens.
-    doc.pages[0], doc.liens[0] = [], []
-    sauve = doc.pages, doc.liens
-    doc.pages, doc.liens = [doc.pages[0]], [doc.liens[0]]
-    _entete(doc, f"{inv.nom}", f"Plans de consultation · mis à jour le {date.today().strftime('%d/%m/%Y')}")
-    y = 66
-    doc.texte(MARGE, y, "Pour retrouver une boîte, touchez une ligne :", 9, False, "#555555")
-    y += 18
-    entrees = [("Boîtes de A à Z", f"{len(inv.boites)} boîtes", p_boites)]
-    if p_tubes is not None:
-        entrees.append(("Tubes de A à Z", f"{len(tubes)} tubes", p_tubes))
-    entrees.append(("Par tag (propriétaire, projet…)", "", p_tags))
-    for a, rendu, p in pages_app:
-        temperature = affichage_temperature.afficher(a.temperature, unite, inv.langue)
-        entrees.append((f"Plan {a.nom}", f"{rendu['type']} · {temperature} · {rendu['boites']} boîte(s)", p))
-    for titre, detail, p in entrees:
-        doc.rect(MARGE, y - 12, LARGEUR - 2 * MARGE, 28, fond="#f4f6f9", trait="#cbd5e1")
-        doc.texte(MARGE + 8, y + 2, titre, 11, True, "#1f2937")
-        if detail:
-            doc.texte(MARGE + 8, y + 12, detail, 7.5, False, "#6b7280")
-        doc.texte(LARGEUR - MARGE - 34, y + 4, f"p. {p + 1}", 9, False, "#1f5f99")
-        doc.lien(MARGE, y - 12, LARGEUR - 2 * MARGE, 28, p)
-        y += 34
-        if y > HAUTEUR - 60:
-            break
-    doc.texte(MARGE, HAUTEUR - 40, "Ce fichier se lit seulement : il est recréé à chaque enregistrement.", 7, False, "#888888")
-    doc.texte(MARGE, HAUTEUR - 30, "Pour demander un changement : Détails.xlsx, onglet Mouvements.", 7, False, "#888888")
-    _pied(doc, inv, 0)
-    index, liens_index = doc.pages[0], doc.liens[0]
-    doc.pages, doc.liens = sauve
-    doc.pages[0], doc.liens[0] = index, liens_index
-    doc.signets.insert(0, ("Index", 0))
+    doc.signets = [("Index", 0), *((a.nom, p) for a, _r, p in pages_app if p is not None), (dit("boites"), p_boites),
+                   *([(dit("tubes"), p_tubes)] if tubes else []), (dit("tags"), p_tags)]
+    listes = [(dit("boites"), _nombre(dit, len(inv.boites), "boite"), p_boites, lettres_boites),
+              *([(dit("tubes"), _nombre(dit, len(tubes), "tube"), p_tubes, lettres_tubes)] if tubes else []),
+              (dit("tags"), dit("tags_aide"), p_tags, [])]
+    _index(doc, inv, dit, unite, n_index, listes, pages_app)
     return doc.octets()
+
+
+def _index(doc, inv, dit, unite, n_index, listes, pages_app):
+    """La première page, écrite en dernier : les listes et leurs lettres, puis les appareils."""
+    suite = doc.pages[n_index:], doc.liens[n_index:], doc.formats[n_index:]
+    doc.pages, doc.liens, doc.formats = [], [], []
+    jour = date.today()
+
+    def page():
+        n = doc.page()
+        _entete(doc, inv.nom, dit("jour").format(jour.strftime("%d/%m/%Y") if inv.langue == "fr" else jour.isoformat()))
+        doc.texte(MARGE, HAUTEUR - 34, dit("lecture"), 7, False, "#888888")
+        doc.texte(MARGE, HAUTEUR - 25, dit("demande"), 7, False, "#888888")
+        _pied(doc, inv, n)
+
+    def bouton(x, y, l, titre, detail, cible):
+        doc.rect(x, y, l, 22, fond="#f4f6f9", trait="#cbd5e1")
+        numero = "" if cible is None else f"p. {cible + 1}"        # un appareil sans étage n'a pas de plan
+        place = l - largeur(numero, 8) - 20
+        doc.texte(x + 7, y + (9.5 if detail else 14), couper(titre, 9.5, place, 1)[0], 9.5, True, "#1f2937")
+        if detail:
+            doc.texte(x + 7, y + 18, couper(detail, 6.5, place, 1)[0], 6.5, False, GRIS)
+        doc.texte(x + l - 7 - largeur(numero, 8), y + 14, numero, 8, False, BLEU)
+        if cible is not None:
+            doc.lien(x, y, l, 22, cible)
+
+    page()
+    doc.texte(MARGE, 60, dit("aide"), 8.5, False, GRIS)
+    y, utile = 70, LARGEUR - 2 * MARGE
+    for titre, detail, cible, lettres in listes:
+        bouton(MARGE, y, utile, titre, detail, cible)
+        y += 25
+        x = MARGE
+        for lettre, p in lettres[:40]:
+            l = 26 if len(lettre) > 1 else 18
+            if x + l > LARGEUR - MARGE:
+                break
+            doc.rect(x, y, l - 2, 17, fond=None, trait="#cbd5e1")
+            doc.texte(x + (l - 2 - largeur(lettre, 8, True)) / 2, y + 11.5, lettre, 8, True, BLEU)
+            doc.lien(x, y, l, 17, p)
+            x += l
+        y += 24 if lettres else 4
+    y += 10
+    doc.texte(MARGE, y, dit("appareils"), 10, True, BLEU)
+    y += 6
+    moitie, colonne = (utile - 10) / 2, 0
+    for a, rendu, cible in pages_app:
+        if y + 24 > HAUTEUR - 42:
+            page()
+            y, colonne = 60, 0
+        detail = " · ".join(x for x in (rendu["type"], _temperature(inv, a, unite), a.piece,
+                                        _nombre(dit, rendu["boites"], "boite")) if x)
+        bouton(MARGE + colonne * (moitie + 10), y, moitie, a.nom, detail, cible)
+        colonne = 1 - colonne
+        y += 0 if colonne else 26
+    while len(doc.pages) < n_index:
+        page()
+    if len(doc.pages) != n_index:
+        raise ValueError("index du PDF trop long")
+    doc.pages, doc.liens, doc.formats = doc.pages + suite[0], doc.liens + suite[1], doc.formats + suite[2]
 
 
 def nom_fichier(inv):
@@ -526,7 +542,7 @@ def nom_fichier(inv):
 
 def ecrire(dossier, inv):
     """Écrit le PDF à côté des classeurs (remplacement atomique)."""
-    chemin = dossier / nom_fichier(inv)
+    chemin = Path(dossier) / nom_fichier(inv)
     temporaire = chemin.with_name(chemin.name + ".tmp")
     temporaire.write_bytes(consultation(inv))
     stockage.remplacer(temporaire, chemin)

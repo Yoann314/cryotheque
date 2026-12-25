@@ -2,10 +2,12 @@
 lisent un classeur simple, une ligne par étiquette et le nom des champs sur la première ligne."""
 
 import base64
+import csv as csv_module
 import io
 from datetime import date
 from urllib.parse import quote
 
+from modeles.generateur import ecrivain
 from modeles.generateur.modele import CHAMP_MICROTUBES, microtubes
 from modeles.generateur.texte_securise import ecrire_cellule
 
@@ -105,8 +107,8 @@ def _colonnes(inv, demandees):
     return choix
 
 
-def tableau(inv, quoi="tubes", boite=None, appareil=None, ids=None, colonnes=None, exemplaires=1, excel=False):
-    """{entetes, lignes, total} ; avec excel, le classeur prêt à importer en base64."""
+def tableau(inv, quoi="tubes", boite=None, appareil=None, ids=None, colonnes=None, exemplaires=1, excel=False, csv=False):
+    """{entetes, lignes, total} ; avec excel ou csv, le fichier prêt à importer, en base64."""
     if isinstance(colonnes, str):
         colonnes = [c.strip() for c in colonnes.split(",") if c.strip()]
     if isinstance(ids, str):
@@ -124,16 +126,21 @@ def tableau(inv, quoi="tubes", boite=None, appareil=None, ids=None, colonnes=Non
     if excel:
         resultat.update(nom=export.nom_fichier("étiquettes" if inv.langue == "fr" else "labels", "xlsx"),
                         classeur=base64.b64encode(en_excel(resultat["entetes"], lignes, inv.langue)).decode())
+    if csv:
+        # Virgules et UTF-8 signé : Brady Workstation, comme Excel, y lit les accents.
+        texte = io.StringIO()
+        csv_module.writer(texte).writerows([resultat["entetes"], *lignes])
+        resultat.update(nom=export.nom_fichier("étiquettes" if inv.langue == "fr" else "labels", "csv"),
+                        csv=base64.b64encode(texte.getvalue().encode("utf-8-sig")).decode())
     return resultat
 
 
 def en_excel(entetes, lignes, langue="fr"):
     """Une seule feuille, sans cellule fusionnée ni ligne de titre : le format que tous ces logiciels acceptent."""
-    import openpyxl
     from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
 
-    wb = openpyxl.Workbook()
+    wb = ecrivain.classeur_neuf()
     ws = wb.active
     ws.title = "Etiquettes" if langue == "fr" else "Labels"
     for i, ligne in enumerate([entetes, *lignes], 1):
@@ -145,6 +152,4 @@ def en_excel(entetes, lignes, langue="fr"):
         ws.cell(1, j).font = Font(bold=True)
         ws.column_dimensions[get_column_letter(j)].width = min(50, max([len(titre)] + [len(x[j - 1]) for x in lignes[:300]]) + 2)
     ws.freeze_panes = "A2"
-    f = io.BytesIO()
-    wb.save(f)
-    return f.getvalue()
+    return ecrivain.enregistrer(wb)

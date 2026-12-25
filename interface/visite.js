@@ -23,7 +23,7 @@ function choisirExemples() {
 
 function vueVisite(mode, appareil = null) {
   const actuel = ui.excel ? "excel" : ui.liste ? "liste" : ui.en3d ? "3d" : "2d";
-  if (actuel !== mode || ui.recherche || ui.config || ui.rangement || ui.tableur) choisirVue(mode);
+  if (actuel !== mode || ui.recherche || ui.config || ui.tableur) choisirVue(mode);
   if (ui.appareil !== appareil || ui.boite || ui.revele || ui.objetPose) aller(appareil);
 }
 
@@ -129,6 +129,8 @@ function arreterVisite(memoriser = true) {
   if (memoriser) localStorage.setItem(CLE_VISITE, "1");
 }
 
+document.addEventListener("cryotheque:langue", () => { if (visite) montrerEtape(); });
+
 function avancerVisite(pas) {
   if (!visite) return;
   const suivante = visite.etape + pas;
@@ -220,7 +222,8 @@ window.demarrerVisite = demarrerVisite;
 $("visite-guidee")?.addEventListener("click", () => { $("menu-principal").open = false; demarrerVisite(); });
 if (!localStorage.getItem(CLE_VISITE)) {
   const attendre = setInterval(() => {
-    if (typeof etat !== "undefined" && etat && document.querySelector("#appareils button")) {
+    // Un inventaire encore vide montre d'abord les premiers pas : il n'y a rien à visiter.
+    if (typeof etat !== "undefined" && etat?.appareils.length && document.querySelector("#appareils button")) {
       clearInterval(attendre);
       setTimeout(() => { if (!localStorage.getItem(CLE_VISITE) && !visite) demarrerVisite(); }, 700);
     }

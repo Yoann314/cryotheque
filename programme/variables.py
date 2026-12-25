@@ -2,6 +2,8 @@
 import unicodedata
 from copy import deepcopy
 
+from modeles.generateur import schema
+
 from .erreurs import Erreur
 
 
@@ -83,6 +85,8 @@ def enregistrer(inv, p):
         from .lecture import cle_champ
         from .metier import nouvel_id
         cle = cle_champ(lib)
+        if cle in {c.cle for c in schema.COLS_TUBES_COMMUNES + schema.SUIVI} | {"id"}:
+            cle = f"champ_{cle}"        # « Notes », « Quantité »… ont déjà leur colonne : la leur serait effacée
         if cle in b:
             cle = nouvel_id("variable", b)
     inv.bibliotheque_variables[cle] = dict(cle=cle, libelle=lib, genre=genre,

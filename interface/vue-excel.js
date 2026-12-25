@@ -167,6 +167,9 @@
   function peindre() {
     const c = classeur(), feuilles = c.feuilles.filter((f) => !f.masquee || ui.excel.masquees || f.nom === page.feuille);
     const suite = page.fin < page.total || page.debut > 1;
+    // Même feuille repeinte (inventaire changé) : on reste au même endroit.
+    const cadre = zone()?.querySelector(".xl-cadre"), ici = `${page.classeur} ${page.feuille} ${page.debut}`;
+    const place = cadre?.dataset.feuille === ici ? [cadre.scrollTop, cadre.scrollLeft] : [0, 0];
     $("vue").className = "vue-excel";
     $("vue").replaceChildren(h("section", { class: "xl", "aria-label": "Vue Excel" },
       h("div", { class: "xl-ruban" },
@@ -177,7 +180,7 @@
         h("label", { class: "coche" }, h("input", { type: "checkbox", checked: ui.excel.masquees || null,
           onchange: (e) => { ui.excel.masquees = e.target.checked; peindre(); } }), " Feuilles masquées")),
       h("div", { class: "xl-formule" }, h("span", { class: "xl-adresse" }, "A1"), h("span", { class: "xl-valeur" })),
-      h("div", { class: "xl-cadre", tabindex: "0", role: "region", "aria-label": texteBrut(page.feuille) }, grilleFeuille()),
+      h("div", { class: "xl-cadre", "data-feuille": ici, tabindex: "0", role: "region", "aria-label": texteBrut(page.feuille) }, grilleFeuille()),
       suite ? h("div", { class: "xl-suite" },
         h("button", { type: "button", disabled: page.debut <= 1 || null, onclick: () => charger(Math.max(1, page.debut - 300)) }, "← Lignes précédentes"),
         h("span", {}, `${traduire("Lignes")} ${page.debut}–${page.fin} / ${page.total}`),
@@ -186,6 +189,8 @@
         h("button", { type: "button", role: "tab", "aria-selected": String(f.nom === page.feuille), class: f.masquee ? "masquee" : null,
           onclick: () => choisirFeuille(f.nom) }, texteBrut(f.nom))))));
     zone().querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const nouveau = zone().querySelector(".xl-cadre");
+    [nouveau.scrollTop, nouveau.scrollLeft] = place;
     allerALaCible();
   }
 

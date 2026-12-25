@@ -186,6 +186,7 @@ class Verrou:
 # --- Journal --------------------------------------------------------------------
 
 _journaux = {}          # fichier → (repère ou None, lignes) ; un fichier d'opération, une fois écrit, ne change plus
+DEDUITS_JOURNAL = ("auteur_saisie", "validateur", "fuseau")    # calculés à la lecture, jamais écrits
 JOURNAL_REGROUPE = 150  # au-delà, les fichiers d'opération sont réunis dans journal.csv
 
 
@@ -327,6 +328,40 @@ def regrouper_journal(dossier):
     ensemble(lambda c: insister(lambda: c.unlink(missing_ok=True)), chemins)
     for chemin in chemins:
         _journaux.pop(str(chemin), None)
+    return True
+
+
+def oublier_journal(dossier):
+    """Un dossier provisoire va disparaître : ce qu'on en a lu aussi."""
+    for chemin in [c for c in _journaux if Path(dossier) in Path(c).parents]:
+        _journaux.pop(chemin, None)
+
+
+def joindre_journal(dossier, autre):
+    """Les opérations du journal d'un autre dossier absentes de celui-ci, remises à leur date dans journal.csv.
+    À appeler sous le verrou d'écriture. Vrai s'il y en avait."""
+    connues = {(l.get("operation"), l.get("effet")) for l in lire_journal(dossier)}
+    manquantes = [l for l in lire_journal(autre) if (l.get("operation"), l.get("effet")) not in connues]
+    if not manquantes:
+        return False
+
+    def instant(ligne):
+        try:
+            return datetime.fromisoformat(ligne.get("date", "")).timestamp()
+        except (ValueError, OverflowError, OSError):
+            return 0.0
+    lignes = sorted([*manquantes, *_ancien_journal(dossier)], key=instant)
+    entete = list(dict.fromkeys([*ENTETE_JOURNAL, *(k for l in lignes for k in l if k not in DEDUITS_JOURNAL)]))
+    tampon = io.StringIO(newline="")
+    csv.writer(tampon, delimiter=";").writerows([entete, *([proteger_csv(l.get(k, "")) for k in entete] for l in lignes)])
+    historique = Path(dossier) / "historique"
+    historique.mkdir(exist_ok=True)
+    temporaire = historique / (uuid.uuid4().hex + ".tmp")
+    try:
+        _ecrire_sur(temporaire, tampon.getvalue().encode("utf-8-sig"))
+        remplacer(temporaire, historique / "journal.csv")
+    finally:
+        temporaire.unlink(missing_ok=True)
     return True
 
 
