@@ -48,7 +48,7 @@ assert.equal(points(o.creerToile(100, 50)), 100 * 50 * 4, "un ordinateur garde s
 
     def test_la_visite_du_telephone_est_courte(self):
         etapes = re.findall(r"telephone: (true|\"seul\")", (INTERFACE / "visite.js").read_text(encoding="utf-8"))
-        self.assertEqual(len(etapes), 4)
+        self.assertEqual(len(etapes), 5)
         styles = (INTERFACE / "style.css").read_text(encoding="utf-8")
         for regle in re.findall(r"([^{}]*)\{[^{}]*display:\s*none", styles):
             self.assertNotRegex(regle, r"#visite-guidee(?![\w-])")

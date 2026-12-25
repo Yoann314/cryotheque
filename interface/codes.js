@@ -1,9 +1,10 @@
 "use strict";
 
-/* QR Model 2, octets, correction L (versions 1 à 5) : identifiants courts hors ligne. */
+/* QR Model 2, octets, correction L (versions 1 à 6) : étiquettes et liens, hors ligne. */
 (() => {
-  const CAPACITES = [0, 19, 34, 55, 80, 108];
-  const CORRECTION = [0, 7, 10, 15, 20, 26];
+  const CAPACITES = [0, 19, 34, 55, 80, 108, 136];
+  const CORRECTION = [0, 7, 10, 15, 20, 26, 18];     // par bloc
+  const BLOCS = [0, 1, 1, 1, 1, 1, 2];
 
   function gfMul(a, b) {
     let produit = 0;
@@ -45,8 +46,7 @@
   function creerMatrice(identifiant) {
     const texte = String(identifiant ?? "").trim();
     const octets = Array.from(new TextEncoder().encode(texte));
-    if (!texte || !octets.length || octets.some((x) => x > 0x7f))
-      throw new Error("L'identifiant doit être du texte ASCII.");
+    if (!octets.length) throw new Error("Un code QR ne peut pas être vide.");
     let version = 1;
     while (version < CAPACITES.length && 12 + octets.length * 8 > CAPACITES[version] * 8) version += 1;
     if (version >= CAPACITES.length) throw new Error("Cet identifiant est trop long pour un code QR compact.");
@@ -63,7 +63,11 @@
       donnees.push(flux.slice(i, i + 8).reduce((n, bit) => (n << 1) | bit, 0));
     for (let pad = 0; donnees.length < CAPACITES[version]; pad += 1)
       donnees.push(pad % 2 ? 0x11 : 0xec);
-    const codewords = donnees.concat(pariteReedSolomon(donnees, CORRECTION[version]));
+    // Version 6 : deux blocs de données, dont les octets alternent, puis ceux de leurs corrections.
+    const long = donnees.length / BLOCS[version];
+    const blocs = Array.from({ length: BLOCS[version] }, (_, i) => donnees.slice(i * long, (i + 1) * long));
+    const alterner = (listes) => listes[0].flatMap((_, i) => listes.map((liste) => liste[i]));
+    const codewords = [...alterner(blocs), ...alterner(blocs.map((bloc) => pariteReedSolomon(bloc, CORRECTION[version])))];
     const donneesBits = [];
     for (const mot of codewords) bits(mot, 8, donneesBits);
 
@@ -166,14 +170,36 @@
     return element;
   }
 
-  function encoder(inventaire, type, id) {
+  const COURT = 8;                      // début de l'identifiant de l'inventaire : assez pour ne pas confondre deux laboratoires
+  const PLACE = 134;                    // octets que contient le plus grand de ces codes
+  const octets = (texte) => new TextEncoder().encode(texte).length;
+  const propre = (texte) => String(texte ?? "").replaceAll("−", "-").replaceAll("›", ">").replace(/[|\s]+/g, " ").trim();
+
+  /**
+   * Texte du code d'une étiquette, sur une ligne : « PBMC-01 | Freezer -80-1-2-3-4:A1 | 2024-03-01 | CRYO2:3f2c9a70:tube:TU315 ».
+   * N'importe quel lecteur montre donc ce qu'est le tube ; la fin est ce que cherche Cryothèque. Au-delà de `place`
+   * octets, la date puis l'emplacement s'effacent, puis le nom est coupé. Même calcul : programme/etiquettes.py.
+   */
+  function encoder(inventaire, type, id, { nom = "", adresse = "", date = "" } = {}, place = PLACE) {
     if (!inventaire || String(inventaire).includes("__") || !["boite", "tube"].includes(type) || !id)
       throw new Error("Identité du code QR invalide.");
-    return ["CRYO1", encodeURIComponent(inventaire), type, encodeURIComponent(id)].join("|");
+    const code = `CRYO2:${encodeURIComponent(String(inventaire).slice(0, COURT)).replaceAll(":", "%3A")}:${type}:${encodeURIComponent(id).replaceAll("%2F", "/")}`;
+    const lisible = [nom, adresse, date].map(propre);
+    const tout = () => [...lisible.filter(Boolean), code].join(" | ");
+    for (const i of [2, 1]) if (octets(tout()) > place) lisible[i] = "";
+    const lettres = [...lisible[0]];
+    while (lettres.length && octets(tout()) > place) { lettres.pop(); lisible[0] = lettres.join("").trimEnd(); }
+    return tout();
   }
 
+  /** Inventaire, type et identifiant d'un code de Cryothèque, ancien ou nouveau ; null pour tout autre texte. */
   function decoder(valeur) {
-    const texte = String(valeur || "").trim();
+    const texte = String(valeur || "").trim(), fin = /(?:^|\| )CRYO2:([^:\s|]+):([^:\s|]+):(\S+)$/.exec(texte);
+    if (fin) {
+      if (!["boite", "tube"].includes(fin[2])) throw new Error("Code QR invalide.");
+      const court = decodeURIComponent(fin[1]), ici = globalThis.document?.querySelector('meta[name="inventaire"]')?.content || "";
+      return { inventaire: ici.slice(0, COURT) === court ? ici : court, type: fin[2], id: decodeURIComponent(fin[3]) };
+    }
     if (!texte.startsWith("CRYO1|")) return null;
     const morceaux = texte.split("|");
     if (morceaux.length !== 4 || !["boite", "tube"].includes(morceaux[2])) throw new Error("Code QR invalide.");
@@ -183,5 +209,5 @@
     return { inventaire, type: morceaux[2], id };
   }
 
-  window.CryoCodes = Object.freeze({ creerMatrice, svg, encoder, decoder });
+  window.CryoCodes = Object.freeze({ creerMatrice, svg, encoder, decoder, places: CAPACITES.map((n) => n - 2) });
 })();

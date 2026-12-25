@@ -2,7 +2,7 @@
 import * as THREE from "../../lib/three.module.min.js";
 import { BOITE } from "../dimensions.js";
 import { RoundedBoxGeometry } from "../../lib/RoundedBoxGeometry.js";
-import { anisotropieMax, cliquable, creerToile, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
+import { anisotropieMax, cliquable, creerToile, echelleTexte, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
 import { construireFalcon, construireFalconDebout, construireLame, construireTube, FALCON_DEBOUT } from "./tubes.js";
 import { construireSachetFerme, fabriquerSachet } from "./sachet.js";
 import { fabriquerPlaqueOuverte, formatPlaque } from "./plaque-ouverte.js";
@@ -18,16 +18,17 @@ export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points) {
     g.fillStyle = teinte; g.fillRect(30, hp * 0.18, 10, hp * 0.64);
     g.textAlign = "left"; g.textBaseline = "middle";
     g.fillStyle = "#0f172a";
-    let taille = Math.round(hp * (sous ? 0.4 : 0.5));
+    const e = echelleTexte();
+    let taille = Math.round(hp * (sous ? 0.4 : 0.5) * e);
     g.font = `900 ${taille}px ${POLICE}`;
     while (g.measureText(titre).width > lp - 100 && taille > 26) {
       taille -= 2; g.font = `900 ${taille}px ${POLICE}`;
     }
-    g.fillText(titre, 66, sous ? hp * 0.4 : hp * 0.52, lp - 100);
+    g.fillText(titre, 66, sous ? hp * (0.4 - (e - 1) * 0.1) : hp * 0.52, lp - 100);
     if (sous) {
       g.fillStyle = "#64748b";
-      g.font = `700 ${Math.round(hp * 0.2)}px ${POLICE}`;
-      g.fillText(sous, 68, hp * 0.74, lp - 100);
+      g.font = `700 ${Math.round(hp * 0.2 * e)}px ${POLICE}`;
+      g.fillText(sous, 68, hp * (0.74 + (e - 1) * 0.1), lp - 100);
     }
   }, points);
 }

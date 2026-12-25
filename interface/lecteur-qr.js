@@ -1,10 +1,11 @@
 "use strict";
 
 /* Lecture des étiquettes QR de Cryothèque sans le concours du navigateur : Safari (iPhone) ne sait pas les lire.
- * Même format que codes.js : Model 2, octets, correction L, versions 1 à 5. */
+ * Même format que codes.js : Model 2, octets, correction L, versions 1 à 6. */
 (() => {
-  const DONNEES = [0, 19, 34, 55, 80, 108];
-  const CORRECTION = [0, 7, 10, 15, 20, 26];
+  const DONNEES = [0, 19, 34, 55, 80, 108, 136];
+  const CORRECTION = [0, 7, 10, 15, 20, 26, 18];     // par bloc
+  const BLOCS = [0, 1, 1, 1, 1, 1, 2];
   const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
   for (let i = 0, x = 1; i < 255; i += 1) {
     EXP[i] = EXP[i + 255] = x;
@@ -147,7 +148,7 @@
     };
   }
 
-  /** Petit repère du quatrième coin (versions 2 à 5) : les places où ses 25 modules se voient le mieux, la meilleure
+  /** Petit repère du quatrième coin (versions 2 à 6) : les places où ses 25 modules se voient le mieux, la meilleure
    *  d'abord. Vu de biais, le code en montre parfois de fausses : la correction d'erreurs tranche ensuite. */
   function alignement(noir, l, h, vers, taille, module) {
     const centre = taille - 6.5, rayon = Math.max(3, Math.round(module * taille / 5)), pas = Math.max(1, Math.round(module / 3));
@@ -247,11 +248,12 @@
       }
     }
     const lire = (source, debut, n) => { let v = 0; for (let i = 0; i < n; i += 1) v = (v << 1) | (source[debut + i] || 0); return v; };
-    const total = DONNEES[version] + CORRECTION[version], mots = [];
-    for (let i = 0; i < total; i += 1) mots.push(lire(bits, i * 8, 8));
-    const justes = corriger(mots, CORRECTION[version]);
-    if (!justes) return null;
-    const flux = justes.slice(0, DONNEES[version]).flatMap((mot) => Array.from({ length: 8 }, (_, i) => (mot >>> (7 - i)) & 1));
+    // Les octets des blocs alternent (version 6) : chacun est rassemblé, puis corrigé seul.
+    const n = BLOCS[version], total = DONNEES[version] + n * CORRECTION[version], blocs = Array.from({ length: n }, () => []);
+    for (let i = 0; i < total; i += 1) blocs[i % n].push(lire(bits, i * 8, 8));
+    const justes = blocs.map((bloc) => corriger(bloc, CORRECTION[version]));
+    if (justes.some((x) => !x)) return null;
+    const flux = justes.flatMap((bloc) => [...bloc.slice(0, DONNEES[version] / n)]).flatMap((mot) => Array.from({ length: 8 }, (_, i) => (mot >>> (7 - i)) & 1));
     if (lire(flux, 0, 4) !== 0b0100) return null;
     const longueur = lire(flux, 4, 8);
     if (!longueur || longueur > DONNEES[version] - 2) return null;
@@ -267,7 +269,7 @@
       const cote = (Math.hypot(hd.x - hg.x, hd.y - hg.y) + Math.hypot(bg.x - hg.x, bg.y - hg.y)) / 2 / module + 7;
       const proche = Math.round((cote - 17) / 4);
       for (const version of [proche, proche + 1, proche - 1]) {
-        if (version < 1 || version > 5) continue;
+        if (version < 1 || version > 6) continue;
         const taille = version * 4 + 17, trois = [[3.5, 3.5], [taille - 3.5, 3.5], [3.5, taille - 3.5]];
         const vus = [[hg.x, hg.y], [hd.x, hd.y], [bg.x, bg.y]];
         const plat = projection([...trois, [taille - 3.5, taille - 3.5]], [...vus, [hd.x + bg.x - hg.x, hd.y + bg.y - hg.y]]);

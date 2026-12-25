@@ -4,6 +4,7 @@ lisent un classeur simple, une ligne par étiquette et le nom des champs sur la 
 import base64
 import csv as csv_module
 import io
+import re
 from datetime import date
 from urllib.parse import quote
 
@@ -25,9 +26,23 @@ COLONNES = {      # clé → (titre français, titre anglais)
 DEFAUT = ["nom", "adresse", "date", "qr"]
 
 
-def code_qr(inv, genre, ident):
-    """Le texte du code QR que lit Cryothèque (interface/codes.js : encoder)."""
-    return "|".join(["CRYO1", quote(inv.id, safe="!'()*"), genre, quote(ident, safe="!'()*")])
+PLACE_QR = 134      # octets : au-delà, le code a trop de carrés pour une petite étiquette
+
+
+def code_qr(inv, genre, ident, nom="", adresse="", jour=""):
+    """Le texte du code QR (même calcul que interface/codes.js : encoder) : nom, emplacement et date pour n'importe quel
+    lecteur, puis ce que cherche Cryothèque. Trop long, il perd la date, puis l'emplacement, puis la fin du nom."""
+    code = f"CRYO2:{quote(inv.id[:8], safe='!()*' + chr(39))}:{genre}:{quote(ident, safe='/!()*' + chr(39))}"
+    lisible = [re.sub(r"[|\s]+", " ", str(x or "").replace("−", "-").replace("›", ">")).strip() for x in (nom, adresse, jour)]
+
+    def tout():
+        return " | ".join([*filter(None, lisible), code])
+    for i in (2, 1):
+        if len(tout().encode()) > PLACE_QR:
+            lisible[i] = ""
+    while lisible[0] and len(tout().encode()) > PLACE_QR:
+        lisible[0] = lisible[0][:-1].rstrip()
+    return tout()
 
 
 def _date(valeur, langue):
@@ -39,21 +54,24 @@ def _date(valeur, langue):
 def _boite(inv, b):
     return dict(nom=b.contenu, adresse=metier.adresse(inv, b), appareil=metier.nom_appareil(inv, b.appareil), boite=b.contenu,
                 position="", date="", type="", quantite="", bouchon="", tags=", ".join(b.tags), notes=b.remarques,
-                id=b.id, qr=code_qr(inv, "boite", b.id))
+                id=b.id, qr=code_qr(inv, "boite", b.id, b.contenu, metier.adresse(inv, b)))
 
 
 def _tube(inv, t, b):
     pos = metier.texte_position(inv, b.gabarit, t.ligne, t.colonne, b)
-    return {**_boite(inv, b), "nom": t.nom, "adresse": metier.adresse(inv, b) + (f":{pos}" if pos else ""), "position": pos or "",
+    adresse = metier.adresse(inv, b) + (f":{pos}" if pos else "")
+    jour = t.date_congelation.isoformat() if isinstance(t.date_congelation, date) else str(t.date_congelation or "")
+    return {**_boite(inv, b), "nom": t.nom, "adresse": adresse, "position": pos or "",
             "date": _date(t.date_congelation, inv.langue), "type": t.type_echantillon, "quantite": t.quantite, "bouchon": t.bouchon,
-            "tags": ", ".join(t.tags), "notes": t.notes, "id": t.id, "qr": code_qr(inv, "tube", t.id),
+            "tags": ", ".join(t.tags), "notes": t.notes, "id": t.id, "qr": code_qr(inv, "tube", t.id, t.nom, adresse, jour),
             **{f"champ:{k}": v for k, v in t.champs.items() if k != CHAMP_MICROTUBES}}
 
 
 def _petit(inv, t, b, m):
-    ident = f"{t.id}/{m.id}"
-    return {**_tube(inv, t, b), "nom": m.nom, "adresse": f"{_tube(inv, t, b)['adresse']} > {t.nom}", "position": "", "date": "", "type": "",
-            "quantite": "", "notes": "", "bouchon": m.bouchon, "tags": ", ".join(m.tags), "id": ident, "qr": code_qr(inv, "tube", ident),
+    ident, parent = f"{t.id}/{m.id}", _tube(inv, t, b)
+    adresse = f"{parent['adresse']} > {t.nom}"
+    return {**parent, "nom": m.nom, "adresse": adresse, "position": "", "date": "", "type": "",
+            "quantite": "", "notes": "", "bouchon": m.bouchon, "tags": ", ".join(m.tags), "id": ident, "qr": code_qr(inv, "tube", ident, m.nom, adresse),
             **{f"champ:{k}": v for k, v in m.champs.items()}}
 
 

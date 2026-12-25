@@ -8,33 +8,43 @@
     { id: "moyenne", nom: "Tube", l: 38.1, h: 21.2, colonnes: 5, rangees: 13, x: 2.5, y: 0, ref: "L7651" },
     { id: "grande", nom: "Falcon ou boîte", l: 63.5, h: 38.1, colonnes: 3, rangees: 7, x: 2.5, y: 0, ref: "L7160" },
   ];
-  const SUPPORTS = [["planche", "Planche autocollante"], ["papier", "Papier à découper"], ["rouleau", "Rouleau"], ["brady", "Brady"], ["excel", "Autre logiciel"]];
+  const SURIMPRIMANTE = ["rouleau", "fichier"];       // sinon « planche » ou « papier » : des feuilles A4
+  // Les tailles courantes en laboratoire ; la première est proposée d'office.
+  const ROULEAUX = [{ id: "cryo", nom: "Cryotube", l: 33, h: 13 }, { id: "petit", nom: "Petit tube", l: 25.4, h: 12.7 }, { id: "tube", nom: "Falcon ou boîte", l: 50.8, h: 25.4 }];
+  const MARQUES = [{ id: "brady", nom: "Brady" }, { id: "zebra", nom: "Zebra" }, { id: "sato", nom: "SATO" },
+    { id: "brother", nom: "Brother", formats: [{ id: "cryo", nom: "Cryotube", l: 54, h: 17 }, { id: "petit", nom: "Petit tube", l: 23, h: 23 }, { id: "tube", nom: "Falcon ou boîte", l: 62, h: 29 }] },
+    { id: "dymo", nom: "Dymo", formats: [{ id: "cryo", nom: "Cryotube", l: 25, h: 13 }, { id: "petit", nom: "Tube", l: 54, h: 25 }, { id: "tube", nom: "Falcon ou boîte", l: 57, h: 32 }] },
+    { id: "epson", nom: "Epson" }, { id: "autre" }];
   const CHAMPS = [["qr", "Code QR"], ["couleur", "Couleur du bouchon"], ["adresse", "Emplacement"], ["date", "Date de congélation"],
     ["type", "Type"], ["quantite", "Quantité"], ["tags", "Tags"], ["id", "Identifiant"]];
   // Colonnes du classeur que lisent les logiciels des imprimantes de laboratoire (programme/etiquettes.py : COLONNES).
   const COLONNES = [["nom", "Nom"], ["adresse", "Emplacement"], ["appareil", "Appareil"], ["boite", "Boîte"], ["position", "Position"], ["date", "Date de congélation"],
     ["type", "Type"], ["quantite", "Quantité"], ["bouchon", "Couleur du bouchon"], ["tags", "Tags"], ["notes", "Notes"], ["id", "Identifiant"], ["qr", "Code QR"]];
-  const LIGNES_MONTREES = 12;
+  const LIGNES_MONTREES = 8;
   const A4 = { l: 210, h: 297 };
   const MODULE_MIN = 0.22;     // mm : en dessous, un téléphone ne lit plus le code QR
-  const APERCU_MAX = 3;        // feuilles dessinées à l'écran ; toutes sont imprimées
   const MAX = 2000;
   const CLE = "cryotheque-etiquettes";
   const POLICE = "Arial, Helvetica, sans-serif";
 
-  const defaut = { format: "moyenne", support: "planche", exemplaires: 1, contenu: ["qr", "couleur", "adresse", "date"], colonnes: ["nom", "adresse", "date", "qr"],
+  const defaut = { format: "moyenne", support: "planche", marque: "brady", formatRouleau: "cryo", exemplaires: 1, contenu: ["qr", "couleur", "adresse", "date"], colonnes: ["nom", "adresse", "date", "qr"],
     perso: { l: 33, h: 13, colonnes: 5, rangees: 17, x: 3, y: 2, rond: false } };
   let reglages = defaut;
   try {
     const lus = JSON.parse(localStorage.getItem(CLE) || "{}");
     reglages = { ...defaut, ...lus, perso: { ...defaut.perso, ...lus.perso } };
+    if (["brady", "excel"].includes(reglages.support)) Object.assign(reglages, { marque: reglages.support === "brady" ? "brady" : "autre", support: "fichier" });   // anciens réglages
   } catch { /* réglages illisibles : ceux d'origine */ }
-  const enTableau = () => ["brady", "excel"].includes(reglages.support);
-  const choix = { quoi: "tubes", boite: null, appareil: null, cherche: "", exclus: new Set(), debut: 0, vue: null, retour: null };
+  const choix = { quoi: "tubes", boite: null, appareil: null, cherche: "", exclus: new Set(), debut: 0, page: 0, vue: null, retour: null };
   const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(reglages)); } catch { /* navigation privée */ } };
 
-  const format = () => (reglages.format === "perso" ? { id: "perso", nom: "Sur mesure", ...reglages.perso }
-    : FORMATS.find((f) => f.id === reglages.format) || FORMATS[1]);
+  const formatsDuSupport = () => (SURIMPRIMANTE.includes(reglages.support) ? MARQUES.find((m) => m.id === reglages.marque)?.formats || ROULEAUX : FORMATS);
+  const format = () => {
+    const liste = formatsDuSupport(), choisi = liste === FORMATS ? reglages.format : reglages.formatRouleau;
+    if (choisi === "perso") return { id: "perso", nom: "Sur mesure", ...reglages.perso };
+    const f = liste.find((x) => x.id === choisi) || liste[liste === FORMATS ? 1 : 0];
+    return liste === FORMATS ? f : { ...f, colonnes: 1, rangees: 1, x: 0, y: 0 };
+  };
   const parFeuille = (f) => (reglages.support === "rouleau" ? 1 : f.colonnes * f.rangees);
   const mm = (n) => `${Math.round(n * 1000) / 1000}mm`;
 
@@ -51,7 +61,7 @@
   const variables = (champs) => Object.fromEntries(Object.entries(champs || {})
     .filter(([k, v]) => k !== "personnel_microtubes" && String(v ?? "").trim()).map(([k, v]) => [`champ:${k}`, `${libelle(k)} ${v}`]));
 
-  const deTube = (t) => ({ cle: t.id, type: "tube", id: t.id, nom: t.nom, couleur: couleurTube(t), adresse: t.adresse, date: date(t.congele),
+  const deTube = (t) => ({ cle: t.id, type: "tube", id: t.id, nom: t.nom, couleur: couleurTube(t), adresse: t.adresse, date: date(t.congele), jour: t.congele || "",
     genre: t.type ? termeFourni(t.type) : "", quantite: t.quantite || "", tags: t.tags.join(", "), ...variables(t.champs) });
   const dePetit = (t, m) => ({ cle: `${t.id}/${m.id}`, type: "tube", id: `${t.id}/${m.id}`, nom: m.nom, couleur: teinteBouchon(m.bouchon),
     adresse: `${t.adresse} › ${t.nom}`, date: "", genre: "", quantite: "", tags: (m.tags || []).join(", "), ...variables(m.champs) });
@@ -91,18 +101,24 @@
     return { taille: Math.max(0.9, seule), lignes: [texte] };
   }
 
+  const texteCode = (e, place) => CryoCodes.encoder(document.querySelector('meta[name="inventaire"]')?.content, e.type, e.id,
+    { nom: e.nom, adresse: e.adresse, date: e.jour }, place);
+
   /** Ce que le format n'a pas la place de montrer est noté dans `refuses`. */
   function etiquette(e, f, refuses = new Set()) {
     const veut = (c) => reglages.contenu.includes(c);
     const rond = Boolean(f.rond), marge = Math.min(1.4, f.h * 0.09);
     const bande = !rond && veut("couleur") && e.couleur ? Math.min(2.4, f.l * 0.05) : 0;
     const utileL = (rond ? f.l * 0.8 : f.l - 2 * marge) - (bande ? bande + 0.6 : 0), utileH = rond ? f.h * 0.62 : f.h - 2 * marge;
-    let qr = null, cote = 0;
+    let qr = null, cote = 0, code = "";
     if (veut("qr") && !rond) {
       try {
-        qr = CryoCodes.svg(CryoCodes.encoder(document.querySelector('meta[name="inventaire"]')?.content, e.type, e.id), 2);
         cote = Math.min(utileH, f.l * 0.4, 22);
-        if (cote / Number(qr.getAttribute("viewBox").split(" ")[2]) < MODULE_MIN) { qr = null; cote = 0; refuses.add("qr"); }
+        // Le plus de texte lisible possible, sans que les carrés du code deviennent trop petits.
+        const version = Math.min(CryoCodes.places.length - 1, Math.floor((cote / MODULE_MIN - 4 - 17) / 4));
+        const texte = version > 0 ? texteCode(e, CryoCodes.places[version]) : "";
+        if (texte && new TextEncoder().encode(texte).length <= CryoCodes.places[version]) { qr = CryoCodes.svg(texte, 2); code = texte; }
+        else { cote = 0; refuses.add("qr"); }
       } catch { qr = null; refuses.add("qr"); }
     } else if (veut("qr")) refuses.add("qr");
     const zone = utileL - (cote ? cote + 0.8 : 0);
@@ -124,7 +140,7 @@
       h("div", { class: "etiquette-texte", style: `width:${mm(zone)};${bande ? `margin-left:${mm(bande + 0.6)}` : ""}` },
         h("strong", { style: `font-size:${mm(nom.taille)}` }, nom.lignes.map((l) => h("span", {}, texteBrut(l.trimEnd())))),
         lignes.map((t) => h("small", { style: `font-size:${mm(t.taille)}` }, t.lignes.map((l) => h("span", {}, texteBrut(l.trimEnd())))))));
-    if (qr) { qr.style.cssText = `width:${mm(cote)};height:${mm(cote)}`; cadre.append(qr); }
+    if (qr) { qr.style.cssText = `width:${mm(cote)};height:${mm(cote)}`; cadre.dataset.code = code; cadre.append(qr); }
     return cadre;
   }
 
@@ -257,49 +273,106 @@
       h("input", { type: "search", value: choix.cherche, placeholder: traduire("Chercher une boîte"), "aria-label": "Chercher une boîte", oninput: (e) => { choix.cherche = e.target.value; montrer(); } })),
       liste];
   }
-  /** Le chemin dans Brady Workstation ; ses boutons portent leur nom anglais. */
-  const etapesBrady = () => h("ol", { class: "etq-etapes" }, ["Dans Brady Workstation, ouvrez Custom Designer et créez une étiquette (« Label File ») à la taille de votre rouleau.",
-    "Cliquez sur « Advanced Import », puis « Spreadsheet », et choisissez le fichier téléchargé.",
-    "Faites glisser les colonnes sur l'étiquette. Pour « Code QR », choisissez d'abord un code-barres 2D dans la liste au-dessus des colonnes.",
-    "Imprimez : une étiquette par ligne."].map((t) => h("li", {}, t)));
+  /** Le chemin dans le logiciel de chaque marque. Les boutons cités portent leur nom anglais. */
+  const ETAPES = {
+    brady: ["Dans Brady Workstation, ouvrez Custom Designer et créez une étiquette (« Label File ») à la taille de votre rouleau.",
+      "Cliquez sur « Advanced Import », puis « Spreadsheet », et choisissez le fichier téléchargé.",
+      "Faites glisser les colonnes sur l'étiquette. Pour « Code QR », choisissez d'abord un code-barres 2D dans la liste au-dessus des colonnes."],
+    zebra: ["Dans ZebraDesigner Professional, ouvrez votre modèle d'étiquette. La version gratuite (Essentials) n'importe pas de fichier.",
+      "Ajoutez le fichier téléchargé comme base de données.",
+      "Reliez un texte à « Nom », et un code-barres QR à « Code QR »."],
+    brother: ["Dans P-touch Editor, ouvrez votre étiquette, puis connectez le fichier téléchargé comme base de données.",
+      "Reliez un texte au champ « Nom », et un code-barres QR au champ « Code QR »."],
+    dymo: ["Dans DYMO Connect, choisissez l'étiquette, puis « Import Data » et le fichier téléchargé ; cochez la première ligne comme titres.",
+      "Ajoutez un texte relié à « Nom », et un objet QR code relié à « Code QR »."],
+    autre: ["Dans le logiciel de l'imprimante, ouvrez votre modèle d'étiquette et importez le fichier téléchargé comme base de données.",
+      "Reliez un texte à la colonne « Nom », et un code-barres QR (ou Data Matrix) à la colonne « Code QR »."],
+  };
 
   function dessinFormat(f) {
     const k = 58 / 66;      // toutes les cartes à la même échelle : les tailles se comparent d'un coup d'œil
     return h("span", { class: "etq-dessin", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(66, f.l) * k}px;height:${Math.min(40, f.h) * k}px${f.rond ? ";border-radius:50%" : ""}` }, h("b"), h("em")));
   }
 
+  const changerSupport = (support, plus = {}) => { Object.assign(reglages, { support }, plus); choix.debut = choix.page = 0; };
+
+  /** 2. Une feuille A4 ou une imprimante à étiquettes ; sa marque règle les tailles proposées et le mode d'emploi. */
+  function carteSupport(f, fichier, refaire) {
+    const imprimante = SURIMPRIMANTE.includes(reglages.support), rouleau = reglages.support === "rouleau";
+    const formats = [...formatsDuSupport(), { id: "perso", nom: "Sur mesure", ...reglages.perso }];
+    return h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "2"), "Imprimer sur quoi ?"),
+      segments([["a4", "Feuilles A4"], ["imprimante", "Imprimante à étiquettes"]], imprimante ? "imprimante" : "a4", (v) => { changerSupport(v === "a4" ? "planche" : "rouleau"); refaire(); }),
+      imprimante ? h("div", { class: "etq-puces" }, MARQUES.map((m) => pastille(m.id === reglages.marque, m.nom ? texteBrut(m.nom) : "Autre marque", () => { reglages.marque = m.id; reglages.formatRouleau = null; refaire(); },
+        m.id === "autre" ? { title: "cab, TSC, Citizen, Godex…" } : {}))) : null,
+      imprimante ? segments([["rouleau", "Imprimer d'ici"], ["fichier", "Fichier pour son logiciel"]], reglages.support, (v) => { changerSupport(v); refaire(); })
+        : segments([["planche", "Planche autocollante"], ["papier", "Papier à découper"]], reglages.support, (v) => { changerSupport(v); refaire(); }),
+      fichier ? h("ol", { class: "etq-etapes" }, [...(ETAPES[reglages.marque] || ETAPES.autre), "Imprimez : une étiquette par ligne."].map((t) => h("li", {}, t)))
+      : h("div", { class: "etq-formats" }, formats.map((x) =>
+        h("button", { type: "button", "aria-pressed": String(x.id === f.id), title: x.nom, onclick: () => { reglages[rouleau ? "formatRouleau" : "format"] = x.id; choix.debut = choix.page = 0; refaire(); } },
+          dessinFormat(x), h("strong", {}, x.nom), h("small", {}, texteBrut(x.rond ? `Ø ${x.l} mm` : `${x.l.toLocaleString(langueCryo)} × ${x.h.toLocaleString(langueCryo)} mm`))))),
+      f.id === "perso" && !fichier ? h("div", { class: "etq-nombres" },
+        [["l", "Largeur (mm)", 6, 200, 0.1], ["h", "Hauteur (mm)", 6, 280, 0.1], ...(rouleau ? [] : [["colonnes", "Colonnes", 1, 30, 1], ["rangees", "Rangées", 1, 60, 1], ["x", "Écart horizontal (mm)", 0, 40, 0.1], ["y", "Écart vertical (mm)", 0, 40, 0.1]])]
+          .map(([c, titre, min, max, pas]) => nombre(titre, f[c], (v) => { reglages.perso[c] = v; if (c === "l" && f.rond) reglages.perso.h = v; borner(reglages.perso); choix.debut = 0; refaire(); }, { min, max, pas })),
+        pastille(f.rond, "Ronde", () => { reglages.perso.rond = !f.rond; if (reglages.perso.rond) reglages.perso.h = reglages.perso.l; borner(reglages.perso); refaire(); })) : null,
+      fichier ? null : h("p", { class: "aide" }, rouleau ? "Toute imprimante installée sur cet ordinateur convient. Dans sa fenêtre, choisissez la même taille d'étiquette."
+        : `${f.colonnes * f.rangees} ${traduire("étiquettes par feuille")}${f.ref && reglages.support === "planche" ? ` (${traduire("planche de type")} ${f.ref})` : ""}. ${traduire("À −80 °C ou dans l'azote, prenez des étiquettes prévues pour le froid.")}`));
+  }
+
   function page() {
     const zone = h("section", { class: "atelier-etiquettes" });
-    const refaire = () => { garder(); const y = $("vue").scrollTop; composer(); $("vue").scrollTop = y; };
+    const refaire = () => {
+      garder();
+      const lieux = [$("vue"), ...zone.querySelectorAll(".etq-colonne")].map((e) => e.scrollTop);
+      composer();
+      [$("vue"), ...zone.querySelectorAll(".etq-colonne")].forEach((e, i) => { e.scrollTop = lieux[i] || 0; });
+    };
     const composer = () => {
-      const f = format(), elements = retenus(), refuses = new Set(), excel = enTableau(), brady = reglages.support === "brady";
-      const toutes = excel ? [] : pages(elements, f), n = elements.length * reglages.exemplaires;
+      const f = format(), elements = retenus(), refuses = new Set(), fichier = reglages.support === "fichier", rouleau = reglages.support === "rouleau";
+      const toutes = fichier || rouleau ? [] : pages(elements, f), n = elements.length * reglages.exemplaires;
       const b = etat.boites[choix.boite], appareils = etat.appareils;
       const aChoisir = choix.quoi === "appareil" ? !choix.appareil : !b;
       const petits = b && vivants(b).some((t) => CryoTableauBoite.microtubes(t).length);
       const variablesVues = [...new Set(elements.flatMap((e) => Object.keys(e).filter((k) => k.startsWith("champ:"))))].slice(0, 12).map((k) => [k, libelle(k.slice(6))])
         .filter(([, nom]) => !COLONNES.some(([, connu]) => traduire(connu) === nom));
-      const champs = [...(excel ? COLONNES : CHAMPS), ...variablesVues], cles = excel ? "colonnes" : "contenu";
+      const champs = [...(fichier ? COLONNES : CHAMPS), ...variablesVues], cles = fichier ? "colonnes" : "contenu";
 
-      const loupe = h("div", { class: "etq-loupe" });
-      const agrandir = (e) => { choix.vue = e.cle; const k = Math.min(7, 330 / (f.l * 3.78), 190 / (f.h * 3.78));
-        loupe.replaceChildren(h("div", { style: `width:${f.l * 3.78 * k}px;height:${f.h * 3.78 * k}px` }, h("div", { class: "a-l-echelle", style: `transform:scale(${k})` }, etiquette(e, f)))); };
-      const feuilles = excel ? apercuExcel(elements) : h("div", { class: "etq-feuilles" }, reglages.support === "rouleau" ? null : (toutes.length ? toutes : [[]]).slice(0, APERCU_MAX).map((p, i) =>
-        h("div", { class: "etq-feuille" }, h("div", { class: "a-l-echelle" }, feuille(p, f, { refuses, choisir: (k, e) => {
+      // L'étiquette en grand, son vrai code QR, et ce qu'affiche n'importe quel lecteur en le scannant.
+      const loupe = h("div", { class: "etq-loupe" }), lu = h("p", { class: "etq-lu" });
+      const direLeCode = (texte) => lu.replaceChildren(...(texte ? [h("b", {}, "En scannant le code QR :"), " ", h("span", {}, texteBrut(texte))] : []));
+      const agrandir = (e) => {
+        choix.vue = e.cle;
+        if (fichier) {
+          const texte = texteCode(e);
+          loupe.replaceChildren(h("div", { class: "etq-code-fichier" }, CryoCodes.svg(texte, 4), h("p", {}, "Le fichier contient le texte du code. Placez cette colonne comme code-barres QR, pas comme texte : l'imprimante dessinera ce code.")));
+          return direLeCode(texte);
+        }
+        const k = Math.min(6, (loupe.clientWidth || 380) * 0.8 / (f.l * 3.78), (rouleau ? 260 : 130) / (f.h * 3.78)), vue = etiquette(e, f);
+        loupe.replaceChildren(h("div", { style: `width:${f.l * 3.78 * k}px;height:${f.h * 3.78 * k}px` }, h("div", { class: "a-l-echelle", style: `transform:scale(${k})` }, vue)));
+        direLeCode(vue.dataset.code);
+      };
+      const montree = elements.find((e) => e.cle === choix.vue) || elements[0];
+      const rang = elements.indexOf(montree), voisine = (pas) => () => { choix.vue = elements[(rang + pas + elements.length) % elements.length].cle; refaire(); };
+      const defiler = (texte, avant, apres) => h("div", { class: "etq-defiler" }, h("button", { type: "button", "aria-label": "Précédente", onclick: avant }, "‹"), h("span", {}, texteBrut(texte)),
+        h("button", { type: "button", "aria-label": "Suivante", onclick: apres }, "›"));
+
+      choix.page = Math.max(0, Math.min(choix.page || 0, toutes.length - 1));
+      const feuilles = fichier ? apercuExcel(elements) : rouleau ? null : h("div", { class: "etq-feuilles" },
+        h("div", { class: "etq-feuille" }, h("div", { class: "a-l-echelle" }, feuille(toutes[choix.page] || [], f, { refuses, choisir: (k, e) => {
           if (e) return agrandir(e);
-          if (i === 0) { choix.debut = k === choix.debut ? 0 : k; refaire(); }
-        } })))));
-      if (reglages.support === "rouleau") elements.slice(0, 40).forEach((e) => etiquette(e, f, refuses));
-      const montree = !excel && (elements.find((e) => e.cle === choix.vue) || elements[0]);
-      if (montree) agrandir(montree);
+          if (!choix.page) { choix.debut = k === choix.debut ? 0 : k; refaire(); }
+        } }))),
+        h("div", { class: "etq-feuille-note" }, toutes.length > 1 ? defiler(`${choix.page + 1} / ${toutes.length}`, () => { choix.page = (choix.page - 1 + toutes.length) % toutes.length; refaire(); }, () => { choix.page = (choix.page + 1) % toutes.length; refaire(); }) : null,
+          h("p", { class: "aide" }, "Planche déjà entamée ? Touchez la première place libre.")));
+      if (rouleau) elements.slice(0, 40).forEach((e) => etiquette(e, f, refuses));
 
       const oublies = champs.filter(([c]) => refuses.has(c)).map(([, nom]) => traduire(nom));
+      zone.classList.toggle("a-choisir", aChoisir);
       zone.replaceChildren(
         h("div", { class: "etq-entete" },
           choix.retour && etat.boites[choix.retour] ? h("button", { type: "button", class: "etq-retour", onclick: () => { const id = choix.retour; aller(etat.boites[id].appareil); ouvrirBoite(id); } }, "← ", texteBrut(etat.boites[choix.retour].contenu)) : null,
-          h("h2", {}, "Étiquettes"), h("p", {}, "Choisissez, regardez, imprimez. Le code QR se scanne depuis Cryothèque pour retrouver l'objet.")),
+          h("h2", {}, "Étiquettes")),
         h("div", { class: "etq-colonnes" },
-          h("div", { class: "etq-reglages" },
+          h("div", { class: "etq-colonne" },
             h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "1"), "Quoi ?"),
               segments([["tubes", "Tubes"], ...(petits ? [["petits", "Petits tubes"]] : []), ["boite", "La boîte"], ["appareil", "Toutes les boîtes"]], choix.quoi, (v) => { choix.quoi = v; choix.exclus.clear(); refaire(); }),
               choix.quoi === "appareil"
@@ -308,42 +381,30 @@
                   appareils.map((a) => h("option", { value: a.id, selected: a.id === choix.appareil || null }, texteBrut(a.nom))))
                 : b ? h("div", { class: "etq-boite" }, h("i", { style: `background:${b.couleur || "var(--trait)"}` }), h("strong", {}, texteBrut(b.contenu)), h("small", {}, texteBrut(b.adresse)),
                   h("button", { type: "button", onclick: () => { choix.boite = null; if (choix.quoi === "petits") choix.quoi = "tubes"; refaire(); } }, "Changer")) : choisirBoite(refaire),
-              choix.quoi === "boite" || aChoisir ? null : carres(refaire)),
-            aChoisir ? null : h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "2"), "Imprimer sur quoi ?"),
-              segments(SUPPORTS, reglages.support, (v) => { reglages.support = v; refaire(); }),
-              brady ? etapesBrady() : excel ? h("p", { class: "aide" }, "Pour les imprimantes de laboratoire (Zebra, Dymo, Brother…). Dans leur logiciel, ouvrez votre modèle d'étiquette, puis importez ce fichier : une ligne par étiquette, le nom des champs sur la première ligne.") : null,
-              excel ? null : h("div", { class: "etq-formats" }, [...FORMATS, { id: "perso", nom: "Sur mesure", ...reglages.perso }].map((x) =>
-                h("button", { type: "button", "aria-pressed": String(x.id === f.id), onclick: () => { reglages.format = x.id; choix.debut = 0; refaire(); } },
-                  dessinFormat(x), h("strong", {}, x.nom), h("small", {}, texteBrut(x.rond ? `Ø ${x.l} mm` : `${x.l.toLocaleString(langueCryo)} × ${x.h.toLocaleString(langueCryo)} mm`))))),
-              excel ? null : h("p", { class: "aide" }, reglages.support === "rouleau" ? null : `${f.colonnes * f.rangees} ${traduire("étiquettes par feuille")}${f.ref && reglages.support === "planche" ? ` (${traduire("planche de type")} ${f.ref})` : ""}. `,
-                traduire("À −80 °C ou dans l'azote, prenez des étiquettes prévues pour le froid.")),
-              f.id === "perso" && !excel ? h("div", { class: "etq-nombres" },
-                [["l", "Largeur (mm)", 6, 200, 0.1], ["h", "Hauteur (mm)", 6, 280, 0.1], ...(reglages.support === "rouleau" ? [] : [["colonnes", "Colonnes", 1, 30, 1], ["rangees", "Rangées", 1, 60, 1], ["x", "Écart horizontal (mm)", 0, 40, 0.1], ["y", "Écart vertical (mm)", 0, 40, 0.1]])]
-                  .map(([c, titre, min, max, pas]) => nombre(titre, f[c], (v) => { reglages.perso[c] = v; if (c === "l" && f.rond) reglages.perso.h = v; borner(reglages.perso); choix.debut = 0; refaire(); }, { min, max, pas })),
-                pastille(f.rond, "Ronde", () => { reglages.perso.rond = !f.rond; if (reglages.perso.rond) reglages.perso.h = reglages.perso.l; borner(reglages.perso); refaire(); })) : null),
-            aChoisir ? null : h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "3"), excel ? "Quelles colonnes ?" : "Quoi dessus ?"),
-              h("div", { class: "etq-puces" }, excel ? null : h("span", { class: "etq-puce fixe" }, "Nom"), champs.map(([c, nom]) => pastille(reglages[cles].includes(c), nom, () => {
+              choix.quoi === "boite" || aChoisir ? null : carres(refaire))),
+          aChoisir ? null : h("div", { class: "etq-colonne" }, carteSupport(f, fichier, refaire),
+            h("section", { class: "etq-carte" }, h("h3", {}, h("i", {}, "3"), fichier ? "Quelles colonnes ?" : "Quoi dessus ?"),
+              h("div", { class: "etq-puces" }, fichier ? null : h("span", { class: "etq-puce fixe" }, "Nom"), champs.map(([c, nom]) => pastille(reglages[cles].includes(c), nom, () => {
                 reglages[cles] = reglages[cles].includes(c) ? reglages[cles].filter((x) => x !== c) : [...reglages[cles], c]; refaire(); }))),
-              excel ? h("p", { class: "aide" }, "Les colonnes suivent l'ordre où vous les choisissez. « Code QR » donne le texte à mettre dans un code QR ou Data Matrix : Cryothèque saura le lire.") : null,
               oublies.length ? h("p", { class: "etq-note", role: "status" }, "Ce format n'a pas la place pour :", " ", texteBrut(oublies.join(", "))) : null)),
-          aChoisir ? null : h("div", { class: "etq-apercu" }, excel ? null : loupe, feuilles,
-            excel && elements.length * reglages.exemplaires > LIGNES_MONTREES ? h("p", { class: "aide" }, `Les ${LIGNES_MONTREES} premières lignes seulement ; le fichier les contient toutes.`) : null,
-            reglages.support === "rouleau" || excel || !n ? null : h("p", { class: "aide" }, "Planche déjà entamée ? Touchez la première place libre.",
-              toutes.length > APERCU_MAX ? ` ${traduire("Les feuilles suivantes ne sont pas dessinées ici.")}` : null))),
+          aChoisir ? null : h("div", { class: `etq-colonne etq-apercu${rouleau ? " seule" : ""}` },
+            h("div", { class: "etq-carte etq-montree" }, loupe, lu, rouleau && elements.length > 1 ? defiler(`${rang + 1} / ${elements.length}`, voisine(-1), voisine(1)) : null), feuilles)),
         h("div", { class: "etq-pied", hidden: aChoisir || null },
           h("div", { class: "etq-exemplaires" }, h("span", {}, "Exemplaires"),
             h("button", { type: "button", "aria-label": "Un exemplaire de moins", disabled: reglages.exemplaires <= 1 || null, onclick: () => { reglages.exemplaires -= 1; refaire(); } }, "−"),
             h("output", {}, String(reglages.exemplaires)),
             h("button", { type: "button", "aria-label": "Un exemplaire de plus", disabled: reglages.exemplaires >= 20 || null, onclick: () => { reglages.exemplaires += 1; refaire(); } }, "+")),
-          h("small", {}, brady ? "Imprimante Brady installée sur cet ordinateur ? « Rouleau » l'imprime directement." : excel ? "Rien n'est modifié dans l'inventaire." : reglages.support === "rouleau" ? "Choisissez votre imprimante à étiquettes, échelle 100 %." : `${toutes.length} ${traduire(toutes.length > 1 ? "feuilles A4" : "feuille A4")} · ${traduire("échelle 100 %, sans marges")}`),
-          brady ? h("button", { type: "button", title: "Pour LabelMark et les versions anciennes", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("csv") }, "En CSV") : null,
-          excel ? h("button", { type: "button", class: "principal", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("excel") },
-            `${traduire(brady ? "Télécharger pour Brady" : "Télécharger l'Excel")} · ${n}`)
+          h("small", {}, fichier ? "Rien n'est modifié dans l'inventaire." : rouleau ? "Choisissez votre imprimante à étiquettes, échelle 100 %." : `${toutes.length} ${traduire(toutes.length > 1 ? "feuilles A4" : "feuille A4")} · ${traduire("échelle 100 %, sans marges")}`),
+          fichier ? h("button", { type: "button", title: "Pour les logiciels qui n'ouvrent pas Excel", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("csv") }, "En CSV") : null,
+          fichier ? h("button", { type: "button", class: "principal", disabled: !n || !reglages.colonnes.length || null, onclick: () => telechargerTableau("excel") }, `${traduire("Télécharger l'Excel")} · ${n}`)
           : h("button", { type: "button", class: "principal", disabled: !n || null, onclick: imprimer }, iconeInterface("🖨"), ` ${traduire("Imprimer")} ${n} ${traduire(n > 1 ? "étiquettes" : "étiquette")}`)));
-      requestAnimationFrame(mettreALEchelle);
+      if (montree && !aChoisir) agrandir(montree);
+      requestAnimationFrame(() => { mettreALEchelle(); if (montree && !fichier && !aChoisir) agrandir(elements.find((e) => e.cle === choix.vue) || montree); });
     };
+    // La feuille entière tient dans la place qui reste.
     const mettreALEchelle = () => zone.querySelectorAll(".etq-feuille").forEach((el) => {
-      const k = el.clientWidth / (A4.l * 96 / 25.4);
+      const cadre = el.parentElement, k = Math.min(cadre.clientWidth / A4.l, Math.max(230, cadre.clientHeight) / A4.h) * 25.4 / 96;
+      el.style.width = `${A4.l * 96 / 25.4 * k}px`;
       el.style.height = `${A4.h * 96 / 25.4 * k}px`;
       el.firstElementChild.style.transform = `scale(${k})`;
     });
@@ -367,7 +428,7 @@
     choix.cherche = "";
     choix.quoi = quoi || (premiere && !vivants(etat.boites[premiere]).length ? "boite" : "tubes");
     choix.retour = boite;
-    choix.debut = 0;
+    choix.debut = choix.page = 0;
     choix.vue = null;
     if (tubes) for (const e of proposes()) if (!tubes.includes(e.cle)) choix.exclus.add(e.cle);
     ouvrirConfiguration("etiquettes");

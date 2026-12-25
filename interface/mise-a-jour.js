@@ -38,7 +38,7 @@ function choixMajAutomatique(s) {
 
 function remplirMiseAJour(zone) {
   const s = suiviMaj;
-  const page = (actions, ...contenu) => zone.replaceChildren(pageReglage("Mise à jour", null, actions, ...contenu));
+  const page = (actions, ...contenu) => zone.replaceChildren(pageReglage("Mise à jour", null, actions, ...contenu, CryoAvis.rappel()));
   const nouveautes = (titre, entrees) => (entrees?.length ? cartePage(titre, null, listeNouveautes(entrees.slice(0, 1)),
     entrees.length > 1 ? h("details", {}, h("summary", {}, "Versions précédentes"), listeNouveautes(entrees.slice(1))) : null) : null);
   if (!s) return page(null, vide("Chargement…"));

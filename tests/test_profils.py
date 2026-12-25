@@ -37,7 +37,9 @@ class Neuf(unittest.TestCase):
         """Les types tels qu'ils sont écrits dans Configuration.xlsx."""
         wb = load_workbook(next(self.d.rglob("Configuration.xlsx")), read_only=True)
         ws = next(ws for ws in wb.worksheets if str(ws["A1"].value).startswith(("Type", "Sample")) and ws.max_row > 5)
-        return [str(l[0]) for l in ws.iter_rows(min_row=2, values_only=True) if l[0]]
+        lignes = [str(l[0]) for l in ws.iter_rows(min_row=2, values_only=True) if l[0]]
+        wb.close()      # Windows ne supprime pas un classeur resté ouvert
+        return lignes
 
 
 class PremiersPas(Neuf):

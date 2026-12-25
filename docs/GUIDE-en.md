@@ -36,7 +36,7 @@ The software is not signed. If a Mac refuses to open it after a download, go to 
 
 An inventory that is still empty opens on the **first steps**: the lab's name and people, what you store (animals, plasmids, cells, microbes, proteins, patients, plants, field samples), then your first device or your Excel list. Each activity prepares its sample types and their fields. Add more later in **Configuration › Sample types › Ready-made types…**; the ⋯ menu of a type renames it, or removes it when unused.
 
-Next, a short guided tour shows the basics (pick a device, open a box, search, add, undo). Replay it any time from the ☰ menu › **Guided tour**.
+Next, a short guided tour lets you open a device and take out a box yourself, then shows the rest (table, search, names, undo). Replay it any time from the ☰ menu › **Guided tour**.
 
 When a standalone executable is included in `logiciel`, the launcher uses it without requiring a Python installation. The fallback package `logiciel/cryotheque.pyz` requires Python 3.9 or later. If your browser or operating system blocks the launch, first confirm that the folder came from the source approved by your team, then follow your institution's IT procedure.
 
@@ -71,7 +71,8 @@ finds the copies made elsewhere. Each computer has its own setting.
 
 - The **2D** view shows the equipment from the front, as if its door were open: shelves from top to bottom, racks, drawers, boxes, and objects placed on shelves. Drag a box or an object to another place, click a free place to add something, and use **Add a drawer** in a refrigerator. Open a box to see its contents.
 - The **3D** view lets you explore the room and equipment with a mouse. Open cold equipment to see the vapor effect, then click a drawer front to slide out the rack and focus on its interior. **Retract drawer** or Escape returns to the rack; the breadcrumb also moves up a level.
-- **＋ Box** (3D, 2D, list; on a phone, **Add** › “Store a new box instead”) lets you choose the place: click it on the map or in 3D. On a phone and in the list view, you choose the rack and the place from lists.
+- To store a new box, click a free place, in 3D or in 2D. On a phone, **Add** › “Store a new box instead”: the rack and the place are chosen from lists.
+- Names are changed where they are written: in 3D, click the name of a rack, the tape on a drawer or the label of a shelf, type, then press Enter. Escape cancels.
 - To move a box to another freezer without dragging it: box record › **More** › **Move elsewhere…**, then choose the storage and the place from a list.
 - On first opening, gesture help appears; use **?** to reopen it. Drag a box or tube to the scene trash and confirm to move it there. **Economy mode** reduces resolution and disables shadows; it turns on automatically for devices detected as low-power. The **2D** switch remains in the main toolbar.
 - In 3D, every shelf carries a numbered label with a pencil: click it to rename the shelf.
@@ -139,7 +140,7 @@ finds the copies made elsewhere. Each computer has its own setting.
 
 ### Print, count, export
 
-- **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. The QR code holds the inventory ID and the item ID, never the contents. **Brady** prepares the file (Excel or CSV) for Brady Workstation: in Custom Designer, “Advanced Import” › “Spreadsheet”, then drag the columns onto the label. **Other software** gives the same table for Zebra, Dymo or Brother.
+- **Labels** (☰ menu, box or tube record, selected tubes) opens the label workshop: choose the tubes, the format and what is written; the sheet is shown exactly as it will print. Ready-made formats: cryotube 25.4 × 10 mm (sheet L4731), tube 38.1 × 21.2 mm (L7651), Falcon or box 63.5 × 38.1 mm (L7160), and custom, including round labels for caps. Print at 100% scale, without margins, on a sticker sheet, on paper to cut out or on a label printer. If the sheet has already been started, tap the first free space. Any phone can read the QR code: it gives the name, the location and the date, then the reference used by Cryothèque. For a label printer, choose its brand (Brady, Zebra, SATO, Brother, Dymo, Epson or other), then “Print from here” or “File for its software”: an Excel or CSV table to import, with the steps to follow. In that file, the “QR code” column is text: place it as a QR barcode, and the printer draws the code.
 - **Door poster** (who to call, what to save in a breakdown): 2D view of the equipment, or the ☰ menu of the 3D view.
 - **Measurements and names:** in the 3D assistant, click a grey measurement (✎) to type it, or a part to name it. In the 3D view, the ✎ in the path renames the open shelf, rack, drawer or canister.
 - **Consultation PDF** creates a printable plan that can also be opened on a phone.
@@ -149,7 +150,7 @@ finds the copies made elsewhere. Each computer has its own setting.
 ### And also
 
 - **☰ › Phone** opens the inventory to the lab's phones: see [Use a phone](#use-a-phone). On a computer that stays on, with a certificate from your IT team, `cryotheque partager` does the same without a window: see [Shared mode](partage-reseau.md).
-- **☰ › Write to the author** sends a message to report a problem or suggest an idea. Nothing from your inventory is sent.
+- **A bug, an idea? Write to me.** The button of the same name at the top of the screen (or **☰ › Write to the author**) sends a message straight to the author, with no account needed. That is how Cryothèque gets better: two lines are enough. Nothing from your inventory is sent.
 - The **MCP server** connects a compatible assistant to the same inventory. Run `cryotheque --dossier "/path/to/inventory" mcp` and configure the assistant as a local `stdio` server. Tools include `cryo_chercher`, `cryo_ou`, `cryo_plan`, `cryo_libres`, `cryo_verifier`, `cryo_stats`, `cryo_ranger`, `cryo_deplacer`, and `cryo_taguer`. Every write starts with `appliquer=false`; review the preview, then confirm by sending its fingerprint back with `appliquer=true`. Set the journal author with `CRYOTHEQUE_AUTEUR`.
 
 Labels and available options can vary with the installed version and the type of equipment or box.

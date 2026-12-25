@@ -541,7 +541,7 @@
       nouveau ? champ("Nom du tube", h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200 })) : null,
       boites.length > 12 ? champ("Chercher une boîte", h("input", { type: "search", autocomplete: "off", oninput: (e) => remplirBoites(e.target.value) })) : null,
       champ("Boîte", choixBoite), zonePlace, pleine,
-      nouveau ? h("button", { type: "button", class: "lien", onclick: () => { d.close(); rangerNouvelleBoite(); } }, "Ranger plutôt une nouvelle boîte") : null,
+      nouveau ? h("button", { type: "button", class: "lien", onclick: () => { d.close(); rangerParListe(); } }, "Ranger plutôt une nouvelle boîte") : null,
       h("div", { class: "actions" }, valider, h("button", { type: "button", onclick: () => d.close() }, "Annuler"))),
     ].filter(Boolean));
     d.showModal();

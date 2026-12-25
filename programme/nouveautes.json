@@ -1,6 +1,6 @@
 [
  {
-  "version": "",
+  "version": "0.5.0",
   "notes": [
    {
     "fr": "Ajout en série : copiez un tableau dans Excel et collez-le dans une boîte. Les colonnes sont reconnues, l'aperçu montre ce qui sera rangé, et le trop-plein va dans une autre boîte.",
@@ -51,20 +51,20 @@
     "ko": "새로 디자인한 페이지: 홈, ☰ 메뉴, 구성, 되돌리기가 있는 기록, 여러 상자를 선택하는 목록, 대여, 사람, 비상 계획, 통계, 가져오기와 백업."
    },
    {
-    "fr": "Premiers pas : un inventaire neuf se prépare en quelques minutes, avec le nom du labo, l'équipe, les types d'échantillons de votre activité et le premier appareil.",
-    "en": "First steps: a new inventory is ready in a few minutes, with the lab name, the team, the sample types for your activity and the first piece of equipment.",
-    "de": "Erste Schritte: Ein neuer Bestand ist in wenigen Minuten bereit, mit Laborname, Team, den Probentypen Ihres Fachgebiets und dem ersten Gerät.",
-    "es": "Primeros pasos: un inventario nuevo se prepara en unos minutos, con el nombre del laboratorio, el equipo de personas, los tipos de muestras de su actividad y el primer aparato.",
-    "zh": "入门步骤：几分钟即可准备好新的库存，包括实验室名称、团队、适合您工作的样本类型和第一台设备。",
-    "ko": "첫 단계: 실험실 이름, 팀, 연구 분야에 맞는 시료 유형, 첫 장비까지 몇 분이면 새 재고를 준비할 수 있습니다."
+    "fr": "Premiers pas : un inventaire neuf se prépare en quelques minutes, avec le nom du labo, l'équipe, les types d'échantillons de votre activité et le premier appareil. La visite guidée, plus courte, fait essayer les gestes. « Un bug, une idée ? », en haut, écrit directement à l'auteur.",
+    "en": "First steps: a new inventory is ready in a few minutes, with the lab name, the team, the sample types for your activity and the first piece of equipment. The guided tour is shorter and lets you try the gestures. “A bug, an idea?”, at the top, writes straight to the author.",
+    "de": "Erste Schritte: Ein neuer Bestand ist in wenigen Minuten bereit, mit Laborname, Team, den Probentypen Ihres Fachgebiets und dem ersten Gerät. Die kürzere Tour lässt Sie die Handgriffe selbst ausprobieren. „Ein Fehler, eine Idee?“ oben schreibt direkt an den Autor.",
+    "es": "Primeros pasos: un inventario nuevo se prepara en unos minutos, con el nombre del laboratorio, el equipo de personas, los tipos de muestras de su actividad y el primer aparato. La visita guiada, más corta, le hace probar los gestos. «¿Un fallo, una idea?», arriba, escribe directamente al autor.",
+    "zh": "入门步骤：几分钟即可准备好新的库存，包括实验室名称、团队、适合您工作的样本类型和第一台设备。 导览更短，并可亲手试用操作。顶部的“问题或建议？”可直接写信给作者。",
+    "ko": "첫 단계: 실험실 이름, 팀, 연구 분야에 맞는 시료 유형, 첫 장비까지 몇 분이면 새 재고를 준비할 수 있습니다. 더 짧아진 둘러보기에서 동작을 직접 해 볼 수 있습니다. 위쪽의 ‘버그나 바라는 점?’으로 작성자에게 바로 쓸 수 있습니다."
    },
    {
-    "fr": "Gestes plus courts : « ＋ Boîte » puis un clic sur la place voulue, « Déplacer ailleurs » se fait dans une liste, « / » puis ↓ et Entrée ouvrent un résultat, Alt+↑ et Alt+↓ la boîte voisine.",
-    "en": "Shorter steps: “＋ Box”, then click the place you want, “Move elsewhere” works from a list, “/” then ↓ and Enter open a result, Alt+↑ and Alt+↓ the neighbouring box.",
-    "de": "Kürzere Wege: „＋ Box“, dann ein Klick auf den gewünschten Platz, „Woandershin verschieben“ geht per Liste, „/“ dann ↓ und Enter öffnen einen Treffer, Alt+↑ und Alt+↓ die Nachbarbox.",
-    "es": "Gestos más cortos: «＋ Caja» y un clic en el lugar deseado, «Mover a otro lugar» se hace en una lista, «/» y luego ↓ e Intro abren un resultado, Alt+↑ y Alt+↓ la caja vecina.",
-    "zh": "操作更少：点“＋ 盒子”后点击所需位置，“移到别处”可从列表选择；按“/”再按 ↓ 和回车打开结果，Alt+↑ 和 Alt+↓ 切换相邻盒子。",
-    "ko": "더 짧은 조작: ‘＋ 박스’ 다음 원하는 자리를 클릭하고, ‘다른 곳으로 이동’은 목록에서 고릅니다. ‘/’ 다음 ↓와 Enter로 결과를 열고, Alt+↑·Alt+↓로 옆 박스로 갑니다."
+    "fr": "Gestes plus courts : un clic sur une place libre y range une boîte, « Déplacer ailleurs » se fait dans une liste, « / » puis ↓ et Entrée ouvrent un résultat, Alt+↑ et Alt+↓ la boîte voisine. Un échange se voit : les deux objets se croisent.",
+    "en": "Quicker gestures: click a free place to store a box, “Move elsewhere” uses a list, “/” then ↓ and Enter open a result, Alt+↑ and Alt+↓ the neighbouring box. Swaps are visible: the two items cross over.",
+    "de": "Kürzere Wege: Ein Klick auf einen freien Platz lagert dort eine Box ein, „An anderen Ort“ nutzt eine Liste, „/“, dann ↓ und Enter öffnen ein Ergebnis, Alt+↑ und Alt+↓ die Nachbarbox. Ein Tausch ist sichtbar: Beide Objekte kreuzen sich.",
+    "es": "Gestos más cortos: un clic en un lugar libre guarda allí una caja, «Mover a otro lugar» usa una lista, «/» y luego ↓ e Intro abren un resultado, Alt+↑ y Alt+↓ la caja vecina. Un intercambio se ve: los dos objetos se cruzan.",
+    "zh": "操作更简短：点击空位即可存放盒子，“移到别处”使用列表，按“/”再按 ↓ 和回车打开结果，Alt+↑ 和 Alt+↓ 打开相邻的盒子。交换时可以看到两个物品互换位置。",
+    "ko": "더 짧은 동작: 빈 자리를 클릭하면 상자를 보관하고, ‘다른 곳으로 이동’은 목록에서 고르며, ‘/’ 후 ↓와 Enter로 결과를 열고, Alt+↑와 Alt+↓로 옆 상자를 엽니다. 교환할 때 두 물건이 서로 자리를 바꾸는 모습이 보입니다."
    },
    {
     "fr": "Retrouver et imprimer : la recherche accepte les tirets oubliés et propose des mots proches. Le PDF des plans montre chaque appareil sur une page. Une affiche « En cas de panne » se colle sur la porte (en 3D : menu ☰ de l'appareil). Un texte en cours n'est plus perdu.",
@@ -115,12 +115,12 @@
     "ko": "백업: 고장 후나 새 컴퓨터에서 다른 곳에 만든 사본을 기록까지 두 번의 클릭으로 복원합니다. 자동 사본도 훨씬 가벼워졌습니다. 메뉴 ☰ › 백업."
    },
    {
-    "fr": "Étiquettes : un atelier pour choisir les tubes, le format et le contenu, avec la feuille telle qu'elle sera imprimée, ou un fichier Excel pour Brady Workstation, Zebra, Dymo….",
-    "en": "Labels: a workshop to choose the tubes, the format and the content, with the sheet exactly as it will print, or an Excel file for Brady Workstation, Zebra, Dymo….",
-    "de": "Etiketten: eine Werkstatt für Röhrchen, Format und Inhalt, mit dem Blatt genau so, wie es gedruckt wird, oder eine Excel-Datei für Brady Workstation, Zebra, Dymo ….",
-    "es": "Etiquetas: un taller para elegir los tubos, el formato y el contenido, con la hoja tal como se imprimirá, o un archivo Excel para Brady Workstation, Zebra, Dymo….",
-    "zh": "标签：在标签工坊中选择管、规格和内容，所见即所印；也可导出 Excel 文件，供 Brady Workstation、Zebra、Dymo 等使用。",
-    "ko": "라벨: 튜브, 규격, 내용을 고르고 인쇄될 모습을 그대로 보여 주는 작업실, 또는 Brady Workstation, Zebra, Dymo 등에 쓰는 Excel 파일."
+    "fr": "Étiquettes : tout tient sur une page, avec la vraie étiquette sous les yeux. Le code QR se lit avec n'importe quel téléphone : nom, adresse et date. Brady, Zebra, SATO, Brother, Dymo, Epson : impression directe ou fichier.",
+    "en": "Labels: everything fits on one page, with the real label in view. Any phone can read the QR code: name, location and date. Brady, Zebra, SATO, Brother, Dymo, Epson: print directly or export a file.",
+    "de": "Etiketten: Alles passt auf eine Seite, mit dem echten Etikett vor Augen. Jedes Handy liest den QR-Code: Name, Ort und Datum. Brady, Zebra, SATO, Brother, Dymo, Epson: direkt drucken oder Datei erstellen.",
+    "es": "Etiquetas: todo cabe en una página, con la etiqueta real a la vista. Cualquier teléfono lee el código QR: nombre, ubicación y fecha. Brady, Zebra, SATO, Brother, Dymo, Epson: impresión directa o archivo.",
+    "zh": "标签：所有设置都在一页上，并可看到真实标签。任何手机都能读取二维码：名称、位置和日期。Brady、Zebra、SATO、Brother、Dymo、Epson：直接打印或导出文件。",
+    "ko": "라벨: 모든 설정이 한 페이지에 있고 실제 라벨이 보입니다. 어떤 휴대전화로도 QR 코드를 읽을 수 있습니다: 이름, 위치, 날짜. Brady, Zebra, SATO, Brother, Dymo, Epson: 바로 인쇄하거나 파일로 내보냅니다."
    },
    {
     "fr": "Dossier rangé : vos pièces d'un côté, « Cryothèque (logiciel) » de l'autre, avec les applications à lancer. Fermez Cryothèque sur chaque ordinateur, rouvrez-la et refaites vos raccourcis. Sur Mac, elle s'ouvre même si macOS l'a isolée.",

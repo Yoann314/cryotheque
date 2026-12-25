@@ -174,6 +174,13 @@ def remplir(ctx, dossier):
     poser(froid20, 5, 3, 1, "carton-petit", "New delivery")
     poser(froid20, 5, 5, 1, "bidon-2-5", "Cold ethanol")
 
+    # Des noms écrits sur les étages, les racks et les tiroirs, comme dans un vrai labo.
+    for app, etage_, nom in ((froid20, 3, "Kits"), (froid20, 4, "Media"), (froid20, 5, "Daily use")):
+        agir("modifier_etage", appareil=app.id, etage=etage_, nom=nom)
+    for app, etage_, position, nom in ((froid80, 1, 1, "Falcon A"), (froid80, 1, 2, "Falcon B"), (froid20, 1, 1, "Shared"),
+                                       (froid20, 1, 2, "Backups"), (froid20, 2, 1, "Ada & Chen"), (froid20, 2, 2, "This week")):
+        agir("modifier_rack", rack=next(r.id for r in inv.racks if (r.appareil, r.etage, r.position) == (app.id, etage_, position)), nom=nom)
+
     # Le carnet d'entretien : une cuve suivie, un dégivrage qui approche (le site n'est refait qu'à chaque version).
     il_y_a = lambda jours: (date.today() - timedelta(days=jours)).isoformat()    # noqa: E731
     cuve = next(a for a in ctx.inv.appareils if a.nom == CUVE)

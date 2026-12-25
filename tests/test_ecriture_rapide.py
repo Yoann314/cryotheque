@@ -22,9 +22,10 @@ from .test_socle import Base
 
 
 def parties(octets):
-    """Contenu de chaque fichier du classeur, sans l'heure d'écriture ; une ligne vide s'écrit de deux façons égales."""
+    """Contenu de chaque fichier du classeur, sans l'heure d'écriture ; une ligne vide s'écrit de deux façons égales,
+    et openpyxl met des fins de ligne de Windows sous Windows."""
     with ZipFile(io.BytesIO(octets)) as z:
-        return {n: re.sub(rb"(<row [^>]*[^/ ])></row>", rb"\1 />", re.sub(rb"<dcterms:.*?</dcterms:\w+>", b"", z.read(n))).decode()
+        return {n: re.sub(rb"(<row [^>]*[^/ ])></row>", rb"\1 />", re.sub(rb"<dcterms:.*?</dcterms:\w+>", b"", z.read(n))).decode().replace("\r\n", "\n")
                 for n in z.namelist()}
 
 

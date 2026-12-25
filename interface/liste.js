@@ -205,7 +205,6 @@ function dessinerListeVue(appareil) {
   const boites = Object.values(etat.boites).filter((b) => (appareil ? b.appareil === appareil.id
     : !ui.salle || etat.appareils.some((a) => a.id === b.appareil && a.piece === ui.salle)));
   dessinerTableauListe(appareil ? texteBrut(appareil.nom) : "Boîtes", boites, [], { cle: `liste:${appareil?.id || ui.salle || ""}`,
-    actions: [h("button", { type: "button", class: "principal", title: "Vous montrez ensuite la place, sur le plan", onclick: () => rangerNouvelleBoite({ appareil: appareil?.id }) }, "＋ Boîte")],
     portee: appareil ? { appareil: appareil.id } : ui.salle ? null : {}, vide: "Aucune boîte ici pour l'instant." });
 }
 

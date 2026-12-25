@@ -79,6 +79,8 @@ $("taille-texte")?.addEventListener("change", (e) => {
   tailleTexteActuelle = ["1", "1.15", "1.3"].includes(e.target.value) ? e.target.value : "1";
   localStorage.setItem("cryotheque-taille-texte", tailleTexteActuelle);
   appliquerPreferencesAffichage();
+  window.Vue3D?.invalider?.();      // les étiquettes 3D suivent aussi
+  if (etat) dessiner();
 });
 $("unite-temperature")?.addEventListener("change", (e) => {
   localStorage.setItem("cryotheque-temperature-unit", e.target.value === "F" ? "F" : "C");
@@ -286,6 +288,8 @@ function message(texte, erreur = false, action = null) {
   // Rouvert à chaque fois : le dernier ouvert passe devant une fenêtre de dialogue.
   const montrer = (oui) => { m.hidden = !oui; try { m.togglePopover?.(false); if (oui) m.togglePopover?.(true); } catch { /* navigateur ancien */ } };
   const complet = traduire(texte);
+  // Une erreur que le programme n'avait pas prévue est un bug : un clic suffit pour le signaler.
+  if (erreur && !action && String(texte).startsWith("Erreur inattendue")) action = ["Le signaler", () => CryoAvis.ouvrir({ sorte: "probleme", texte: complet })];
   m.textContent = complet.length > 420 ? `${complet.slice(0, 400)}…` : complet;
   if (action) m.append(h("button", { type: "button", onclick: () => { montrer(false); action[1](); } }, action[0]));
   m.className = erreur ? "erreur" : "";
@@ -1003,7 +1007,6 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
     ui.boite = place.boite;
     return dessiner();
   }
-  if (place.boite && ui.deplacement?.type === "nouvelle") return message("Choisissez une place libre pour ranger cette boîte.", true);
   if (place.boite) return ouvrirBoite(place.boite);
   fermerFiche();
   ui.nouvelle = place.adresse;
@@ -1050,24 +1053,13 @@ async function deplacerParListe(b) {
   }, h("p", { class: "aide" }, traduire("Actuellement"), " : ", texteBrut(b.adresse)), champsPlaceLibre(liste));
 }
 
-/** « + Boîte » : c'est à l'utilisateur de montrer la place, sur le plan ou en 3D ; rien n'est proposé d'avance. */
-function rangerNouvelleBoite({ appareil = ui.appareil } = {}) {
-  if (!etat.appareils.some((a) => (!appareil || a.id === appareil) && a.places > a.boites))
-    return message(appareil ? "Cet appareil n'a plus de place libre." : "Aucune place libre.", true, ["Faire de la place", () => ouvrirPlace({ appareil: appareil || "" })]);
-  if (enTelephone()) return rangerParListe();       // sur un téléphone, les listes vont plus vite que le plan
-  fermerFiche();
-  ui.deplacement = { type: "nouvelle" };
-  dessiner();
-}
-
-/** La même chose sans le plan : le rangement et la place se choisissent dans des listes. */
+/** Nouvelle boîte depuis le téléphone : le rangement et la place se choisissent dans des listes. */
 async function rangerParListe() {
   let liste;
   try { liste = await rangementsLibres(); } catch (e) { return message(e.message, true); }
   if (!liste.length) return message("Aucune place libre.", true, ["Faire de la place", () => ouvrirPlace()]);
   dialogueReglage("Où ranger cette boîte ?", "Continuer", (v) => {
     const { appareil } = liste.find((r) => r.places.includes(v.vers));
-    ui.deplacement = null;
     cliquerPlace({ adresse: v.vers }, appareil.gabarit_boite);
     return { applique: true };
   }, champsPlaceLibre(liste));
@@ -1188,6 +1180,8 @@ document.addEventListener("pointerup", (e) => {
   const objet = g.depart.objet;
   // Le relâchement produit un clic : il ne doit pas ouvrir ce qui se trouve dessous.
   g.clicAIgnorer = performance.now() + 400;
+  // Ce que l'on vient de lâcher part de la main, pas de son ancienne place (glisser2dDepuis).
+  g.lache = cible && { cle: `${objet.piece || objet.type}:${objet.id}`, r: { left: e.clientX + 8, top: e.clientY + 8, width: 1 }, jusqua: performance.now() + 6000 };
   finirGlisser2d();
   cible?.dispatchEvent(new CustomEvent("depot", { detail: { objet } }));
 });
@@ -1331,11 +1325,56 @@ function dessiner(mode) {
   if (!etat) return;
   const pourquoi = mode === "exterieur" || mode === "action" ? mode : "geste";
   const saisies = CryoSaisies.relever(pourquoi), deja = dessinEnCours;
+  const places = etatDessine && (etat !== etatDessine || performance.now() < glisse2dJusqua) ? relever2d() : null;
+  etatDessine = etat;
   dessinEnCours = true;
   try { toutDessiner(); } finally { dessinEnCours = deja; }
+  if (places) glisser2dDepuis(places);
   CryoSaisies.remettre(saisies, pourquoi);
 }
 let dessinEnCours = false;
+let etatDessine = null, glisse2dJusqua = 0;
+
+/** Vue 2D : où se trouve chaque rack, boîte, objet, tube et onglet d'appareil, pour les faire glisser à leur nouvelle place. */
+function relever2d() {
+  const lieux = new Map();
+  if (ui.en3d && !ui.boite || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return lieux;
+  for (const el of document.querySelectorAll("#vue [data-glisse], #fiche [data-glisse], #appareils [data-appareil]")) {
+    const o = el.dataset.glisse ? JSON.parse(el.dataset.glisse) : { type: "onglet", id: el.dataset.appareil };
+    if (!o.id || !(["boite", "objet_pose", "tube", "onglet"].includes(o.type) || o.piece === "rack")) continue;
+    const corps = o.piece === "rack" ? el.closest(".casier-2d") || el : el;
+    const cle = `${o.piece || o.type}:${o.id}`;
+    if (!lieux.has(cle)) lieux.set(cle, { corps, r: corps.getBoundingClientRect() });
+  }
+  return lieux;
+}
+
+/** Après le redessin, chacun part de son ancienne place ; un rack emmène ses boîtes. */
+function glisser2dDepuis(avant) {
+  if (!avant.size) return;
+  const mobiles = [], { lache } = glisser2d;
+  if (lache && performance.now() < lache.jusqua && avant.has(lache.cle)) avant.set(lache.cle, lache);
+  glisser2d.lache = null;
+  for (const [cle, { corps, r }] of relever2d()) {
+    const de = avant.get(cle)?.r;
+    if (de?.width && r.width) mobiles.push({ corps, x: de.left - r.left, y: de.top - r.top, rack: cle.startsWith("rack:") });
+  }
+  const loin = (m) => Math.hypot(m.x, m.y) > 4, racks = mobiles.filter((m) => m.rack && loin(m));
+  for (const m of mobiles) if (!m.rack) {
+    const parent = racks.find((r) => r.corps.contains(m.corps));
+    if (parent) { m.x -= parent.x; m.y -= parent.y; }
+  }
+  const bougent = mobiles.filter(loin);
+  if (!bougent.length || bougent.length > 60) return;
+  glisse2dJusqua = performance.now() + 620;
+  bougent.forEach((m, i) => {
+    const cote = i % 2 ? -1 : 1, d = Math.hypot(m.x, m.y), arc = Math.min(26, d * 0.14) * cote;
+    // Deux éléments échangés se croisent sans se traverser : chacun passe d'un côté.
+    m.corps.animate([{ transform: `translate(${m.x}px, ${m.y}px)`, position: "relative", zIndex: 20 },
+      { transform: `translate(${m.x / 2 - m.y / d * arc}px, ${m.y / 2 + m.x / d * arc}px) scale(1.05)`, position: "relative", zIndex: 20, offset: 0.5 },
+      { transform: "none", position: "relative", zIndex: 20 }], { duration: 620, easing: "cubic-bezier(.45,.05,.3,1)" });
+  });
+}
 
 function toutDessiner() {
   ModeTelephone.preparer();
@@ -2070,13 +2109,10 @@ function dessinerBandeaux() {
       ["attente", "attente_form"].includes(ui.deplacement.type)
         ? h("span", {}, "Ranger l'élément à la place libre : ", texteBrut(ui.deplacement.contenu),
             " — choisissez un appareil puis une place libre. ")
-        : ui.deplacement.type === "nouvelle"
-        ? h("span", {}, h("strong", {}, "Où ranger la nouvelle boîte ?"), " ", ui.appareil ? "Cliquez sur la place libre de votre choix." : "Ouvrez un appareil, puis cliquez sur la place libre de votre choix.")
         : ui.deplacement.type === "boite"
         ? `Déplacement de « ${etat.boites[ui.deplacement.id]?.contenu} » : cliquez sur la place de destination. `
         : `Déplacement du tube « ${etat.tubes[ui.deplacement.id]?.nom} » : ouvrez une boîte, puis cliquez sur une position libre. `,
-      ui.deplacement.type === "boite" ? h("button", { onclick: () => deplacerParListe(etat.boites[ui.deplacement.id]) }, "Choisir dans une liste")
-        : ui.deplacement.type === "nouvelle" ? h("button", { onclick: rangerParListe }, "Choisir dans une liste") : null,
+      ui.deplacement.type === "boite" ? h("button", { onclick: () => deplacerParListe(etat.boites[ui.deplacement.id]) }, "Choisir dans une liste") : null,
       h("button", { onclick: () => { ui.deplacement = null; dessiner(); } }, "Annuler")));
   $("bandeaux").replaceChildren(...b);
 }
@@ -2361,7 +2397,7 @@ function casier2d({ titre, places, niveaux, colonnes, gabarit, tags = [], couleu
 }
 
 function dessinerPlan(a) {
-  $("vue").className = ["boite", "nouvelle", "attente", "attente_form", "duplication_boites"].includes(ui.deplacement?.type)
+  $("vue").className = ["boite", "attente", "attente_form", "duplication_boites"].includes(ui.deplacement?.type)
     ? "destination" : "";
   const barre = h("div", { class: "barre-export" }, h("button", { onclick: () => ouvrirPlanUrgence(a.id),
     title: "Préparer les transferts en cas de panne" }, "🚨 Plan d'urgence"));
@@ -2381,7 +2417,6 @@ function dessinerPlan(a) {
   if (a.genre !== "tiroirs" && etagesARacks(a).length)
     barre.prepend(h("button", { class: "ajouter-rack2d", onclick: () => ajouterPiece(a) },
       frigo ? "＋ Ajouter un tiroir" : "＋ Ajouter un rack"));
-  if (a.places > a.boites) barre.prepend(h("button", { class: "principal", title: "Vous montrez ensuite la place, sur le plan", onclick: () => rangerNouvelleBoite({ appareil: a.id }) }, "＋ Boîte"));
   barre.prepend(h("div", { class: "plan-titre" }, h("h2", {}, texteBrut(a.nom)),
     h("span", {}, traduire(`${afficherTemperature(a.temperature)} · ${a.boites} boîte(s), ${a.places - a.boites} place(s) libre(s)`))));
   $("vue").replaceChildren(...[barre, alerte, consigne].filter(Boolean), a.genre === "tiroirs" ? planTiroirs(a)

@@ -41,7 +41,9 @@ function photo(matrice, { module, angle = 0, fuite = 0, flou = 0, bruit = 0, omb
 }
 
 const textes = ["BX1", "CRYO1|a1b2c3d4|tube|TU2097", "CRYO1|3f2c9a70-5b1e-4d53-9d0e-2f6a9c1b7e44|boite|BX17",
-  "CRYO1|3f2c9a70-5b1e-4d53-9d0e-2f6a9c1b7e44|tube|TU12345-un-identifiant-plus-long-encore-ici-99"];
+  "CRYO1|3f2c9a70-5b1e-4d53-9d0e-2f6a9c1b7e44|tube|TU12345-un-identifiant-plus-long-encore-ici-99",
+  "PBMC-01 | Freezer -80-1-2-3-4:A1 | 2024-03-01 | CRYO2:3f2c9a70:tube:TU315",
+  "Échantillon du donneur n° 42, congelée | Congélateur -80 °C-4-3-2-1:H12 | 2024-03-01 | CRYO2:3f2c9a70:tube:TU12345"];
 const cas = { droit: { module: 4 }, penche: { module: 4, angle: 0.4 }, retourne: { module: 3.3, angle: 2.7 }, petit: { module: 2.4, angle: 0.1 },
   perspective: { module: 5, angle: -0.3, fuite: 0.18 }, flou: { module: 5, angle: 0.2, flou: 2, bruit: 12 },
   ombre: { module: 4, angle: 1.2, ombre: 0.65, bruit: 8 }, tache: { module: 4, angle: 0.15, tache: 1.6 } };

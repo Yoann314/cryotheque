@@ -4,7 +4,7 @@ import * as THREE from "../../lib/three.module.min.js";
 import { BOITE, LARGEUR_RACK, PAS_PLACE, PAS_TIROIR } from "../dimensions.js";
 import { ETIQUETTE_ETAGE, etiquetteTiroir } from "./etiquette-etage.js";
 import { construireBoite, hauteurBoiteFermee } from "./boite.js";
-import { cliquable, css, etiquette, matiere, pave, profiles, toile } from "../outils.js";
+import { cliquable, css, echelleTexte, etiquette, matiere, pave, profiles, toile } from "../outils.js";
 import { construireBac } from "./bac-frigo.js";
 import { construireObjetPose } from "./objet-pose.js";
 import { plateauPerfore } from "./portoirs.js";
@@ -242,7 +242,18 @@ function marquage(lignes, largeur, hauteur, y, z) {
   const texte = new THREE.Mesh(new THREE.PlaneGeometry(largeur,hauteur),
     new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false, toneMapped:false}));
   texte.position.set(0,y,z);
+  texte.scale.setScalar(echelleTexte());
+  texte.userData.texte = lignes[0];
   return texte;
+}
+
+/** Dans la salle, l'écriture elle-même se change d'un clic : une zone juste de sa taille, devant elle. */
+function zoneNom(ecrit, maximum, hauteur, z, cible) {
+  const zone = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.34, Math.min(maximum, 0.14 + String(ecrit.userData.texte).length * 0.062)), hauteur),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  zone.position.set(ecrit.position.x, ecrit.position.y, z);
+  zone.userData.ecrit = ecrit;
+  return cliquable(zone, cible);
 }
 
 /** Aluminium satiné pour les clayettes, inox brossé pour l'incubateur, chrome pour l'étagère à fils. */
@@ -382,9 +393,11 @@ export function construireRack(d,e,r) {
     if (r.nom || r.tags?.length) {
       const id = marquage([r.nom,r.tags?.join(" · ")].filter(Boolean),w*0.77,0.188,
         Math.max(...r.tiroirs.map(t=>t.y))+(etagere ? (r.pasTiroir || PAS_TIROIR)-0.17 : (r.pasTiroir || PAS_TIROIR)-0.283),etagere ? 0.004 : -0.021);
-      if (etagere) id.scale.setScalar(0.8);
+      if (etagere) id.scale.multiplyScalar(0.8);
       id.position.x=w/2;
       r.coqueFermee.add(cliquable(id,cible));
+      if (d.sobre && r.id) r.coqueFermee.add(zoneNom(id,w*0.8,0.2,etagere ? 0.03 : 0.085,
+        {type:"renommer_rack",id:d.id,rackId:r.id,cle:r.cle,texte:"Renommer ce rack"}));
     }
   }
   if (r.ouvert && !d.coffre && !d.azote && (!d.paillasse || ["incubateur", "etagere"].includes(d.allure))) {
@@ -454,7 +467,7 @@ export function construireRack(d,e,r) {
   return groupe;
 }
 
-function tiroirInox(groupe,r,t,prof,pas) {
+function tiroirInox(groupe,d,r,t,prof,pas) {
   const w=r.largeur || LARGEUR_RACK;
   const etagere = Boolean(r.lateral);
   const plateau = new THREE.Mesh(etagere ? tablette(w,prof) : bac(w,prof,pas),inox());
@@ -469,6 +482,8 @@ function tiroirInox(groupe,r,t,prof,pas) {
     const marque=t.nom ? marquage([`${t.libelle} · ${t.nom}`],w*0.8,w*0.8*0.19,pas-0.1,0.07) : marquage([t.libelle],0.265,0.072,pas-0.081,0.07);
     marque.position.x=t.nom ? w/2 : w-0.202;
     groupe.add(cliquable(marque,cible));
+    if (d.sobre && r.id && t.numero) groupe.add(zoneNom(marque,w*0.84,0.15,0.085,
+      {type:"renommer_case",id:d.id,rackId:r.id,numero:t.numero,cle:t.cle,cleRack:r.cle,texte:"Renommer ce tiroir"}));
   }
 }
 
@@ -514,7 +529,7 @@ export function construireTiroir(d, r, t, prof) {
   if (!r.ouvert && !r.azote && !r.pile) {
     const pas = r.pasTiroir || PAS_TIROIR;
     if (!r.fixe) {
-      tiroirInox(groupe,r,t,prof,pas);
+      tiroirInox(groupe,d,r,t,prof,pas);
     } else {
       const hFacade = (t.hauteurRangee || pas) - 0.05;
       const n = t.places.filter((p) => p.place.boite).length;
@@ -523,7 +538,10 @@ export function construireTiroir(d, r, t, prof) {
       const numero = t.numero ?? String(t.libelle).replace(/^T/, "");
       const seul = !d.fixe && (d.etages || []).some((e) => e.racks.length === 1 && e.racks[0] === r);
       t.texte = `${t.nom ? `${t.nom} (${mots("Tiroir").toLowerCase()} ${numero})` : `${mots("Tiroir")} ${numero}`} — ${n} / ${t.places.length} ${mots(t.places.length > 1 ? "boîtes" : "boîte")}`;
-      const bac = construireBac(r.largeur, hFacade, prof, seul ? null : numero, t.nom);
+      const bac = construireBac(r.largeur, hFacade, prof, seul ? null : numero, t.nom, !d.sobre ? null
+        : d.fixe ? { type: "renommer_tiroir", id: d.id, numero: t.numero ?? Number(numero), texte: "Renommer ce tiroir" }
+        : r.id && { type: "renommer_rack", id: d.id, rackId: r.id, cle: r.cle, cleTiroir: t.cle, texte: "Renommer ce tiroir" },
+        `${mots("Tiroir")} ${seul ? "" : numero}`.trim());
       groupe.add(bac.groupe);
       for (const o of bac.cliquables) cliquable(o, {type:"tiroir",cle:t.cle,rack:r.cle,fixe:true,texte:t.texte});
       // Plateaux entre les couches : de petits bacs bleutés à rebord, bien différents des tiroirs

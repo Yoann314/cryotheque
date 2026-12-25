@@ -46,7 +46,10 @@
     try { await navigator.clipboard.writeText(corps()); return true; } catch { return false; }
   }
 
-  function ouvrir() {
+  /** sorte, texte : ce qui est déjà connu, par exemple l'erreur qui vient de s'afficher. */
+  function ouvrir({ sorte, texte } = {}) {
+    if (sorte) brouillon.sorte = sorte;
+    if (texte && !brouillon.texte.includes(texte)) brouillon.texte = `${brouillon.texte.trim()}\n\n${texte}`.trimStart();
     const d = $("dialogue");
     const fermer = () => { d.close(); d.classList.remove("dialogue-avis"); };
     const zone = h("textarea", { rows: 6, maxlength: 6000, "aria-label": "Votre message", value: brouillon.texte,
@@ -97,7 +100,8 @@
       trait(dessin), h("strong", {}, titre), h("small", {}, aide)));
     zone.placeholder = traduire(SORTES.find(([s]) => s === brouillon.sorte)[3]);
     d.classList.add("dialogue-avis");
-    d.replaceChildren(h("h3", {}, "Écrire à l'auteur"),
+    d.replaceChildren(h("h3", {}, "Un bug, une idée ? Écrivez-moi"),
+      h("p", { class: "avis-invite" }, "Vos messages arrivent directement à l'auteur et aident à choisir les prochaines nouveautés. Deux lignes suffisent."),
       h("div", { class: "avis-sortes", role: "radiogroup", "aria-label": "Votre message" }, sortes), zone, reponse,
       h("label", { class: "avis-details" },
         h("input", { type: "checkbox", checked: brouillon.details || null, onchange: (e) => { brouillon.details = e.target.checked; } }),
@@ -111,6 +115,15 @@
       montrerEnvoi(); montrerDetails(); }).catch((e) => message(e.message, true));
   }
 
-  window.CryoAvis = { ouvrir };
-  $("ecrire-auteur").addEventListener("click", ouvrir);
+  /** Le rappel posé dans les pages : écrire, tout simplement. */
+  const rappel = () => h("section", { class: "bloc page-carte avis-rappel" }, h("p", {}, h("strong", {}, "Un bug, une idée ?"), texteBrut(" "),
+    h("span", {}, "Dites-le-moi : c'est comme ça que Cryothèque s'améliore.")), h("button", { type: "button", class: "principal", onclick: () => ouvrir() }, "Écrire à l'auteur"));
+  window.CryoAvis = { ouvrir, rappel };
+  for (const id of ["ecrire-auteur", "avis-bouton"]) $(id).addEventListener("click", () => ouvrir());
+  // Une panne de la page elle-même ne dit rien : on propose de la signaler, une fois par ouverture.
+  addEventListener("error", (e) => {
+    if (!e.error?.stack || ouvrir.panne) return;
+    ouvrir.panne = true;
+    message("Quelque chose n'a pas marché.", true, ["Le signaler", () => ouvrir({ sorte: "probleme", texte: `${e.message}\n${String(e.error.stack).split("\n").slice(0, 5).join("\n")}` })]);
+  });
 })();

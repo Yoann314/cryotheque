@@ -119,25 +119,28 @@ async function dupliquer(a) {
   d.showModal();
 }
 
-/** Le nom libre d'un étage, d'un rack ou d'un tiroir : le même petit dialogue partout. L'adresse des boîtes garde son numéro. */
-function renommerPiece(titre, valeur, action, parametres, defaut = "") {
-  dialogueReglage(texteBrut(titre), "Enregistrer", (v) => agir(action, { ...parametres, nom: v.nom.trim() || defaut }),
+/** Le nom libre d'un étage, d'un rack ou d'un tiroir : le même petit dialogue partout. L'adresse des boîtes garde son numéro.
+ *  `ecrire` (vue 3D) : on tape directement sur l'étiquette, sans dialogue. */
+function renommerPiece(titre, valeur, action, parametres, defaut = "", ecrire = null) {
+  const sauver = (nom) => agir(action, { ...parametres, nom: nom.trim() || defaut });
+  if (ecrire) return ecrire({ titre, valeur, sauver, defaut });
+  dialogueReglage(texteBrut(titre), "Enregistrer", (v) => sauver(v.nom),
     h("p", { class: "aide" }, "Un nom libre (« Anticorps », « Équipe X »). L'adresse des boîtes garde le numéro."),
     champ("Nom", h("input", { name: "nom", value: valeur, maxlength: 40, autocomplete: "off" })));
 }
 const appareilDe = (id) => etat.appareils.find((a) => a.id === id);
 
-function renommerEtage(appareilId, numero) {
+function renommerEtage(appareilId, numero, ecrire = null) {
   const a = appareilDe(appareilId);
   if (a) renommerPiece(`${a.nom} — ${traduire(a.genre === "azote" ? "Canister" : "Étage")} ${numero}`, (a.etages || []).find((e) => e.numero === numero)?.nom || "",
-    "modifier_etage", { appareil: a.id, etage: numero });
+    "modifier_etage", { appareil: a.id, etage: numero }, "", ecrire);
 }
 window.renommerEtage = renommerEtage;
 
 /** Tiroir ou étagère de la façade d'un congélateur à tiroirs. */
-function renommerTiroir(appareilId, numero) {
+function renommerTiroir(appareilId, numero, ecrire = null) {
   const a = appareilDe(appareilId), fiche = (a?.rangees_tiroirs || []).flat().find((t) => t.numero === numero);
-  if (a) renommerPiece(`${a.nom} — ${traduire(fiche?.etagere ? "Étagère" : "Tiroir")} ${numero}`, fiche?.nom || "", "modifier_tiroir", { parent: a.id, tiroir: numero });
+  if (a) renommerPiece(`${a.nom} — ${traduire(fiche?.etagere ? "Étagère" : "Tiroir")} ${numero}`, fiche?.nom || "", "modifier_tiroir", { parent: a.id, tiroir: numero }, "", ecrire);
 }
 window.renommerTiroir = renommerTiroir;
 
@@ -145,11 +148,11 @@ window.renommerTiroir = renommerTiroir;
 const nomDonne = (nom) => (/^(?:Rack|Pile|Stack|Tiroir|Drawer|Portoir|Canne|Cane) \d+$/.test(nom || "") ? "" : nom || "");
 
 /** Un rack, une canne de cuve ou un tiroir de réfrigérateur (la même pièce), et ses tiroirs. */
-function renommerRack(appareilId, rackId, tiroir = null) {
+function renommerRack(appareilId, rackId, tiroir = null, ecrire = null) {
   const a = appareilDe(appareilId), r = a?.racks.find((x) => x.id === rackId);
   if (!r) return;
-  if (tiroir) return renommerPiece(`${termeFourni(r.nom)} — ${traduire("Tiroir")} ${tiroir}`, r.noms?.[tiroir - 1] || "", "modifier_tiroir", { parent: r.id, tiroir });
-  renommerPiece(`${a.nom} — ${traduire("Étage")} ${r.etage} · ${traduire(aTiroirs(a) ? "Tiroir" : "Rack")} ${r.position}`, nomDonne(r.nom), "modifier_rack", { rack: r.id }, `Rack ${r.position}`);
+  if (tiroir) return renommerPiece(`${termeFourni(r.nom)} — ${traduire("Tiroir")} ${tiroir}`, r.noms?.[tiroir - 1] || "", "modifier_tiroir", { parent: r.id, tiroir }, "", ecrire);
+  renommerPiece(`${a.nom} — ${traduire("Étage")} ${r.etage} · ${traduire(aTiroirs(a) ? "Tiroir" : "Rack")} ${r.position}`, nomDonne(r.nom), "modifier_rack", { rack: r.id }, `Rack ${r.position}`, ecrire);
 }
 
 function profondeurHiérarchie(contenants = []) {

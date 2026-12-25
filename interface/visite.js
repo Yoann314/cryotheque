@@ -1,15 +1,16 @@
 "use strict";
 /* Visite guidée : chaque étape montre pour de vrai ce dont elle parle, sur l'inventaire ouvert (un appareil
- * s'ouvre, une boîte sort, la recherche se lance…), sans rien y modifier. Les étapes qui n'ont rien à
- * montrer (inventaire vide) sont sautées. Elle se lance seule la première fois (mémorisé dans le
+ * s'ouvre, une boîte sort, la recherche se lance…), sans rien y modifier. Deux gestes se font
+ * soi-même : l'écran reste cliquable sous le projecteur et la visite avance quand le geste est fait. Les étapes qui
+ * n'ont rien à montrer (inventaire vide) sont sautées. Elle se lance seule la première fois (mémorisé dans le
  * navigateur) et se relance depuis le menu ☰ ou la vue 3D. À la fin, l'écran de départ revient.
  * Échap passe la visite ; Entrée ou → avance ; ← revient.
  */
 
 const CLE_VISITE = "cryotheque-visite-vue";
 
-/** Ce que la visite montre : la boîte la plus remplie d'un appareil à racks, et un plateau s'il y en a un. */
-const exempleVisite = { boite: null, plateau: null };
+/** Ce que la visite montre : la boîte la plus remplie d'un appareil à racks. */
+const exempleVisite = { boite: null };
 
 function choisirExemples() {
   const comptes = new Map();
@@ -17,8 +18,6 @@ function choisirExemples() {
   const note = (b) => (b.genre === "grille" ? 1000 : 0) + (b.rack != null ? 500 : 0) + (comptes.get(b.id) || 0);
   exempleVisite.boite = Object.values(etat.boites).filter((b) => etat.appareils.some((a) => a.id === b.appareil))
     .sort((a, b) => note(b) - note(a))[0] || null;
-  const objet = Object.values(etat.objets_poses || {})[0];
-  exempleVisite.plateau = objet?.appareil || Object.keys(etat.plateaux_objets || {})[0]?.split(":")[0] || null;
 }
 
 function vueVisite(mode, appareil = null) {
@@ -30,29 +29,30 @@ function vueVisite(mode, appareil = null) {
 function ouvrirVisite() {
   if (!exempleVisite.boite) choisirExemples();
   if (!exempleVisite.boite) return;
+  // La boîte que la personne vient de sortir reste ouverte, si elle a un tableau de tubes.
+  if (ui.boite && ui.en3d && etat.boites[ui.boite]?.genre === "grille") return;
   const { id } = exempleVisite.boite;
-  if (ui.boite === id && ui.en3d) return;
   vueVisite("3d", exempleVisite.boite.appareil);
   ouvrirBoite(id);
 }
 
-/** telephone : étape montrée aussi (true) ou seulement (« seul ») sur téléphone, où l'écran n'a ni onglets ni tableur. */
+/** telephone : étape montrée aussi (true) ou seulement (« seul ») sur téléphone, où l'écran n'a ni onglets ni tableur.
+ * essai : la personne fait le geste elle-même ; dès qu'il est fait, la visite avance. « Montrez-moi » le fait à sa place. */
 const ETAPES_VISITE = [
   { cible: "#vue", preparer: () => vueVisite("3d"), telephone: true,
     titre: "Bienvenue dans Cryothèque 👋",
-    texte: "Une minute pour voir les gestes de base, sur votre propre inventaire. Rien ne sera modifié. Tout est enregistré dans les fichiers Excel de l'équipe." },
-  { cible: "#appareils",
-    titre: "Les appareils",
-    texte: "Chaque onglet est un appareil : congélateur, frigo, cuve d'azote. Le ＋ en ajoute un ; le bouton de gauche change de salle." },
-  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("3d", exempleVisite.boite.appareil), telephone: true,
-    titre: "Ouvrir un appareil",
-    texte: "Un clic sur un appareil ouvre sa porte. Glissez pour tourner autour, molette ou pincement pour zoomer." },
-  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => { vueVisite("3d"); revelerEn3D(exempleVisite.boite.id); },
-    titre: "Sortir une boîte",
-    texte: "Cliquez sur un rack pour le tirer, puis sur un tiroir ou une boîte. Un « + » marque une place libre. Un appui long sur une boîte permet de la porter ailleurs." },
+    texte: "Une minute pour ouvrir un appareil, sortir une boîte et retrouver un tube. Rien n'est modifié dans votre inventaire." },
+  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("3d"), essai: () => !!ui.appareil, telephone: true,
+    titre: "À vous : ouvrez un appareil",
+    texte: "Cliquez sur un congélateur, un frigo ou une cuve : la porte s'ouvre. Glissez pour tourner autour, molette ou pincement pour zoomer." },
+  { cible: "#vue", si: () => exempleVisite.boite, essai: () => !!ui.boite,
+    // L'appareil que la personne vient d'ouvrir reste ouvert, s'il contient des boîtes.
+    preparer: () => { if (!ui.appareil || ui.boite || !Object.values(etat.boites).some((b) => b.appareil === ui.appareil)) vueVisite("3d", exempleVisite.boite.appareil); },
+    titre: "À vous : sortez une boîte",
+    texte: "Cliquez sur un rack ou un tiroir pour le tirer, puis sur une boîte. Un « + » marque une place libre, pour ranger une nouvelle boîte." },
   { cible: "#vue", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
     titre: "Dans la boîte",
-    texte: "La boîte s'ouvre sur ses tubes. Cliquez un tube pour le prendre, un trou libre pour y ranger ; glissez un tube pour le déplacer." },
+    texte: "Cliquez un tube pour le prendre, un trou libre pour y ranger. Glissez un tube, une boîte ou un rack pour le changer de place." },
   { cible: "#fiche", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(), telephone: "seul",
     titre: "Dans la boîte",
     texte: "Touchez un tube pour voir sa fiche, le sortir, le remettre ou le déplacer." },
@@ -61,37 +61,28 @@ const ETAPES_VISITE = [
     texte: "Tapez un nom en haut, ou scannez une étiquette. Le scanner sait aussi sortir ou remettre des tubes à la chaîne." },
   { cible: "#fiche .tableau-boite-defilement", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
     titre: "Le tableau des tubes",
-    texte: "Chaque ligne est un tube. Cliquez une cellule pour l'écrire, comme dans un tableur. Colonnes choisit les variables affichées et leur ordre." },
+    texte: "Chaque ligne est un tube. Écrivez dans les cellules comme dans un tableur, ou collez un tableau copié depuis Excel avec « Ajout en série »." },
   { cible: "#fiche .tableau-modeles", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
     titre: "Les modèles de tubes",
     texte: "Un modèle remplit d'avance les colonnes d'un type d'échantillon : plasmide, anticorps, cellules… Choisissez-en un ici ; « Gérer les modèles » crée ceux de l'équipe." },
-  { cible: "#fiche .note-ajout, #fiche .note-collee", si: () => exempleVisite.boite, preparer: () => ouvrirVisite(),
-    titre: "Laisser une note",
-    texte: "Un mot pour l'équipe sur une boîte ou un tube : couvercle fendu, lot à finir d'abord… La note reste collée dessus et se voit aussi sur les plans." },
-  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("2d", exempleVisite.boite.appareil),
-    titre: "Le plan en 2D",
-    texte: "Le même appareil, à plat, case par case. Un « + » crée une boîte à cet endroit ; une boîte se glisse d'une case à l'autre." },
-  { cible: ".modifier-direct", si: () => exempleVisite.boite, preparer: () => vueVisite("2d", exempleVisite.boite.appareil),
-    titre: "Modifier un appareil",
-    texte: "Étages, racks, dimensions, nom : tout se change après coup avec ce bouton, sans perdre les boîtes." },
-  { cible: "#vue", si: () => exempleVisite.plateau, preparer: () => vueVisite("3d", exempleVisite.plateau),
-    titre: "Les plateaux",
-    texte: "Étagères et paillasses portent des objets : portoirs, plaques, flacons. Cliquez sur une place libre pour en poser un." },
+  { cible: "#vue .liste-cadre", si: () => exempleVisite.boite, preparer: () => { vueVisite("liste"); $("recherche").value = exempleVisite.boite.contenu; chercher(exempleVisite.boite.contenu); },
+    titre: "Chercher",
+    texte: "Tapez un nom, une personne (@Alice) ou une adresse (FIFI-2-*). L'épingle, au bout de la ligne, montre en 3D où se trouve la boîte." },
+  { cible: "#vue", si: () => exempleVisite.boite, preparer: () => vueVisite("3d", exempleVisite.boite.appareil),
+    titre: "À l'image de votre labo",
+    texte: "Cliquez sur le nom d'un rack, d'un tiroir ou d'une étagère pour l'écrire sur place. Le bouton « Modifier », en haut à gauche, change les étages, les racks et les dimensions." },
   { cible: "#appareils .bascule", preparer: () => vueVisite("excel"),
     titre: "Liste, 2D, 3D ou Excel",
-    texte: "Quatre façons de voir le même inventaire. Ici, les classeurs tels qu'ils sont dans Excel, feuille par feuille." },
-  { cible: "#vue .resultat", si: () => exempleVisite.boite, preparer: () => { vueVisite("liste"); $("recherche").value = exempleVisite.boite.contenu; chercher(exempleVisite.boite.contenu); },
-    titre: "Chercher",
-    texte: "Tapez un nom, une personne (@Alice) ou une adresse (FIFI-2-*). « Voir en 3D » montre où se trouve chaque résultat." },
-  { cible: "#tags", preparer: () => { vueVisite("3d"); basculerFiltres(true); },
-    titre: "Filtrer",
-    texte: "Tags, statut, type, date : chaque choix s'applique aussitôt et le compte s'affiche en bas. « ⊘ » écarte un tag." },
-  { cible: ".groupe-boutons",
+    texte: "Quatre façons de voir le même inventaire. Tout est gardé dans de vrais fichiers Excel." },
+  { cible: ".groupe-boutons", preparer: () => vueVisite("3d"),
     titre: "Annuler, rétablir",
     texte: "Une erreur ? ↶ annule la dernière action, ↷ la rétablit. Rien ne disparaît pour de bon : ce qu'on retire va dans la corbeille." },
   { cible: "#menu-principal .menu-contenu", preparer: () => { $("menu-principal").open = true; },
     titre: "Le menu ☰",
-    texte: "Configuration, import, historique, corbeille, langue et thème. La visite guidée se relance d'ici." },
+    texte: "Étiquettes, import, prêts, contrôle, sauvegarde, langue et thème. La visite guidée se relance d'ici." },
+  { cible: "#avis-bouton, #ecrire-auteur", preparer: () => { vueVisite("3d"); if (enTelephone()) $("menu-principal").open = true; }, telephone: true, avis: true,
+    titre: "Un bug, une idée ? Écrivez-moi",
+    texte: "Cryothèque avance grâce à vos messages. Dès que quelque chose coince ou qu'une fonction vous manque, dites-le-moi par ce bouton. Pas de compte à créer : le message m'arrive directement." },
 ];
 
 let visite = null;
@@ -100,7 +91,7 @@ function demarrerVisite() {
   arreterVisite(false);
   choisirExemples();
   const depart = { mode: ui.excel ? "excel" : ui.liste ? "liste" : ui.en3d ? "3d" : "2d", appareil: ui.appareil };
-  const voile = h("div", { class: "visite-voile", onclick: (e) => { if (e.target === voile) avancerVisite(1); } });
+  const voile = h("div", { class: "visite-voile", onclick: (e) => { if (e.target === voile && !voile.classList.contains("essai")) avancerVisite(1); } });
   const projecteur = h("div", { class: "visite-projecteur", "aria-hidden": "true" });
   const bulle = h("div", { class: "visite-bulle", role: "dialog", "aria-modal": "true", "aria-live": "polite" });
   document.body.append(voile, projecteur, bulle);
@@ -153,24 +144,28 @@ function montrerEtape() {
   $("menu-principal").open = false;
   if (ui.panneauFiltres) basculerFiltres(false);
   etape.preparer?.();
+  v.reussie = false;
+  v.voile.classList.toggle("essai", !!etape.essai);
+  v.projecteur.classList.toggle("essai", !!etape.essai);
   const derniere = v.etape === v.etapes.length - 1;
   v.bulle.classList.remove("visible");
   // La bulle disparaît, le projecteur glisse vers la cible, puis la nouvelle bulle apparaît.
   setTimeout(() => {
     if (visite !== v) return;
     v.bulle.replaceChildren(
-      h("div", { class: "visite-points", "aria-hidden": "true" },
-        v.etapes.map((_, i) => h("i", { class: i === v.etape ? "actif" : i < v.etape ? "fait" : "" }))),
+      h("div", { class: "visite-avance" }, h("progress", { max: v.etapes.length, value: v.etape + 1, "aria-hidden": "true" }),
+        h("small", {}, texteBrut(`${v.etape + 1} / ${v.etapes.length}`))),
       h("h3", {}, traduire(etape.titre)),
       h("p", {}, traduire(etape.texte)),
       h("div", { class: "actions" },
         derniere ? null : h("button", { type: "button", class: "discret", onclick: () => arreterVisite() }, traduire("Passer la visite")),
         v.etape > 0 ? h("button", { type: "button", onclick: () => avancerVisite(-1) }, traduire("← Précédent")) : null,
-        h("button", { type: "button", class: "principal", onclick: () => avancerVisite(1) },
-          traduire(derniere ? "Commencer" : v.etape === 0 ? "C'est parti →" : "Suivant →"))));
+        etape.avis ? h("button", { type: "button", onclick: () => { arreterVisite(); CryoAvis.ouvrir(); } }, traduire("Écrire maintenant")) : null,
+        h("button", { type: "button", class: etape.essai ? null : "principal", onclick: () => avancerVisite(1) },
+          traduire(derniere ? "Commencer" : v.etape === 0 ? "C'est parti →" : etape.essai ? "Montrez-moi →" : "Suivant →"))));
     placerVisite();
     v.bulle.classList.add("visible");
-    v.bulle.querySelector(".principal")?.focus({ preventScroll: true });
+    v.bulle.querySelector(".actions button:last-child")?.focus({ preventScroll: true });
   }, v.bulle.childElementCount ? 180 : 0);
   placerVisite();
 }
@@ -179,6 +174,11 @@ function placerVisite() {
   const v = visite;
   if (!v) return;
   const etape = v.etapes[v.etape];
+  if (etape.essai && !v.reussie && etape.essai()) {
+    v.reussie = true;
+    v.bulle.querySelector(".actions")?.replaceChildren(h("strong", { class: "visite-bravo", role: "status" }, traduire("✓ C'est ça !")));
+    setTimeout(() => { if (visite === v && v.etapes[v.etape] === etape) avancerVisite(1); }, 1300);
+  }
   const cible = [...document.querySelectorAll(etape.cible)].find((x) => x.getBoundingClientRect().height > 0);
   // Un élément de la fiche peut être plus bas : on l'amène sous les yeux, une seule fois.
   if (cible && v.amenee !== etape && cible.closest("#fiche")) { v.amenee = etape; cible.scrollIntoView({ block: "center" }); }
@@ -190,10 +190,13 @@ function placerVisite() {
     const largeur = Math.min(innerWidth - gauche - 4, r.width + 2 * marge);
     const hauteur = Math.min(innerHeight - haut - 4, r.height + 2 * marge);
     Object.assign(v.projecteur.style, { top: `${haut}px`, left: `${gauche}px`, width: `${largeur}px`, height: `${hauteur}px` });
+    // Pendant un essai, le voile a un trou : seul ce qui est éclairé répond aux clics.
+    v.voile.style.clipPath = etape.essai ? `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${gauche} ${haut}h${largeur}v${hauteur}h${-largeur}Z")` : "";
     v.projecteur.classList.add("visible");
     v.voile.classList.add("transparent");
   } else {
     v.projecteur.classList.remove("visible");
+    v.voile.style.clipPath = "";
     v.voile.classList.remove("transparent");
   }
   // Bulle sous la cible si la place le permet, sinon au-dessus, sinon au centre de l'écran.

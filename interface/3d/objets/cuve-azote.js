@@ -297,7 +297,8 @@ export function construirePortoirAzote(d, r) {
   for (const x of [xa, xb]) ajouter(pave(0.05, 0.05, 0.045, inox, { rayon: 0.008 }), x, ya + 0.02, z);
   // Nom gravé sur le chant avant du dessus.
   const nom = panneau(r.nom || "Portoir", { taille: 0.07, encre: "#1f2933", fond: "#e8ecef" });
-  nom.position.set(L / 2, H + ep * 1.6 + 0.045, 0.012); groupe.add(nom);
+  nom.position.set(L / 2, H + ep * 1.6 + 0.045, 0.012);
+  groupe.add(d.sobre && r.id ? cliquable(nom, { type: "renommer_rack", id: d.id, rackId: r.id, cle: r.cle, texte: "Renommer ce portoir" }) : nom);
   // Volume invisible : tout le portoir se prend d'un clic.
   const volume = new THREE.Mesh(new THREE.BoxGeometry(L, H, P), new THREE.MeshBasicMaterial({ visible: false }));
   volume.position.set(L / 2, H / 2, -P / 2);

@@ -7,6 +7,8 @@ import { CONTOUR } from "./styles/actuel.js";
 /** Texte peint sur un objet : traduit dans l'application, laissé en français dans la galerie. */
 export const dire = (texte) => (typeof globalThis.traduire === "function" ? globalThis.traduire(texte) : texte);
 export const direTerme = (texte) => (typeof globalThis.termeFourni === "function" ? globalThis.termeFourni(texte) : String(texte ?? ""));
+/** « Taille du texte » choisie dans les réglages : les étiquettes 3D la suivent (1 hors de l'application). */
+export const echelleTexte = () => Number(globalThis.document?.documentElement?.style?.getPropertyValue("--echelle-texte")) || 1;
 const langue = () => globalThis.document?.documentElement.lang || "fr";
 
 export const matieres = new Map();
@@ -94,7 +96,7 @@ export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur
 
 /** Texture dessinée à la main (en points), gardée dans le même cache. */
 export function toile(cle, largeur, hauteur, dessin, points) {
-  const c0 = `toile|${langue()}|${cle}|${largeur}x${hauteur}`;
+  const c0 = `toile|${langue()}|${echelleTexte()}|${cle}|${largeur}x${hauteur}`;
   if (etiquettes.has(c0)) return etiquettes.get(c0);
   const { c, g } = creerToile(largeur, hauteur, points);
   dessin(g);
@@ -150,7 +152,8 @@ export function panneau(texte, { taille = 0.32, encre = "#1f2937", fond = null, 
   const largeur = Math.max(128, 32 + texte.length * 22);
   const tex = etiquette([texte], { fond, encre, largeur, hauteur: 64, taille: gras ? 38 : 32, rayon });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
-  s.scale.set(taille * largeur / 64, taille, 1);
+  const e = echelleTexte();
+  s.scale.set(taille * e * largeur / 64, taille * e, 1);
   s.renderOrder = 2;
   return s;
 }

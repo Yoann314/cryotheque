@@ -11,7 +11,7 @@
 
 A 3D inventory for freezers, fridges, nitrogen tanks and shelves, stored in plain Excel files.
 
-[**Try the online demo**](https://yoann314.github.io/cryotheque/) · [**Download**](https://github.com/Yoann314/cryotheque/releases/latest) · [**AI and automation**](#connect-your-ai-assistant-or-your-scripts) · [User guide](docs/GUIDE-en.md) · [Guide en français](docs/GUIDE.md)
+[**Try the online demo**](https://yoann314.github.io/cryotheque/) · [**Download**](https://github.com/Yoann314/cryotheque/releases/latest) · [**AI and automation**](#connect-your-ai-assistant-or-your-scripts) · [User guide](docs/GUIDE-en.md) · [Guide en français](docs/GUIDE.md) · [**A bug, an idea?**](#a-bug-an-idea-write-to-me)
 
 [![Tests, downloads and demo](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml/badge.svg)](https://github.com/Yoann314/cryotheque/actions/workflows/publier.yml)
 
@@ -26,19 +26,23 @@ freezer, so anyone in the team can find a sample.
 
 | **Look inside a −20 °C freezer** | **Pull out a rack** |
 | --- | --- |
-| <img src="docs/images/freezer-20.jpg" alt="A −20 °C freezer with kits, bottles and clear drawers"> | <img src="docs/images/rack.jpg" alt="A rack pulled out of the −80 °C freezer, with coloured boxes inside"> |
+| <img src="docs/images/freezer-20.jpg" alt="A −20 °C freezer with named shelves, kits, bottles and clear drawers labelled with tape"> | <img src="docs/images/rack.jpg" alt="A rack pulled out of the −80 °C freezer, with coloured boxes inside"> |
 | **Slide a drawer open** | **Open a box** |
-| <img src="docs/images/drawer.jpg" alt="An open rack drawer: three boxes of tubes and two free places"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
+| <img src="docs/images/drawer.jpg" alt="An open rack drawer: boxes of tubes and three free places"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
 | **Take the small tubes out of a 50 mL tube** | **Lift a canister out of a nitrogen tank** |
 | <img src="docs/images/falcon.jpg" alt="Nineteen labelled small tubes floating above an open 50 mL tube, and the same tubes as coloured tiles"> | <img src="docs/images/nitrogen.jpg" alt="A cane with five boxes lifted out of a nitrogen tank"> |
 
 - **Four views of the same inventory:** 3D, 2D, list and Excel.
-- **Your own equipment:** build freezers, fridges, nitrogen tanks, cabinets and shelves by dragging in shelves,
-  drawers and racks.
+- **Your own equipment, made to measure:** build freezers, fridges, nitrogen tanks, cabinets and shelves by dragging in
+  shelves, drawers and racks. Click a measurement to type it.
+- **Names where you expect them:** click the name of a rack, a shelf or a drawer and write it in place. Fridge and −20 °C
+  drawers get a strip of tape, like the real ones.
+- **Move things as you would by hand:** drag a tube, a box, a rack, a drawer or a canister. Drop it on another one and the
+  two swap places before your eyes. Boxes and cartons can be stacked.
 - **All kinds of storage:** tube boxes, 15 and 50 mL tubes (even with small tubes inside), slides, plates, bags,
   bottles and kits.
-- **Fast entry:** paste a table from Excel with its columns, type straight into the box, or press **＋ Box**: it suggests a
-  free place.
+- **Fast entry:** paste a table from Excel with its columns, type straight into the box, or click a free place to store
+  a new box there.
 - **Find anything:** search by name, address, tag, sample type or date.
 - **Keeps the freezer in order:** check boxes in front of the freezer, get a warning when a stock runs low or a sample has
   passed its keep-until date, and see which boxes are empty or worth merging.
@@ -47,7 +51,10 @@ freezer, so anyone in the team can find a sample.
 - **On your phone, even offline:** scan a code, take a copy of the inventory with you, and take tubes out or put them
   back in front of the freezer with no network at all. Back at the computer, you check each movement before it is saved.
   It opens in the phone's browser, with nothing to install, and the 3D view is there too.
-- **On paper too:** A4 box maps, and QR code labels that the phone reads.
+- **On paper too:** A4 box maps, and labels with a QR code that any phone reads: name, location and date. Print them on
+  Brady, Zebra, SATO, Brother, Dymo or Epson printers, directly or through a file for the label software.
+- **Opens like an application:** its own window, its own icon, and a one-minute tour that lets you try things yourself.
+- **Fast, even when full:** tested with 50,000 tubes. Changes show at once and saving finishes in the background.
 - **Linked to Labguru, both ways:** a box can live in Cryothèque and in your electronic notebook. Compare the two, see
   what changed on each side, and bring them back in line. You can also record tubes in an experiment.
 - **Ready for AI and scripts:** connect an AI assistant through [MCP](#connect-your-ai-assistant-or-your-scripts), or
@@ -55,6 +62,20 @@ freezer, so anyone in the team can find a sample.
 - **Six languages:** English, French, German, Spanish, Simplified Chinese and Korean.
 
 <img src="docs/images/phone.jpg" alt="Three phone screens: recent boxes and equipment, the open −80 °C freezer in 3D, and a coloured box map with a tube and its Take out button">
+
+### Labels you see before you print
+
+<img src="docs/images/labels.jpg" alt="The labels page: the tubes to print, the sheet or printer, what goes on the label, and the real label with its QR code" width="860">
+
+## A bug, an idea? Write to me
+
+**Cryothèque gets better thanks to the people who use it.** If something breaks, looks wrong or is missing, please tell me,
+even in two lines:
+
+- **In the program or the [online demo](https://yoann314.github.io/cryotheque/):** click **A bug, an idea?** at the top of the
+  screen (on a phone: **More › Write to the author**). No account needed, and the message comes straight to me. Nothing from your
+  inventory is sent.
+- **On GitHub:** open an [issue](https://github.com/Yoann314/cryotheque/issues) if you would rather discuss it in public.
 
 ## Try it
 
@@ -100,7 +121,8 @@ The program is not signed yet, so your system does not know its author.
   find the software, or that “python3.14” was not opened, see **First launch** in `READ-ME.pdf`: one command, once per folder.
 - **Windows:** if a security warning appears, choose to open the file. Some institutions block `.vbs` files.
 - **Linux:** right-click the file and choose **Run as a Program** or **Allow Launching**.
-- **Still stuck?** The folder `Cryothèque (software)/logiciel/depannage` holds launchers that show the error message. Copy it into an
+- **Still stuck?** The folder `Cryothèque (software)/logiciel/depannage` holds launchers that show the error message. Copy it into
+  the form of the [online demo](https://yoann314.github.io/cryotheque/) (**A bug, an idea?**) or into an
   [issue](https://github.com/Yoann314/cryotheque/issues).
 
 </details>
@@ -215,8 +237,7 @@ The code and its comments are in French. Issues and pull requests are welcome in
 
 ## Contributing
 
-- **A problem or an idea?** Open an [issue](https://github.com/Yoann314/cryotheque/issues). Say which system you use
-  and what you expected to see.
+- **A problem or an idea?** [Write to me](#a-bug-an-idea-write-to-me). Say what you did and what you expected to see.
 - **A change to the code?** Open a pull request. The tests run by themselves, and the maintainer decides what goes in.
 - **Never attach a real inventory.** Show the problem with the fictional lab.
 

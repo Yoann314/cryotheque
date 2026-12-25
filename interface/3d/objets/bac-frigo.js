@@ -3,6 +3,7 @@
  * s'il faut distinguer plusieurs tiroirs : l'étiquette de l'étage reste l'information principale. */
 import * as THREE from "../../lib/three.module.min.js";
 import { matiere, pave, profiles, toile } from "../outils.js";
+import { scotch } from "./etiquette-etage.js";
 
 const BANDEAU = 0.15, CADRE = 0.045, EP = 0.04;
 
@@ -15,9 +16,9 @@ function rectangle(trace, x0, x1, y0, y1, r) {
 
 /**
  * Bac de largeur w (place occupée), de façade haute de h, profond de prof ; le fond est à y = 0 et la
- * façade à z = 0. Renvoie le groupe et les objets à rendre cliquables.
+ * façade à z = 0. `cible` : son nom (`sansNom` : « Tiroir 2 ») est écrit sur un scotch, et un clic dessus renomme le bac. Renvoie le groupe et les objets à rendre cliquables.
  */
-export function construireBac(w, h, prof, numero = null, nom = "") {
+export function construireBac(w, h, prof, numero = null, nom = "", cible = null, sansNom = "") {
   const groupe = new THREE.Group();
   const blanc = matiere("#f3f7f9", { roughness: 0.34 });
   const givre = matiere("#d9eaf2", { roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false });
@@ -61,7 +62,11 @@ export function construireBac(w, h, prof, numero = null, nom = "") {
   creux.position.set(w / 2, h - 0.088, EP + 0.0015);
 
   groupe.add(fond, cadre, panneau, creux, poignee);
-  if (numero != null) {
+  if (cible) {
+    const marque = scotch(nom ? [numero, nom].filter((x) => x != null).join(" · ") : sansNom, w - 2 * (g + CADRE) - 0.12, 0.2, cible, `${cible.rackId || cible.id}|${numero}`);
+    marque.position.set(w / 2, (haut + CADRE) / 2, EP + 0.005);   // au milieu de la façade
+    groupe.add(marque);
+  } else if (numero != null) {
     // Le numéro seul, ou suivi du nom donné par l'équipe : toujours un simple marquage gris, sur une ligne.
     const place = w - 2 * (g + CADRE) - 0.1, texte = nom ? `${numero} · ${nom}` : String(numero);
     const l = nom ? Math.min(place, 0.11 + texte.length * 0.062) : 0.2, px = Math.round(l * 400);

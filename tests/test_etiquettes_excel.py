@@ -3,6 +3,11 @@
 import base64
 import csv
 import io
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
 
 import openpyxl
 
@@ -27,8 +32,21 @@ class EtiquettesExcel(Base):
         self.assertEqual({l[3] for l in r["lignes"]}, {t["id"] for t in tubes})
         for nom, adresse, _pos, ident, qr in r["lignes"]:
             self.assertEqual((nom, adresse), (etat["tubes"][ident]["nom"], etat["tubes"][ident]["adresse"]))
-            self.assertEqual(qr.split("|")[0::2], ["CRYO1", "tube"])
-            self.assertEqual(qr.split("|")[3], ident)
+            self.assertTrue(qr.startswith(f"{nom} | "), qr)       # lisible sans Cryothèque
+            self.assertTrue(qr.endswith(f":tube:{ident}"), qr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
+    def test_meme_code_qr_que_l_interface(self):
+        """Le code du fichier (Brady, Zebra…) et celui que dessine la page sont le même texte."""
+        from types import SimpleNamespace
+
+        from programme.etiquettes import code_qr
+        cas = [["tube", "TU1", "PBMC", "Freezer −80-1-2:A1", "2024-03-01"], ["tube", "TU1/m2", "a|b\n c", "X › Y", ""], ["boite", "BO:é 1", "", "", ""],
+               ["tube", "TU9", "é" * 90, "A-1", "2024-03-01"], ["tube", "TU9", "Un nom assez long pour un tube", "Congélateur au nom vraiment très long du couloir-4-3-2-1:H12", "2024-03-01"]]
+        js = ("global.window={};" + (Path(__file__).resolve().parents[1] / "interface/codes.js").read_text(encoding="utf-8")
+              + ";console.log(JSON.stringify(" + json.dumps(cas) + ".map(([g,i,nom,adresse,date])=>window.CryoCodes.encoder('3f2c9a70-5b1e',g,i,{nom,adresse,date}))))")
+        lus = json.loads(subprocess.run([shutil.which("node")], input=js.encode(), capture_output=True, check=True).stdout)
+        self.assertEqual(lus, [code_qr(SimpleNamespace(id="3f2c9a70-5b1e"), *c) for c in cas])
 
     def test_classeur_simple_tout_en_texte(self):
         etat = api.etat(self.d)
