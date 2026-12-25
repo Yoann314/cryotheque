@@ -62,7 +62,7 @@
       if (prive) copie.then((ok) => message(ok ? "Message copié. Collez-le dans la page GitHub qui vient de s'ouvrir." : "Recopiez votre message dans la page GitHub qui vient de s'ouvrir.", !ok));
       if (!prive) fermer();
     };
-    const mail = h("input", { type: "email", autocomplete: "email", maxlength: 200, value: brouillon.mail, placeholder: "prenom@exemple.org",
+    const mail = h("input", { type: "email", autocomplete: "email", maxlength: 200, value: brouillon.mail, placeholder: "name@example.org",
       oninput: (e) => { brouillon.mail = e.target.value.trim(); } });
     const reponse = h("label", { class: "avis-reponse", hidden: true }, h("span", {}, "Votre mail, si vous voulez une réponse"), mail);
     const poster = async (bouton) => {

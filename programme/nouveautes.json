@@ -1,5 +1,18 @@
 [
  {
+  "version": "0.5.1",
+  "notes": [
+   {
+    "fr": "Visite guidée : pendant les essais, Entrée et Échap servent à ce que vous écrivez.",
+    "en": "Guided tour: while you try things, Enter and Esc apply to what you are typing.",
+    "de": "Geführte Tour: Beim Ausprobieren gelten Eingabe und Esc für das, was Sie gerade schreiben.",
+    "es": "Visita guiada: durante las pruebas, Intro y Esc se aplican a lo que escribe.",
+    "zh": "导览：试用时，回车键和 Esc 键作用于您正在输入的内容。",
+    "ko": "안내 둘러보기: 직접 해 보는 동안 Enter와 Esc는 입력 중인 내용에 적용됩니다."
+   }
+  ]
+ },
+ {
   "version": "0.5.0",
   "notes": [
    {

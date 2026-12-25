@@ -132,7 +132,8 @@ function avancerVisite(pas) {
 }
 
 function toucheVisite(e) {
-  if (!visite) return;
+  // Pendant un essai, la personne peut être en train d'écrire (un nom, une boîte) : ces touches sont pour elle.
+  if (!visite || document.querySelector("dialog[open]") || (e.target.matches?.("input, textarea, select, [contenteditable]") && !e.target.closest(".visite-bulle") && visite.etapes[visite.etape].essai)) return;
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); arreterVisite(); }
   else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); avancerVisite(1); }
   else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); avancerVisite(-1); }

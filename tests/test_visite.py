@@ -13,6 +13,7 @@ class Visite(unittest.TestCase):
             self.assertIn(f'titre: "{titre}"', visite)
             self.assertIn(f'"{titre}": [', traductions)
         self.assertEqual(visite.count("essai: ()"), 2)
+        self.assertIn('dialog[open]', visite, "Entrée sert à la fenêtre ouverte, pas à la visite")
         self.assertLess(visite.index("Le menu ☰"), visite.index("Un bug, une idée ? Écrivez-moi"), "le formulaire vient en dernier")
 
     def test_le_formulaire_est_partout_ou_il_faut(self):
