@@ -1,5 +1,34 @@
 [
  {
+  "version": "0.6.2",
+  "notes": [
+   {
+    "fr": "En 3D, ouvrir une boîte ne coupe plus l'image : la boîte sort de son tiroir, s'approche et s'ouvre d'un seul mouvement. Refermée, elle retourne exactement à sa place.",
+    "en": "In 3D, opening a box no longer cuts the picture: the box leaves its drawer, comes closer and opens in one movement. Once closed, it goes back exactly to its place.",
+    "de": "In 3D springt das Bild beim Öffnen einer Box nicht mehr: Die Box verlässt ihre Schublade, kommt näher und öffnet sich in einer einzigen Bewegung. Geschlossen kehrt sie genau an ihren Platz zurück.",
+    "es": "En 3D, abrir una caja ya no corta la imagen: la caja sale de su cajón, se acerca y se abre en un solo movimiento. Al cerrarla, vuelve exactamente a su sitio.",
+    "zh": "在 3D 视图中，打开盒子时画面不再跳动：盒子从抽屉中取出、靠近并打开，一气呵成。关闭后，它会准确回到原来的位置。",
+    "ko": "3D 보기에서 상자를 열 때 화면이 더 이상 끊기지 않습니다. 상자가 서랍에서 나와 다가오고 열리는 과정이 한 동작으로 이어집니다. 닫으면 정확히 제자리로 돌아갑니다."
+   },
+   {
+    "fr": "Vue 3D plus légère : le nom et le nombre de boîtes ne sont plus écrits au sol, devant chaque appareil.",
+    "en": "Lighter 3D view: the name and the number of boxes are no longer written on the floor in front of each appliance.",
+    "de": "Aufgeräumtere 3D-Ansicht: Name und Anzahl der Boxen stehen nicht mehr auf dem Boden vor jedem Gerät.",
+    "es": "Vista 3D más despejada: el nombre y el número de cajas ya no aparecen en el suelo, delante de cada equipo.",
+    "zh": "3D 视图更简洁：每台设备前的地面上不再显示名称和盒子数量。",
+    "ko": "더 깔끔한 3D 보기: 각 장비 앞 바닥에 이름과 상자 수가 더 이상 표시되지 않습니다."
+   },
+   {
+    "fr": "Corrigé : sur téléphone, sans réseau, un geste fait juste avant de fermer la page n'est plus perdu. Il se termine à la réouverture.",
+    "en": "Fixed: on a phone, without a network, an action made just before closing the page is no longer lost. It is completed when you reopen it.",
+    "de": "Behoben: Auf dem Telefon ohne Netz geht eine Aktion kurz vor dem Schließen der Seite nicht mehr verloren. Sie wird beim erneuten Öffnen abgeschlossen.",
+    "es": "Corregido: en el teléfono, sin red, una acción hecha justo antes de cerrar la página ya no se pierde. Se termina al volver a abrirla.",
+    "zh": "已修复：在手机上无网络时，关闭页面前刚做的操作不再丢失，重新打开页面后会自动完成。",
+    "ko": "수정됨: 휴대폰에서 네트워크 없이 페이지를 닫기 직전에 한 작업이 더 이상 사라지지 않습니다. 다시 열면 작업이 마무리됩니다."
+   }
+  ]
+ },
+ {
   "version": "0.6.1",
   "notes": [
    {

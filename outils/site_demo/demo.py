@@ -52,6 +52,16 @@ def a_garder():
     return tournee.reprendre("/labo"), json.dumps(_journal.actions, ensure_ascii=False), len(_journal.actions)
 
 
+def refaire(geste):
+    """Un geste que la page avait demandé, et qu'elle a été fermée sans attendre. Vrai s'il est fait, une seule fois."""
+    demande = json.loads(geste)
+    demande.pop("apercu", None)     # calculé pour la page d'avant
+    recu = dict(action=demande["action"], parametres=demande.get("parametres"), recu=demande["client_operation_id"])
+    if json.loads(repondre("POST", "/api/action", "{}", json.dumps(recu))[2]).get("applique"):
+        return True                 # déjà en poche : seule la réponse s'était perdue
+    return repondre("POST", "/api/action", "{}", json.dumps(demande))[0] == 200
+
+
 def repondre(methode, chemin, entetes, corps):
     global _garder
     if _journal is None or methode != "POST" or chemin != "/api/action":

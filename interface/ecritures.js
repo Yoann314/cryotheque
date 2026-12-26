@@ -207,8 +207,8 @@ window.CryoEcritures = (() => {
     dire({ fermer: true });
   }
 
-  // Une demande qui n'est pas encore arrivée au programme se perdrait avec la page.
-  addEventListener("beforeunload", (e) => { if (parties.size) e.preventDefault(); });
+  // Une demande qui n'est pas encore arrivée au programme se perdrait avec la page. En tournée, elle est notée d'abord.
+  addEventListener("beforeunload", (e) => { if (parties.size && !window.CryoTournee) e.preventDefault(); });
 
   return { partie, relecture, suivre, bandeau, avantFermeture, active };
 })();

@@ -244,12 +244,6 @@ export function construireCuveAzote(d) {
   titre.userData.aspect = titre.scale.x / titre.scale.y;
   d.titreSalle = titre;
   groupe.add(titre);
-  const etiquetteSol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.4, encre: "#374151", gras: false });
-  etiquetteSol.userData.enseigne = true;
-  etiquetteSol.center.set(0.5, 0.25);
-  Object.assign(etiquetteSol.userData, { aspect: etiquetteSol.scale.x / etiquetteSol.scale.y, taille: etiquetteSol.scale.y, place: 2 * rayon + 1.8, z: 0.75 });
-  d.solSalle = etiquetteSol;
-  etiquetteSol.position.set(cx, sol + 0.08, 0.75); groupe.add(etiquetteSol);
   // Brouillard d'azote : il déborde du col et tombe le long de la cuve (froid.js).
   d.buee = creerEffetFroid(groupe, "azote", { x: cx, y: haut, z: cz, rayon, sol: sol - haut + 0.05 });
   const liquide = new THREE.Mesh(new THREE.CircleGeometry(rayon - 0.075, 72),

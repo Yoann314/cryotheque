@@ -174,15 +174,5 @@ export function construireAppareil(d) {
     zone.position.set(W / 2, d.hauteur / 2, 0.05);
     groupe.add(cliquable(zone, { type: "appareil", id: d.id, texte: `Ouvrir ${d.nom}`, seulementSalle: true }));
   }
-
-  // Étiquette au sol : nom et capacité.
-  if (d.empile) return groupe;
-  const sol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.42, encre: "#374151", gras: false });
-  sol.userData.enseigne = true;
-  sol.center.set(0.5, 0.25);   // le bas du texte à son point d'ancrage : agrandi, il ne s'enfonce pas dans le sol
-  Object.assign(sol.userData, { aspect: sol.scale.x / sol.scale.y, taille: sol.scale.y, place: W + 1.8, z: d.porteP + 0.88 });
-  d.solSalle = sol;
-  sol.position.set(W/2,-0.2-d.rehausse,d.porteP+0.88);
-  groupe.add(sol);
   return groupe;
 }

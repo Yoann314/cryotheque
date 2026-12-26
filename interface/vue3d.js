@@ -21,13 +21,14 @@ import { matiere, pave, oublierEtiquettes, etiquette, toile, panneau, cliquable,
 import { GRILLES_PORTOIRS, trouPortoir, teintePortoir, tubePortoir, tubesDuPortoir } from "./3d/objets/portoirs.js";
 import { definitionObjet, fabriquerObjet } from "./3d/vitrine.js";
 import { creerEnvironnement, creerRendu, eclairer } from "./3d/lumiere.js";
+import { accorder, creerFeuilles, entre, etape, etendre, habiller, mesurer, placer, voir } from "./3d/passage.js";
 import { construireEmplacementAjout } from "./3d/objets/salle.js";
 import { construireAppareil } from "./3d/objets/appareil.js";
 import { animerEffetFroid, lancerEffetFroid } from "./3d/froid.js";
 import { decrireAppareil } from "./3d/objets/plan-appareil.js";
 import { fabriquerFalconContenant } from "./3d/objets/falcon-contenant.js";
 import { construireTube, construireLame, construireFalcon, construireFalconDebout } from "./3d/objets/tubes.js";
-import { construireBoite, hauteurBoiteFermee, disposer, texturePlanBoite, fabriquerBoiteOuverte } from "./3d/objets/boite.js";
+import { construireBoite, disposer, texturePlanBoite, fabriquerBoiteOuverte } from "./3d/objets/boite.js";
 import { fabriquerPlaqueOuverte } from "./3d/objets/plaque-ouverte.js";
 import { construireDasri, dessinDasri } from "./3d/objets/dasri.js";
 import { construireDecor, placerDecor } from "./3d/objets/decor.js";
@@ -538,101 +539,228 @@ function preparerMatieres() {
 let boite3d = null;   // {b, plan, groupe, couvercle, positions: [{texte, groupe, tube, x, z}]}
 
 // --- La boîte sort de l'appareil et vient s'ouvrir devant nous ; refermée, elle y retourne ---------
-// Les deux scènes sont dessinées l'une sur l'autre : la salle, un voile du fond, puis la boîte. À chaque instant
-// la boîte est placée pour couvrir exactement, vue de sa caméra, celle qui est rangée dans l'appareil.
-const DUREE_TRAJET = 950;
-let trajetBoite = null;   // {sens: 1 ouvre, -1 range, id, t0, k, porteur, taille, camera (celle de l'autre scène), sols}
-let voile = null;
+// Un seul film, joué à l'endroit puis à l'envers : la vraie boîte du tiroir se soulève et s'approche, se fond
+// dans la boîte ouverte, puis le couvercle bascule. La fiche glisse au même pas, contre le bord de la vue.
+// Aux deux bouts, l'image est exactement celle de la salle, ou celle de la boîte ouverte.
+const DUREE_OUVRIR = 1100, DUREE_RANGER = 1000;
+const COUCHE_TRAJET = 2;   // la boîte en vol se redessine seule par-dessus le voile
+let trajetBoite = null;   // {sens: 1 ouvre, -1 range, id, p: 0 dans l'appareil … 1 ouverte, porteur, autre: caméra de l'autre scène, salle et boite: tailles de la vue}
+let feuilles = null, derniereTaille = null, oeilTrajet = null;
+
+// Aucun trajet possible (objet posé, boîte voisine, place derrière nous) : la dernière image s'efface sur la nouvelle.
+const DUREE_FONDU = 260;
+let fonduVue = null;   // {l, h: taille de l'image gardée, actif, depuis}
+let feuilleFondu = null, vueMontree = null;
+
+function garderVue() {
+  renderer.render(sceneCourante, camera);
+  (feuilleFondu ||= creerFeuilles()).copier(renderer);
+  fonduVue = { ...derniereTaille, actif: false, depuis: null };
+}
+function oublierVue() {
+  fonduVue = null;
+  feuilleFondu?.liberer();
+}
+/** Pose l'ancienne image sur celle du moment (`toute` : sa taille) ; vrai tant qu'elle s'efface. */
+function fondreVue(toute) {
+  const f = fonduVue;
+  if (!f?.actif) return false;
+  const passe = f.depuis === null ? 0 : (performance.now() - f.depuis) / DUREE_FONDU;
+  if (passe >= 1) { oublierVue(); return false; }
+  feuilleFondu.effacer(renderer, 1 - etape(passe, 0, 1), toute.l / f.l, toute.h / f.h);
+  f.depuis ??= performance.now();
+  return true;
+}
 
 const boiteRangee = (id) => trouverPlace(id)?.t.boites.find((x) => x.b?.id === id)?.mesh || null;
+const tailleVue = () => ({ l: canvas.parentElement?.clientWidth || 0, h: canvas.parentElement?.clientHeight || 0 });
 
-/** Vrai si l'on voit, dans la salle, la boîte rangée depuis cette caméra. */
-function boiteEnVue(mesh, cam) {
+/** Vrai si la boîte rangée est devant cette caméra ; un peu hors champ, elle entre par le bord de l'image. */
+function boiteDevant(mesh, cam) {
   if (!mesh || !cam) return false;
   mesh.updateWorldMatrix(true, false);
   const p = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).project(cam);
-  return Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && p.z > -1 && p.z < 1;
+  return Math.abs(p.x) < 3 && Math.abs(p.y) < 3 && p.z > -1 && p.z < 1;
 }
 
-function lancerTrajet(sens, cam) {
-  const { b, porteur, L, P, hauteur } = boite3d, autre = cam.clone();
-  autre.matrixWorldInverse.copy(autre.matrixWorld).invert();
-  const h = hauteurBoiteFermee(b), k = BOITE.l / (L + 0.3), profond = BOITE.p / (P + 0.3), haut = h / (hauteur * 1.12);
-  if (autre.view?.enabled) autre.clearViewOffset();
-  trajetBoite = { sens, id: b.id, largeur: autre.aspect, axe: null, t0: performance.now(), k: 0, porteur, camera: autre, charniere: boite3d.charniere,
-    pose: new THREE.Matrix4().makeTranslation(0, -h / 2, 0).multiply(new THREE.Matrix4().makeScale(k, haut, profond)),
+/** Par où la boîte quitte sa place : par le haut d'un tiroir ou d'un étage sorti, par le côté d'une étagère, sinon devant. */
+function degager(id, mesh, repos) {
+  const { r, t } = trouverPlace(id), monde = new THREE.Vector3(), k = repos.getMaxScaleOnAxis();
+  if (r.lateral) return monde.set(-1, 0, 0).transformDirection(mesh.parent.matrixWorld).multiplyScalar(BOITE.l * k);
+  if (!r.pile && (animee(`tiroir:${t.cle}`).v > 0.5 || (r.ouvert && animee(`rack:${r.cle}`).v > 0.5)))
+    return monde.set(0, trajetBoite.fermee.cotes.y * k * 1.3, 0);
+  return monde.set(0, 0, 1).transformDirection(repos).multiplyScalar(BOITE.p * k * 1.05);
+}
+
+function lancerTrajet(sens, cam, reprise = null) {
+  const { b, porteur, charniere, positions } = boite3d, angle = charniere.rotation.x, autre = cam.clone(), ici = tailleVue();
+  charniere.rotation.x = 0;
+  const ouverte = mesurer(porteur, new Set(positions.map((p) => p.groupe)));
+  charniere.rotation.x = angle;
+  const la = (sens > 0 ? reprise?.salle : reprise?.boite) || derniereTaille || ici;
+  const t = trajetBoite = { sens, id: b.id, p: reprise ? reprise.p : sens > 0 ? 0 : 1, temps: null, mesh: null, porteur, charniere, ouverte, autre,
+    salle: sens > 0 ? la : ici, boite: sens > 0 ? ici : la, l: Math.max(la.l, ici.l), h: Math.max(la.h, ici.h),
+    rayon: getComputedStyle(conteneur).borderTopLeftRadius,
     sols: sceneBoite.children.filter((x) => x.isMesh).map((x) => [x.material, x.material.opacity]) };
+  if (!autre.view?.enabled) autre.aspect = la.l / la.h;
+  etendre(autre, la, t.l, t.h);
+  autre.matrixWorldInverse.copy(autre.matrixWorld).invert();
+  t.pres = autre.near;
+  // L'image garde la plus grande des deux tailles ; un bord mobile la découpe, et la fiche glisse contre lui.
+  const principal = t.principal = conteneur.closest("main"), fiche = document.getElementById("fiche"), dl = t.salle.l - t.boite.l, dh = t.salle.h - t.boite.h;
+  principal?.classList.add("trajet-boite");
+  Object.assign(canvas.style, { width: `${t.l}px`, height: `${t.h}px` });
+  if (fiche && (dl > 1 || dh > 1) && fiche.hidden === sens < 0) {
+    t.glissants = [fiche, document.getElementById("poignee-fiche")];
+    fiche.style.animation = "none";
+    if (sens < 0) {      // déjà refermée pour la page : son image finit de sortir
+      const m = principal.getBoundingClientRect(), c = conteneur.getBoundingClientRect(), jeu = parseFloat(getComputedStyle(principal).gap) || 0;
+      const l = dl > 1 ? dl - jeu : c.width, h = dh > 1 ? dh - jeu : c.height;
+      fiche.classList.add("sort");
+      Object.assign(fiche.style, { left: `${c.right - m.left - l}px`, top: `${c.bottom - m.top - h}px`, width: `${l}px`, height: `${h}px` });
+    }
+  }
+  suivreBord(t);
+  // La page peut être cachée ou quitter la 3D en plein vol : rien ne doit rester décalé.
+  t.garde = setInterval(() => { if (!canvas.isConnected || document.hidden) { finirTrajet(); if (canvas.isConnected) reveiller(); } }, 150);
+}
+
+/** Avancée vers nous, de 0 à 1 : la boîte, le bord de la vue et la fiche la suivent ensemble. */
+const approche = (t) => etape(t.p, 0.08, 0.74);
+
+function suivreBord(t) {
+  const v = approche(t), l = THREE.MathUtils.lerp(t.salle.l, t.boite.l, v), h = THREE.MathUtils.lerp(t.salle.h, t.boite.h, v);
+  const ici = t.sens > 0 ? t.boite : t.salle;
+  canvas.style.clipPath = `inset(0 ${t.l - l}px ${t.h - h}px 0 round ${t.rayon})`;
+  for (const e of t.glissants || []) e.style.translate = `${l - t.boite.l}px ${h - t.boite.h}px`;
+  for (const e of [etagere, corbeille3d]) e.style.translate = `${l - ici.l}px ${h - ici.h}px`;
+  const outils = barre.querySelector(".outils");
+  if (outils) outils.style.translate = `${l - ici.l}px 0`;
 }
 
 function finirTrajet() {
   const t = trajetBoite;
   if (!t) return;
   trajetBoite = null;
+  clearInterval(t.garde);
   for (const [m, opacite] of t.sols) m.opacity = opacite;
-  t.porteur.position.set(0, 0, 0); t.porteur.quaternion.identity(); t.porteur.scale.set(1, 1, 1);
+  t.porteur.matrixAutoUpdate = true;
+  if (t.mesh) { t.mesh.matrixWorldAutoUpdate = true; t.mesh.traverse((o) => o.layers.disable(COUCHE_TRAJET)); }
+  feuilles?.liberer();
+  t.principal?.classList.remove("trajet-boite");      // la toile a pu quitter la page entre-temps
+  Object.assign(canvas.style, { width: "", height: "", clipPath: "" });
+  for (const e of [...(t.glissants || []), etagere, corbeille3d, barre.querySelector(".outils")]) if (e) e.style.translate = "";
+  if (t.glissants && t.sens < 0) {
+    const [fiche] = t.glissants;
+    fiche.classList.remove("sort");
+    Object.assign(fiche.style, { left: "", top: "", width: "", height: "", animation: "" });
+  }
+  if (fonduVue && !fonduVue.actif) oublierVue();
   if (t.sens < 0) viderBoite();
-  else if (boite3d?.b.id === t.id) viser(`couvercle:${t.id}`, 1);
+  else if (boite3d?.b.id === t.id) {
+    valeurs.set(`couvercle:${t.id}`, { v: 1, de: 1, but: 1, t: 1, duree: DUREE });
+    t.charniere.rotation.x = -1.9;
+  }
 }
 
-/** Avance le trajet ; vrai tant qu'il dure. */
+/** Avance le trajet ; vrai tant qu'il dure. Une image qui se fait attendre le ralentit, sans le faire sauter. */
 function avancerTrajet() {
   const t = trajetBoite;
   if (!t) return false;
-  t.k = Math.min(1, (performance.now() - t.t0) / DUREE_TRAJET);
-  if (t.k >= 1 || !boiteRangee(t.id)) { finirTrajet(); return true; }
-  // Le couvercle finit de s'ouvrir en arrivant ; au retour, il se ferme d'abord.
-  if (t.sens > 0) { if (t.k > 0.6 && animee(`couvercle:${t.id}`).but !== 1) viser(`couvercle:${t.id}`, 1); }
-  else if (t.charniere) t.charniere.rotation.x = -1.9 * (1 - lisser(Math.min(1, t.k * 2)));
+  const temps = performance.now(), ecart = t.temps === null ? 0 : temps - t.temps;
+  if (t.temps !== null) t.temps = temps;
+  t.p = THREE.MathUtils.clamp(t.p + t.sens * (ecart > 400 ? ecart : Math.min(ecart, 50)) / (t.sens > 0 ? DUREE_OUVRIR : DUREE_RANGER), 0, 1);
+  const ici = tailleVue(), prevue = t.sens > 0 ? t.boite : t.salle;
+  if (t.p === (t.sens > 0 ? 1 : 0) || !boiteRangee(t.id) || Math.abs(ici.l - prevue.l) > 1 || Math.abs(ici.h - prevue.h) > 1) finirTrajet();
   return true;
 }
 
-/** Dessine les deux scènes ; `camera` est celle de la scène d'arrivée. */
+/** La salle a pu être reconstruite en vol : la boîte à suivre est celle qui s'y trouve maintenant. */
+function suivreBoite(t, mesh) {
+  if (t.mesh === mesh) return;
+  if (t.mesh) t.mesh.matrixWorldAutoUpdate = true;
+  t.mesh = mesh;
+  t.fermee = mesurer(mesh, new Set([mesh.userData.fleche]));
+  mesh.matrixWorldAutoUpdate = false;
+  mesh.traverse((o) => o.layers.enable(COUCHE_TRAJET));
+  sceneSalle.traverse((o) => { if (o.isLight) o.layers.enable(COUCHE_TRAJET); });
+}
+
+/** Dessine l'image du trajet ; `camera` est celle de la scène d'arrivée. Faux si la place ne se voit pas : pas de trajet. */
 function rendreTrajet() {
-  const t = trajetBoite, mesh = boiteRangee(t.id), ouvre = t.sens > 0;
-  if (!voile) {
-    voile = { scene: new THREE.Scene(), camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
-    voile.fond = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-    voile.scene.add(voile.fond);
-  }
+  const t = trajetBoite, mesh = boiteRangee(t.id), ouvre = t.sens > 0, { l, h } = t;
+  let cachee = !mesh;
+  for (let o = mesh; o; o = o.parent) cachee ||= !o.visible;
   camera.updateMatrixWorld();
-  const salle = ouvre ? t.camera : camera, loupe = ouvre ? camera : t.camera, vers = lisser(ouvre ? t.k : 1 - t.k);   // 0 : dans l'appareil, 1 : ouverte
-  mesh.updateWorldMatrix(true, false);
-  // La fiche s'ouvre ou se ferme à côté et l'image change de largeur : l'autre scène garde son échelle et son bord gauche,
-  // décalée seulement s'il le faut pour montrer la boîte.
-  const h = canvas.clientHeight || 1, l = (canvas.clientWidth || 1) / h;
-  if (t.axe === null) {
-    const x = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).project(salle).x;
-    t.axe = ouvre ? Math.max(0, (x + 1) / 2 * t.largeur - l * 0.8) : 0;
+  if (cachee || (t.sens < 0 && t.temps === null && !boiteDevant(mesh, camera))) {
+    if (fonduVue) fonduVue.actif = true;
+    finirTrajet();
+    return false;
   }
-  t.camera.aspect = t.largeur;
-  t.camera.setViewOffset(t.largeur * h, h, (l < t.largeur ? Math.min(t.axe, t.largeur - l) : 0) * h, 0, l * h, h);
-  const m = salle.matrixWorldInverse.clone().multiply(mesh.matrixWorld).multiply(t.pose);
-  // Même point de l'image dans les deux caméras, bien que leurs cadres soient décalés.
-  const a = salle.projectionMatrix.elements, c = loupe.projectionMatrix.elements, e = m.elements;
-  e[12] = (a[0] * e[12] + (a[8] - c[8]) * e[14]) / c[0];
-  e[13] = (a[5] * e[13] + (a[9] - c[9]) * e[14]) / c[5];
-  m.premultiply(loupe.matrixWorld);
-  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-  m.decompose(p, q, s);
-  t.porteur.position.lerpVectors(p, new THREE.Vector3(), vers);
-  t.porteur.quaternion.slerpQuaternions(q, new THREE.Quaternion(), vers);
-  t.porteur.scale.lerpVectors(s, new THREE.Vector3(1, 1, 1), vers);
-  for (const [matiere, opacite] of t.sols) matiere.opacity = opacite * Math.max(0, vers * 3 - 2);
-  const fond = sceneBoite.background, vue = mesh.visible;
-  if (voile.fond.material.map !== fond) { voile.fond.material.map = fond; voile.fond.material.needsUpdate = true; }
-  voile.fond.material.opacity = Math.min(1, vers * 1.25);
-  mesh.visible = false;
-  renderer.shadowMap.needsUpdate = true;
-  renderer.render(sceneSalle, salle);
-  mesh.visible = vue;
-  sceneBoite.background = null;
-  renderer.autoClear = false;
-  try {
-    renderer.render(voile.scene, voile.camera);
+  suivreBoite(t, mesh);
+  feuilles ||= creerFeuilles();
+  const salle = ouvre ? t.autre : camera, loupe = ouvre ? camera : t.autre;
+  const vueAvant = camera.view?.enabled ? { ...camera.view } : null;
+  etendre(camera, ouvre ? t.boite : t.salle, l, h);
+  const v = approche(t), leve = etape(t.p, 0, 0.26), fondu = etape(t.p, 0.5, 0.72), voile = etape(v, 0.06, 0.5);
+  t.charniere.rotation.x = -1.9 * etape(t.p, 0.68, 1);
+
+  // Au repos dans l'appareil, dégagée de sa place, puis telle qu'on la verra ouverte.
+  mesh.updateMatrix();
+  mesh.parent.updateWorldMatrix(true, false);
+  const repos = mesh.parent.matrixWorld.clone().multiply(mesh.matrix), k = repos.getMaxScaleOnAxis();
+  const { fermee, ouverte } = t, l0 = fermee.cotes.x * k, l1 = ouverte.cotes.x;
+  const depart = fermee.centre.clone().applyMatrix4(repos).addScaledVector(degager(t.id, mesh, repos), leve);
+  const vue = entre(voir(depart, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(repos)), l0, salle, l, h),
+    voir(ouverte.centre, new THREE.Quaternion(), l1, loupe, l, h), v);
+  const haut = THREE.MathUtils.lerp(fermee.cotes.y / fermee.cotes.x, ouverte.cotes.y / ouverte.cotes.x, v);
+  const profond = THREE.MathUtils.lerp(fermee.cotes.z / fermee.cotes.x, ouverte.cotes.z / ouverte.cotes.x, v);
+  // Tout près de nous, elle ne doit pas être coupée par le plan avant de la caméra.
+  salle.near = Math.min(ouvre ? t.pres : salle.near, 0.4 * salle.projectionMatrix.elements[0] * l0 * l / 2 / vue.taille);
+  salle.updateProjectionMatrix();
+  // La salle effacée, sa perspective rejoint celle de la boîte ouverte : les deux modèles se fondent sans se décaler.
+  const oeil = accorder(oeilTrajet ||= new THREE.PerspectiveCamera(), salle, loupe, etape(v, 0.5, 0.76));
+  oeil.layers.set(COUCHE_TRAJET);
+  const poser = (cam) => {
+    mesh.matrixWorld.copy(habiller(placer(vue, l0, cam, l, h), fermee, k, haut, profond));
+    mesh.matrixWorldNeedsUpdate = true;
+  };
+  t.porteur.matrixAutoUpdate = false;
+  t.porteur.matrix.copy(habiller(placer(vue, l1, loupe, l, h), ouverte, 1, haut, profond));
+  t.porteur.matrixWorldNeedsUpdate = true;
+  for (const [matiere, opacite] of t.sols) matiere.opacity = opacite * Math.max(0, v * 5 - 4);
+
+  const fond = sceneBoite.background, premiere = t.temps === null;
+  // Une scène sur le fond de la vue ouverte.
+  const surFond = (scene, oeil) => {
+    const sien = scene.background;
+    feuilles.voiler(renderer, fond);
     renderer.clearDepth();
+    scene.background = null;
+    renderer.autoClear = false;
     renderer.shadowMap.needsUpdate = true;
-    renderer.render(sceneBoite, loupe);
-  } finally { renderer.autoClear = true; sceneBoite.background = fond; }
+    try { renderer.render(scene, oeil); } finally { scene.background = sien; renderer.autoClear = true; }
+  };
+  const dessinerSeule = () => { poser(oeil); surFond(sceneSalle, oeil); };
+  const dessinerSalle = () => { poser(salle); renderer.shadowMap.needsUpdate = true; renderer.render(sceneSalle, salle); };
+  feuilles.etendreFond(l / t.boite.l, h / t.boite.h);
+  // Tout est préparé avant la première image : la carte graphique ne s'arrête pas en plein vol.
+  if (premiere) { dessinerSalle(); dessinerSeule(); feuilles.copier(renderer); surFond(sceneBoite, loupe); feuilles.effacer(renderer, 0); }
+  // Dans l'appareil ; puis la boîte seule, que rien ne cache plus, ni voisine ni porte ; puis la boîte ouverte.
+  if (voile && fondu < 1) dessinerSeule();
+  if (voile && voile < 1) feuilles.copier(renderer);
+  if (voile < 1) dessinerSalle();
+  if (voile && voile < 1) feuilles.effacer(renderer, voile);
+  if (fondu) {
+    if (fondu < 1) feuilles.copier(renderer);
+    surFond(sceneBoite, loupe);
+    if (fondu < 1) feuilles.effacer(renderer, 1 - fondu);
+  }
+  if (vueAvant) camera.setViewOffset(vueAvant.fullWidth, vueAvant.fullHeight, vueAvant.offsetX, vueAvant.offsetY, vueAvant.width, vueAvant.height);
+  else camera.clearViewOffset();
+  suivreBord(t);
+  if (premiere) t.temps = performance.now();
+  return true;
 }
 
 /** La boîte ou l'objet refermé rend sa mémoire tout de suite, sans attendre l'ouverture suivante. */
@@ -983,7 +1111,7 @@ function cadrer(boite, lacet, tangage, marge = 1.15) {
   const droite = new THREE.Vector3(0, 1, 0).cross(vers).normalize();
   const haut = vers.clone().cross(droite).normalize();
   const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-  const w = canvas.clientWidth || 800, hh = canvas.clientHeight || 500;
+  const { l, h } = tailleVue(), w = l || 800, hh = h || 500;
   dernierCadrage = { args: [boite.clone(), lacet, tangage, marge], w, h: hh, quand: performance.now(), fenetre: tailleFenetre() };
   const th = tv * (w / hh);
   let distance = 1.2;
@@ -1169,7 +1297,7 @@ function mettreEnEvidence() {
         for (const { mesh, b, libre } of t.boites) {
           if (libre) {
             // Places libres visibles quand on peut y ranger quelque chose.
-            const visible = ici && (r.ouvert || ((r.azote || r.lateral) && devant) || (n === "tiroir" && t.cle === tiroirActuel));
+            const visible = ici && (r.ouvert || ((r.azote || r.lateral) && devant) || ((n === "tiroir" || trajetBoite) && t.cle === tiroirActuel));
             const choisie = ui.nouvelle === libre.adresse || copies.includes(libre.adresse);
             mesh.material.opacity = visible ? (choisie ? 1 : deplacerBoite ? 0.9 : 0.55) : 0;
             mesh.material.color.set(choisie ? css("--accent") : "#ffffff");
@@ -1208,7 +1336,7 @@ function mettreEnEvidence() {
             m.depthWrite = !m.transparent;
           }
           if (garde && trouves?.has(b.id)) for (const m of mats) m.emissive?.copy(orange).multiplyScalar(0.45);
-          if (ui.boite === b.id || (ui.deplacement?.id === b.id)) for (const m of mats) m.emissive?.copy(accent).multiplyScalar(0.5);
+          if ((ui.boite === b.id && trajetBoite?.id !== b.id) || ui.deplacement?.id === b.id) for (const m of mats) m.emissive?.copy(accent).multiplyScalar(0.5);
           // Boîte montrée depuis la recherche : une flèche la désigne au-dessus de ses voisines.
           const montree = ui.revele?.boite === b.id;
           if (montree && !mesh.userData.fleche && !r.azote && !r.lateral && mesh.geometry) {
@@ -1406,7 +1534,7 @@ function image(t) {
 }
 
 function appliquerBuee(d, temps) {
-  if (d.buee && (modeEconomie || ["boite", "objet"].includes(niveau()))) {
+  if (d.buee && (modeEconomie || (!trajetBoite && ["boite", "objet"].includes(niveau())))) {
     d.buee.nuage.visible = false;
     return false;
   }
@@ -1532,7 +1660,7 @@ function appliquerValeurs(temps=performance.now()) {
 }
 
 function rendre() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const { l: w, h } = tailleVue();
   let bouge = false;
   if (!w || !h) return bouge;
   // Le panneau de droite qui s'ouvre rétrécit la toile juste après le cadrage : on le refait à la bonne taille
@@ -1540,9 +1668,8 @@ function rendre() {
   if (dernierCadrage && (dernierCadrage.w !== w || dernierCadrage.h !== h)
     && (performance.now() - dernierCadrage.quand < 1500 || (dernierCadrage.fenetre !== tailleFenetre() && vueInchangee())))
     cadrer(...dernierCadrage.args);
-  if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
-    renderer.setSize(w, h, false);
-  }
+  const toute = trajetBoite || { l: w, h }, pixels = renderer.getPixelRatio();
+  if (canvas.width !== Math.floor(toute.l * pixels) || canvas.height !== Math.floor(toute.h * pixels)) renderer.setSize(toute.l, toute.h, false);
   const vue = camera.view;
   if (vue?.enabled && (vue.width !== w || vue.height !== h)) {
     const zoom = vue.fullWidth / vue.width;
@@ -1563,18 +1690,10 @@ function rendre() {
     const pixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * o.distance / h;
     const panneaux = [];
     for (const d of appareils3d.values()) if (d.titreSalle) {
-      const titre = d.titreSalle;
-      const hauteur = THREE.MathUtils.clamp(26 * echelleTexte() * pixel, 0.62, 2.8);
+      const titre = d.titreSalle, hauteur = THREE.MathUtils.clamp(26 * echelleTexte() * pixel, 0.62, 2.8);
       titre.scale.set(hauteur * titre.userData.aspect, hauteur, 1);
       titre.visible = !enTelephone() && (!ui.appareil || ui.appareil === d.id);    // sur téléphone, il est dans la barre
       if (titre.visible) panneaux.push(titre);
-      // Nom et remplissage au sol : lisibles de loin, sans déborder chez le voisin.
-      const sol = d.solSalle;
-      if (sol) {
-        const { aspect, taille, place } = sol.userData, vu = Math.max(taille, Math.min(20 * echelleTexte() * pixel, place / aspect));
-        sol.scale.set(vu * aspect, vu, 1);
-        sol.position.z = sol.userData.z + (vu - taille) * 0.9;   // plus grand, il avance pour ne pas monter sur le socle
-      }
     }
     const titreAjout = emplacementAjout?.userData.titre;
     if (titreAjout) {
@@ -1591,9 +1710,12 @@ function rendre() {
   }
   if (ombresAFaire) renderer.shadowMap.needsUpdate = true;
   ombresAFaire = false;
-  if (trajetBoite) rendreTrajet();
-  else renderer.render(sceneCourante, camera);
-  return bouge;
+  if (trajetBoite) { if (!rendreTrajet()) return rendre(); }
+  else {
+    derniereTaille = { l: w, h };
+    renderer.render(sceneCourante, camera);
+  }
+  return fondreVue(toute) || bouge;
 }
 
 /** Noms des appareils : ils rétrécissent un peu quand ils se toucheraient, puis celui de derrière passe
@@ -3504,6 +3626,13 @@ function afficher() {
   if (!conteneur) creer();
   if (!renderer) return conteneur;
   preparerTransit();
+  // La salle telle qu'on la voyait au moment du clic : c'est de là que la boîte part.
+  const suivre = !mouvementReduit() && !modeEconomie && !document.hidden && canvas.isConnected && !ui.deplacement;
+  const montree = { boite: `${ui.boite} ${ui.falcon || ""}`, objet: ui.objetPose }[niveau()] || "salle", changee = montree !== vueMontree;
+  const rackAvant = rackSorti, memeBoite = ui.boite && boite3d?.b.id === ui.boite;
+  if (changee && suivre && derniereTaille && !trajetBoite) garderVue();
+  else if (changee) oublierVue();
+  vueMontree = montree;
   if (enTelephone() && ui.appareil && !appareils3d.has(ui.appareil)) etatConstruit = null;
   const neuf = etatConstruit !== etat;
   // La salle est invisible dans la boîte. La reconstruire au retour, une seule fois.
@@ -3529,19 +3658,23 @@ function afficher() {
     if (place?.rack && place.d.id === ui.appareil) rackSorti = place.rack;
   }
   const n = niveau();
-  // La salle telle qu'on la voyait au moment du clic : c'est de là que la boîte part.
-  const suivre = !mouvementReduit() && !modeEconomie && !document.hidden && canvas.isConnected && !ui.deplacement;
-  if (trajetBoite && (n === "boite" ? trajetBoite.sens < 0 || ui.boite !== trajetBoite.id : trajetBoite.sens > 0 || n === "objet")) finirTrajet();
-  let partir = null;
+  let partir = null, reprise = null;
+  if (trajetBoite && (n === "boite" ? trajetBoite.sens < 0 || ui.boite !== trajetBoite.id : trajetBoite.sens > 0 || n === "objet")) {
+    if (n !== "boite" || ui.boite === trajetBoite.id) reprise = trajetBoite;   // demi-tour en plein vol : on repart d'où elle est
+    finirTrajet();
+  }
+  const volet = document.getElementById("fiche");
+  if (volet?.hidden && !trajetBoite) volet.style.animation = "";
   if (n === "boite") {
     const b = etat.boites[ui.boite];
-    if (suivre && !boite3d && sceneCourante === sceneSalle && boiteEnVue(boiteRangee(b.id), camera)) partir = camera.clone();
+    if (suivre && !boite3d && sceneCourante === sceneSalle && boiteDevant(boiteRangee(b.id), camera)) partir = camera.clone();
     const parent = etat.tubes[ui.falcon];
     if (!parent || parent.id !== ui.tube || parent.boite !== b.id ||
         !CryoTableauBoite.estFalcon(parent) || !CryoTableauBoite.microtubes(parent).length) ui.falcon = null;
     if (!boite3d || boite3d.b.id !== b.id || boiteConstruite !== signatureBoite(b)) {
       const nouvelle = !boite3d || boite3d.b.id !== b.id;
       const changement = nouvelle || boite3d.parent !== ui.falcon;
+      finirTrajet();
       construireBoiteOuverte(b);
       prolongerRendu();
       if (changement) {
@@ -3556,13 +3689,13 @@ function afficher() {
         derniereVue = null;
       }
     }
-    if (partir && boite3d.charniere && !boite3d.falconContenant && !boite3d.animerFalcon) lancerTrajet(1, partir);
+    if (partir && boite3d.charniere && !boite3d.falconContenant && !boite3d.animerFalcon) lancerTrajet(1, partir, reprise);
     else { partir = null; if (!trajetBoite) viser(`couvercle:${b.id}`, 1); }
     if (ui.tube) curseur = etat.tubes[ui.tube]?.position || curseur;
   } else if (boite3d) {
     if (suivre && n !== "objet" && sceneCourante === sceneBoite && boite3d.charniere && !boite3d.falconContenant && !boite3d.animerFalcon
       && !enTransit.has(`boite:${boite3d.b.id}`) && etat.boites[boite3d.b.id]?.appareil === (ui.appareil || etat.boites[boite3d.b.id]?.appareil)
-      && boiteRangee(boite3d.b.id)) { partir = camera; lancerTrajet(-1, camera); }
+      && boiteRangee(boite3d.b.id)) { partir = camera; lancerTrajet(-1, camera, reprise); }
     ui.falcon = null;
     boite3d.texturePlan?.dispose();
     boite3d = null;
@@ -3586,6 +3719,11 @@ function afficher() {
 
   appliquerNiveau();
   if (partir) terminerVoyage();
+  if (changee && fonduVue) {
+    fonduVue.actif = !partir || rackAvant !== rackSorti;
+    // Fondu : la caméra est déjà arrivée, à un pas près. La faire voyager d'une scène à l'autre n'a pas de sens.
+    if (!partir && !memeBoite) { terminerVoyage(); orbite.distance *= sceneCourante === sceneBoite ? 1.1 : 0.92; voyager(); }
+  }
   mettreEnEvidence();
   boutons();
   appliquerValeurs();

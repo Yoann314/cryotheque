@@ -2,14 +2,25 @@
  * Ce que la personne voit est dans interface/tournee.js. */
 (() => {
   const FICHE = "telephone-tournee";      // en double de la poche : lu tout de suite, avant le premier dessin
+  const GESTES = "telephone-gestes";      // demandés au moteur, qui n'a pas encore fini de les mettre en poche
   let fiche = null;
   try { fiche = JSON.parse(localStorage.getItem(FICHE)); } catch { /* illisible : comme si rien n'était en poche */ }
   const suivi = { fiche, mouvements: fiche?.mouvements || 0, faits: 0, total: 0, pret: false, panne: false, suivre: null };
   const changer = (nouveau) => { Object.assign(suivi, nouveau); suivi.suivre?.(); };
   window.CryoTournee = suivi;
   suivi.noter = (n) => { fiche.mouvements = n; localStorage.setItem(FICHE, JSON.stringify(fiche)); changer({ mouvements: n }); };
-  suivi.retenir = (f) => localStorage.setItem(FICHE, JSON.stringify(f));
-  suivi.oublier = () => localStorage.removeItem(FICHE);
+  suivi.retenir = (f) => { localStorage.removeItem(GESTES); localStorage.setItem(FICHE, JSON.stringify(f)); };
+  suivi.oublier = () => { localStorage.removeItem(GESTES); localStorage.removeItem(FICHE); };
+
+  // Un geste prend plusieurs secondes sur un téléphone. Noté avant de commencer, il survit à une page fermée trop tôt :
+  // la suivante le termine.
+  suivi.gestes = () => { try { return JSON.parse(localStorage.getItem(GESTES)) || []; } catch { return []; } };
+  const garderGestes = (gestes) => {
+    try { localStorage.setItem(GESTES, JSON.stringify(gestes)); } catch { /* plus de place : il faudra laisser la page ouverte */ }
+  };
+  suivi.commencer = (geste) => garderGestes([...suivi.gestes(), geste]);
+  suivi.finir = (...gestes) => garderGestes(suivi.gestes().filter((g) => !gestes.includes(g)));
+  suivi.reprendre = ({ refaits, perdus }) => { suivi.finir(...refaits); changer({ perdus }); };
 
   document.documentElement.classList.add("en-tournee");
   if (fiche) document.querySelector('meta[name="inventaire"]').content = fiche.inventaire;

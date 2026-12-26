@@ -217,6 +217,13 @@ body.appli main { flex: 1; min-height: 0; }
 @keyframes monter-fiche { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #fiche, .panneau-filtres, .menu-contenu { animation: none; } }
 #impression-etiquettes { display: none; }
+/* Une boîte s'ouvre ou se range : l'image déborde de sa place, et la fiche glisse le long de son bord (vue3d.js). */
+main.trajet-boite { overflow: clip; }
+main.trajet-boite :is(#vue, .vue3d, .cadre3d) { overflow: visible !important; }
+main.trajet-boite .scene { pointer-events: none; }
+main.trajet-boite .barre3d > * { animation: barre-arrive .4s .2s both; }
+@keyframes barre-arrive { from { opacity: 0; } }
+#fiche.sort[hidden] { display: block !important; position: absolute !important; box-sizing: border-box; max-height: none; margin: 0; pointer-events: none; }
 #fiche h2 { margin: 0 0 2px; font-size: calc(18px * var(--echelle-texte)); }
 #fiche h3 { margin: 16px 0 6px; font-size: calc(14px * var(--echelle-texte)); }
 label { display: block; font-size: calc(13px * var(--echelle-texte)); color: var(--gris); margin: 8px 0 3px; }

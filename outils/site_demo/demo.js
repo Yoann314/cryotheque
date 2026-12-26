@@ -10,17 +10,19 @@
   const tournee = window.CryoTournee;
   // Rien en poche : la page montre comment recevoir une tournée, et ses demandes attendent.
   const moteur = tournee && !tournee.fiche ? { postMessage() {} } : new Worker(tournee ? "tournee-moteur.js" : "demo-moteur.js", { type: "module" });
-  const attentes = new Map();
+  const attentes = new Map(), interrompus = tournee?.fiche ? tournee.gestes() : [];
+  if (interrompus.length) moteur.postMessage({ refaire: interrompus });
   let numero = 0, pret = false, voile, message, derniere = { etape: "moteur" };
 
   moteur.onmessage = ({ data }) => {
     if (data.etape) return avancer(data);
     if ("mouvements" in data) return tournee.noter(data.mouvements);
+    if (data.refaits) return tournee.reprendre(data);
     const suite = attentes.get(data.id);
     attentes.delete(data.id);
     if (!pret) { pret = true; setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now())); }
     if (data.panne) console.error("Démonstration :", data.panne);
-    suite?.(new Response([204, 304].includes(data.statut) ? null : data.corps, { status: data.statut, headers: data.entetes }));
+    suite?.(new Response([204, 304].includes(data.statut) ? null : data.corps, { status: data.statut, headers: data.entetes }), data.garde);
   };
   moteur.onerror = () => avancer({ etape: "echec" });
 
@@ -48,11 +50,13 @@
     const url = new URL(cible instanceof Request ? cible.url : cible, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return reseau(cible, options);
     if (url.pathname === "/api/battement") return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    const corps = options.body ?? "", geste = tournee && url.pathname === "/api/action" && JSON.parse(corps).appliquer;
+    if (geste) tournee.commencer(corps);
     // Le délai limite de l'interface (options.signal) est ignoré : ici, un calcul long n'est pas une panne.
     return new Promise((resoudre) => {
-      attentes.set(++numero, resoudre);
+      attentes.set(++numero, (reponse, garde) => { if (geste && garde) tournee.finir(corps); resoudre(reponse); });
       moteur.postMessage({ id: numero, methode: options.method || "GET", chemin: url.pathname + url.search,
-        entetes: Object.fromEntries(new Headers(options.headers || {})), corps: options.body ?? "" });
+        entetes: Object.fromEntries(new Headers(options.headers || {})), corps });
     });
   };
   navigator.sendBeacon = () => true;

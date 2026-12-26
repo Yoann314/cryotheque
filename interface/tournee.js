@@ -237,6 +237,10 @@ function bandeTournee() {
     const reste = CryoTournee.mouvements - (fiche.rapportes || 0);
     bouton.textContent = `${traduire("Rapporter")}${reste > 0 ? ` (${reste})` : ""}`;
     bouton.classList.toggle("principal", reste > 0);
+    if (CryoTournee.perdus) {
+      CryoTournee.perdus = 0;
+      message("La page s'est fermée pendant votre dernier geste, qui n'a pas pu être terminé. Vérifiez-le.", true);
+    }
   };
   CryoTournee.suivre = suivre;
   suivre();
@@ -244,7 +248,14 @@ function bandeTournee() {
 }
 
 async function rapporterTournee() {
-  const d = $("dialogue"), enPoche = await Poche.lire("tournee"), [cle] = (await Poche.lire("cles")) || [];
+  const d = $("dialogue");
+  if (ecrituresParties.size) {      // le retour emporte aussi le geste qu'on vient de faire
+    d.replaceChildren(h("h3", {}, "Rapporter la tournée"), h("p", { role: "status" }, "Vos derniers mouvements s'enregistrent…"));
+    d.showModal();
+    await Promise.allSettled([...ecrituresParties]);
+    if (!d.open) return;
+  }
+  const enPoche = await Poche.lire("tournee"), [cle] = (await Poche.lire("cles")) || [];
   const mouvements = JSON.parse(enPoche.mouvements), n = mouvements.length;
   const { id, prepare, nom } = enPoche.fiche;
   // Préparé d'avance : le partage doit partir au moment même où la personne touche le bouton.
