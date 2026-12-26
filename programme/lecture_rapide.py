@@ -3,7 +3,7 @@ from collections import OrderedDict
 from pathlib import Path
 from threading import RLock
 
-from . import fichiers, lecture, stockage
+from . import attente, fichiers, lecture, stockage
 from .copie import Garde
 from .erreurs import Erreur
 from .stockage import absolu
@@ -46,6 +46,9 @@ def signature(dossier):
 
 def lire_lot(dossier):
     """Réutilise une lecture validée et rend une copie indépendante à chaque appel."""
+    suite = attente.de(dossier)
+    if suite:
+        return suite.tirer()[0]
     cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
@@ -78,6 +81,9 @@ def lire_rapproche(dossier):
     """(lot, rapprochement) sans aucune résolution, comme `rapprocher(lire_lot(…))` : un geste sur deux porte sur
     l'inventaire que le précédent vient de laisser, déjà lu et rapproché."""
     from .rapprochement import rapprocher
+    suite = attente.de(dossier)
+    if suite:
+        return suite.tirer()
     cle = str(absolu(str(dossier)))
     with _verrou:
         entree = _rapproches.get(cle)
@@ -90,9 +96,18 @@ def lire_rapproche(dossier):
         return lot, r
 
 
+def signature_lue(dossier):
+    """Ce qu'étaient les fichiers quand lire_rapproche() les a lus."""
+    entree = _rapproches.get(str(absolu(str(dossier))))
+    return entree and entree[0]
+
+
 def dernier_rapproche(dossier):
     """La même chose d'après la dernière lecture, sans rien demander au serveur ; None s'il n'y en a pas encore."""
     from .rapprochement import rapprocher
+    suite = attente.de(dossier)
+    if suite:
+        return suite.tirer()
     cle = str(absolu(str(dossier)))
     lu, entree = _lots.get(cle), _rapproches.get(cle)
     if entree and lu and entree[0] == lu[0]:
@@ -107,6 +122,9 @@ def consulter(dossier):
     """Lot et état rapproché partagés entre toutes les lectures : ne rien y modifier.
     Une opération qui écrit passe par application.consulter, qui lui donne sa propre copie."""
     from . import application
+    suite = attente.de(dossier)
+    if suite:
+        return suite.lu
     cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
@@ -125,11 +143,18 @@ def consulter(dossier):
 
 def memoire_de(lu):
     """Ce qu'une lecture partagée permet de garder d'une demande à l'autre ; oublié dès que l'inventaire change."""
+    for suite in list(attente._tenus.values()):
+        if suite.lu is lu:
+            return suite.memoire
     return next((m for r, m in _memoires_partage if r is lu[1]), None)
 
 
 def etat(dossier, annulation=None):
     from . import api, application, pdf_differe
+    suite, sans = attente.de(dossier), dict(annuler=False, retablir=False, annuler_description="", retablir_description="")
+    if suite:       # ni verrou d'un collègue ni PDF à jour : c'est ce programme qui tient la main
+        return dict(suite.donnees(), annulation=annulation or sans, verrou=None, excel_ouvert=list(suite.marques),
+                    pdf_etat=pdf_differe.statut(dossier))
     cle = str(absolu(str(dossier)))
     with _verrou:
         avant = signature(dossier)
@@ -147,7 +172,8 @@ def etat(dossier, annulation=None):
         else:
             donnees = entree[1]
             _cache.move_to_end(cle)
-    return dict(donnees, annulation=annulation or dict(annuler=False, retablir=False,
-                annuler_description="", retablir_description=""),
-                verrou=stockage.lire_verrou(dossier), excel_ouvert=stockage.marques_excel(lecture.chemins(dossier)),
+    verrou = stockage.lire_verrou(dossier)
+    return dict(donnees, annulation=annulation or sans,
+                verrou=None if verrou and verrou.get("gestes") else verrou,     # celui-là se rend dès qu'on le demande
+                 excel_ouvert=stockage.marques_excel(lecture.chemins(dossier)),
                 pdf_etat=pdf_differe.rattraper(dossier, donnees["revision"], lambda: application.consulter(dossier)[1].apres))

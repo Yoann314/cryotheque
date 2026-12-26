@@ -180,6 +180,7 @@ class Application:
     def __init__(self, dossier, auteur=""):
         self.dossier, self.auteur = dossier, auteur
         self.adresse, self.programme, self.fermeture, self.essais = None, None, False, 0
+        self.prete, self.sans_reponse = False, None     # la page est affichée ; ce qui ferme si elle ne répond pas
         self.gardes, self.annexes, self.telechargements = [], [], {}
         self.temoin = copies.dossier_personnel() / "fenetre-en-essai"
         _charger()
@@ -242,7 +243,7 @@ class Application:
         m, barre = self.mots, nouveau("NSMenu")
         for titre, entrees in (
             ("Cryothèque", [(m["masquer"], "hide:", "h"), (m["autres"], "hideOtherApplications:", "h", 1 << 19), None,
-                            (m["quitter"], "terminate:", "q")]),
+                            (m["quitter"], "demanderFermeture:", "q")]),
             (m["fichier"], [(m["navigateur"], "versNavigateur:", ""), None, (m["fermer"], "performClose:", "w")]),
             (m["edition"], [(m["annuler"], "undo:", "z"), (m["retablir"], "redo:", "Z"), None, (m["couper"], "cut:", "x"),
                             (m["copier"], "copy:", "c"), (m["coller"], "paste:", "v"), (m["tout"], "selectAll:", "a")]),
@@ -268,6 +269,7 @@ class Application:
         """L'objet qui répond à AppKit et à WebKit : une méthode Python par question."""
         o, b, v = P, ctypes.c_bool, None
         methodes = {
+            "demanderFermeture:": (self._demander_fermeture, v, [o]), "fermerSansAttendre:": (self._quitter_seul, v, [o]),
             "charger:": (self._charger_page, v, [o]), "echouer:": (self._echouer, v, [o]),
             "versNavigateur:": (self._vers_navigateur, v, [o]), "recharger:": (self._recharger, v, [o]),
             "agrandir:": (lambda _: self._zoom(1.1), v, [o]), "reduire:": (lambda _: self._zoom(1 / 1.1), v, [o]),
@@ -312,6 +314,7 @@ class Application:
 
     def attendre(self):
         """Affiche le logo et démarre le programme."""
+        self.prete = False
         page = ACCUEIL.replace("@LOGO@", base64.b64encode(ressources.lire("interface/logo.png")).decode())
         for cle in ("attente", "longue"):
             page = page.replace(f"@{cle.upper()}@", self.mots[cle])
@@ -325,7 +328,9 @@ class Application:
             return self._bientot("charger:", adresse)
         journal = Path(tempfile.gettempdir()) / f"cryotheque-{zlib.crc32(str(self.dossier).encode()):08x}.log"
         with open(journal, "wb") as sortie:
-            self.programme = subprocess.Popen(commande(self.dossier, self.auteur), stdin=subprocess.DEVNULL, stdout=sortie,
+            copie = dict(CRYOTHEQUE_LOGICIEL=ressources.origine) if ressources.origine else {}
+            self.programme = subprocess.Popen(commande(self.dossier, self.auteur), env=dict(os.environ, **copie),
+                                              stdin=subprocess.DEVNULL, stdout=sortie,
                                               stderr=sortie, start_new_session=True)
         while True:
             fini = self.programme.poll() is not None
@@ -390,10 +395,13 @@ class Application:
 
     def _message(self, _contenus, message):
         try:
-            rouge, vert, bleu, sombre = json.loads(str(Objet(message)("body")))
+            recu = json.loads(str(Objet(message)("body")))
+            if isinstance(recu, dict):
+                return self._repondue(recu)
+            rouge, vert, bleu, sombre = recu
         except (ValueError, TypeError):
             return
-        self.essais = 0
+        self.essais, self.prete = 0, True
         self.temoin.unlink(missing_ok=True)      # la page s'est affichée : cette fenêtre fonctionne sur ce Mac
         couleur = classe("NSColor")("colorWithSRGBRed:green:blue:alpha:", rouge / 255, vert / 255, bleu / 255, 1.0)
         for f in [self.fenetre, *(f for f, _p in self.annexes)]:
@@ -420,11 +428,30 @@ class Application:
         if fenetre != self.fenetre.adresse:
             self.annexes = [(f, p) for f, p in self.annexes if f.adresse != fenetre]
             return True
-        self._quitter(None)
+        self._demander_fermeture(None)
         return False
 
+    def _demander_fermeture(self, _envoyeur):
+        """La page répond aussitôt, ou montre d'abord ce qui finit de s'enregistrer (interface/ecritures.js)."""
+        if not self.prete or self.sans_reponse:
+            return self._quitter_seul(None)
+        self.sans_reponse = threading.Timer(1.5, lambda: self._bientot("fermerSansAttendre:"))
+        self.sans_reponse.start()
+        self.page("evaluateJavaScript:completionHandler:", "CryoEcritures.avantFermeture()", None)
+
+    def _repondue(self, reponse):
+        if self.sans_reponse:
+            self.sans_reponse.cancel()
+            self.sans_reponse = None
+        if reponse.get("fermer"):
+            self._quitter_seul(None)
+
+    def _quitter_seul(self, _envoyeur):
+        self._quitter(None)
+
     def _quitter(self, _app):
-        """La page dit au programme qu'elle se ferme, puis tout disparaît : une seconde, fenêtre déjà cachée."""
+        """La page dit au programme qu'elle se ferme, puis tout disparaît : une seconde, fenêtre déjà cachée.
+        Le programme, lui, finit ses enregistrements derrière. C'est aussi ce qui se passe quand la session du Mac se ferme."""
         if self.fermeture:
             return 1
         self.fermeture = True
@@ -534,7 +561,7 @@ def commande(dossier, auteur=""):
     if getattr(sys, "frozen", False):
         debut = [sys.executable]
     elif Path(sys.argv[0]).suffix == ".pyz":
-        debut = [sys.executable, "-I", noms_reseau.natif(sys.argv[0])]
+        debut = [sys.executable, "-I", noms_reseau.natif(ressources.archive() or sys.argv[0])]
     else:       # depuis les sources
         debut = [sys.executable, "-c", f"import sys; sys.path[:] = {sys.path!r}; sys.argv[0] = 'cryotheque'; "
                                        "from programme.cli import main; sys.exit(main())"]

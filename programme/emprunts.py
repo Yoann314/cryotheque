@@ -4,6 +4,7 @@ from datetime import date
 
 from . import metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 
 
 def _liste(valeur, manque):
@@ -25,7 +26,7 @@ def emprunter(inv, objets, emprunteur, retour_prevu=None, remarques=""):
         prevu = date.fromisoformat(texte) if texte else None
     except ValueError:
         raise Erreur("USAGE", "Date de retour invalide (attendu AAAA-MM-JJ).")
-    if prevu and prevu < date.today():
+    if prevu and prevu < aujourdhui():
         raise Erreur("USAGE", "La date de retour prévue ne peut pas être passée.")
     crees = []
     for objet in _liste(objets, "Indiquez la boîte ou le tube à prêter."):
@@ -46,7 +47,7 @@ def emprunter(inv, objets, emprunteur, retour_prevu=None, remarques=""):
         while f"EM{numero:04d}" in pris:
             numero += 1
         inv.emprunts.append(dict(id=f"EM{numero:04d}", objet=(tube or boite).id, nom=tube.nom if tube else boite.contenu,
-                                 emprunteur=str(emprunteur).strip(), sorti_le=date.today(), retour_prevu=prevu, rendu_le=None,
+                                 emprunteur=str(emprunteur).strip(), sorti_le=aujourdhui(), retour_prevu=prevu, rendu_le=None,
                                  remarques=str(remarques or "").strip(), **origine))
         crees.append(inv.emprunts[-1]["id"])
     return _un(crees, objets)
@@ -71,11 +72,11 @@ def rendre(inv, demandes):
             if tube.statut == "sorti":
                 metier.modifier_tube(inv, tube.id, statut="present")   # clôt aussi l'emprunt
             else:
-                emprunt["rendu_le"] = date.today()
+                emprunt["rendu_le"] = aujourdhui()
         else:
             origine = emprunt.get("adresse_origine")
             if boite and origine and metier.normaliser(metier.adresse(inv, boite)) != metier.normaliser(origine):
                 metier.deplacer(inv, boite.id, origine, retour_emprunt=emprunt["id"])
-            emprunt["rendu_le"] = date.today()   # objet effacé depuis : le prêt se clôt quand même
+            emprunt["rendu_le"] = aujourdhui()   # objet effacé depuis : le prêt se clôt quand même
         rendus.append(ident)
     return _un(rendus, demandes)

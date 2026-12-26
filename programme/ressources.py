@@ -9,11 +9,17 @@ RACINE = Path(__file__).resolve().parents[1]
 _memoire = None
 _archive_lue = None
 _verrou = threading.Lock()
+origine = None          # là où l'archive est posée pour l'équipe, quand c'est sa copie sur cet ordinateur qui tourne
 
 
 def archive():
     """Chemin de l'archive d'où tourne le programme, ou None."""
     return getattr(__loader__, "archive", None)
+
+
+def posee():
+    """Chemin de l'archive de l'équipe, celle qu'une mise à jour remplace, ou None."""
+    return archive() and (origine or archive())
 
 
 def lire(nom):

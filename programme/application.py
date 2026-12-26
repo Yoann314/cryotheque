@@ -9,11 +9,15 @@ from datetime import date, datetime
 from dataclasses import asdict, replace
 from functools import cached_property
 
-from . import accueil_differe, excel, fichiers, fournisseurs, metier, pdf, stockage, structure
+from modeles.generateur import schema
+
+from . import accueil_differe, attente, avancement, excel, fichiers, fournisseurs, metier, pdf, stockage, structure
+from .copie import copier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import _valider_contenants, entier, jour, lire_parametres_configuration, normaliser, retenir_disposition, texte
 from .lecture_rapide import lire_lot as lire, lire_rapproche
-from .rapprochement import rapprocher
+from .rapprochement import Rapprochement, rapprocher
 
 
 def _type_corbeille(ligne):
@@ -56,7 +60,8 @@ def _normaliser_tags(inv, objets):
 
 def consulter(dossier, resolutions=None):
     """Lecture seule : état courant, saisies Excel comprises. Ne modifie rien."""
-    stockage.exiger_aucune_transaction(dossier)
+    if not attente.de(dossier):
+        stockage.exiger_aucune_transaction(dossier)
     return _lire_et_rapprocher(dossier, resolutions)
 
 
@@ -88,6 +93,7 @@ class Contexte:
         self.remplacer_parametres = None
         self.remplacer_tubes = False
         self.source_lot = None
+        self.etat_remis = False     # l'inventaire entier vient d'un état gardé (annuler, rétablir)
         self.signature_details = []
 
     def ids_pris(self):
@@ -604,17 +610,21 @@ class Contexte:
 
 def executer(dossier, operation=None, *, appliquer=False, auteur="inconnu", resolutions=None,
              apercu=None, reprendre_verrou=False, origine="commande", operation_id=None, pdf_en_arriere=False,
-             photographier=None):
+             photographier=None, effets_seuls=False):
     """Simule (par défaut) ou applique une opération.
 
     Renvoie un dict : applique, effets, avertissements, apercu, operation, resultat.
     photographier(lot, rapprochement) : à la simulation, décrit l'inventaire tel qu'il sera après l'écriture ;
     l'interface le montre aussitôt au lieu d'attendre les classeurs.
+    effets_seuls : l'aperçu ne répond que des effets annoncés ; il vaut encore si les fichiers ont été réécrits entre-temps.
     """
-    stockage.exiger_aucune_transaction(dossier)
+    if appliquer:
+        attente.vider(dossier)      # les gestes déjà notés passent avant
+    if not attente.de(dossier):
+        stockage.exiger_aucune_transaction(dossier)
     if not appliquer:
         return _derouler(dossier, operation, None, auteur, resolutions, apercu, origine, operation_id, pdf_en_arriere,
-                         photographier)
+                         photographier, effets_seuls=effets_seuls)
     parametres = lire_parametres_configuration(dossier)
     valeur_delai = {texte(p.get("cle")): p.get("valeur") for p in parametres}.get("delai_verrou")
     delai = entier(valeur_delai)
@@ -637,9 +647,120 @@ def prevoir(dossier, lu, precedentes, operation, auteur, photographier=None):
                      lu=lu, precedentes=precedentes)
 
 
+def enchainer(lu, operation, auteur, origine, operation_id, apercu=None, quand=None):
+    """Applique une opération en mémoire seulement, sur un (lot, rapprochement) à soi.
+
+    Rend (réponse, (lot, rapprochement) que rendrait une lecture une fois ce geste écrit, lignes du journal), ou lève
+    Imprevisible si seule l'écriture des classeurs peut le dire. Rien n'est lu ni écrit.
+    """
+    vu = {}
+    reponse = _derouler(None, operation, None, auteur, None, apercu, origine, operation_id, lu=lu, garder=vu)
+    if not reponse["effets"]:
+        return reponse, None, []
+    ctx, r, apres_op, inv = vu["ctx"], lu[1], vu["apres"], lu[1].apres
+    if (ctx.mouvements or ctx.ajouts_mouvements or ctx.source_lot or ctx.remplacer_parametres is not None
+            or len(ctx.ajouts_a_verifier) > vu["trouvees"]):
+        raise Imprevisible()
+    lot, revision = ctx.lot, ctx.lot.revision + 1
+    inv.revision, inv.date, inv.auteur = revision, aujourdhui(), auteur
+    photos = dict(lot.photos_boites), dict(lot.photos_appareils)
+    for objets, gardees in zip((inv.boites, inv.appareils), photos):
+        for o in objets:
+            if o.photo:
+                gardees[o.id] = o.photo
+            elif not o.photo_sha256:
+                gardees.pop(o.id, None)
+    suivant = replace(
+        lot, corbeille=[_comme_relue(l, schema.COLS_CORBEILLE) for l in _corbeille_prevue(ctx, auteur, operation_id)],
+        revision=revision, attente=lot.attente + 1,
+        mouvements=lot.mouvements if ctx.remplacer_mouvements is None else ctx.remplacer_mouvements,
+        a_verifier=lot.a_verifier if ctx.remplacer_a_verifier is None else ctx.remplacer_a_verifier,
+        reference=reference_de(inv, revision, apres_op), photos_boites=photos[0], photos_appareils=photos[1],
+        # Les colonnes ajoutées à la main sont signalées par ce geste : le suivant n'a pas à le refaire.
+        grilles=[dict(g, colonnes_inconnues=[]) if g.get("colonnes_inconnues") else g for g in lot.grilles])
+    reponse.update(applique=True, operation=operation_id, revision=revision)
+    lignes = [dict(date=quand or datetime.now().astimezone().isoformat(timespec="seconds"), auteur=auteur,
+                   operation=operation_id, effet=k, **e) for k, e in enumerate(reponse["effets"], start=1)]
+    return reponse, (suivant, Rapprochement(None, inv, avertissements=r.avertissements, photo=apres_op)), lignes
+
+
+def _comme_relue(ligne, colonnes):
+    """Une ligne telle qu'elle se lira dans le classeur : toutes ses colonnes, et des dates d'Excel."""
+    return {k: datetime(v.year, v.month, v.day) if type(v) is date else v
+            for k, v in ((cle, ligne.get(cle)) for cle in dict.fromkeys([*(c.cle for c in colonnes), *ligne]))}
+
+
+def _relier(inv, disque):
+    """Types, variables et catégories se reconnaissent dans Configuration.xlsx au nom qu'ils y portent en ce moment :
+    un état gardé d'avant un changement de nom ne le connaît pas."""
+    ecrits = {normaliser(ty["nom"]): ty for ty in disque.types}
+    for ty in inv.types:
+        la = ecrits.get(normaliser(ty["nom"]))
+        if la:
+            ty["nom_lu"], champs = la.get("nom_lu", la["nom"]), {c["cle"]: c for c in la["champs"]}
+            for c in ty["champs"]:
+                if c["cle"] in champs:
+                    c.update({k: champs[c["cle"]].get(k) for k in ("cle_lue", "libelle_lu")})
+    noms = {normaliser(c["nom"]): c for c in disque.categories}
+    for c in inv.categories:
+        if normaliser(c["nom"]) in noms:
+            c["nom_lu"] = noms[normaliser(c["nom"])].get("nom_lu")
+
+
+def suivre_les_noms(inv, ecrit):
+    """L'état `ecrit` vient d'entrer dans les classeurs : ce qu'un état plus récent croyait y lire porte ces noms-là."""
+    def cle(x):
+        return normaliser(x.get("nom_lu") or x["nom"])
+    types = {cle(ty): ty for ty in ecrit.types}
+    for ty in inv.types:
+        la = types.get(cle(ty))
+        if la:
+            champs = {c.get("cle_lue") or c["cle"]: c for c in la["champs"]}
+            for c in ty["champs"]:
+                ecrite = champs.get(c.get("cle_lue") or c["cle"])
+                if ecrite:
+                    c.update(cle_lue=ecrite["cle"], libelle_lu=ecrite["libelle"])
+            ty["nom_lu"] = la["nom"]
+    categories = {cle(c): c for c in ecrit.categories}
+    for c in inv.categories:
+        if cle(c) in categories:
+            c["nom_lu"] = categories[cle(c)]["nom"]
+
+
+def restaurer(ctx, cible, tout=True):
+    """Remet l'inventaire, la corbeille et les demandes dans un état gardé (InstantaneSession).
+    tout : récrit aussi les onglets qui n'ont pas changé."""
+    ctx.etat_remis = True
+    avant, neuf = ctx.inv, copier(cible.inv)
+    _relier(neuf, avant)
+    ctx.supprimer_tubes.update({t.id for t in avant.tubes} - {t.id for t in neuf.tubes})
+    ctx.retires_config.update(set(avant.archives) - set(neuf.archives) - {a.id for a in neuf.appareils})
+    ctx.inv.__dict__.clear()
+    ctx.inv.__dict__.update(neuf.__dict__)
+    for nom in ("corbeille", "mouvements", "a_verifier"):
+        voulues = getattr(cible, nom)
+        if tout or voulues != getattr(ctx.lot, nom):
+            setattr(ctx, "remplacer_" + nom, copier(voulues))
+
+
+def ecrire_ensemble(dossier, verrou, lu, cible, lignes, auteur, operation, revision, photos):
+    """Met les classeurs dans l'état laissé par plusieurs gestes déjà notés, d'un seul coup.
+
+    cible : InstantaneSession du dernier ; lignes : celles que chacun laisse au journal, sous son nom et à son heure ;
+    photos : (des boîtes, des appareils) après le dernier, y compris de ce qui est parti à la corbeille ou aux archives.
+    """
+    lu = replace(lu[0], photos_boites=photos[0], photos_appareils=photos[1]), lu[1]
+
+    def poser(ctx):
+        restaurer(ctx, cible, tout=False)
+        ctx.retraits = []           # déjà dans la corbeille de l'état à écrire
+    return _derouler(dossier, poser, verrou, auteur, None, None, "interface", operation, True, lu=lu,
+                     ensemble=dict(lignes=lignes, revision=revision))
+
+
 def _lignes_retirees(ctx, auteur, operation):
     """Lignes que l'opération ajoute à la corbeille."""
-    commun = dict(retire_le=date.today(), retire_par=auteur, operation=operation)
+    commun = dict(retire_le=aujourdhui(), retire_par=auteur, operation=operation)
     return ([dict(commun, objet=b.id, type_objet="boîte" if ctx.inv.langue == "fr" else "box", nom=b.contenu,
                   origine=d["origine"], donnees=json.dumps(d, ensure_ascii=False)) for b, d in ctx.retraits]
             + [dict(commun, objet=x["objet"], type_objet=x["type_objet"], nom=x["nom"], origine=x["origine"],
@@ -657,11 +778,11 @@ def _champs_de(inv):
     return {(normaliser(ty.get("nom_lu", ty["nom"])), c["cle"]) for ty in inv.types for c in ty["champs"]}
 
 
-def _corbeille_prevue(ctx, auteur):
+def _corbeille_prevue(ctx, auteur, operation=""):
     base = ctx.remplacer_corbeille
     if base is None:
         base = [l for l in ctx.lot.corbeille if texte(l.get("objet")) not in ctx.restaures]
-    return base + _lignes_retirees(ctx, auteur, "")
+    return base + _lignes_retirees(ctx, auteur, operation)
 
 
 def reference_de(inv, revision, photo=None):
@@ -672,7 +793,8 @@ def reference_de(inv, revision, photo=None):
 
 
 def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, operation_id=None, pdf_en_arriere=False,
-              photographier=None, lu=None, precedentes=()):
+              photographier=None, lu=None, precedentes=(), effets_seuls=False, garder=None, ensemble=None):
+    """garder : dictionnaire où laisser le contexte de la simulation ; ensemble : gestes déjà notés, à écrire tels quels."""
     lot, r = lu or _lire_et_rapprocher(dossier, resolutions)
     if verrou:
         if origine != "migration":
@@ -693,9 +815,11 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
                 cellule=cellule["cellule"], objet=cellule.get("objet") or "",
                 probleme="Colonne ajoutée au tableau de tubes", valeur=cellule["valeur"],
                 proposition="Créer une variable dans la bibliothèque et reporter la valeur",
-                detecte_le=date.today(), resolu="non"))
+                detecte_le=aujourdhui(), resolu="non"))
     if lot.ancien:
         ctx.ajouts_a_verifier += excel.ajouts_anciens(lot)
+    if garder is not None:
+        garder["trouvees"] = len(ctx.ajouts_a_verifier)
     inv = ctx.inv
     avant_op = r.prendre_photo()
     depuis_excel = metier.differences(metier.photo(r.avant), avant_op) if r.retraits else list(r.changements)
@@ -711,10 +835,12 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             raise Imprevisible()
         depuis_excel = []       # l'écriture en route les emporte
         avant_op = metier.photo(inv)
-    champs_avant = _champs_de(inv)
+    from . import groupes_positions, objets_poses, piles
+    champs_avant, reperes = _champs_de(inv), groupes_positions.reperes(inv) if operation else {}
     resultat = operation(ctx) if operation else None
-    from . import objets_poses, piles
     piles.tout_tasser(inv)      # rien ne flotte : ce qui était dessus descend
+    if operation:
+        groupes_positions.suivre(inv, {} if ctx.etat_remis or ctx.source_lot else reperes)
     if operation:
         cat = objets_poses.catalogue(inv)
         for objet in inv.objets_poses:
@@ -764,12 +890,14 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             [sorted(ctx.mouvements.items()), ctx.ajouts_mouvements], sort_keys=True, default=str)).encode()).hexdigest()[:12]
     # Un aperçu calculé pendant une autre écriture ne connaît pas les fichiers tels qu'ils seront : il répond des
     # seuls effets annoncés, qui doivent être exactement ceux de l'écriture.
-    if precedentes or (apercu or "").startswith("suite:"):
+    if precedentes or (apercu or "").startswith("suite:") or not apercu and (effets_seuls or lot.attente):
         signature = "suite:" + hashlib.sha256(json.dumps([effets, resultat, ctx.restauration], sort_keys=True,
                                                          default=str).encode()).hexdigest()[:24]
     reponse = dict(applique=False, effets=effets, avertissements=r.avertissements,
                    apercu=signature, operation=None, resultat=resultat,
                    restauration=ctx.restauration)
+    if garder is not None:
+        garder.update(ctx=ctx, apres=apres_op)
     if apercu and apercu != signature:
         raise Erreur("SOURCE_MODIFIEE", "L'inventaire ou la demande a changé depuis l'aperçu validé. "
                      "Refaites la simulation.")
@@ -784,7 +912,7 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         return reponse
     # Classeurs à convertir, à réparer ou à redessiner, même sans rien changer.
     a_refaire = lot.ancien or lot.ecarts or fichiers.a_redessiner(lot.registre)
-    if (not effets and not resolutions and lot.reference and not a_refaire
+    if (not effets and not ensemble and not resolutions and lot.reference and not a_refaire
             and not ctx.mouvements and not ctx.ajouts_mouvements
             and not ctx.ajouts_a_verifier and ctx.remplacer_mouvements is None
             and ctx.remplacer_corbeille is None and ctx.remplacer_a_verifier is None
@@ -793,13 +921,16 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
 
     op = operation_id or f"OP-{datetime.now():%Y%m%d%H%M%S}-{uuid.uuid4().hex[:8]}"
     maintenant = datetime.now().astimezone().isoformat(timespec="seconds")
-    journal = [dict(date=maintenant, auteur=auteur, operation=op, effet=k, **e)
-               for k, e in enumerate(effets, start=1)]
+    journal = ensemble["lignes"] if ensemble else [dict(date=maintenant, auteur=auteur, operation=op, effet=k, **e)
+                                                   for k, e in enumerate(effets, start=1)]
 
-    inv.date, inv.auteur = date.today(), auteur
-    revision = lot.revision + 1
+    avancement.passer("calcul")
+    inv.date, inv.auteur = aujourdhui(), auteur
+    revision = ensemble["revision"] if ensemble else lot.revision + 1
     inv.revision = revision
     modifiees = {e["objet"] for e in effets}
+    # Déplacé, puis sa boîte échangée avec la première : la même adresse qu'au départ, mais plus la même boîte.
+    modifiees |= {i for i, t in apres_op["tubes"].items() if t["boite"] != avant_op["tubes"].get(i, t)["boite"]}
     retraits_lignes = _lignes_retirees(ctx, auteur, op)
 
     # Objets de configuration retirés par l'opération (rack vide, tag fusionné, création annulée…) : leur ligne part.
@@ -848,7 +979,7 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
         emprunts_retires=set(avant_op["emprunts"]) - set(apres_op["emprunts"]),
         entretiens_retires=set(avant_op.get("entretiens") or ()) - set(apres_op["entretiens"]), migration=origine == "migration", registre=registre))
     _, avertissements_rotation = stockage.publier(lot, nouveaux, retraits, reference_de(inv, revision, apres_op),
-                                                  journal, op, verrou)
+                                                  journal, op, verrou, bool(ensemble))
     # Où sont les classeurs, on le sait : inutile de fouiller les dossiers du serveur à la prochaine lecture.
     en_place = {role: nouveaux[role][0] if role in nouveaux else lot.chemins.get(role) for role in ["details", *registre]}
     if all(en_place.values()):
@@ -943,10 +1074,11 @@ class SessionAnnulation:
         while len(self.operations_client) > 128:
             self.operations_client.pop(next(iter(self.operations_client)))
 
-    def enregistrer(self, avant, apres, description):
+    def enregistrer(self, avant, apres, description, geste=None):
+        """geste : son numéro, s'il est noté dans le carnet (gestes.py)."""
         if self.courant and self.courant.identique(avant):
             avant = self.courant
-        self.annulations.append(dict(avant=avant, apres=apres, description=description))
+        self.annulations.append(dict(avant=avant, apres=apres, description=description, geste=geste))
         self.retablissements.clear()
         self.courant = apres
 
@@ -966,6 +1098,13 @@ class SessionAnnulation:
             entree = self.retablissements.pop()
             self.annulations.append(entree)
             self.courant = entree["apres"]
+
+    def remplacer(self, vieux, neuf):
+        """Le même état, tel qu'il se relit dans les classeurs."""
+        for entree in (*self.annulations, *self.retablissements):
+            entree.update({k: neuf for k in ("avant", "apres") if entree[k] is vieux})
+        if self.courant is vieux:
+            self.courant = neuf
 
     def etat(self):
         return dict(annuler=bool(self.annulations), retablir=bool(self.retablissements),

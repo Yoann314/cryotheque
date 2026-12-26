@@ -7,13 +7,13 @@ ou une ligne disparue ne suffit jamais à supprimer une boîte.
 
 import re
 from dataclasses import dataclass, field
-from datetime import date
 
 from modeles.generateur.schema import valeur as valeur_schema
 
 from . import metier, objets_poses, piles, temperature
 from .copie import copier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import boite_depuis_ligne, entier, normaliser, saisies_de_grille, texte
 from .migration import plusieurs_boites
 
@@ -478,7 +478,7 @@ def _reprendre_grilles(lot, inv, avert, conflit, resolutions):
                         notes=f"Saisi dans Excel ({lieu})."
                               + (f" Texte d'origine : « {' · '.join(l.strip() for l in saisi.split(chr(10)) if l.strip())} »."
                                  if "\n" in saisi else ""),
-                        date_ajout=date.today())
+                        date_ajout=aujourdhui())
         if "tags" in changements:
             t.tags, _ = metier.resoudre_tags(inv, changements["tags"].split(","))
         t.champs.update({k[6:]: v for k, v in changements.items() if k.startswith("champ:") and v})

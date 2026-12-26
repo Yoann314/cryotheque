@@ -15,6 +15,7 @@ from modeles.generateur.modele import Tube
 
 from . import classeur_recu, lecture, metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import normaliser, texte
 
 # Colonnes reconnues en plus de celles des classeurs (titres courants dans les fichiers des labos).
@@ -427,7 +428,7 @@ def placer(inv, lignes, boite=None, position=None, nouvelle_ligne=False, communs
                  quantite=x.get("quantite") or "", groupe=x.get("groupe") or "",
                  provenance=x.get("provenance") or "", lien=x.get("lien") or "", issu_de=x.get("issu_de") or "",
                  precieux=normaliser(x.get("precieux")) in ("oui", "yes", "x", "1", "vrai", "true"),
-                 date_ajout=date.today(), champs={k: v for k, v in champs.items() if str(v).strip()})
+                 date_ajout=aujourdhui(), champs={k: v for k, v in champs.items() if str(v).strip()})
         inv.tubes.append(t)
         b.detaillee = True
         crees.append(t)

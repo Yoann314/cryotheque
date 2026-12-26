@@ -58,6 +58,69 @@ def valider(inv, boite):
     return canoniques
 
 
+def _cases(inv, boite, regles):
+    """{nom de position: case}, telles que ces règles les nomment."""
+    return {normaliser(metier.texte_position(inv, boite.gabarit, *case, regles=regles)): case
+            for case in metier.positions_boite(inv, boite)}
+
+
+def _forme(inv, boite):
+    """Ce qui décide du nom des positions : le format de la boîte et ses règles."""
+    g = inv.g_boite(boite.gabarit)
+    return g["genre"], g["lignes"], g["colonnes"], g["capacite"], metier.regles_position(inv, boite)
+
+
+def reperes(inv):
+    """Les cases de chaque groupe, avant une opération qui peut renommer les positions."""
+    return {b.id: (_forme(inv, b), {g["id"]: list(g["positions"]) for g in b.groupes_positions},
+                   _cases(inv, b, metier.regles_position(inv, b)))
+            for b in inv.boites if b.groupes_positions}
+
+
+def _renommer(inv, boite, cases, seulement=None):
+    """Donne aux positions des groupes leur nom actuel ; ce qui n'existe plus dans la boîte s'en va."""
+    groupes = []
+    for g in boite.groupes_positions:
+        if seulement is None or seulement.get(g["id"]) == g["positions"]:
+            noms = [metier.texte_position(inv, boite.gabarit, *cases[p], boite)
+                    for p in map(normaliser, g["positions"]) if p in cases]
+            g = dict(g, positions=[n for n in noms if n])
+        if g["positions"]:
+            groupes.append(g)
+    boite.groupes_positions = groupes
+
+
+def suivre(inv, avant):
+    """Les groupes restent sur leurs cases, comme les tubes, quand la notation, l'ordre ou l'appareil change."""
+    for b in inv.boites:
+        if b.groupes_positions:
+            forme, positions, cases = avant.get(b.id) or (None, None, None)
+            if forme and forme != _forme(inv, b):
+                _renommer(inv, b, cases, positions)
+            if forme != _forme(inv, b) or positions != {g["id"]: g["positions"] for g in b.groupes_positions}:
+                relire(inv, b)
+
+
+def relire(inv, boite):
+    """Valide ; si les positions portent les noms d'une autre notation (écrits avant la version 0.6), les traduit."""
+    try:
+        return valider(inv, boite)
+    except Erreur:
+        groupes = boite.groupes_positions
+        if not isinstance(groupes, list) or not all(
+                isinstance(g, dict) and isinstance(g.get("positions"), list)
+                and all(isinstance(p, str) for p in g["positions"]) for g in groupes):
+            raise
+        noms = {normaliser(p) for g in groupes for p in g["positions"]}
+        if noms <= set(_positions(inv, boite)[0]):
+            raise                       # autre chose ne va pas
+        _notation, ordre, _sauter = metier.regles_position(inv, boite)
+        essais = [_cases(inv, boite, (notation, ordre, sauter))
+                  for notation in ("alphanumerique", "numerique") for sauter in (False, True)]
+        _renommer(inv, boite, max(essais, key=lambda cases: len(noms & set(cases))))
+        return valider(inv, boite)
+
+
 def creer(inv, boite_ref, positions_demandees, titre, couleur=COULEUR_DEFAUT):
     boite = metier.trouver_boite(inv, str(boite_ref or ""))
     valider(inv, boite)

@@ -411,6 +411,7 @@ class Lot:
     suivi: dict = field(default_factory=dict)          # {ID boîte ou rack: (modifié le, modifié par)}
     ecarts: dict = field(default_factory=dict)         # {rôle: (état, message)} des classeurs à refaire
     zones: dict = field(default_factory=dict)          # {onglet: ({cellule: écrit}, {cellule: lu})} des plans retouchés
+    attente: int = 0                                   # gestes notés déjà comptés ici, pas encore dans les classeurs
 
     @property
     def ancien(self):
@@ -1598,5 +1599,5 @@ def boite_depuis_ligne(inv, l, ident):
         code=texte(l.get("code")), garder_jusqu_au=jour(l.get("garder_jusqu_au")), stock_min=next((n for n in [entier(l.get("stock_min"))] if isinstance(n, int) and n > 0), None))
     if groupes:
         from . import groupes_positions as groupes_boite
-        groupes_boite.valider(inv, boite)
+        groupes_boite.relire(inv, boite)
     return boite

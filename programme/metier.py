@@ -6,8 +6,8 @@ import fnmatch
 import hashlib
 import json
 import re
-import secrets
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from functools import lru_cache
 from types import SimpleNamespace
@@ -20,6 +20,7 @@ from modeles.generateur.modele import (CHAMP_MICROTUBES, Boite, Tag, Tube, fiche
 from modeles.generateur.supports import GENRE_PILE, Reperes, support_de
 
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import normaliser
 from . import objets_poses, piles
 
@@ -393,8 +394,8 @@ def appliquer_palette(inv, nom):
 def resoudre_tags(inv, noms, categorie="Autre"):
     """Noms saisis → noms officiels ; crée les tags inconnus. Renvoie (noms, créés)."""
     res, crees = [], []
-    for nom in noms:
-        nom = nom.strip()
+    # Un nom nouveau avec une virgule se relirait en deux tags dans Excel : autant les séparer tout de suite.
+    for nom in [m.strip() for n in noms for m in ([n] if tag_connu(inv, n) else re.split("[,;]", n))]:
         if not nom:
             continue
         t = tag_connu(inv, nom)
@@ -451,7 +452,7 @@ def ranger(inv, contenu, ou, tags=(), ids_pris=(), risque="aucun", etat="occupee
     noms, _ = resoudre_tags(inv, tags)
     coordonnees = (None, None, None, cle[-1]) if app.hierarchie_libre else cle
     b = Boite(nouvel_id("BX", list(ids_pris) + [x.id for x in inv.boites]), app.id, *coordonnees, contenu,
-              tags=noms, gabarit=gabarit, date_entree=date.today(), etat=etat,
+              tags=noms, gabarit=gabarit, date_entree=aujourdhui(), etat=etat,
               risque=risque, remarques=str(remarques or "").strip(), chemin=tuple(cle) if app.hierarchie_libre else (),
               couleur=couleur_palette(inv, ordinal=len(inv.boites)))
     inv.boites.append(b)
@@ -635,6 +636,16 @@ def apercu_changement_format_boite(inv, ref, gabarit):
         suite = f" et {len(hors_format) - 8} autre(s)" if len(hors_format) > 8 else ""
         raise Erreur("FORMAT_INCOMPATIBLE", f"Le format {nouveau['noms'][0]} est trop petit : "
                      f"{exemple}{suite} seraient hors grille. Déplacez ces tubes ou choisissez un format plus grand.")
+
+    if b.groupes_positions:
+        from . import groupes_positions
+        apres = replace(b, gabarit=nouveau["id"])
+        cases, gardees = groupes_positions.reperes(inv)[b.id][2], set(positions_boite(inv, apres))
+        for groupe in b.groupes_positions:
+            perdues = [p for p in groupe["positions"] if cases.get(normaliser(p)) not in gardees]
+            if perdues:
+                raise Erreur("FORMAT_INCOMPATIBLE", f"Le format {nouveau['noms'][0]} n'a pas toutes les positions du groupe "
+                             f"« {groupe['titre']} » ({', '.join(perdues[:8])}). Modifiez ce groupe ou choisissez un autre format.")
 
     signature = json.dumps(
         dict(boite=b.id, ancien={k: ancien.get(k) for k in ("id", "genre", "lignes", "colonnes", "capacite", "types", "noms")},
@@ -1052,7 +1063,7 @@ def ajouter_tubes(inv, ref_boite, noms, position=None, type_echantillon="", tags
     for nom, (ligne, colonne), couleur in zip(noms, libres, couleurs_tubes):
         t = Tube(next(idents), b.id, ligne, colonne, nom, type_echantillon,
                  type_tube=nom_type,
-                 tags=list(noms_tags), notes=notes, bouchon=couleur, date_ajout=date.today())
+                 tags=list(noms_tags), notes=notes, bouchon=couleur, date_ajout=aujourdhui())
         inv.tubes.append(t)
         crees.append(t)
     b.detaillee = True
@@ -1090,7 +1101,7 @@ def coller_tubes(inv, ref_boite, sources, position=None):
                  source.type_echantillon, type_tube=type_tube, tags=list(source.tags),
                  heriter_tags=source.heriter_tags, bouchon=source.bouchon, groupe=source.groupe,
                  notes=source.notes, precieux=source.precieux, risque=source.risque, quantite=source.quantite,
-                 issu_de=source.issu_de, date_ajout=date.today(),
+                 issu_de=source.issu_de, date_ajout=aujourdhui(),
                  champs={k: deepcopy(v) for k, v in source.champs.items() if k != "date_congelation"},
                  variables_modele=list(source.variables_modele))
         inv.tubes.append(t)
@@ -1194,7 +1205,7 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
         if statut == "present" and t.statut == "sorti":
             emprunt = emprunt_actif(inv, t.id)
             if emprunt:
-                emprunt["rendu_le"] = date.today()
+                emprunt["rendu_le"] = aujourdhui()
         t.statut = statut
     return t
 
@@ -1258,8 +1269,8 @@ def modifier_microtubes(inv, ref, modifications=(), ajouts=()):
     pris = {f["id"] for f in fiches}
     for m in ajouts:
         ident = str(m.get("id") or "")
-        while not ident or ident in pris:
-            ident = f"m{secrets.token_hex(4)}"
+        while not ident or ident in pris:       # tiré du tube et du rang : refait, le geste donne le même
+            ident = "m" + hashlib.sha256(f"{t.id}:{len(pris)}:{ident}".encode()).hexdigest()[:8]
         pris.add(ident)
         fiches.append(ecrire(dict(id=ident, bouchon="", champs={}), {**m, "nom": m.get("nom")}))
     if len(fiches) > MAX_MICROTUBES:

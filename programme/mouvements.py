@@ -11,6 +11,7 @@ from modeles.generateur import schema
 
 from . import classeur_recu, metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import cle_valeur, jour, normaliser, texte
 
 STATUTS = {"sortir": "sorti", "remettre": "present", "epuiser": "epuise", "jeter": "jete"}
@@ -74,7 +75,7 @@ def ajouter_attentes(ctx, elements, origine="interface"):
             sel += 1
             ident = nouvel_identifiant()
         ids.add(ident)
-        ligne = dict(numero=ident[4:], date=date.today(), demandeur=ctx.auteur,
+        ligne = dict(numero=ident[4:], date=aujourdhui(), demandeur=ctx.auteur,
                      action=schema.valeur("action_mouvement", "ranger", ctx.inv.langue),
                      objet=contenu, destination="", valeur=", ".join(dict.fromkeys(tags)),
                      commentaire=f"Salle d'attente · {texte(element.get('origine') or origine)[:100]}",

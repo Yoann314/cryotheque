@@ -190,12 +190,12 @@ class Suivi:
     """Mises à jour d'une installation, vues par le programme en marche."""
 
     def __init__(self, dossier, auteur=""):
-        archive = ressources.archive()
+        archive = ressources.posee()
         # Celui du logiciel, jamais logiciel/inventaire : une version d'avant ce rangement doit s'y arrêter sans rien lire.
         self.dossier, self.auteur = lecture.dossier_logiciel(dossier), auteur
         self.pyz = noms_reseau.lisible(Path(archive).resolve()) if archive and Path(archive).name == PROGRAMME else None
         self.raison = ("demo" if sys.platform == "emscripten" else None if self.pyz else "source")
-        self.en_marche = edition(self.pyz) if self.pyz else dict(version=__version__, date="", commit="")
+        self.en_marche = edition(Path(ressources.archive() or self.pyz)) if self.pyz else dict(version=__version__, date="", commit="")
         self.verrou = threading.Lock()
         self.fil = None
         self.travail = None         # « recherche », « telechargement », « essai », « pose »

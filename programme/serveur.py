@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 import errno
-import gc
 import functools
 import gzip
 import hashlib
@@ -23,7 +22,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import accueil_differe, api, application, avis, copies, enchainement, etats, installation, labguru, lecture, mise_a_jour, noms_reseau, priorite, ressources, stockage, telephone, tournee
+from . import accueil_differe, api, application, avis, copies, enchainement, etats, gestes, installation, labguru, lecture, lecture_rapide, mise_a_jour, noms_reseau, poste, priorite, ressources, stockage, telephone, tournee
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -39,6 +38,7 @@ FICHIERS = {
     "/piles.js": ("piles.js", "text/javascript"),
     "/deplacer.js": ("deplacer.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
+    "/ecritures.js": ("ecritures.js", "text/javascript"),
     "/plan-a4.js": ("plan-a4.js", "text/javascript"),
     "/configuration.js": ("configuration.js", "text/javascript"),
     "/reglages.js": ("reglages.js", "text/javascript"),
@@ -142,11 +142,13 @@ def securiser(serveur, contexte):
     serveur.socket = contexte.wrap_socket(serveur.socket, server_side=True, do_handshake_on_connect=False)
 
 
-def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securise=False, verrou=None, vie=None):
-    """verrou, vie : ceux de l'application ouverte sur ce poste, quand ce serveur la double pour les téléphones."""
+def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securise=False, verrou=None, vie=None, vue=None):
+    """verrou, vie : ceux de l'application ouverte sur ce poste, quand ce serveur la double pour les téléphones.
+    vue : dernier état connu (poste.py), montré le temps que l'inventaire se lise."""
     if partager and not securise:
         raise Erreur("USAGE", "Le mode partagé exige HTTPS et un certificat approuvé.")
-    inventaire_id = lecture.lire(dossier).inv.id
+    inventaire_id = vue["inventaire"] if vue else lecture.lire(dossier).inv.id
+    a_montrer = [vue["etat"]] if vue else []
     jeton = secrets.token_urlsafe(24)
     un_a_la_fois = verrou or threading.Lock()
     suite, connus = enchainement.Enchainement(dossier), etats.Etats()
@@ -171,6 +173,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
         nouveau = lecture.dossier_inventaire(lecture.dossier_logiciel(dossier))
         if nouveau == Path(dossier):
             return False
+        gestes.oublier(dossier)
         dossier = suite.dossier = cahier.dossier = mobiles.dossier = copie.source = nouveau
         return True
 
@@ -290,7 +293,14 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             session = self._session()
             if not self._jeton_valide(session):
                 return self._json(dict(erreur="SESSION_EXPIREE", message="La session a expiré. Rechargez la page."), 401)
-            statut = 200
+            self._envoyer(*self._obtenir(fonction, session, attendre, niveau), reprise)
+
+        def _envoyer(self, statut, corps, reprise=False):
+            # L'envoi se fait hors du verrou : un poste au réseau lent ne bloque pas les autres.
+            self._repondre(statut, corps, "application/json", reprise=reprise and statut == 200)
+
+        def _obtenir(self, fonction, session, attendre=True, niveau=priorite.ECRAN):
+            """(statut, réponse prête à partir) : une erreur reçoit toujours une explication."""
             try:
                 with un_a_la_fois if attendre else contextlib.nullcontext(), priorite.niveau(niveau):
                     try:
@@ -299,15 +309,40 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                         if not suivre():        # rangé entre-temps par le programme d'un collègue ?
                             raise
                         resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
-                    corps = json.dumps(resultat, ensure_ascii=False, default=str).encode()
+                    return 200, json.dumps(resultat, ensure_ascii=False, default=str).encode()
             except Erreur as e:
                 statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
-            except Exception as e:  # l'interface doit toujours recevoir une explication
+            except Exception as e:
                 statut, reponse = 500, dict(erreur="ERREUR", message=f"Erreur inattendue : {e}")
-            if statut != 200:
-                return self._json(reponse, statut)
-            # L'envoi se fait hors du verrou : un poste au réseau lent ne bloque pas les autres.
-            self._repondre(200, corps, "application/json", reprise=reprise)
+            return statut, json.dumps(reponse, ensure_ascii=False, default=str).encode()
+
+        def _enregistrer(self, demande, session, allegee):
+            """Note le geste dans le carnet, ou l'écrit tout de suite s'il ne peut pas y passer."""
+            carnet = gestes.de(dossier)
+            note = []
+
+            def noter(ecrit):
+                note.append(carnet.noter(demande, session["auteur"], session["annulation"], ecrit))
+                return note[-1] and allegee(note[-1])
+
+            def ecrire(ecrit):
+                with carnet.directement(demande) as issue, priorite.sans_ramassage():
+                    reponse = api.agir_session(dossier, demande, session["auteur"], session["annulation"],
+                                               pdf_en_arriere=True, ecrit=ecrit)
+                    issue["applique"] = reponse.get("applique")
+                    return allegee(reponse)
+
+            def faire(ecrit):
+                carnet.attendre()       # un collègue finit d'enregistrer : la page, elle, reste libre
+                obtenu = self._obtenir(lambda: noter(ecrit), session)
+                if obtenu[0] != 200 or note[-1] is not None:
+                    return obtenu
+                try:
+                    carnet.vider()      # ceux d'avant d'abord, sans retenir les autres demandes
+                except Erreur:
+                    pass                # l'écriture dira pourquoi
+                return self._obtenir(lambda: ecrire(ecrit), session, niveau=priorite.ECRITURE)
+            self._envoyer(*suite.enregistrer(demande, lambda: api.operation_de(dossier, demande), faire))
 
         def _exporter(self, q, fabriquer=None):
             session = self._session()
@@ -350,8 +385,10 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if url.path == "/" and partager and not self._session():
                 return self._repondre(200, lire_interface("connexion.html"), "text/html")
             if url.path == "/api/etat":
-                session, connu = self._session(), parse_qs(url.query).get("connu", [None])[0]
-                from . import lecture_rapide
+                session, demande = self._session(), parse_qs(url.query)
+                connu, connue = demande.get("connu", [None])[0], next(iter(a_montrer), None)
+                if connue and "premier" in demande and self._jeton_valide(session):
+                    return self._json(dict(connus.preparer(connue, connu), provisoire=True))
                 return self._api(lambda: connus.preparer(lecture_rapide.etat(dossier, session["annulation"].etat()), connu), reprise=True)
             if url.path == "/api/photo-boite":
                 ident = parse_qs(url.query).get("id", [""])[0]
@@ -407,7 +444,10 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if url.path == "/api/telephone":
                 return self._api(mobiles.etat, attendre=False)
             if url.path == "/api/battement":
-                return self._api(lambda: {})
+                return self._api(lambda: {}, attendre=False)
+            if url.path == "/api/ecritures":
+                session = self._session()
+                return self._api(lambda: gestes.de(dossier).etat(session["auteur"]), attendre=False)
             objet_3d = re.fullmatch(r"/(3d/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(js|json|html))", url.path)
             if objet_3d:
                 # Objets 3D, styles et galerie : un fichier par objet, rangés dans interface/3d/.
@@ -491,7 +531,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     vie["fermeture"] = time.monotonic()
                 return self._repondre(204 if ok else 403, b"", "text/plain")
             if chemin not in ("/api/action", "/api/apercu", "/api/calcul", "/api/mise-a-jour",
-                              "/api/sauvegarde", "/api/labguru", "/api/telephone", "/api/tournee"):
+                              "/api/sauvegarde", "/api/labguru", "/api/telephone", "/api/tournee", "/api/ecritures"):
                 return self._repondre(403, b"", "text/plain")
             if partager and not self._origine_valide():
                 return self._json(dict(erreur="ORIGINE_REFUSEE", message="Origine de requête refusée."), 403)
@@ -521,6 +561,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 return self._api(lambda: cahier.agir(demande), attendre=False)
             if chemin == "/api/telephone":
                 return self._api(lambda: mobiles.agir(demande), attendre=False)
+            if chemin == "/api/ecritures":
+                return self._api(lambda: gestes.de(dossier).agir(demande, session["auteur"]), attendre=False)
             if chemin == "/api/tournee":
                 return self._api(lambda: tournee.agir(dossier, demande))
             if chemin == "/api/calcul":
@@ -540,23 +582,18 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     return dict(reponse, etat=connus.preparer(reponse["etat"], demande.get("connu")))
                 return reponse
 
-            def agir(ecrit=None):
-                # Une écriture crée des centaines de milliers de cellules, toutes gardées jusqu'au bout :
-                # les passages du ramasse-miettes n'y trouvent rien et coûtent 15 à 20 % du temps.
-                gc.disable()
-                try:
+            def agir():
+                with priorite.sans_ramassage():
                     return allegee(api.agir_session(dossier, demande, session["auteur"], session["annulation"],
-                                                    pdf_en_arriere=True, ecrit=ecrit))
-                finally:
-                    gc.enable()
+                                                    pdf_en_arriere=True))
             if demande.get("appliquer"):
-                return suite.enregistrer(demande, lambda: api.operation_de(dossier, demande),
-                                         lambda ecrit: self._api(lambda: agir(ecrit), niveau=priorite.ECRITURE))
+                return self._enregistrer(demande, session, allegee)
             if chemin == "/api/action" and not demande.get("recu"):
                 with priorite.niveau(priorite.ECRAN):
                     prevu = suite.prevoir(lambda lot, avant: api.prevoir(dossier, demande, session["auteur"], lot, avant))
                 if prevu is not None:
                     return self._json(allegee(prevu))
+                suite.attendre()
             self._api(agir)
 
     def mettre_a_jour(demande):
@@ -569,7 +606,9 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
 
         def arreter():
             time.sleep(0.3)  # laisse partir la réponse
+            gestes.fermer()     # tout part dans les classeurs, sans retenir la page
             with un_a_la_fois:  # jamais au milieu d'un enregistrement
+                gestes.fermer()
                 serveur.relance = True
                 serveur.shutdown()
         threading.Thread(target=arreter).start()
@@ -582,6 +621,15 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
     serveur.partage = partager
     serveur.maj, serveur.relance, serveur.copie, serveur.suivre = maj, False, copie, suivre
     serveur.code_partage = code
+    serveur.reprendre = lambda auteur: gestes.de(dossier).reprendre(auteur)
+
+    def garder_vue():
+        """Ce que la page montrerait maintenant, pour la prochaine ouverture sur cet ordinateur."""
+        if poste.loin(dossier):
+            with verrou:
+                etat, signature = lecture_rapide.etat(dossier), lecture_rapide.signature(dossier)
+            poste.garder_vue(dossier, inventaire_id, etat, signature, vue)
+    serveur.lu, serveur.garder_vue = a_montrer.clear, garder_vue
 
     def connectes(depuis):
         """Noms des personnes dont la page a donné signe de vie depuis moins de `depuis` secondes."""
@@ -605,6 +653,11 @@ def _surveiller(serveur):
     while True:
         time.sleep(2)
         if a_quitter(serveur.vie, time.monotonic()) and not serveur.suite.occupe():
+            if gestes.en_attente():
+                print("Onglet fermé : Cryothèque finit de mettre les classeurs à jour.", flush=True)
+            gestes.fermer()         # ce qui ne peut pas y aller (Excel ouvert) reste noté pour la prochaine ouverture
+            if not a_quitter(serveur.vie, time.monotonic()) or serveur.suite.occupe():
+                continue            # rouverte entre-temps
             print("Onglet fermé : Cryothèque s'arrête.", flush=True)
             serveur.shutdown()
             return
@@ -613,15 +666,24 @@ def _surveiller(serveur):
 REPRISE_CONVERSION = 30      # s, quand un classeur à convertir est ouvert dans Excel
 
 
-def preparer_classeurs(dossier, verrou, pyz=None, suivre=lambda: None):
+def preparer_classeurs(dossier, verrou, pyz=None, suivre=lambda: None, ensuite=lambda: None, lire=None):
     """Met les classeurs à niveau pendant que la page s'affiche déjà : ses lectures attendent sous le même verrou.
 
     Répondre d'abord, convertir ensuite : la mise à jour ne remet la version précédente que si celle-ci n'a pas
     répondu, et l'inventaire est alors encore dans la forme que cette précédente sait lire.
+    lire : la page montre déjà le dernier état connu ; le vrai se lit d'abord, et passe avant le reste.
     """
     pris = threading.Event()
 
     def faire():
+        if lire:
+            with verrou:
+                pris.set()
+                try:
+                    lire()
+                except Exception as e:      # la page recevra la même explication en demandant l'inventaire
+                    print(f"Lecture de l'inventaire : {e}", flush=True)
+            time.sleep(.3)                  # la page, qui attendait cette lecture, passe avant la suite
         while True:
             with verrou:
                 pris.set()
@@ -636,6 +698,10 @@ def preparer_classeurs(dossier, verrou, pyz=None, suivre=lambda: None):
                     if getattr(e, "code", "") not in ("EXCEL_OUVERT", "VERROUILLE"):
                         break
             time.sleep(REPRISE_CONVERSION)
+        try:
+            ensuite()
+        except Exception as e:
+            print(f"Préparation à finir plus tard : {e}", flush=True)
         if pyz:
             try:
                 installation.entretenir(pyz)
@@ -716,9 +782,11 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
             print(f"Cryothèque est déjà ouverte : {adresse}", flush=True)
             _montrer(adresse, fenetre)
             return
-    print("Lecture de l'inventaire…", flush=True)
+    vue = None if port or essai else poste.derniere_vue(dossier)
     lire = lambda: api.etat(dossier)  # échoue tout de suite si le dossier n'est pas un inventaire
-    lire() if essai else stockage.avec_reprise(dossier, auteur, lire)
+    if not vue:
+        print("Lecture de l'inventaire…", flush=True)
+        lire() if essai else stockage.avec_reprise(dossier, auteur, lire)
     if essai:  # demandé par la mise à jour avant de poser cette version : rien n'est ouvert ni modifié
         for nom in ("index.html", "app.js", "3d/catalogue.json"):
             lire_interface(nom)
@@ -733,14 +801,28 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         serveur = None
         for port_local in range(8765, 8800):
             try:
-                serveur = creer(dossier, auteur, port_local, verrou=verrou)
+                serveur = creer(dossier, auteur, port_local, verrou=verrou, vue=vue)
                 break
             except OSError as e:
                 if e.errno != errno.EADDRINUSE:
                     raise
         if serveur is None:
-            serveur = creer(dossier, auteur, 0, verrou=verrou)
-    preparer_classeurs(dossier, verrou, serveur.maj.pyz, serveur.suivre)
+            serveur = creer(dossier, auteur, 0, verrou=verrou, vue=vue)
+
+    def lire_enfin():
+        try:
+            stockage.avec_reprise(dossier, auteur, lambda: lecture_rapide.etat(dossier))
+        finally:
+            serveur.lu()
+
+    def ensuite():
+        try:
+            serveur.reprendre(auteur)
+        finally:
+            gestes.de(dossier).ouverture = False
+        serveur.garder_vue()
+    gestes.de(dossier).ouverture = True     # la page redemande jusqu'à savoir ce qui a été repris ou écarté
+    preparer_classeurs(dossier, verrou, serveur.maj.pyz, serveur.suivre, ensuite, lire_enfin if vue else None)
     adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
     print(f"Cryothèque est ouverte : {adresse}")
     print("Elle s'arrêtera seule quand vous fermerez l'onglet." if arret_auto
@@ -759,6 +841,9 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         print("\nFermé.")
     finally:
         serveur.server_close()
+        gestes.fermer()
+        with contextlib.suppress(Exception):
+            serveur.garder_vue()
     if not serveur.relance:
         accueil_differe.vider()
         serveur.copie.a_la_fermeture()
@@ -808,10 +893,12 @@ def partager(dossier, port=8765, certificat=None, cle_privee=None):
     print("HTTPS actif ; les navigateurs doivent faire confiance au certificat présenté.", flush=True)
     print("Le code et les sessions ne sont gardés qu'en mémoire.", flush=True)
     serveur.copie.au_demarrage()
+    serveur.reprendre("Cryothèque")
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
         print("\nMode partagé arrêté.", flush=True)
     finally:
         serveur.server_close()
+        gestes.fermer()
     serveur.copie.a_la_fermeture()

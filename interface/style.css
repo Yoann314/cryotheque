@@ -546,16 +546,39 @@ html.telephone button.tel-puits.serre { font-size: 9.5px; letter-spacing: -.02em
 .liste button { width: 100%; text-align: left; }
 
 #message { position: fixed; inset: auto auto 16px 50%; margin: 0; border: 0; transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 5; }
-body:has(#temoin-ecriture:not([hidden])) #message { bottom: 62px; }
-#temoin-ecriture { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 7px 13px;
-  border-radius: 999px; background: var(--carte); color: var(--encre); border: 1px solid var(--trait); box-shadow: 0 4px 16px rgb(0 0 0 / .16);
-  font-size: calc(13px * var(--echelle-texte)); pointer-events: none; }
+body:has(#temoin-ecriture:not([hidden])) #message { bottom: var(--temoin, 74px); }
+#temoin-ecriture { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 6; box-sizing: border-box; width: min(430px, calc(100vw - 24px));
+  overflow: hidden; border-radius: 14px; background: var(--carte); color: var(--encre); border: 1px solid var(--trait); box-shadow: 0 6px 22px rgb(0 0 0 / .18);
+  font-size: calc(13px * var(--echelle-texte)); }
 #temoin-ecriture[hidden] { display: none; }
-#temoin-ecriture::before { content: ""; width: 11px; height: 11px; flex: none; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent;
-  animation: tourner-temoin .8s linear infinite; }
-#temoin-ecriture.fait::before { content: "✓"; width: auto; height: auto; border: 0; color: var(--accent); font-weight: 700; line-height: 1; animation: none; }
+.te-tete { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 13px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.te-tete:disabled { opacity: 1; color: inherit; cursor: default; }
+.te-signe { width: 11px; height: 11px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: tourner-temoin .8s linear infinite; }
+#temoin-ecriture .te-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#temoin-ecriture .te-temps { flex: none; color: var(--gris); font-variant-numeric: tabular-nums; }
+.te-barre { height: 5px; background: color-mix(in srgb, var(--accent) 16%, transparent); overflow: hidden; }
+.te-barre i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 0 3px 3px 0; transition: width .3s linear; }
+.inconnu .te-barre i { width: 34% !important; animation: chercher-temoin 1.3s ease-in-out infinite alternate; }
+.fait .te-signe { width: auto; height: auto; border: 0; animation: none; color: var(--accent); font-weight: 700; line-height: 1; }
+.fait .te-signe::before { content: "✓"; }
+.bloque .te-signe { width: auto; height: auto; border: 0; animation: none; line-height: 1; }
+.bloque .te-signe::before { content: "⏸"; color: #b45309; }
+.bloque .te-tete { flex-wrap: wrap; }
+#temoin-ecriture.bloque .te-titre { white-space: normal; flex-basis: calc(100% - 40px); }
+.bloque .te-barre i { background: #d97706; }
+.te-detail { padding: 8px 13px 12px; }
+.te-detail ul { list-style: none; margin: 0 0 8px; padding: 0; max-height: 34vh; overflow: auto; }
+.te-detail li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--trait); }
+.te-detail small, .te-detail p { color: var(--gris); }
+.te-detail li.ecrit small { color: var(--accent); font-weight: 600; }
+.te-detail p { margin: 0 0 9px; font-size: calc(12px * var(--echelle-texte)); }
+.te-fermeture { width: min(440px, calc(100vw - 32px)); }
+.te-fermeture .te-titre { margin: 0 0 8px; font-weight: 600; }
+.te-fermeture .te-barre { height: 8px; border-radius: 4px; }
+.te-fermeture .te-temps { margin: 8px 0 14px; color: var(--gris); font-variant-numeric: tabular-nums; }
 @keyframes tourner-temoin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { #temoin-ecriture::before { animation: none; } }
+@keyframes chercher-temoin { from { margin-left: 0; } to { margin-left: 66%; } }
+@media (prefers-reduced-motion: reduce) { .te-signe, .inconnu .te-barre i { animation: none; } .te-barre i { transition: none; } }
 button[aria-busy="true"] { opacity: .6; cursor: progress; }
 #message.erreur { background: #991b1b; color: #fff; }
 #message button { margin: -4px -6px -4px 14px; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent); color: var(--fond); font-weight: 700; }
@@ -2888,6 +2911,8 @@ html.telephone .menu-tuiles .icone-interface { width: 19px; height: 19px; color:
 html.telephone header:has(.menu-principal[open]) { z-index: 60; }
 html.telephone #message { bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: calc(100vw - 24px); max-width: 460px; padding: 13px 16px; border-radius: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / .4); z-index: 40; }
 html.telephone #message[hidden] { display: none; }
+html.telephone #temoin-ecriture { bottom: calc(76px + env(safe-area-inset-bottom)); }
+html.telephone:has(#temoin-ecriture:not([hidden])) #message { bottom: var(--temoin, calc(138px + env(safe-area-inset-bottom))); }
 html.telephone #message button { flex: none; min-height: 38px; }
 .tel-choisir { padding: 0 14px; font-weight: 650; }
 .tel-choisir[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }

@@ -3,6 +3,7 @@
 Python ne calcule qu'une chose à la fois : deux travaux menés ensemble vont chacun deux fois moins vite. Les plus
 longs demandent donc, ligne après ligne, si un plus pressé est en cours, et lui laissent la place.
 """
+import gc
 import threading
 import time
 from contextlib import contextmanager
@@ -34,6 +35,25 @@ def niveau(n):
         _fil.niveau = avant
         with _verrou:
             _en_cours[n] -= 1
+
+
+_sans = [0]
+
+
+@contextmanager
+def sans_ramassage():
+    """Une écriture crée des centaines de milliers de cellules, toutes gardées jusqu'au bout : les passages du
+    ramasse-miettes n'y trouvent rien et coûtent 15 à 20 % du temps."""
+    with _verrou:
+        _sans[0] += 1
+        gc.disable()
+    try:
+        yield
+    finally:
+        with _verrou:
+            _sans[0] -= 1
+            if not _sans[0]:
+                gc.enable()
 
 
 def ceder():

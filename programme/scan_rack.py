@@ -7,10 +7,10 @@ parfois une grille, avec un mot pour les places vides et un autre pour les codes
 import csv
 import io
 import re
-from datetime import date
 
 from . import metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import normaliser
 
 VIDES = {"", "notube", "empty", "vide", "none", "null", "nan", "notubefound", "aucuntube", "leer", "0000000000"}
@@ -204,7 +204,7 @@ def ranger(inv, ref_boite, lectures, auteur, manquants="perdu"):
     for l, t in mobiles:
         pret = metier.emprunt_actif(inv, t.id)
         if pret:
-            pret["rendu_le"] = date.today()
+            pret["rendu_le"] = aujourdhui()
         t.boite, t.ligne, t.colonne, t.statut = boite.id, None, None, "present"
     for t in inv.tubes:
         if t.boite == boite.id and t.statut in metier.STATUTS_PRESENTS and (t.ligne, t.colonne) in arrivees:
@@ -222,6 +222,6 @@ def ranger(inv, ref_boite, lectures, auteur, manquants="perdu"):
         elif l["constat"] == "ok" and metier.trouver_tube(inv, l["tube"]).statut == "sorti":
             metier.modifier_tube(inv, l["tube"], statut="present")
     boite.detaillee = True
-    boite.verifiee_le, boite.verifiee_par = date.today(), str(auteur or "").strip()
+    boite.verifiee_le, boite.verifiee_par = aujourdhui(), str(auteur or "").strip()
     boite.constat = "ecarts" if any(l["constat"] in ("deplace", "arrive", "nouveau", "manque") for l in lignes) else "conforme"
     return dict(boite=boite.id, compte=vu["compte"])

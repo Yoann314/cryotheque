@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from . import metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 
 GENRES = ("degivrage", "nettoyage", "maintenance", "azote", "temperature", "panne", "autre")
 RYTHMES = GENRES[:5]                    # une panne ne se prévoit pas
@@ -78,7 +79,7 @@ def _date(valeur, futur=False):
         d = date.fromisoformat(texte) if texte else None
     except ValueError:
         raise Erreur("USAGE", "Date d'entretien invalide (attendu AAAA-MM-JJ).")
-    if d and not futur and d > date.today():
+    if d and not futur and d > aujourdhui():
         raise Erreur("USAGE", "Un entretien se note une fois fait : cette date est à venir.")
     return d
 
@@ -103,7 +104,7 @@ def _degivrage(inv, ident, avant=None):
 def noter(inv, appareil, genre, auteur, jour=None, mesure="", par=None, remarques="", termine_le=None, prochaine=None):
     """Ajoute une ligne au carnet d'un appareil."""
     app, genre = metier.trouver_appareil(inv, appareil), _genre(genre)
-    jour = _date(jour) or date.today()
+    jour = _date(jour) or aujourdhui()
     fin = _date(termine_le) if genre == "panne" else None
     if fin and fin < jour:
         raise Erreur("USAGE", "Une panne ne peut pas finir avant d'avoir commencé.")
@@ -166,7 +167,7 @@ def regler(inv, appareil, genre, tous_les):
 
 def echeances(inv, app, aujourd_hui=None):
     """Ce qui revient pour cet appareil, le plus pressé d'abord : genre, rythme, dernier, prochain, jours, alerte."""
-    aujourd_hui = aujourd_hui or date.today()
+    aujourd_hui = aujourd_hui or aujourdhui()
     derniers = {}
     for e in inv.entretiens:
         if e["appareil"] == app.id and e["date"]:

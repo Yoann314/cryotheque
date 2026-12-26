@@ -13,7 +13,7 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date
 
-from . import (activite, application, controle, deplacements, emprunts, entretien, etiquettes, export, faire_place, fournisseurs, gabarits, garde, gestes_groupes, groupes_positions, historique, importation, lecture_rapide,
+from . import (activite, application, attente, controle, deplacements, emprunts, entretien, etiquettes, export, faire_place, fournisseurs, gabarits, garde, gestes_groupes, groupes_positions, historique, importation, lecture_rapide,
                metier, mouvements, pdf, objets_poses, placement, pont_labguru, profils, quantites, recherche, reprise, revue, scan_rack, statistiques, stockage,
                structure, tri, urgence, variables)
 from .erreurs import Erreur
@@ -307,11 +307,11 @@ def calcul(dossier, demande):
         return controle.bilan(lecture_rapide.consulter(dossier)[1].apres, p.get("mois"), p.get("appareil"))
     if nom == "activite":
         _lot, r = lecture_rapide.consulter(dossier)
-        return activite.raconter(dossier, r.apres, stockage.lire_journal(dossier),
+        return activite.raconter(dossier, r.apres, _journal(dossier),
                                  **{k: p[k] for k in ("debut", "limite", "q", "auteur", "genre", "objet") if p.get(k)})
     if nom == "statistiques":
         _lot, r = lecture_rapide.consulter(dossier)
-        return statistiques.calculer(r.apres, stockage.lire_journal(dossier))
+        return statistiques.calculer(r.apres, _journal(dossier))
     _lot, r = application.consulter(dossier)
     inv = r.apres
     if nom == "exporter_gabarit":
@@ -403,13 +403,20 @@ def consultation(dossier, unite="C"):
     return pdf.nom_fichier(r.apres), pdf.consultation(r.apres, unite=unite), "application/pdf"
 
 
+def _journal(dossier):
+    """Le journal, gestes notés compris."""
+    return stockage.lire_journal(dossier) + attente.lignes(dossier)
+
+
 def exporter(dossier, format_, portee):
+    if format_ == "archive":
+        attente.vider(dossier)      # elle emporte les classeurs eux-mêmes
     _lot, r = lecture_rapide.consulter(dossier)
     if format_ == "archive":
         return export.archive(_lot)
     if format_ == "stats":
         nom = export.nom_fichier("statistiques", "xlsx")
-        corps = statistiques.en_excel(r.apres, stockage.lire_journal(dossier))
+        corps = statistiques.en_excel(r.apres, _journal(dossier))
         return nom, corps, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return export.exporter(r.apres, format_, **portee)
 
@@ -1378,7 +1385,8 @@ def _executer(dossier, demande, operation, auteur, origine, pdf_en_arriere):
             resolutions=demande.get("resolutions") or None,
             reprendre_verrou=True, origine=origine,
             operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
-            photographier=_photographie if demande.get("etat") else None)
+            photographier=_photographie if demande.get("etat") else None,
+            effets_seuls=bool(demande.get("etat")) and demande.get("action") not in SEULES and not demande.get("resolutions"))
         if fait["applique"] and demande.get("action") == "recevoir_tournee":
             from . import tournee
             tournee.noter_recue(dossier, fait["resultat"])
@@ -1419,16 +1427,22 @@ def _instantane_session(dossier, resolutions=None, conserver_classeurs=False):
                                          lot, conserver_classeurs)
 
 
+def identifiant_client(v):
+    return isinstance(v, str) and 1 <= len(v) <= 80 and all(c.isalnum() or c in "-_" for c in v)
+
+
 def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origine="interface", ecrit=None):
     """Écrit une action et garde ses états avant/après pour Annuler/Rétablir.
     ecrit(révision) : prévenu dès que l'écriture est faite, avant la relecture."""
     action = demande.get("action")
+    if demande.get("appliquer"):
+        attente.vider(dossier)      # les gestes déjà notés passent avant
     if demande.get("recu"):     # la réponse s'est perdue : cette demande a-t-elle été écrite ?
-        return dict(applique=stockage.lire_operation_client(dossier, demande["recu"]) is not None)
+        return dict(applique=any(l.get("operation") == f"OP-CLIENT-{demande['recu']}" for l in attente.lignes(dossier))
+                    or stockage.lire_operation_client(dossier, demande["recu"]) is not None)
     client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
     if client_id is not None:
-        if (not isinstance(client_id, str) or not 1 <= len(client_id) <= 80
-                or not all(caractere.isalnum() or caractere in "-_" for caractere in client_id)):
+        if not identifiant_client(client_id):
             raise Erreur("USAGE", "Identifiant d'opération client invalide.")
         stockage.exiger_aucune_transaction(dossier)
         resultat_deja_obtenu = session.resultat_client(client_id)
@@ -1454,14 +1468,7 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
             if actuel != reference:
                 raise Erreur("SOURCE_MODIFIEE", "Une autre modification a eu lieu. "
                              "Impossible d’annuler ou de rétablir sans écraser des données.")
-            ids_courants = {t.id for t in ctx.inv.tubes}
-            ids_cibles = {t.id for t in cible.inv.tubes}
-            ctx.supprimer_tubes.update(ids_courants - ids_cibles)
-            ctx.inv.__dict__.clear()
-            ctx.inv.__dict__.update(deepcopy(cible.inv).__dict__)
-            ctx.remplacer_corbeille = deepcopy(cible.corbeille)
-            ctx.remplacer_mouvements = deepcopy(cible.mouvements)
-            ctx.remplacer_a_verifier = deepcopy(cible.a_verifier)
+            application.restaurer(ctx, cible)
             if cible.source_lot is not None:
                 ctx.source_lot = deepcopy(cible.source_lot)
                 ctx.remplacer_parametres = deepcopy(cible.source_lot.parametres)

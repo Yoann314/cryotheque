@@ -16,6 +16,12 @@ case "$ICI$BASE" in */AppTranslocation/*)
     [ -n "$VRAI" ] && chercher "$VRAI" ;;
 esac
 PYZ="$ICI/logiciel/cryotheque.pyz"
+# Le programme s'est déjà copié sur ce Mac : le prendre là, il démarre bien plus vite qu'à travers le réseau.
+COPIE="$HOME/Library/Caches/Cryotheque/logiciel-$(/usr/bin/stat -f '%m-%z' "$PYZ").pyz"
+if [ -f "$COPIE" ]; then
+    export CRYOTHEQUE_LOGICIEL="$PYZ"
+    PYZ="$COPIE"
+fi
 dire() {
     /usr/bin/osascript -e 'on run a' -e 'display dialog (item 1 of a) with title "Cryothèque" buttons {"OK"} default button 1' -e 'end run' "$1" >/dev/null 2>&1
 }

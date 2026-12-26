@@ -10,7 +10,7 @@ Cryothèque.xlsx                      page d'entrée, calculée, jamais relue
 Cryothèque (logiciel)/logiciel/inventaire/
   Détails.xlsx · Configuration.xlsx
   historique/journal.csv · historique/sauvegardes/ · historique/copies/ · historique/rotations.csv
-  historique/operations-client/ · historique/labguru.json · historique/tournees.json
+  historique/gestes/ · historique/operations-client/ · historique/labguru.json · historique/tournees.json
 ```
 
 En anglais : `Cryotheque.xlsx`, `Details.xlsx`, `Cryothèque (software)`. L'option `-d` accepte le dossier de l'équipe, celui du logiciel ou `inventaire` lui-même. Jusqu'à la version 0.4, ces fichiers étaient directement dans `Cryothèque (logiciel)/`. Dans une archive, une sauvegarde ou un inventaire créé en ligne de commande, tout est dans un même dossier, avec les pièces à côté de `Détails.xlsx`.
@@ -94,6 +94,12 @@ Dans `Configuration.xlsx › Structure`, un plateau ouvert peut préciser `Colon
 - `Glossaire` : une ligne par groupe d'équivalences, avec un identifiant stable, un nom, des termes séparés par `=`, un état actif et l'indication d'un groupe fourni ou défini par le laboratoire. La recherche traite les termes d'un groupe actif comme équivalents ; les groupes fournis peuvent seulement être activés ou désactivés, tandis que les groupes du laboratoire sont modifiables et supprimables.
 
 La bibliothèque JSON de gabarits partageables accepte aussi les appareils personnalisés en hiérarchie libre ; elle conserve leur arbre et leurs capacités, sans reprendre les tags ni remarques des contenants du laboratoire source.
+
+## historique/gestes/
+
+Les actions acceptées mais pas encore écrites dans les classeurs (depuis la version 0.6). Un fichier par ouverture du programme, `<instant>-<hasard>.jsonl`, une ligne par action : 16 caractères de contrôle (début du SHA-256), une espace, puis l'action en JSON (numéro, date, auteur, origine, paramètres, effet attendu). Une ligne `{"soldes": [...]}` donne les actions sorties de la liste. Une ligne incomplète est ignorée : son action n'a jamais été annoncée enregistrée.
+
+Les classeurs suivent en 30 s au plus. Tant que le programme est ouvert et qu'une action attend, il tient le verrou de l'inventaire. Après une coupure, la première ouverture venue, sur n'importe quel ordinateur, reprend ces actions ; une action déjà au journal n'est pas refaite, une action qui ne donne plus le même effet est écartée et montrée à la personne (`refuses.jsonl`). **Ne pas supprimer ce dossier** : des actions peuvent n'être que là.
 
 ## historique/journal.csv et journal-operations/
 

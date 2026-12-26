@@ -39,10 +39,59 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE))
 
-PRINCIPAL = """import sys
+PRINCIPAL = """import os
+import sys
 
+
+def sur_ce_poste(posee):
+    # Posé sur un serveur, le programme serait relu module par module à travers le réseau, à chaque ouverture.
+    # Il se copie donc une fois sur cet ordinateur ; la copie est refaite quand celui du serveur change.
+    maison, s = os.path.expanduser("~"), os.stat(posee)
+    if not posee.endswith(".pyz") or s.st_dev == os.stat(maison).st_dev:
+        return None
+    if sys.platform == "darwin":
+        cache = os.path.join(maison, "Library", "Caches", "Cryotheque")
+    elif os.name == "nt":
+        cache = os.path.join(os.environ.get("LOCALAPPDATA") or maison, "Cryotheque")
+    else:
+        cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(maison, ".cache"), "cryotheque")
+    copie = os.path.join(cache, "logiciel-%d-%d.pyz" % (int(s.st_mtime), s.st_size))
+    if os.path.isfile(copie) and os.path.getsize(copie) == s.st_size:
+        return copie
+    import shutil
+    import time
+    os.makedirs(cache, exist_ok=True)
+    provisoire = "%s.%d.tmp" % (copie, os.getpid())
+    try:
+        shutil.copyfile(posee, provisoire)
+        apres = os.stat(posee)
+        if (apres.st_mtime, apres.st_size) != (s.st_mtime, s.st_size) or os.path.getsize(provisoire) != s.st_size:
+            return None         # une mise à jour se pose en ce moment
+        os.replace(provisoire, copie)
+    finally:
+        if os.path.exists(provisoire):
+            os.remove(provisoire)
+    for nom in os.listdir(cache):
+        vieille = os.path.join(cache, nom)
+        if nom.startswith("logiciel-") and vieille != copie and time.time() - os.path.getmtime(vieille) > 30 * 86400:
+            os.remove(vieille)
+    return copie
+
+
+posee = os.environ.pop("CRYOTHEQUE_LOGICIEL", "") or sys.argv[0]
+copie = None
+try:
+    copie = sur_ce_poste(posee)
+except OSError:
+    pass                        # disque plein, dossier fermé : le programme tourne depuis le serveur
+if copie and copie != sys.path[0]:
+    sys.path.insert(0, copie)
+sys.argv[0] = posee
+
+from programme import ressources
 from programme.cli import main
 
+ressources.origine = posee if copie else None
 sys.exit(main())
 """
 

@@ -18,7 +18,11 @@ const nouveauIdOperationClient = () => "id", traduire = (t) => t, decrire = () =
 const message = (texte, erreur) => messages.push([texte, !!erreur]), charger = async () => {}, confirmer = async () => false;
 const mettreEnAttente = () => {}, enregistrerFileEnAttente = () => {};
 const CryoSaisies = { debutAction() {}, relever: () => null, remettre() {}, geste: () => bouton };
-const temoin = {}, $ = () => temoin, performance = { now: () => Date.now() };
+const temoin = {}, performance = { now: () => Date.now() };
+const CryoEcritures = { partie() {
+  Object.assign(temoin, { className: "en-cours", textContent: "" });
+  return (faite) => Object.assign(temoin, { className: "", textContent: faite ? "Enregistré" : "" });
+} };
 const bouton = { disabled: false, closest: () => bouton, setAttribute() {}, removeAttribute() {} };
 // Réponses telles que le serveur les envoie (programme/serveur.py, _api).
 const refus = (erreur, details = []) => ({ erreur, message: erreur, details });
@@ -91,6 +95,12 @@ class EcrituresCroisees(unittest.TestCase):
         vu = self.jouer("[refus('VERROUILLE')]")
         self.assertEqual(vu["appels"].count("ecrire"), 8)
         self.assertEqual(vu["messages"], [["VERROUILLE", True]])
+
+    def test_annuler_attend_que_le_geste_vise_soit_accepte(self):
+        avant = ("let libre; retenue = new Promise((s) => { libre = s; }); agir('renommer', {});"
+                 " (async () => { for (let k = 0; k < 200; k++) await null; appels.push('accepté'); retenue = null; libre(); })()")
+        r = self.jouer("[null]", action="annuler", prevu="{ nom: 'après', boites: {}, tubes: {}, revision: 'r2' }", avant=avant)
+        self.assertEqual(r["appels"], ["essai", "accepté", "ecrire", "essai", "ecrire"])
 
     def test_jamais_seul_pour_annuler_ou_un_apercu_valide(self):
         for options in (dict(action="annuler"), dict(apercu="'1'")):

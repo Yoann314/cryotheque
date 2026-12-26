@@ -44,6 +44,12 @@ class Enchainement:
                 self._file.remove(geste)
                 self._signal.notify_all()
 
+    def attendre(self):
+        """Laisse finir les gestes déjà partis : annuler, par exemple, vise le dernier d'entre eux."""
+        with self._signal:
+            avant = list(self._file)
+            self._signal.wait_for(lambda: not any(g in self._file for g in avant), PATIENCE)
+
     def prevoir(self, calculer):
         """Aperçu d'un geste pendant que d'autres s'écrivent : calculer((lot, rapprochement), opérations en route).
         None s'il vaut mieux attendre : rien n'est en route, ou la suite n'est pas prévisible."""

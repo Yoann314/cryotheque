@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import socket
+import threading
 import time
 import unicodedata
 import uuid
@@ -18,6 +19,7 @@ from pathlib import Path
 from modeles.generateur.ecriture import ENTETE_JOURNAL
 from modeles.generateur.texte_securise import lire_csv, proteger_csv
 
+from . import attente, avancement
 from .erreurs import Erreur
 from .fichiers import ensemble, lire_octets, nom_portable, octets_sains, retenir_octets
 from .lecture import empreinte, empreinte_fichier
@@ -135,20 +137,58 @@ def verrou_abandonne(v, delai_minutes):
     return isinstance(pid, int) and pid > 0 and v.get("machine") == _machine() and not _en_marche(pid)
 
 
-class Verrou:
-    """Un seul écrivain à la fois dans un dossier d'inventaire. reprendre : passe outre un verrou abandonné."""
+DEMANDE = "demande"                     # dans historique/gestes : quelqu'un attend que le poste qui tient la main la rende
+PATIENCE_GESTES = 90                    # s ; un poste qui a des gestes en attente rend la main bien avant
 
-    def __init__(self, dossier, auteur, delai_minutes=15, reprendre=False):
+
+def _demande(dossier):
+    return Path(dossier) / "historique" / "gestes" / DEMANDE
+
+
+def demander_la_main(dossier):
+    """Dit au poste qui garde le verrou pour des gestes en attente qu'un collègue veut écrire."""
+    try:
+        _demande(dossier).touch()
+    except OSError:
+        pass            # il la rendra de lui-même, un peu plus tard
+
+
+def main_demandee(dossier):
+    return _demande(dossier).exists()
+
+
+def oublier_la_demande(dossier):
+    _demande(dossier).unlink(missing_ok=True)
+
+
+def garde_pour_des_gestes(dossier):
+    """Nom de la personne dont le poste garde le verrou d'un geste à l'autre et va le rendre ; None sinon."""
+    v = lire_verrou(dossier)
+    if not v or not v.get("gestes") or verrou_abandonne(v, 15) or v.get("machine") == _machine() and v.get("pid") == os.getpid():
+        return None
+    return v.get("auteur") or "inconnu"
+
+
+class Verrou:
+    """Un seul écrivain à la fois dans un dossier d'inventaire. reprendre : passe outre un verrou abandonné.
+    gestes : gardé d'un geste à l'autre par ce poste (voir gestes.py), qui le rend dès qu'on le lui demande."""
+
+    def __init__(self, dossier, auteur, delai_minutes=15, reprendre=False, gestes=False, patience=PATIENCE_GESTES):
+        self.gestes, self.patience = gestes, patience
         self.chemin = Path(dossier) / NOM_VERROU
         self.dossier, self.auteur = Path(dossier), auteur
         self.delai, self.reprendre = delai_minutes, reprendre
         self.session = uuid.uuid4().hex
 
     def __enter__(self):
+        if not self.gestes:
+            attente.vider(self.dossier)     # ce programme a peut-être lui-même des gestes à écrire d'abord
         contenu = json.dumps(dict(auteur=self.auteur, poste=socket.gethostname(), session=self.session,
-                                  machine=_machine(), pid=os.getpid(),
+                                  machine=_machine(), pid=os.getpid(), **({"gestes": True} if self.gestes else {}),
                                   heure=datetime.now().isoformat(timespec="seconds")), ensure_ascii=False)
-        for _essai in range(2):
+        fin, essais = time.monotonic() + self.patience, 2
+        while essais:
+            essais -= 1
             try:
                 fd = os.open(self.chemin, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
             except FileExistsError:
@@ -163,6 +203,11 @@ class Verrou:
                     remplacer(self.chemin, repris)
                     insister(lambda: repris.unlink(missing_ok=True))
                     continue
+                if v.get("gestes") and not ancien and time.monotonic() < fin:
+                    demander_la_main(self.dossier)      # il attend d'autres gestes : il la rend dès qu'on la lui demande
+                    time.sleep(0.5)
+                    essais = 2
+                    continue
                 conseil = " Il semble abandonné : ajoutez --reprendre-verrou." if ancien else ""
                 raise Erreur("VERROUILLE", f"Inventaire en cours de modification par {v['auteur']} "
                              f"({v['poste']}, depuis {v['heure']}).{conseil}")
@@ -176,6 +221,11 @@ class Verrou:
         if not v or v.get("session") != self.session:
             raise Erreur("VERROUILLE", "Le verrou a été repris par quelqu'un d'autre.")
 
+    def prolonger(self):
+        """Toujours à nous ? Il ne passera pas pour abandonné, même gardé longtemps."""
+        self.verifier()
+        os.utime(self.chemin)
+
     def __exit__(self, *exc):
         v = lire_verrou(self.dossier)
         if v and v.get("session") == self.session:
@@ -185,9 +235,10 @@ class Verrou:
 
 # --- Journal --------------------------------------------------------------------
 
-_journaux = {}          # fichier → (repère ou None, lignes) ; un fichier d'opération, une fois écrit, ne change plus
+_lecture_journal = threading.Lock()     # deux lectures en même temps (ouverture, première action) n'en font qu'une
+_journaux = {}          # fichier → (repère ou octets, lignes) ; un fichier d'opération, une fois écrit, ne change plus
 DEDUITS_JOURNAL = ("auteur_saisie", "validateur", "fuseau")    # calculés à la lecture, jamais écrits
-JOURNAL_REGROUPE = 150  # au-delà, les fichiers d'opération sont réunis dans journal.csv
+JOURNAL_REGROUPE = 24   # au-delà, les fichiers d'opération sont réunis dans journal.csv
 
 
 def _lire_journal_csv(contenu):
@@ -235,30 +286,35 @@ def _ancien_journal(dossier):
 
 def lire_journal(dossier):
     operations = Path(dossier) / "historique" / "journal-operations"
-    for essai in range(3):
+    with _lecture_journal:
         chemins = [operations / nom for nom in _operations_ecrites(dossier)]
         inconnus = [c for c in chemins if str(c) not in _journaux]
-        try:
-            for chemin, contenu in zip(inconnus, ensemble(Path.read_bytes, inconnus)):
-                _journaux[str(chemin)] = (None, _lire_journal_csv(contenu))
-            break
-        except FileNotFoundError:       # un autre poste vient de réunir ces fichiers dans journal.csv
-            if essai == 2:
-                raise
+        for chemin, contenu in zip(inconnus, ensemble(_octets_ou_rien, inconnus)):
+            if contenu is not None:         # sinon il vient d'être réuni à journal.csv, qui se lit après
+                _journaux[str(chemin)] = (contenu, _lire_journal_csv(contenu))
+        lues = [_journaux[str(c)][1] for c in chemins if str(c) in _journaux]
     lignes = [dict(l) for l in _ancien_journal(dossier)]
     # Une réunion interrompue laisse des lignes aux deux endroits : elles ne comptent qu'une fois.
     deja = {(l.get("operation"), l.get("effet")) for l in lignes}
-    for chemin in chemins:
-        lignes.extend(dict(l) for l in _journaux[str(chemin)][1] if (l.get("operation"), l.get("effet")) not in deja)
+    for operation in lues:
+        lignes.extend(dict(l) for l in operation if (l.get("operation"), l.get("effet")) not in deja)
     return lignes
 
 
-def ajouter_journal(dossier, lignes, nouvelle=False):
+def _octets_ou_rien(chemin):
+    try:
+        return chemin.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def ajouter_journal(dossier, lignes, nouvelle=False, ensemble_de=None):
     """Publie un fichier par opération sous le verrou de publication. Les reprises sont idempotentes.
-    nouvelle : ces opérations viennent d'être créées, inutile de chercher si elles sont déjà écrites."""
+    nouvelle : ces opérations viennent d'être créées, inutile de chercher si elles sont déjà écrites.
+    ensemble_de : opération sous le nom de laquelle toutes ces lignes, de plusieurs gestes, vont dans un seul fichier."""
     groupes = {}
     for ligne in lignes:
-        groupes.setdefault(ligne["operation"], []).append(ligne)
+        groupes.setdefault(ensemble_de or ligne["operation"], []).append(ligne)
     if not groupes:
         return
     operations = Path(dossier) / "historique" / "journal-operations"
@@ -266,7 +322,7 @@ def ajouter_journal(dossier, lignes, nouvelle=False):
     deja = set() if nouvelle else {(l.get("operation"), str(l.get("effet"))) for l in _ancien_journal(dossier)}
     dernier = max((int(n[:20]) for n in noms), default=0)
     for operation, effets in groupes.items():
-        effets = [l for l in effets if (operation, str(l["effet"])) not in deja]
+        effets = [l for l in effets if (l["operation"], str(l["effet"])) not in deja]
         if not effets:
             continue
         empreinte_operation = hashlib.sha256(str(operation).encode("utf-8")).hexdigest()
@@ -292,11 +348,12 @@ def ajouter_journal(dossier, lignes, nouvelle=False):
         except BaseException:
             temporaire.unlink(missing_ok=True)
             raise
-        _journaux[str(chemin)] = (None, _lire_journal_csv(contenu))
+        _journaux[str(chemin)] = (contenu, _lire_journal_csv(contenu))
 
 
 def regrouper_journal(dossier):
-    """Réunit les fichiers d'opération dans journal.csv : sans cela, une équipe active en ouvrirait des milliers."""
+    """Réunit les fichiers d'opération dans journal.csv : sans cela, une équipe active en ouvrirait des milliers.
+    Un fichier réuni mais pas encore effacé ne compte qu'une fois (lire_journal) : on peut s'arrêter n'importe où."""
     noms = _operations_ecrites(dossier)
     if len(noms) <= JOURNAL_REGROUPE:
         return False
@@ -304,7 +361,9 @@ def regrouper_journal(dossier):
     chemins, cible = [historique / "journal-operations" / n for n in noms], historique / "journal.csv"
 
     def brut(chemin):
-        return list(csv.reader(io.StringIO(chemin.read_bytes().decode("utf-8-sig"), newline=""), delimiter=";"))
+        connu = chemin != cible and _journaux.get(str(chemin))
+        return list(csv.reader(io.StringIO((connu[0] if connu else chemin.read_bytes()).decode("utf-8-sig"), newline=""),
+                               delimiter=";"))
     entete, lignes = ENTETE_JOURNAL, []
     try:
         entete, *lignes = brut(cible)
@@ -326,8 +385,9 @@ def regrouper_journal(dossier):
     finally:
         temporaire.unlink(missing_ok=True)
     ensemble(lambda c: insister(lambda: c.unlink(missing_ok=True)), chemins)
-    for chemin in chemins:
-        _journaux.pop(str(chemin), None)
+    with _lecture_journal:
+        for chemin in chemins:
+            _journaux.pop(str(chemin), None)
     return True
 
 
@@ -403,8 +463,9 @@ def lire_operation_client(dossier, identifiant):
     try:
         resultat = json.loads((Path(dossier) / "historique" / "operations-client" / f"{identifiant}.json")
                               .read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
+    except FileNotFoundError:       # noté puis écrit avec d'autres gestes : le journal seul en garde la trace
+        operation = f"OP-CLIENT-{identifiant}"
+        return dict(operation=operation) if any(l.get("operation") == operation for l in lire_journal(dossier)) else None
     except (OSError, ValueError) as e:
         raise Erreur("FICHIERS_INVALIDES", "Le reçu d'une écriture différée est illisible.") from e
     if not isinstance(resultat, dict) or not isinstance(resultat.get("operation"), str):
@@ -565,8 +626,9 @@ def _chemin_permis(relatif):
             and all(m not in ("", ".", "..") for m in morceaux))
 
 
-def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
+def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ensemble_de_gestes=False):
     """Remplace les classeurs touchés, d'un seul tenant, après avoir sauvegardé leur version actuelle.
+    ensemble_de_gestes : le journal en décrit plusieurs, notés un à un ; il tient quand même dans un seul fichier.
 
     nouveaux : {rôle: (chemin, octets)} ; retraits : {rôle: chemin} des classeurs qui disparaissent (appareil
     archivé, renommé ou changé de pièce, ancien classeur unique). Les autres classeurs ne sont ni lus ni écrits.
@@ -619,11 +681,12 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
             raise Erreur("SOURCE_MODIFIEE", f"{f['nom']} a été modifié pendant l'opération. "
                          "Rien n'a été écrit : relancez la commande.")
     manifeste = dict(operation=operation, fichiers=fichiers, reference=reference, journal=journal,
-                     sauvegarde=sauvegarde.name)
+                     sauvegarde=sauvegarde.name, **({"ensemble": True} if ensemble_de_gestes else {}))
+    avancement.passer("copies", len(a_ecrire))
     try:
         ensemble(lambda d: d.mkdir(parents=True), [sauvegarde, temporaires])
         ensemble(lambda d: d.mkdir(exist_ok=True), {f.parent for f, _o in a_ecrire} - {sauvegarde, temporaires})
-        ensemble(lambda x: _ecrire_sur(*x), a_ecrire)
+        ensemble(avancement.compter(lambda x: _ecrire_sur(*x)), a_ecrire)
         ensemble(lambda verification: verification(), [
             verrou.verifier,
             lambda: exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}}),
@@ -640,10 +703,14 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou):
                     except OSError:
                         pass
         raise
+    avancement.passer("pose")
     _terminer(dossier, manifeste, nouvelle=True)
+    avancement.passer("fin")
     ensemble(lambda x: retenir_octets(*x), nouveaux.values())   # relus aussitôt après : ce sont ceux qu'on vient d'écrire
+    if ensemble_de_gestes:      # le carnet s'en occupe juste après, une fois l'enregistrement annoncé
+        return sauvegarde, []
     try:
-        avertissements = _entretenir_historique(dossier, lot.parametres)
+        avertissements = entretenir_historique(dossier, lot.parametres)
     except OSError:
         avertissements = ["Rotation des sauvegardes impossible ; les fichiers précédents ont été conservés."]
     return sauvegarde, avertissements
@@ -659,7 +726,7 @@ ENTRETIEN = 6 * 3600        # s entre deux passages, tant que l'application rest
 _entretenus = {}
 
 
-def _entretenir_historique(dossier, parametres):
+def entretenir_historique(dossier, parametres):
     """Rotation des sauvegardes et réunion du journal : une fois par séance, puis de temps en temps."""
     cle, maintenant = str(absolu(dossier)), time.monotonic()
     if maintenant - _entretenus.get(cle, -ENTRETIEN) < ENTRETIEN:
@@ -728,9 +795,9 @@ def _terminer(dossier, manifeste, nouvelle=False):
     reference = json.dumps(manifeste["reference"], ensure_ascii=False, indent=1)
     ensemble(lambda geste: geste(), [
         *(lambda final=final: insister(lambda: final.unlink(missing_ok=True)) for final in effaces),
-        lambda: ajouter_journal(dossier, manifeste["journal"], nouvelle),
+        lambda: ajouter_journal(dossier, manifeste["journal"], nouvelle, operation if manifeste.get("ensemble") else None),
         lambda: _remplacer_texte(historique / "reference.json", reference),
-        lambda: _noter_operation_client(dossier, manifeste)])
+        *([] if manifeste.get("ensemble") else [lambda: _noter_operation_client(dossier, manifeste)])])
     retenir_octets(historique / "reference.json", reference.encode("utf-8"))
     insister(_manifeste(dossier).unlink)
     for piece in {final.parent for final in effaces}:
@@ -810,6 +877,11 @@ def _mettre_a_l_abri(dossier, a_supprimer):
         if change:
             lu = json.loads((d / MANIFESTE_SAUVEGARDE).read_text(encoding="utf-8"))
             _remplacer_texte(d / MANIFESTE_SAUVEGARDE, json.dumps(dict(lu, fichiers=fichiers), ensure_ascii=False, indent=1))
+
+
+def interrompu(dossier):
+    """Vrai si un enregistrement s'est arrêté au milieu."""
+    return _manifeste(dossier).exists()
 
 
 def reprendre(dossier, auteur):

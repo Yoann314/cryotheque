@@ -11,6 +11,8 @@
   let suivi = undefined;    // appareil pour lequel on a choisi la feuille
   let demande = 0;
 
+  addEventListener("classeurs-a-jour", () => { if (ui.excel && zone()) { source = null; charger(); } });     // les fichiers ont rattrapé la page
+
   const classeur = () => liste?.find((c) => c.id === ui.excel.classeur) || liste?.[0];
   const zone = () => $("vue").querySelector(".xl");
 

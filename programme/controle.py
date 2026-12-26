@@ -8,6 +8,7 @@ from datetime import date
 
 from . import emprunts, metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 
 MOIS_PAR_DEFAUT = 12
 
@@ -36,7 +37,7 @@ def _ranger_trouve(inv, boite, trouve):
     t = metier.trouver_tube(inv, str(trouve["tube"]))
     pret = metier.emprunt_actif(inv, t.id)
     if pret:
-        pret["rendu_le"] = date.today()
+        pret["rendu_le"] = aujourdhui()
     if t.statut not in metier.STATUTS_PRESENTS:
         t.boite, t.ligne, t.colonne = boite.id, None, None
     metier.modifier_tube(inv, t.id, statut="present")
@@ -68,7 +69,7 @@ def controler(inv, ref, auteur, manquants=None, retrouves=None, trouves=None, in
             metier.modifier_tube(inv, t.id, statut="present")
     for x in trouves:
         _ranger_trouve(inv, boite, x)
-    boite.verifiee_le, boite.verifiee_par = date.today(), str(auteur or "").strip()
+    boite.verifiee_le, boite.verifiee_par = aujourdhui(), str(auteur or "").strip()
     boite.constat = "introuvable" if introuvable else "ecarts" if manquants or retrouves or trouves else "conforme"
     return dict(boite=boite.id, constat=boite.constat, manquants=len(manquants), retrouves=len(retrouves), trouves=len(trouves))
 
@@ -76,7 +77,7 @@ def controler(inv, ref, auteur, manquants=None, retrouves=None, trouves=None, in
 def _limite(mois):
     """Le jour avant lequel un contrôle est trop ancien."""
     n = max(1, min(120, int(mois or MOIS_PAR_DEFAUT)))
-    jour = date.today()
+    jour = aujourdhui()
     total = jour.year * 12 + jour.month - 1 - n
     return date(total // 12, total % 12 + 1, min(jour.day, 28))
 

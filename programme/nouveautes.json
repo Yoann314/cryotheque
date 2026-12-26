@@ -1,5 +1,50 @@
 [
  {
+  "version": "0.6.0",
+  "notes": [
+   {
+    "fr": "Bien plus rapide sur un serveur : chaque action est à l'abri en une fraction de seconde. Les fichiers Excel se mettent à jour derrière, en 30 secondes au plus, plusieurs actions à la fois.",
+    "en": "Much faster on a server: each action is safe within a fraction of a second. The Excel files are updated behind the scenes, within 30 seconds, several actions at a time.",
+    "de": "Viel schneller auf einem Server: Jede Aktion ist in Sekundenbruchteilen gesichert. Die Excel-Dateien werden im Hintergrund aktualisiert, innerhalb von höchstens 30 Sekunden, mehrere Aktionen auf einmal.",
+    "es": "Mucho más rápido en un servidor: cada acción queda a salvo en una fracción de segundo. Los archivos de Excel se actualizan en segundo plano, en 30 segundos como máximo, varias acciones a la vez.",
+    "zh": "在服务器上快得多：每个操作在不到一秒内就已安全保存。Excel 文件随后在后台更新，最多 30 秒，可一次处理多个操作。",
+    "ko": "서버에서 훨씬 빨라졌습니다. 각 작업은 1초도 안 되어 안전하게 기록됩니다. Excel 파일은 최대 30초 안에 여러 작업을 한꺼번에 뒤에서 업데이트합니다."
+   },
+   {
+    "fr": "Une barre montre ce qui s'enregistre, le temps passé et le temps restant. Touchez-la pour voir la liste.",
+    "en": "A bar shows what is being saved, the time taken and the time left. Click it to see the list.",
+    "de": "Eine Leiste zeigt, was gerade gespeichert wird, die vergangene und die verbleibende Zeit. Ein Klick darauf öffnet die Liste.",
+    "es": "Una barra muestra lo que se está guardando, el tiempo transcurrido y el tiempo restante. Haga clic en ella para ver la lista.",
+    "zh": "进度条显示正在保存的内容、已用时间和剩余时间。点击即可查看列表。",
+    "ko": "막대에 저장 중인 작업, 지난 시간, 남은 시간이 표시됩니다. 누르면 목록을 볼 수 있습니다."
+   },
+   {
+    "fr": "Fermer sans rien perdre : une fenêtre montre la fin de l'enregistrement. Après une panne ou une coupure, l'ouverture suivante termine le travail.",
+    "en": "Close without losing anything: a window shows saving as it finishes. After a crash or power cut, the next opening completes the work.",
+    "de": "Schließen, ohne etwas zu verlieren: Ein Fenster zeigt, wie das Speichern abgeschlossen wird. Nach einem Absturz oder Stromausfall wird die Arbeit beim nächsten Öffnen beendet.",
+    "es": "Cierre sin perder nada: una ventana muestra el final del guardado. Tras un fallo o un corte, la siguiente apertura termina el trabajo.",
+    "zh": "关闭也不会丢失任何内容：窗口会显示保存的收尾过程。发生故障或断电后，下次打开时会自动完成。",
+    "ko": "닫아도 아무것도 잃지 않습니다. 저장이 끝나는 과정을 창에서 보여 줍니다. 오류나 정전이 있었다면 다음에 열 때 마저 처리합니다."
+   },
+   {
+    "fr": "Ouverture plus rapide depuis un serveur : le dernier état connu s'affiche aussitôt, puis se met à jour. Une copie de cet affichage reste sur votre ordinateur.",
+    "en": "Faster opening from a server: the last known state appears at once, then updates. A copy of that view stays on your computer.",
+    "de": "Schnelleres Öffnen von einem Server: Der letzte bekannte Stand erscheint sofort und wird dann aktualisiert. Eine Kopie dieser Ansicht bleibt auf Ihrem Computer.",
+    "es": "Apertura más rápida desde un servidor: el último estado conocido aparece al instante y luego se actualiza. Una copia de esa vista queda en su ordenador.",
+    "zh": "从服务器打开更快：先立即显示上次已知的状态，随后更新。该显示内容的副本会保存在您的电脑上。",
+    "ko": "서버에서 더 빨리 열립니다. 마지막으로 알려진 상태가 바로 나타난 뒤 업데이트됩니다. 이 화면의 사본은 사용 중인 컴퓨터에 남습니다."
+   },
+   {
+    "fr": "Corrigé : changer le format d'une boîte ou la notation des positions pouvait rendre l'inventaire illisible quand une boîte avait une zone colorée. Un inventaire touché se répare à l'ouverture.",
+    "en": "Fixed: changing a box format or the position notation could make the inventory unreadable when a box had a coloured zone. An affected inventory is repaired on opening.",
+    "de": "Behoben: Eine Änderung des Boxformats oder der Positionsschreibweise konnte das Inventar unlesbar machen, wenn eine Box einen farbigen Bereich hatte. Ein betroffenes Inventar wird beim Öffnen repariert.",
+    "es": "Corregido: cambiar el formato de una caja o la notación de las posiciones podía dejar el inventario ilegible cuando una caja tenía una zona de color. Un inventario afectado se repara al abrirlo.",
+    "zh": "已修复：当盒子带有彩色区域时，更改盒子规格或位置编号方式可能导致库存无法读取。受影响的库存会在打开时自动修复。",
+    "ko": "수정됨: 상자에 색칠된 구역이 있을 때 상자 형식이나 위치 표기를 바꾸면 인벤토리를 읽지 못할 수 있었습니다. 영향을 받은 인벤토리는 열 때 복구됩니다."
+   }
+  ]
+ },
+ {
   "version": "0.5.2",
   "notes": [
    {

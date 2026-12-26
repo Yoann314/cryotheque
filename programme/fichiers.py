@@ -55,7 +55,7 @@ def ensemble(geste, elements):
             and not threading.current_thread().name.startswith("fichiers-")):
         try:
             if _equipe is None:
-                _equipe = ThreadPoolExecutor(max_workers=12, thread_name_prefix="fichiers-")
+                _equipe = ThreadPoolExecutor(max_workers=24, thread_name_prefix="fichiers-")
             taches = [_equipe.submit(geste, e) for e in elements]
         except RuntimeError:        # le programme se ferme, ou l'ordinateur refuse un fil de plus
             pass

@@ -21,6 +21,7 @@ from modeles.generateur.texte_securise import ecrire_cellule
 
 from . import classeur_rapide, fichiers, lecture, metier
 from .erreurs import Erreur
+from .horloge import aujourdhui
 from .lecture import cle_champ, entetes, entier, feuille, normaliser, texte
 
 JOURNAL_RECENT = 500
@@ -179,7 +180,7 @@ def construire_appareils(lot, base, inv, modifiees, revision, auteur):
     """
     _verifier_photos(inv)
     racine = lot.racine or lot.dossier
-    suivi, jour = dict(base.suivi), date.today()
+    suivi, jour = dict(base.suivi), aujourdhui()
     for o in [*inv.boites, *inv.racks]:
         if o.id in modifiees or o.id not in suivi:
             suivi[o.id] = (jour, auteur)
@@ -206,10 +207,10 @@ def construire_appareils(lot, base, inv, modifiees, revision, auteur):
     return nouveaux, registre, cases, grilles
 
 
-def _photos_en_reserve(lot, inv):
+def _photos_en_reserve(lot, inv, partis=()):
     """Photos de boîtes et d'appareils partis à la corbeille ou archivés : elles attendent dans Détails.xlsx."""
     boites, appareils = {b.id for b in inv.boites}, {a.id for a in inv.appareils}
-    corbeille = {texte(l.get("objet")) for l in lot.corbeille}
+    corbeille = {texte(l.get("objet")) for l in [*lot.corbeille, *partis]}
     connues = corbeille | {texte(l.get("id")) for _n, l in lot.lignes_boites}
     return ({i: p for i, p in lot.photos_boites.items() if i in connues and i not in boites},
             {i: p for i, p in lot.photos_appareils.items()
@@ -239,7 +240,7 @@ def ajouts_anciens(lot):
     onglets = {n for noms in schema.ONGLETS.values() for n in noms} | set(ONGLETS_ANCIENS)
     onglets |= {texte(x.get("onglet")) for x in [*lot.cases, *lot.grilles]}
     plans = {f"{p} {a.nom}"[:31] for a in lot.inv.appareils for p in schema.ONGLETS["plan"]}
-    commun = dict(gravite="info", fichier=chemin.name, detecte_le=date.today(), resolu="non")
+    commun = dict(gravite="info", fichier=chemin.name, detecte_le=aujourdhui(), resolu="non")
     for ws in wb.worksheets:
         lignes = list(ws.iter_rows(values_only=True))
         if ws.title in schema.ONGLETS["boites"] and lignes:
@@ -439,7 +440,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
             derniere_objet = _ajouter(ws_objets, pos_objets, derniere_objet,
                                       dict(vars(o), tags=", ".join(o.tags),
                                            champs=json.dumps(o.champs, ensure_ascii=False, sort_keys=True),
-                                           modifie_le=date.today(), modifie_par=auteur))
+                                           modifie_le=aujourdhui(), modifie_par=auteur))
     _ajuster_filtre(ws_objets, derniere_objet)
 
     ws = feuille(wb, "tubes")
@@ -462,7 +463,9 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
     for cle in sorted(utilises - set(pos)):
         j = ws.max_column + 1
         libelle = champs.get(cle, [cle])[0]
-        ws.cell(row=1, column=j, value=libelle).font = police(bold=True)
+        c = ws.cell(row=1, column=j)
+        ecrire_cellule(c, libelle)      # une variable nommée « =1+1 » n'est pas une formule
+        c.font = police(bold=True)
         pos[cle] = j
     if CHAMP_MICROTUBES in pos:      # lu par le logiciel seulement
         replier_colonnes(ws, [pos[CHAMP_MICROTUBES]])
@@ -489,7 +492,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
                      cycles=t.cycles or 0, issu_de=t.issu_de, code=t.code, garder_jusqu_au=t.garder_jusqu_au,
                      precieux=schema.valeur("oui_non", "oui", L) if t.precieux else "",
                      variables_modele=json.dumps(t.variables_modele, ensure_ascii=False) if t.variables_modele else "",
-                     modifie_le=date.today(), modifie_par=auteur)
+                     modifie_le=aujourdhui(), modifie_par=auteur)
             for cle in champs:
                 if cle in pos and cle not in v:
                     v[cle] = t.champs.get(cle, "")
@@ -571,7 +574,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
         ws = feuille(wb, "mouvements")
         pos = entetes(ws, schema.COLS_MOUVEMENTS)
         for n, (etat_m, motif) in mouvements.items():
-            for cle, v in (("etat", schema.valeur("etat_mouvement", etat_m, L)), ("traite_le", date.today()),
+            for cle, v in (("etat", schema.valeur("etat_mouvement", etat_m, L)), ("traite_le", aujourdhui()),
                            ("motif", motif)):
                 if cle in pos:
                     _ecrire(ws, n, pos[cle], v)
@@ -611,7 +614,7 @@ def construire_details(lot, inv, photo, modifies, retraits, restaures, journal, 
         derniere = _ajouter(ws, pos, derniere, ligne)
     _ajuster_filtre(ws, derniere)
 
-    for nom, photos in zip(("media_boites", "media_appareils"), _photos_en_reserve(lot, inv)):
+    for nom, photos in zip(("media_boites", "media_appareils"), _photos_en_reserve(lot, inv, remplacer_corbeille or ())):
         if nom in wb.sheetnames:
             wb.remove(wb[nom])
         poser_photos(wb, nom, photos)
@@ -887,6 +890,18 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                 ty, libelle, cle = (texte(ws.cell(row=n, column=place[k]).value) if k in place else "" for k in ("type", "libelle", "cle"))
                 if normaliser(ty) in partis or libelle and f"champ:{normaliser(ty)}:{cle or cle_champ(libelle)}" in champs_partis:
                     ws.delete_rows(n)
+        # La ligne seule d'un type encore vide n'a plus lieu d'être quand il reçoit ses champs :
+        # laissée là, elle ferait revenir l'ancien nom d'un type renommé.
+        place = entetes(ws, schema.COLS_TYPES_ECHANTILLONS)
+        garnis = {normaliser(ty.get("nom_lu", ty["nom"])): ty["nom"] for ty in inv.types if ty["champs"]}
+        for n in range(ws.max_row, 1, -1):
+            nom = garnis.get(normaliser(ws.cell(row=n, column=place["type"]).value)) if "type" in place else None
+            if nom is None or "libelle" in place and texte(ws.cell(row=n, column=place["libelle"]).value):
+                continue
+            if any(texte(c.value) for c in ws[n] if c.column not in place.values()):
+                _ecrire(ws, n, place["type"], nom)      # une note du labo dans une colonne à lui : on garde sa ligne
+            else:
+                ws.delete_rows(n)
         pos = _synchroniser(ws, schema.COLS_TYPES_ECHANTILLONS, objets, val_type, cles_type, lignes_type)
         _ordonner(ws, pos["type"], [normaliser(ty["nom"]) for ty in inv.types])
 

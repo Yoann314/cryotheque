@@ -1336,8 +1336,8 @@ def _remplacer_tag(inv, ancien, nouveau):
 def ajouter_tag(inv, nom, categorie=None, couleur=None, synonymes=None, description=None):
     """Prépare un tag avant de le poser : une personne qui arrive, un projet qui commence."""
     nom = str(nom or "").strip()
-    if not nom or "," in nom:
-        raise Erreur("USAGE", "Donnez un nom au tag, sans virgule.")
+    if not nom or "," in nom or ";" in nom:
+        raise Erreur("USAGE", "Donnez un nom au tag, sans virgule ni point-virgule.")
     connu = tag_connu(inv, nom)
     if connu:
         raise Erreur("USAGE", f"« {connu.nom} » existe déjà.")
@@ -1351,6 +1351,8 @@ def modifier_tag(inv, nom, nouveau_nom=None, categorie=None, couleur=None, synon
     t = trouver_tag(inv, nom)
     if nouveau_nom is not None and nouveau_nom.strip() and nouveau_nom.strip() != t.nom:
         nouveau = nouveau_nom.strip()
+        if "," in nouveau or ";" in nouveau:
+            raise Erreur("USAGE", "Donnez un nom au tag, sans virgule ni point-virgule.")
         autre = tag_connu(inv, nouveau)
         if autre and autre is not t:
             raise Erreur("USAGE", f"« {nouveau} » existe déjà : utilisez « Fusionner ».")

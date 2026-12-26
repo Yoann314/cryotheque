@@ -508,16 +508,7 @@ const memeInventaire = (a, b) => {
 // Deux gestes rapprochés : le second part pendant que le premier s'enregistre. Relire l'inventaire entre les
 // deux ferait revenir l'écran en arrière ; la relecture du dernier vaut pour tous.
 let actionsEnCours = 0, numeroAction = 0, relectureDue = false, volEnCours = null;
-
-/** Petit témoin en bas à gauche : l'enregistrement suit son cours, sans rien bloquer. */
-function temoinEcriture(etatEcriture) {
-  const t = $("temoin-ecriture");
-  clearTimeout(temoinEcriture.minuteur);
-  t.hidden = !etatEcriture;
-  t.className = etatEcriture || "";
-  t.textContent = etatEcriture ? traduire(etatEcriture === "fait" ? "Enregistré." : "Enregistrement…") : "";
-  if (etatEcriture === "fait") temoinEcriture.minuteur = setTimeout(() => temoinEcriture(null), 1800);
-}
+const gestesEnRoute = new Set();
 
 /** Le bouton qui vient de servir attend la réponse : pas de second envoi par un double clic. */
 function occuperBouton() {
@@ -540,14 +531,20 @@ async function agir(...demande) {
   actionsEnCours++;
   let accepter;
   const acceptee = new Promise((suite) => { accepter = suite; });
+  // Annuler vise le dernier geste : il doit d'abord être arrivé jusqu'au programme.
+  const precedents = /^(annuler|retablir)$/.test(demande[0]) ? [...gestesEnRoute] : [];
   const terminee = (async () => {
-    try { return await executerAction(numero, accepter, ...demande); }
+    try {
+      if (precedents.length) await Promise.allSettled(precedents);
+      return await executerAction(numero, accepter, ...demande);
+    }
     finally {
       actionsEnCours--;
-      if (!actionsEnCours && $("temoin-ecriture").className === "en-cours") temoinEcriture(null);
+      gestesEnRoute.delete(terminee);
       if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true, mode: "action" }); }
     }
   })();
+  gestesEnRoute.add(terminee);
   try { return await Promise.race([acceptee, terminee]); }
   finally { liberer(); }
 }
@@ -556,14 +553,14 @@ async function agir(...demande) {
 const ecrituresParties = new Set();
 let derniereEcriture = 0;
 function envoyerEcriture(requete) {
-  const envoi = appel("/api/action", requete);
+  const envoi = appel("/api/action", requete), arrivee = CryoEcritures.partie(requete.client_operation_id, requete.action, requete.parametres);
   derniereEcriture = performance.now();
   ecrituresParties.add(envoi);
-  const finie = () => ecrituresParties.delete(envoi);
-  envoi.then(finie, finie);
+  const finie = (r) => { ecrituresParties.delete(envoi); arrivee(Boolean(r?.applique)); };
+  envoi.then(finie, () => finie());
   return envoi;
 }
-const SANS_ATTENDRE = /^\/api\/(action|etat|battement|mise-a-jour|avis|session)\b/;
+const SANS_ATTENDRE = /^\/api\/(action|ecritures|etat|battement|mise-a-jour|avis|session)\b/;
 
 /** Comme agir ; `montre` est appelé dès que le résultat est à l'écran, sans attendre la fin de l'enregistrement. */
 const agirAussitot = (action, parametres, montre) => agir(action, parametres, undefined, undefined, null, 1, montre);
@@ -607,7 +604,6 @@ async function executerAction(numero, accepter, action, parametres = {}, resolut
     if (volEnCours) { await volEnCours; volEnCours = null; }
     enregistrement = true;
     avant = montrerEtatPrevu(prevu);
-    temoinEcriture("en-cours");
     const envoi = envoyerEcriture(requete);
     if (avant) {
       montre?.(essai.resultat);
@@ -630,7 +626,6 @@ async function executerAction(numero, accepter, action, parametres = {}, resolut
     if (action === "restaurer_historique" && ui.historique) await chargerHistorique();
     const fait = r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}`
       : !r.applique ? "Aucun changement." : action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : null;
-    if (actionsEnCours <= 1) temoinEcriture(r.applique ? "fait" : null);
     if (fait) message(fait);
     return r;
   } catch (e) {
@@ -638,7 +633,6 @@ async function executerAction(numero, accepter, action, parametres = {}, resolut
     if (enregistrement && e.status !== 401 && await dejaEnregistree(requete)) {
       if (fileId) { actionsEnAttente = actionsEnAttente.filter((x) => x.id !== fileId); enregistrerFileEnAttente(); }
       await charger({ prevu: Boolean(avant), mode: "action" });
-      if (actionsEnCours <= 1) temoinEcriture("fait");
       return { applique: true, effets: [], avertissements: [], resultat: null };
     }
     if (ecritureCroisee(e, enregistrement) && essaiNumero < ESSAIS_ECRITURE && !apercuValide
@@ -710,6 +704,7 @@ const etatConnu = () => (etatsRecus.has(etat?.etat_id) ? etat.etat_id : undefine
 /** L'inventaire tel qu'il est : l'écart avec ce que la page montre, ou tout si l'un des deux l'a oublié. */
 async function lireEtat() {
   const connu = etatConnu();
+  if (!etat) return assemblerEtat(await appel("/api/etat?premier=1"));     // le dernier état connu, s'il y en a un
   return (connu && assemblerEtat(await appel(`/api/etat?connu=${connu}`))) || assemblerEtat(await appel("/api/etat"));
 }
 
@@ -748,6 +743,10 @@ async function charger({ siChange = false, prevu = false, mode = "exterieur", di
     if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
     if (ui.tube && !etat.tubes[ui.tube]) ui.tube = null;
     dessiner(mode);
+    if (etat.provisoire) {      // montré tout de suite, d'après la dernière ouverture : le vrai arrive du serveur
+      delete etat.provisoire;
+      CryoEcritures.relecture(charger({ prevu: true }));
+    }
   } catch (e) {
     if (e.status === 401) { window.location.replace("/"); return; }
     if (discret) return;
@@ -2137,6 +2136,8 @@ function dessinerBandeaux() {
     b.push(h("div", { class: "bandeau" }, `Ouvert dans Excel : ${etat.excel_ouvert.map((n) => n.replace(/^~\$|^\.~lock\.|#$/g, "")).join(", ")}. Fermez ce fichier avant de modifier ici ce qu'il contient.`));
   if (etat.verrou)
     b.push(h("div", { class: "bandeau" }, `Inventaire en cours de modification par ${etat.verrou.auteur}.`));
+  const refusees = CryoEcritures.bandeau();
+  if (refusees) b.push(refusees);
   if (etat.conflits.length > 1 && etat.conflits.every(c => c.choix.length))
     b.push(bandeauChoixConflits(etat.conflits));
   else if (etat.conflits.length)
