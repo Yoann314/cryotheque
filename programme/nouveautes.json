@@ -1,5 +1,34 @@
 [
  {
+  "version": "0.6.1",
+  "notes": [
+   {
+    "fr": "En 3D, chaque boîte porte son nom en grand sur le dessus : boîtes à tubes, à Falcon, à lames et plaques. Un tiroir se lit d'un coup d'œil.",
+    "en": "In 3D, every box now has its name in large letters on top: tube, Falcon and slide boxes, and plates. You can read a drawer at a glance.",
+    "de": "In 3D trägt jede Box ihren Namen groß auf der Oberseite: Boxen für Röhrchen, Falcons und Objektträger sowie Platten. Eine Schublade ist auf einen Blick lesbar.",
+    "es": "En 3D, cada caja lleva su nombre en grande en la parte superior: cajas de tubos, de Falcon, de portaobjetos y placas. Un cajón se lee de un vistazo.",
+    "zh": "在 3D 视图中，每个盒子的顶部都用大字显示名称：冻存管盒、Falcon 管盒、玻片盒和孔板。抽屉里的内容一目了然。",
+    "ko": "3D 보기에서 모든 상자 윗면에 이름이 크게 표시됩니다. 튜브 상자, Falcon 상자, 슬라이드 상자, 플레이트 모두 해당됩니다. 서랍 안을 한눈에 읽을 수 있습니다."
+   },
+   {
+    "fr": "Toutes les étiquettes de la vue 3D sont plus grandes : racks, tiroirs, étages, sachets, tubes, azote et noms des appareils.",
+    "en": "All labels in the 3D view are larger: racks, drawers, shelves, bags, tubes, nitrogen and appliance names.",
+    "de": "Alle Etiketten der 3D-Ansicht sind größer: Racks, Schubladen, Ebenen, Beutel, Röhrchen, Stickstoff und Gerätenamen.",
+    "es": "Todas las etiquetas de la vista 3D son más grandes: racks, cajones, estantes, bolsas, tubos, nitrógeno y nombres de los equipos.",
+    "zh": "3D 视图中的所有标签都更大了：冻存架、抽屉、层板、样品袋、管子、液氮罐和设备名称。",
+    "ko": "3D 보기의 모든 라벨이 더 커졌습니다. 랙, 서랍, 선반, 봉투, 튜브, 질소 탱크, 장비 이름이 모두 해당됩니다."
+   },
+   {
+    "fr": "Corrigé : sur téléphone, la barre montre bien le nom du tiroir ouvert.",
+    "en": "Fixed: on a phone, the bar now shows the name of the open drawer.",
+    "de": "Behoben: Auf dem Telefon zeigt die Leiste jetzt den Namen der geöffneten Schublade.",
+    "es": "Corregido: en el teléfono, la barra muestra bien el nombre del cajón abierto.",
+    "zh": "已修复：在手机上，顶部栏现在会正确显示已打开抽屉的名称。",
+    "ko": "수정됨: 휴대폰에서 상단 막대에 열린 서랍의 이름이 올바르게 표시됩니다."
+   }
+  ]
+ },
+ {
   "version": "0.6.0",
   "notes": [
    {

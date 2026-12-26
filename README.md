@@ -28,7 +28,7 @@ freezer, so anyone in the team can find a sample.
 | --- | --- |
 | <img src="docs/images/freezer-20.jpg" alt="A −20 °C freezer with named shelves, kits, bottles and clear drawers labelled with tape"> | <img src="docs/images/rack.jpg" alt="A rack pulled out of the −80 °C freezer, with coloured boxes inside"> |
 | **Slide a drawer open** | **Open a box** |
-| <img src="docs/images/drawer.jpg" alt="An open rack drawer: boxes of tubes and three free places"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
+| <img src="docs/images/drawer.jpg" alt="An open rack drawer: three boxes of tubes with their names on top, and two free places"> | <img src="docs/images/box.jpg" alt="A box of 50 mL tubes next to its table"> |
 | **Take the small tubes out of a 50 mL tube** | **Lift a canister out of a nitrogen tank** |
 | <img src="docs/images/falcon.jpg" alt="Nineteen labelled small tubes floating above an open 50 mL tube, and the same tubes as coloured tiles"> | <img src="docs/images/nitrogen.jpg" alt="A cane with five boxes lifted out of a nitrogen tank"> |
 

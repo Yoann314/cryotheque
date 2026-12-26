@@ -120,12 +120,12 @@ export function fabriquerFalconContenant(b, tubes) {
       if (!p.etiquette.visible) continue;
       cotes[Number(point.x >= axe)].push({ p, point, y: (1 - point.y) * hauteurVue / 2 });
     }
-    const largeurNom = Math.min(98, largeur * 0.24);
+    const largeurNom = Math.min(116, largeur * 0.27);
     const taille = largeurNom * 2 / (hauteurVue * camera.projectionMatrix.elements[5] * groupe.getWorldScale(new THREE.Vector3()).x);
     for (const [droite, liste] of cotes.entries()) {
       liste.sort((a, b) => a.y - b.y);
       let precedent = 48;
-      const pas = Math.min(32, (hauteurVue - 80) / Math.max(1, liste.length));
+      const pas = Math.min(37, (hauteurVue - 80) / Math.max(1, liste.length));
       for (const [i, { p, point, y }] of liste.entries()) {
         const ecart = Math.min(largeur * 0.17, 22 * (camera.view?.enabled ? camera.view.fullWidth / camera.view.width : 1));
         const bord = (point.x + 1) * largeur / 2 + (droite ? ecart : -ecart);

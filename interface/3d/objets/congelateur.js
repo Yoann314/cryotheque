@@ -80,7 +80,7 @@ function porteFrigo(battant, d, L, h, p) {
   const ecran = new THREE.Mesh(new THREE.PlaneGeometry(la, ha), new THREE.MeshBasicMaterial({
     map: textureEcran(d, accentFroid(d), la, ha, { compact: true }), toneMapped: false }));
   ecran.position.set(xa, ya, p + 0.034); battant.add(ecran);
-  const ln = la + 0.3, hn = Math.min(0.5, ln * 0.2);
+  const ln = Math.min(L * 0.62, la + 0.7), hn = Math.min(0.56, ln * 0.2);
   const nom = new THREE.Mesh(new THREE.PlaneGeometry(ln, hn), new THREE.MeshBasicMaterial({ map: textureNom(d, ln, hn), transparent: true }));
   nom.position.set(xa, ya + ha / 2 + 0.1 + hn / 2, p + 0.003); battant.add(nom);
   // Filet chromé en bas de porte.
@@ -324,7 +324,7 @@ export function construirePorte(groupe, d) {
   const reflet = new THREE.Mesh(new THREE.PlaneGeometry(le + 0.16, he + 0.16),
     new THREE.MeshBasicMaterial({ map: textureReflet(), transparent: true, depthWrite: false }));
   reflet.position.set(xe, ye, z + 0.056); reflet.userData.inerte = true; reflet.raycast = () => {}; battant.add(reflet);
-  const ln = le + 0.3, hn = Math.min(0.62, ln * 0.2);
+  const ln = Math.min(L * 0.8, le + 0.8), hn = Math.min(0.72, ln * 0.2);
   const nom = new THREE.Mesh(new THREE.PlaneGeometry(ln, hn),
     new THREE.MeshBasicMaterial({ map: textureNom(d, ln, hn), transparent: true }));
   nom.position.set(xe, ye + he / 2 + 0.15 + hn / 2 + 0.06, z + 0.003); battant.add(nom);

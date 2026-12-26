@@ -1989,7 +1989,7 @@ html #fiche .boite-entete { display:block; background:none; backdrop-filter:none
 .transit-objet { cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
 /* Porte-étiquettes du bandeau : la même petite carte blanche sous chaque objet. */
 .vue3d .etiquette-etagere { box-sizing:border-box; display:block; max-width:calc(100% - 4px); margin-bottom:8px; padding:0 7px; border-radius:3px;
-  background:#fbfdfd; color:#0c1a45; box-shadow:0 1px 2px #03141f80; font-size:10.5px; font-weight:650; line-height:15px; text-align:center;
+  background:#fbfdfd; color:#0c1a45; box-shadow:0 1px 2px #03141f80; font-size:calc(12px * var(--echelle-texte)); font-weight:650; line-height:1.4; text-align:center;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .transit-liste .etiquette-etagere { margin:0; background:none; box-shadow:none; color:inherit; font-size:13px; line-height:1.4; }
 .transit-objet:hover .etiquette-etagere { background:color-mix(in srgb, var(--accent) 22%, #fff); }

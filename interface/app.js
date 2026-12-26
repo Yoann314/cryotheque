@@ -3262,7 +3262,7 @@ function afficherDialogueNouvelleBoite(dialogue) {
              nombre("Colonnes", dimensions.colonnes, 26, (n) => { personnaliser(); choix.colonnes = n; })]
           : nombre("Capacité", capacite || 10, 1600, (n) => { personnaliser(); choix.capacite = n; }),
         choix.surMesure && g.id !== "GB16" ? h("button", { type: "button", class: "format-revenir",
-          title: traduire("Revenir au format") + " " + texteBrut(nomLocal(g)), onclick: () => {
+          title: texteBrut(`${traduire("Revenir au format")} ${nomLocal(g)}`), onclick: () => {
           memoriser(); choix.surMesure = false; dessinerEtape(); } }, h("span", { "aria-hidden": "true" }, "↺"),
           " ", traduire("Revenir au format"), " ", h("b", {}, texteBrut(nomLocal(g)))) : null)),
       h("div", { class: "vitrine-boite-reglages" },
@@ -3605,7 +3605,7 @@ function ouvrirAjoutObjet(c, reprise = {}) {
         // Seuls les objets créés par l'équipe se suppriment ; ceux du logiciel restent.
         return /^CO\d/.test(id) ? h("div", { class: "vitrine-carte-perso" }, carte,
           h("button", { type: "button", class: "vitrine-supprimer", title: traduire("Supprimer cet objet du catalogue"),
-            "aria-label": `${traduire("Supprimer cet objet du catalogue")} : ${texteBrut(nomObjetCatalogue(id, cat[id]))}`,
+            "aria-label": texteBrut(`${traduire("Supprimer cet objet du catalogue")} : ${nomObjetCatalogue(id, cat[id])}`),
             onclick: async () => {
               if (!await supprimerTypeObjet(id)) return;
               d.close();

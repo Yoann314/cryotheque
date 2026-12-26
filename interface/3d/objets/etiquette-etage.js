@@ -2,8 +2,8 @@
 import * as THREE from "../../lib/three.module.min.js";
 import { cliquable, direTerme, echelleTexte, teintesTheme, toile } from "../outils.js";
 
-/** Un étage laisse 0,18 de libre au-dessus des racks du dessous (tablette et jeu) : l'étiquette y tient. */
-export const ETIQUETTE_ETAGE = { l: 0.975, h: 0.15 };
+/** Un étage laisse 0,18 de libre au-dessus des racks du dessous (tablette et jeu) : l'étiquette le remplit. */
+export const ETIQUETTE_ETAGE = { l: 1.17, h: 0.18 };
 
 /** Petit crayon penché, dans un carré de 30 × 30 dont (x, y) est le centre. */
 function dessinerCrayon(g, x, y, couleur) {

@@ -9,8 +9,8 @@ import { fabriquerPlaqueOuverte, formatPlaque } from "./plaque-ouverte.js";
 import { fabriquerFalconContenant } from "./falcon-contenant.js";
 
 /** Étiquette avant aux coins arrondis, écriture très grasse, barre de la couleur de la boîte. */
-export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points) {
-  return toile(`etiquette-avant|${titre}|${sous}|${teinte}|${hp}`, lp, hp, (g) => {
+export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points, fine) {
+  return toile(`etiquette-avant|${titre}|${sous}|${teinte}|${hp}|${fine || ""}`, lp, hp, (g) => {
     const r = Math.min(34, hp * 0.3);
     rectangleArrondi(g, 3, 3, lp - 6, hp - 6, r);
     g.fillStyle = "#fbfcfd"; g.fill();
@@ -19,7 +19,7 @@ export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points) {
     g.textAlign = "left"; g.textBaseline = "middle";
     g.fillStyle = "#0f172a";
     const e = echelleTexte();
-    let taille = Math.round(hp * (sous ? 0.4 : 0.5) * e);
+    let taille = Math.round(hp * Math.min(0.66, (sous ? 0.48 : 0.6) * e));
     g.font = `900 ${taille}px ${POLICE}`;
     while (g.measureText(titre).width > lp - 100 && taille > 26) {
       taille -= 2; g.font = `900 ${taille}px ${POLICE}`;
@@ -27,10 +27,80 @@ export function textureEtiquetteAvant(titre, sous, teinte, lp, hp, points) {
     g.fillText(titre, 66, sous ? hp * (0.4 - (e - 1) * 0.1) : hp * 0.52, lp - 100);
     if (sous) {
       g.fillStyle = "#64748b";
-      g.font = `700 ${Math.round(hp * 0.2 * e)}px ${POLICE}`;
-      g.fillText(sous, 68, hp * (0.74 + (e - 1) * 0.1), lp - 100);
+      g.font = `700 ${Math.round(hp * 0.24 * e)}px ${POLICE}`;
+      g.fillText(sous, 68, hp * (0.76 + (e - 1) * 0.1), lp - 100);
     }
-  }, points);
+  }, points, fine);
+}
+
+/* Étiquette collée sur le dessus. Le nom s'écrit le plus gros possible, sur trois lignes au plus : la carte
+ * épouse son texte pour laisser voir les tubes autour. */
+const DESSUS = 480;   // points de dessin par largeur de boîte
+let mesureur = null;
+/** Coupe un nom en `n` lignes au plus, après une espace, un tiret, un souligné… `partout` : au milieu d'un mot. */
+function couperNom(g, nom, place, n, partout = false) {
+  const lignes = [""];
+  for (const m of partout ? [...nom] : nom.split(/(?<=[\s_\-\/·,;+])/)) {
+    if (g.measureText((lignes.at(-1) + m).trimEnd()).width <= place) lignes[lignes.length - 1] += m;
+    else if (lignes.length === n || g.measureText(m.trimEnd()).width > place) return null;
+    else lignes.push(m);
+  }
+  return lignes.map((l) => l.trim()).filter(Boolean);
+}
+function miseEnPageDessus(titre, sous, large, haut) {
+  const g = mesureur ||= document.createElement("canvas").getContext("2d"), e = echelleTexte();
+  const police = (t) => { g.font = `900 ${t}px ${POLICE}`; };
+  const place = large - 58, bas = sous ? Math.round(27 * e) : 0, marge = 26;
+  let choix = null;
+  const essayer = (minimum, partout) => {
+    for (const [n, plafond] of [[1, 66], [2, 58], [3, 48]]) {
+      for (let t = Math.floor(Math.min(plafond * e, (haut - marge - bas) / (n * 1.12))); t >= minimum; t -= 2) {
+        police(t);
+        const lignes = couperNom(g, titre, place, n, partout);
+        if (!lignes) continue;
+        // Une ligne de plus doit vraiment grossir l'écriture.
+        if (!choix || t > choix.taille * 1.15) choix = { lignes, taille: t };
+        break;
+      }
+    }
+  };
+  essayer(30, false);
+  if (!choix) essayer(22, false);
+  if (choix?.lignes.length > 1) {     // lignes de longueurs proches : « Mouse / liver 5 » plutôt que « Mouse liver / 5 »
+    police(choix.taille);
+    for (let l = place, n = choix.lignes.length, lignes; (lignes = couperNom(g, titre, l, n)); l -= 6) choix.lignes = lignes;
+  }
+  if (!choix) essayer(22, true);      // un seul mot interminable : il se coupe où il peut
+  if (!choix) {
+    police(22);
+    const partout = !couperNom(g, titre.slice(0, 40), place, 3);
+    let s = titre;
+    while (s.length > 3 && !couperNom(g, s, place, 3, partout)) s = s.slice(0, -2) + "…";
+    choix = { lignes: couperNom(g, s, place, 3, partout) || [s], taille: 22 };
+  }
+  police(choix.taille);
+  const nom = Math.max(...choix.lignes.map((l) => g.measureText(l).width));
+  g.font = `700 ${Math.round(21 * e)}px ${POLICE}`;
+  const l = Math.round(Math.min(large, Math.max(large * 0.55, 58 + Math.max(nom, sous ? g.measureText(sous).width : 0))));
+  return { ...choix, l, h: Math.round(choix.lignes.length * choix.taille * 1.12 + marge + bas), bas };
+}
+
+/** Carte à plat au nom de la boîte. `large` et `haut` : la place offerte ; `unite` : largeur d'une boîte. */
+export function etiquetteDessus(titre, sous, teinte, { large, haut, unite = BOITE.l, matiere: Matiere = THREE.MeshStandardMaterial, reglages = { roughness: 0.5, alphaTest: 0.5 } }) {
+  const k = unite / DESSUS, p = miseEnPageDessus(titre, sous, Math.round(large / k), Math.round(haut / k)), e = echelleTexte();
+  const map = toile(`etiquette-dessus|${titre}|${sous}|${teinte}|${p.taille}|${p.lignes.length}`, p.l, p.h, (g) => {
+    rectangleArrondi(g, 2, 2, p.l - 4, p.h - 4, 16);
+    g.fillStyle = "#fbfcfd"; g.fill();
+    g.lineWidth = 2.5; g.strokeStyle = "rgba(15,23,42,.16)"; g.stroke();
+    g.fillStyle = teinte; g.fillRect(16, 15, 7, p.h - 30);
+    g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#0f172a"; g.font = `900 ${p.taille}px ${POLICE}`;
+    p.lignes.forEach((l, i) => g.fillText(l, 36, 13 + p.taille * 1.12 * (i + 0.5) + 1, p.l - 54));
+    if (sous) { g.fillStyle = "#64748b"; g.font = `700 ${Math.round(21 * e)}px ${POLICE}`; g.fillText(sous, 37, p.h - 11 - p.bas / 2, p.l - 54); }
+  }, 36_000, 1.75);
+  const carte = new THREE.Mesh(new THREE.PlaneGeometry(p.l * k, p.h * k), new Matiere({ map, ...reglages }));
+  carte.name = "Étiquette du dessus";
+  carte.rotation.x = -Math.PI / 2;
+  return carte;
 }
 
 // L × P × H fermée, en mm. Les anciennes grilles Falcon 5×5 conservent leurs positions.
@@ -258,7 +328,7 @@ function quadrillage(b, traits = true) {
     const m = traits ? 30 : 21, cote = 512 - 2 * m, bord = traits ? 496 : 499;
     const dx = cote / nc, dy = cote / nl;
     g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = `800 ${Math.min(traits ? 21 : 18, dx * 0.7, dy * 0.85)}px ${POLICE}`;
+    g.font = `800 ${Math.min(traits ? 23 : 21, dx * 0.75, dy * 0.9)}px ${POLICE}`;
     for (let i = 0; i <= nc; i++) {
       g.fillStyle = "rgba(255,255,255,.19)";
       if (traits) g.fillRect(29 + dx * i, 30, 2, 452);
@@ -298,8 +368,14 @@ export function construireBoite(b, tubes = [], { aTravers = false } = {}) {
     plaque.position.y = -H/2;
     const avant = new THREE.Mesh(new THREE.PlaneGeometry(64,9),new THREE.MeshBasicMaterial({
       map:textureEtiquetteAvant(b.contenu || "", "", b.couleur || "#388492", 640,90), alphaTest:0.5 }));
+    avant.scale.setScalar(1.2);
     avant.position.set(0,0,P/2+0.35);
     m.add(plaque,avant);
+    if (b.contenu) {
+      const dessus = etiquetteDessus(b.contenu, "", b.couleur || "#388492", { large: L * 0.78, haut: P * 0.42, unite: L });
+      dessus.position.y = H / 2 + 0.6;
+      m.add(dessus);
+    }
     return m;
   }
   if (b.sachet) return construireSachetFerme(b);
@@ -318,8 +394,8 @@ export function construireBoite(b, tubes = [], { aTravers = false } = {}) {
   reperes.userData.opacite = 0.95;
   reperes.opacity = reperes.userData.opacite;
   const infos = [b.empruntee && `↗ ${b.emprunteur}`, b.remplissage, b.risque && `⚠ ${b.risque}`].filter(Boolean).join(" · ");
-  const lp = Math.min(640, Math.max(240, 100 + (b.contenu || "").length * 42, 100 + infos.length * 19));
-  const avant = new THREE.MeshStandardMaterial({ map: textureEtiquetteAvant(b.contenu || "", infos, couleur, lp, 144),
+  const lp = Math.min(860, Math.max(260, 110 + (b.contenu || "").length * (infos ? 47 : 56), 110 + infos.length * 22));
+  const avant = new THREE.MeshStandardMaterial({ map: textureEtiquetteAvant(b.contenu || "", infos, couleur, lp, 144, 50_000, 1.3),
     roughness: 0.5, alphaTest: 0.5 });
   const mats = [paroi, verre, reperes, avant];
   const formes = moule(Boolean(b.horizontal)), hauteur = formes.h;
@@ -341,13 +417,12 @@ export function construireBoite(b, tubes = [], { aTravers = false } = {}) {
   m.add(vitre, plan);
   if (b.contenu || infos) {
     const etiquetteAvant = new THREE.Mesh(new THREE.PlaneGeometry(lp * 0.00086, 0.124), avant);
-    etiquetteAvant.scale.setScalar(Math.min(1, hauteur * 0.36 / 0.124));
+    etiquetteAvant.scale.setScalar(Math.min(1.05, hauteur * 0.385 / 0.124));
     etiquetteAvant.position.set(0, -hauteur * 0.29, profondeur / 2 - 0.006);
-    const etiquetteDessus = etiquetteAvant.clone();
-    etiquetteDessus.scale.setScalar(1);
-    etiquetteDessus.rotation.x = -Math.PI / 2;
-    etiquetteDessus.position.set(0, hauteur / 2 + 0.003, 0.25);
-    m.add(etiquetteAvant, etiquetteDessus);
+    const dessus = etiquetteDessus(b.contenu || "", infos, couleur, { large: largeur * 0.82, haut: profondeur * 0.42 });
+    dessus.position.y = hauteur / 2 + 0.003;
+    mats.push(dessus.material);
+    m.add(etiquetteAvant, dessus);
   }
   if (b.precieuse) {
     const cadre = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(BOITE.l + 0.02, hauteur + 0.04, BOITE.p + 0.02)),
@@ -432,13 +507,18 @@ function boiteMoulee(b, tubes) {
     aretes.position.copy(vitre.position); pieces.add(aretes);
   }
   const infos = [b.empruntee && `↗ ${b.emprunteur}`,b.remplissage,b.risque && `⚠ ${b.risque}`].filter(Boolean).join(" · ");
-  const etiquette = new THREE.Mesh(new THREE.PlaneGeometry(L*0.43,L*0.43*150/480),
-    new THREE.MeshStandardMaterial({map:textureEtiquetteAvant(b.contenu || "",infos,b.precieuse?"#dc2626":teinte,480,150),alphaTest:0.5}));
-  if (b.lames) {
-    etiquette.rotation.x = -Math.PI/2;
-    etiquette.position.set(0,H-0.84,0);
-  } else etiquette.position.set(0,64,P/2-0.35);
-  pieces.add(etiquette);
+  const barre = b.precieuse ? "#dc2626" : teinte;
+  if (!b.lames) {
+    const etiquette = new THREE.Mesh(new THREE.PlaneGeometry(L*0.56,L*0.56*150/520),
+      new THREE.MeshStandardMaterial({map:textureEtiquetteAvant(b.contenu || "",infos,barre,520,150),alphaTest:0.5}));
+    etiquette.position.set(0,66,P/2-0.35);
+    pieces.add(etiquette);
+  }
+  if (b.contenu || infos) {
+    const dessus = etiquetteDessus(b.contenu || "", infos, barre, { large: L * 0.82, haut: Math.min(L * 0.42, P * 0.62), unite: L });
+    dessus.position.y = b.lames ? H - 0.84 : H + 0.5;
+    pieces.add(dessus);
+  }
   // Les six faces utilisent le même plastique. Les autres matériaux suivent la sélection de la boîte.
   const mats = Array(6).fill(plastique);
   pieces.traverse((o) => { if (o.isMesh && !mats.includes(o.material)) mats.push(o.material); });
@@ -633,6 +713,16 @@ export function texturePlanBoite(b, tubes, plan) {
   return texture;
 }
 
+/** La même étiquette que sur la boîte fermée, pour le dessus du couvercle d'une boîte ouverte de L × P. */
+function etiquetteCouvercle(b, teinte, L, P) {
+  const carte = etiquetteDessus(b.contenu, b.plaque ? "" : b.remplissage || "", teinte, { large: L * (b.plaque ? 0.78 : 0.82),
+    haut: b.plaque ? P * 0.42 : Math.min(L * 0.42, P * 0.62), unite: L,
+    matiere: THREE.MeshBasicMaterial, reglages: { transparent: true, toneMapped: false } });
+  carte.renderOrder = 5;
+  carte.raycast = () => {};
+  return carte;
+}
+
 /**
  * Boîte ouverte, centrée sur l'origine : parois, croisillons, repères, couvercle à charnière
  * avec son plan, positions et tubes. Les parties cliquables sont déclarées par cliquable().
@@ -640,7 +730,16 @@ export function texturePlanBoite(b, tubes, plan) {
 export function fabriquerBoiteOuverte(b, tubes, eco = false) {
   if (b.sachet) return fabriquerSachet(b);
   // Plaque de culture : une vraie plaque à puits, pas une boîte à tubes.
-  if (b.plaque && b.positions.length) return fabriquerPlaqueOuverte(b, tubes);
+  if (b.plaque && b.positions.length) {
+    const p = fabriquerPlaqueOuverte(b, tubes);
+    if (p.couvercle && b.contenu) {
+      const carte = etiquetteCouvercle(b, b.couleur || "#388492", p.L, p.P);
+      p.groupe.updateMatrixWorld(true);
+      carte.position.set(0, new THREE.Box3().setFromObject(p.couvercle).max.y - p.charniere.position.y + 0.012, -p.charniere.position.z);
+      p.charniere.add(carte);
+    }
+    return p;
+  }
   // Falcon de 50 mL rempli de microtubes de 0,5 mL : il s'ouvre et les tubes flottent autour.
   if (b.falcon_contenant) return fabriquerFalconContenant(b, tubes);
   const plan = disposer(b, tubes);
@@ -715,8 +814,8 @@ export function fabriquerBoiteOuverte(b, tubes, eco = false) {
   {
     // Étiquette avant aux coins arrondis, écriture très grasse.
     // Boîte basse : étiquette plus haute et plus courte, pour garder une écriture lisible.
-    const basse = hauteur < 1, l = collerette ? L * 0.5 : Math.min(L * 0.72, 3.2, basse ? hauteur * 2.8 : 9);
-    const h = collerette ? l * 150 / 480 : Math.min(hauteur * (basse ? 0.62 : 0.5), l / 3);
+    const basse = hauteur < 1, l = collerette ? L * 0.58 : Math.min(L * 0.8, 3.8, basse ? hauteur * 3.2 : 9);
+    const h = collerette ? l * 150 / 520 : Math.min(hauteur * (basse ? 0.7 : 0.58), l / 3);
     const lp = 720, hp = Math.round(lp * h / l);
     const titre = b.contenu || traduire("Nouvelle boîte"), sous = b.adresse || "";
     const tex = textureEtiquetteAvant(titre, sous, teinte, lp, hp, 300_000);   // vue de près
@@ -812,7 +911,7 @@ export function fabriquerBoiteOuverte(b, tubes, eco = false) {
   if (b.genre === "grille" && !plan.lames) {
     const lettres = [...new Set(b.positions.map((p) => p.texte.replace(/\d+$/, "")))];
     // Petites pilules sombres ; la ligne et la colonne survolées s'allument.
-    const tailleL = Math.min(0.28, pasZ * 0.55), tailleC = Math.min(0.28, pasX * 0.55);
+    const tailleL = Math.min(0.33, pasZ * 0.62), tailleC = Math.min(0.33, pasX * 0.62);
     lettres.forEach((l, j) => {
       const s = pilule(l, { taille: tailleL });
       s.position.set(-0.5,hauteur+0.16,profondeurLigne(j));
@@ -970,6 +1069,13 @@ export function fabriquerBoiteOuverte(b, tubes, eco = false) {
   }
   const texturePlan = planCouvercle.map;
   cliquable(couvercle, { type: "couvercle", texte: traduire("Lire le couvercle") });
+  if (b.contenu) {
+    couvercle.geometry.computeBoundingBox();
+    const { min, max } = couvercle.geometry.boundingBox;
+    const carte = etiquetteCouvercle(b, teinte, L, P);
+    carte.position.set((min.x + max.x) / 2, max.y + 0.012, (min.z + max.z) / 2);
+    couvercle.add(carte);
+  }
   charniere.add(couvercle);
   groupe.add(charniere);
 

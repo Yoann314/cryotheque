@@ -2,7 +2,7 @@
  * bandeau de préhension galbé sur toute la largeur. Seul un petit numéro gris y est marqué, et seulement
  * s'il faut distinguer plusieurs tiroirs : l'étiquette de l'étage reste l'information principale. */
 import * as THREE from "../../lib/three.module.min.js";
-import { matiere, pave, profiles, toile } from "../outils.js";
+import { echelleTexte, matiere, pave, profiles, toile } from "../outils.js";
 import { scotch } from "./etiquette-etage.js";
 
 const BANDEAU = 0.15, CADRE = 0.045, EP = 0.04;
@@ -63,14 +63,15 @@ export function construireBac(w, h, prof, numero = null, nom = "", cible = null,
 
   groupe.add(fond, cadre, panneau, creux, poignee);
   if (cible) {
-    const marque = scotch(nom ? [numero, nom].filter((x) => x != null).join(" · ") : sansNom, w - 2 * (g + CADRE) - 0.12, 0.2, cible, `${cible.rackId || cible.id}|${numero}`);
+    const marque = scotch(nom ? [numero, nom].filter((x) => x != null).join(" · ") : sansNom, w - 2 * (g + CADRE) - 0.12,
+      Math.min(0.24, Math.max(0.2, (haut - CADRE) / echelleTexte())), cible, `${cible.rackId || cible.id}|${numero}`);
     marque.position.set(w / 2, (haut + CADRE) / 2, EP + 0.005);   // au milieu de la façade
     groupe.add(marque);
   } else if (numero != null) {
     // Le numéro seul, ou suivi du nom donné par l'équipe : toujours un simple marquage gris, sur une ligne.
     const place = w - 2 * (g + CADRE) - 0.1, texte = nom ? `${numero} · ${nom}` : String(numero);
-    const l = nom ? Math.min(place, 0.11 + texte.length * 0.062) : 0.2, px = Math.round(l * 400);
-    const marque = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.13), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false,
+    const l = nom ? Math.min(place, 0.13 + texte.length * 0.075) : 0.25, px = Math.round(l * 325);
+    const marque = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.16), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false,
       map: toile(`numero-bac|${texte}|${px}`, px, 52, (c) => { let t = 42;
         const police = () => { c.font = `600 ${t}px ui-rounded, system-ui, sans-serif`; };
         police();

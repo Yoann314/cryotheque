@@ -75,7 +75,7 @@ export function construireTube(t, c, gros, formes = new Map()) {
       ctx.fillStyle="#304453";
       for (let i=0;i<13;i++) ctx.fillRect(0,8+i*12,i%3?9:19,1.5);
       ctx.translate(73,80); ctx.rotate(-Math.PI/2);
-      ctx.textAlign="center"; ctx.font="bold 20px system-ui";
+      ctx.textAlign="center"; ctx.font="bold 25px system-ui";
       ctx.fillText(t.nom || "",0,6,144);
       ctx.fillRect(-68,21,136,1);
     });
@@ -85,7 +85,7 @@ export function construireTube(t, c, gros, formes = new Map()) {
   }
   g.userData.bouchon = bouchon;
   const dessus = new THREE.Mesh(f.pastille,
-    new THREE.MeshStandardMaterial({ map: etiquette([t.position || ""], { fond: "#f6f7f2", encre: "#111827", largeur: 96, hauteur: 96, taille: 32 }),roughness:0.64,transparent:sorti,opacity:sorti?0.35:1 }));
+    new THREE.MeshStandardMaterial({ map: etiquette([t.position || ""], { fond: "#f6f7f2", encre: "#111827", largeur: 96, hauteur: 96, taille: 39 }),roughness:0.64,transparent:sorti,opacity:sorti?0.35:1 }));
   dessus.rotation.x = -Math.PI / 2;
   dessus.position.y = hh + f.hauteurCap + 0.002;
   g.add(corps, bouchon, dessus);
@@ -429,7 +429,7 @@ export function construireFalcon(t, forcePetit, eco = false) {
     c.strokeStyle = "#cbd5e1"; c.lineWidth = 3; c.stroke();
     c.fillStyle="#144453";c.fillRect(22,17,9,H-34);
     c.fillStyle = "#142f41"; c.textAlign = "left"; c.textBaseline = "middle";
-    let taille = 56;
+    let taille = 66;
     c.font = `800 ${taille}px system-ui, sans-serif`;
     while (taille > 22 && c.measureText(t.nom || "").width > L - 40) { taille -= 2; c.font = `800 ${taille}px system-ui, sans-serif`; }
     c.fillText(t.nom || "", 48, t.congele ? H * 0.36 : H * 0.5, L - 202);

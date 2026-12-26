@@ -61,7 +61,7 @@ function texturePlaque(d) {
       g.fillStyle = "#8c959b"; g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill();
     }
     g.fillStyle = "#1f2a30"; g.textAlign = "center";
-    g.font = "800 58px system-ui, sans-serif"; g.fillText(d.nom, 256, 92, 440);
+    g.font = "800 68px system-ui, sans-serif"; g.fillText(d.nom, 256, 94, 452);
     g.font = "600 30px system-ui, sans-serif"; g.fillStyle = "#3b4750";
     g.fillText(temperature, 256, 142);
     g.fillStyle = "#1d4ed8"; g.fillRect(40, 172, 432, 46);
@@ -227,7 +227,7 @@ export function construireCuveAzote(d) {
   for (const e of d.etages) {
     e.canister = new THREE.Group();
     const hauteur = Math.max(1.1, ...e.racks.map((r) => r.hauteur || 1));
-    const nom = panneau(`${e.titre || `Canister ${e.numero}`} ✎`, { taille: 0.13, encre: "#d8fbf8", fond: "#1b3e50" });
+    const nom = panneau(`${e.titre || `Canister ${e.numero}`} ✎`, { taille: 0.16, encre: "#d8fbf8", fond: "#1b3e50" });
     nom.position.set(0, hauteur + 0.2, e.rayonCanister + 0.03); e.canister.add(cliquable(nom, { type: "renommer_etage", id: d.id, numero: e.numero, texte: "Renommer ce canister" }));
     e.canister.position.set(e.centreX, e.y, e.centreZ); groupe.add(e.canister);
     for (const r of e.racks) {
@@ -244,8 +244,11 @@ export function construireCuveAzote(d) {
   titre.userData.aspect = titre.scale.x / titre.scale.y;
   d.titreSalle = titre;
   groupe.add(titre);
-  const etiquetteSol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.26, encre: "#374151", gras: false });
+  const etiquetteSol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.4, encre: "#374151", gras: false });
   etiquetteSol.userData.enseigne = true;
+  etiquetteSol.center.set(0.5, 0.25);
+  Object.assign(etiquetteSol.userData, { aspect: etiquetteSol.scale.x / etiquetteSol.scale.y, taille: etiquetteSol.scale.y, place: 2 * rayon + 1.8, z: 0.75 });
+  d.solSalle = etiquetteSol;
   etiquetteSol.position.set(cx, sol + 0.08, 0.75); groupe.add(etiquetteSol);
   // Brouillard d'azote : il déborde du col et tombe le long de la cuve (froid.js).
   d.buee = creerEffetFroid(groupe, "azote", { x: cx, y: haut, z: cz, rayon, sol: sol - haut + 0.05 });
@@ -296,8 +299,8 @@ export function construirePortoirAzote(d, r) {
   ajouter(new THREE.Mesh(new THREE.TubeGeometry(chemin, 48, 0.016, 8), inox), 0, 0, 0);
   for (const x of [xa, xb]) ajouter(pave(0.05, 0.05, 0.045, inox, { rayon: 0.008 }), x, ya + 0.02, z);
   // Nom gravé sur le chant avant du dessus.
-  const nom = panneau(r.nom || "Portoir", { taille: 0.07, encre: "#1f2933", fond: "#e8ecef" });
-  nom.position.set(L / 2, H + ep * 1.6 + 0.045, 0.012);
+  const nom = panneau(r.nom || "Portoir", { taille: 0.09, encre: "#1f2933", fond: "#e8ecef" });
+  nom.position.set(L / 2, H + ep * 1.6 + 0.055, 0.012);
   groupe.add(d.sobre && r.id ? cliquable(nom, { type: "renommer_rack", id: d.id, rackId: r.id, cle: r.cle, texte: "Renommer ce portoir" }) : nom);
   // Volume invisible : tout le portoir se prend d'un clic.
   const volume = new THREE.Mesh(new THREE.BoxGeometry(L, H, P), new THREE.MeshBasicMaterial({ visible: false }));

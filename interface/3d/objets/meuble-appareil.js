@@ -159,7 +159,7 @@ export function habillerMeuble(groupe, d) {
     const reflet = new THREE.Mesh(new THREE.PlaneGeometry(le + 0.16, he + 0.16),
       new THREE.MeshBasicMaterial({ map: textureReflet(), transparent: true, depthWrite: false }));
     reflet.position.set(xe, ye, zf + 0.056); reflet.raycast = () => {};
-    const ln = le + 0.3, hn = Math.min(0.62, ln * 0.2);
+    const ln = Math.min(largeurPorte * 0.8, le + 0.8), hn = Math.min(0.72, ln * 0.2);
     const nom = new THREE.Mesh(new THREE.PlaneGeometry(ln, hn),
       new THREE.MeshBasicMaterial({ map: textureNom(d, ln, hn, "INCUBATEUR CO₂"), transparent: true }));
     nom.position.set(xe, ye + he / 2 + 0.15 + hn / 2 + 0.06, zf + 0.003);

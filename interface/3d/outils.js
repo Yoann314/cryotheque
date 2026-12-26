@@ -49,11 +49,11 @@ const POINTS_TELEPHONE = 100_000;   // par image
 const budget = () => (memoireComptee() ? 16e6 : 160e6);   // octets gardés en cache
 let octets = 0;
 
-/** Toile 2D de largeur × hauteur (en points de dessin). `points` : taille maximale sur téléphone.
+/** Toile 2D de largeur × hauteur (en points de dessin). `points` : taille maximale sur téléphone ; `fine` : finesse sur ordinateur.
  * Un très grand inventaire dessine ses dernières étiquettes moins finement plutôt que de saturer la mémoire. */
-export function creerToile(largeur, hauteur, points = POINTS_TELEPHONE) {
+export function creerToile(largeur, hauteur, points = POINTS_TELEPHONE, fine = 2) {
   const plein = octets > budget() * 2;
-  const finesse = memoireComptee() ? Math.min(1.25, Math.sqrt(points / (plein ? 3 : 1) / (largeur * hauteur))) : plein ? 1.2 : 2;
+  const finesse = memoireComptee() ? Math.min(1.25, Math.sqrt(points / (plein ? 3 : 1) / (largeur * hauteur))) : plein ? Math.min(1.2, fine) : fine;
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(largeur * finesse)); c.height = Math.max(1, Math.round(hauteur * finesse));
   const g = c.getContext("2d");
@@ -95,10 +95,10 @@ export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur
 }
 
 /** Texture dessinée à la main (en points), gardée dans le même cache. */
-export function toile(cle, largeur, hauteur, dessin, points) {
+export function toile(cle, largeur, hauteur, dessin, points, fine) {
   const c0 = `toile|${langue()}|${echelleTexte()}|${cle}|${largeur}x${hauteur}`;
   if (etiquettes.has(c0)) return etiquettes.get(c0);
-  const { c, g } = creerToile(largeur, hauteur, points);
+  const { c, g } = creerToile(largeur, hauteur, points, fine);
   dessin(g);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -147,10 +147,14 @@ export function teintesTheme() {
   };
 }
 
+let regle = null;
 /** Texte flottant toujours tourné vers la caméra. */
 export function panneau(texte, { taille = 0.32, encre = "#1f2937", fond = null, gras = true, rayon = 0 } = {}) {
-  const largeur = Math.max(128, 32 + texte.length * 22);
-  const tex = etiquette([texte], { fond, encre, largeur, hauteur: 64, taille: gras ? 38 : 32, rayon });
+  const corps = gras ? 38 : 32;
+  regle ||= document.createElement("canvas").getContext("2d");
+  regle.font = `700 ${corps}px system-ui, sans-serif`;
+  const largeur = Math.max(96, Math.ceil((regle.measureText(texte).width + 14) / 0.92));   // au plus près du texte
+  const tex = etiquette([texte], { fond, encre, largeur, hauteur: 64, taille: corps, rayon });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
   const e = echelleTexte();
   s.scale.set(taille * e * largeur / 64, taille * e, 1);

@@ -63,7 +63,7 @@ function textureMarquage(b, l, p, zip) {
       g.fillStyle = d; g.fillRect(0, 0, W * largeur, H); g.restore();
     }
     // Pavé blanc « à écrire au feutre », en bas à gauche, comme sur un vrai sachet zip.
-    const x = W * 0.1, y = H * 0.5, lp = W * 0.62, hp = H * 0.3;
+    const x = W * 0.09, y = H * 0.4, lp = W * 0.8, hp = H * 0.4;
     rectangleArrondi(g, x, y, lp, hp, 14);
     g.fillStyle = "rgba(255,255,255,0.93)"; g.fill();
     g.strokeStyle = "rgba(148,163,184,0.55)"; g.lineWidth = 1.2;
@@ -71,13 +71,13 @@ function textureMarquage(b, l, p, zip) {
       g.beginPath(); g.moveTo(x + 14, y + hp * j / 4); g.lineTo(x + lp - 14, y + hp * j / 4); g.stroke();
     }
     g.fillStyle = "#1e3a8a"; g.textAlign = "left"; g.textBaseline = "middle";
-    let taille = Math.round(hp * 0.3);
+    let taille = Math.round(hp * 0.36);
     g.font = `700 ${taille}px ${FEUTRE}`;
     while (g.measureText(titre).width > lp - 34 && taille > 14) { taille -= 1; g.font = `700 ${taille}px ${FEUTRE}`; }
     g.save(); g.translate(x + 18, y + hp * 0.4); g.rotate(-0.03);
     g.fillText(titre, 0, 0, lp - 34); g.restore();
     if (sous) {
-      g.fillStyle = "#475569"; g.font = `700 ${Math.round(hp * 0.15)}px ${POLICE}`;
+      g.fillStyle = "#475569"; g.font = `700 ${Math.round(hp * 0.14)}px ${POLICE}`;
       g.fillText(sous, x + 18, y + hp * 0.78, lp - 34);
     }
     // Petit pictogramme imprimé près du zip.

@@ -152,7 +152,7 @@ export function fabriquerPlaqueOuverte(b, tubes) {
   // Repères A, B… à gauche et 1, 2… devant, et bandes lumineuses : comme dans une boîte, la ligne et
   // la colonne du puits visé s'allument en entier (vue3d.js).
   const reperes = { lignes: [], colonnes: [] }, bandes = { lignes: [], colonnes: [] };
-  const pas = f.pas * MM, taille = Math.min(0.3, Math.max(0.16, pas * 0.9));
+  const pas = f.pas * MM, taille = Math.min(0.34, Math.max(0.18, pas));
   const lumiere = () => new THREE.MeshBasicMaterial({ color: "#ffd24d", transparent: true, opacity: 0,
     depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   for (let j = 0; j < f.nz; j++) {

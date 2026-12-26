@@ -237,19 +237,20 @@ function bac(w,p,pas) {
   });
 }
 
-function marquage(lignes, largeur, hauteur, y, z) {
-  const map = etiquette(lignes, { fond:null, encre:"#374046", largeur:420, hauteur:100, taille:54 });
+/** Écriture à même le métal, haute de `corps` : trop longue pour `largeur`, elle se resserre. */
+function marquage(lignes, largeur, corps, y, z) {
+  const e = echelleTexte(), hauteur = corps * 1.85 * e, finesse = 420 / largeur;
+  const map = etiquette(lignes, { fond:null, encre:"#374046", largeur:420, hauteur:Math.round(hauteur * finesse), taille:Math.round(corps * e * finesse) });
   const texte = new THREE.Mesh(new THREE.PlaneGeometry(largeur,hauteur),
     new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false, toneMapped:false}));
   texte.position.set(0,y,z);
-  texte.scale.setScalar(echelleTexte());
   texte.userData.texte = lignes[0];
   return texte;
 }
 
 /** Dans la salle, l'écriture elle-même se change d'un clic : une zone juste de sa taille, devant elle. */
 function zoneNom(ecrit, maximum, hauteur, z, cible) {
-  const zone = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.34, Math.min(maximum, 0.14 + String(ecrit.userData.texte).length * 0.062)), hauteur),
+  const zone = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.34, Math.min(maximum, 0.14 + String(ecrit.userData.texte).length * 0.085)), hauteur),
     new THREE.MeshBasicMaterial({ visible: false }));
   zone.position.set(ecrit.position.x, ecrit.position.y, z);
   zone.userData.ecrit = ecrit;
@@ -263,7 +264,7 @@ const REGLETTES = {
   defaut: { color: "#e3e9ec", metalness: 0.55, roughness: 0.3 },
 };
 /** Réglette : du dessous de la tablette à un petit rebord au-dessus. Rien ne pend sous l'étage. */
-const REGLETTE = { bas: -0.065, haut: 0.16, ep: 0.07, etiquette: 1.25 };
+const REGLETTE = { bas: -0.065, haut: 0.16, ep: 0.07, etiquette: 1.2 };
 
 /**
  * Réglette de façade d'un étage qui se tire : elle court sur toute la largeur, dans la matière de
@@ -391,12 +392,11 @@ export function construireRack(d,e,r) {
     r.coqueFermee.add(cliquable(lot,cible));
     groupe.add(r.coqueFermee);
     if (r.nom || r.tags?.length) {
-      const id = marquage([r.nom,r.tags?.join(" · ")].filter(Boolean),w*0.77,0.188,
+      const id = marquage([r.nom,r.tags?.join(" · ")].filter(Boolean),w*0.86,etagere ? 0.11 : 0.15,
         Math.max(...r.tiroirs.map(t=>t.y))+(etagere ? (r.pasTiroir || PAS_TIROIR)-0.17 : (r.pasTiroir || PAS_TIROIR)-0.283),etagere ? 0.004 : -0.021);
-      if (etagere) id.scale.multiplyScalar(0.8);
       id.position.x=w/2;
       r.coqueFermee.add(cliquable(id,cible));
-      if (d.sobre && r.id) r.coqueFermee.add(zoneNom(id,w*0.8,0.2,etagere ? 0.03 : 0.085,
+      if (d.sobre && r.id) r.coqueFermee.add(zoneNom(id,w*0.86,0.26,etagere ? 0.03 : 0.085,
         {type:"renommer_rack",id:d.id,rackId:r.id,cle:r.cle,texte:"Renommer ce rack"}));
     }
   }
@@ -479,10 +479,10 @@ function tiroirInox(groupe,d,r,t,prof,pas) {
   groupe.add(cliquable(plateau,cible));
   if (t.libelle && !etagere) {
     // Nommé, le tiroir porte son nom en entier ; sinon son numéro, discret, dans l'angle.
-    const marque=t.nom ? marquage([`${t.libelle} · ${t.nom}`],w*0.8,w*0.8*0.19,pas-0.1,0.07) : marquage([t.libelle],0.265,0.072,pas-0.081,0.07);
+    const marque=t.nom ? marquage([`${t.libelle} · ${t.nom}`],w*0.86,Math.min(0.098,0.108/echelleTexte()),pas-0.085,0.07) : marquage([t.libelle],0.265,0.066,pas-0.083,0.07);
     marque.position.x=t.nom ? w/2 : w-0.202;
     groupe.add(cliquable(marque,cible));
-    if (d.sobre && r.id && t.numero) groupe.add(zoneNom(marque,w*0.84,0.15,0.085,
+    if (d.sobre && r.id && t.numero) groupe.add(zoneNom(marque,w*0.86,0.16,0.085,
       {type:"renommer_case",id:d.id,rackId:r.id,numero:t.numero,cle:t.cle,cleRack:r.cle,texte:"Renommer ce tiroir"}));
   }
 }

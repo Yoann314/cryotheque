@@ -17,7 +17,7 @@ import * as THREE from "./lib/three.module.min.js";
 import { RoundedBoxGeometry } from "./lib/RoundedBoxGeometry.js";
 import { BOITE, PAS_PLACE, PAS_TIROIR, LARGEUR_RACK, ECART_RACK, PLATEAU, ECART_ETAGE, MARGE, ECART_APPAREIL } from "./3d/dimensions.js";
 import { matiere, pave, oublierEtiquettes, etiquette, toile, panneau, cliquable, vider, alleger, scenesVues, css, contact, profiles, piece, regrouper, COUCHE_REGROUPEE,
-  definirCibles, definirAnisotropie, pilule, sansCibles } from "./3d/outils.js";
+  definirCibles, definirAnisotropie, echelleTexte, pilule, sansCibles } from "./3d/outils.js";
 import { GRILLES_PORTOIRS, trouPortoir, teintePortoir, tubePortoir, tubesDuPortoir } from "./3d/objets/portoirs.js";
 import { definitionObjet, fabriquerObjet } from "./3d/vitrine.js";
 import { creerEnvironnement, creerRendu, eclairer } from "./3d/lumiere.js";
@@ -795,7 +795,7 @@ function portoirObjet(o, modele) {
   }
   // Repères A, B… à gauche, 1, 2… devant, et bandes qui s'allument sur la ligne et la colonne visées.
   const reperes = { lignes: [], colonnes: [] }, bandes = { lignes: [], colonnes: [] };
-  const taille = THREE.MathUtils.clamp(pas * 0.9, 0.18, 0.34);
+  const taille = THREE.MathUtils.clamp(pas, 0.2, 0.38);
   const lumiere = () => new THREE.MeshBasicMaterial({ color: "#ffd24d", transparent: true, opacity: 0,
     depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   const bandeDe = (l, p, x, z, decalage) => {
@@ -1400,7 +1400,7 @@ function image(t) {
   seuleFumee = actif && !autres && !ombresAFaire;
   if (boitePortee || porte3d || restauration) ombresAFaire = true;
   reglerDefinition(t, actif);
-  rendre();
+  if (rendre()) actif = true;
   if (actif && canvas.isConnected) requestAnimationFrame(image);
   else enMouvement = false;
 }
@@ -1533,7 +1533,8 @@ function appliquerValeurs(temps=performance.now()) {
 
 function rendre() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w || !h) return;
+  let bouge = false;
+  if (!w || !h) return bouge;
   // Le panneau de droite qui s'ouvre rétrécit la toile juste après le cadrage : on le refait à la bonne taille
   // (sinon un portoir ou une plaque ouverts sortaient à moitié de l'image).
   if (dernierCadrage && (dernierCadrage.w !== w || dernierCadrage.h !== h)
@@ -1560,18 +1561,29 @@ function rendre() {
   camera.lookAt(o.cible);
   if (sceneCourante === sceneSalle) {
     const pixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * o.distance / h;
+    const panneaux = [];
     for (const d of appareils3d.values()) if (d.titreSalle) {
       const titre = d.titreSalle;
-      const hauteur = THREE.MathUtils.clamp(22 * pixel, 0.56, 2.4);
+      const hauteur = THREE.MathUtils.clamp(26 * echelleTexte() * pixel, 0.62, 2.8);
       titre.scale.set(hauteur * titre.userData.aspect, hauteur, 1);
       titre.visible = !enTelephone() && (!ui.appareil || ui.appareil === d.id);    // sur téléphone, il est dans la barre
+      if (titre.visible) panneaux.push(titre);
+      // Nom et remplissage au sol : lisibles de loin, sans déborder chez le voisin.
+      const sol = d.solSalle;
+      if (sol) {
+        const { aspect, taille, place } = sol.userData, vu = Math.max(taille, Math.min(20 * echelleTexte() * pixel, place / aspect));
+        sol.scale.set(vu * aspect, vu, 1);
+        sol.position.z = sol.userData.z + (vu - taille) * 0.9;   // plus grand, il avance pour ne pas monter sur le socle
+      }
     }
     const titreAjout = emplacementAjout?.userData.titre;
     if (titreAjout) {
-      const hauteur = THREE.MathUtils.clamp(22 * pixel, 0.56, 2.4);
+      const hauteur = THREE.MathUtils.clamp(24 * pixel, 0.6, 2.6);
       titreAjout.scale.set(hauteur * titreAjout.userData.aspect, hauteur, 1);
       titreAjout.visible = !ui.appareil;
+      if (titreAjout.visible) panneaux.push(titreAjout);
     }
+    bouge = ecarterPanneaux(panneaux, w, h);
   }
   if (boite3d?.placerEtiquettes) {
     camera.updateMatrixWorld();
@@ -1581,6 +1593,36 @@ function rendre() {
   ombresAFaire = false;
   if (trajetBoite) rendreTrajet();
   else renderer.render(sceneCourante, camera);
+  return bouge;
+}
+
+/** Noms des appareils : ils rétrécissent un peu quand ils se toucheraient, puis celui de derrière passe
+ * au-dessus de l'autre. Renvoie vrai tant qu'un panneau n'a pas fini de monter ou de descendre. */
+function ecarterPanneaux(panneaux, w, h) {
+  camera.updateMatrixWorld();
+  const angle = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const vus = panneaux.map((titre) => {
+    titre.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3().setFromMatrixPosition(titre.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    const loin = -p.z, pixels = h / (angle * loin), l = titre.scale.x * pixels;
+    return { titre, loin, l, h: titre.scale.y * pixels, x: p.x * pixels + (0.5 - titre.center.x) * l, y: p.y * pixels };
+  }).filter((v) => v.loin > 0).sort((a, b) => a.loin - b.loin);
+  const serre = (a, b) => Math.max(Math.abs(a.x - b.x) / ((a.l + b.l) / 2 + 6), Math.abs(a.y - b.y) / ((a.h + b.h) / 2 + 4));
+  let taille = 1;
+  vus.forEach((a, i) => { for (const b of vus.slice(i + 1)) taille = Math.min(taille, serre(a, b)); });
+  taille = Math.max(0.8, taille);
+  let bouge = false;
+  vus.forEach((v, i) => {
+    v.l *= taille; v.h *= taille;
+    const depart = v.y;
+    for (let k = 0; k < i; k++) for (const devant of vus.slice(0, i)) if (serre(v, devant) < 0.99) v.y = devant.y + (v.h + devant.h) / 2 + 4;
+    v.titre.scale.multiplyScalar(taille);
+    const but = (v.y - depart) / v.h, leve = v.titre.userData.leve ?? but, fini = Math.abs(but - leve) < 0.02 || mouvementReduit();
+    v.titre.userData.leve = fini ? but : leve + (but - leve) * 0.2;
+    v.titre.center.y = 0.5 - v.titre.userData.leve;
+    bouge ||= !fini;
+  });
+  return bouge;
 }
 
 // --- Souris, doigts, clavier -------------------------------------------------------------------
@@ -3273,11 +3315,11 @@ async function poserTransit(c, d) {
 function boutonsTelephone() {
   const n = niveau(), app = etat.appareils.find((a) => a.id === ui.appareil);
   const rack = rackSorti && rackDe(rackSorti), tiroir = tiroirActuel && tiroirDe(tiroirActuel);
-  const titre = n === "boite" ? "" : n === "objet" ? etat.objets_poses[ui.objetPose].nom    // la boîte a son nom dans le panneau
-    : n === "tiroir" && tiroir ? `${traduire("Tiroir")} ${terme(tiroir.t.libelle)}`
-      : n === "rack" && rack ? nomDuRack(rack) : app?.nom || "";
+  const titre = n === "boite" ? [] : n === "objet" ? [texteBrut(etat.objets_poses[ui.objetPose].nom)]    // la boîte a son nom dans le panneau
+    : n === "tiroir" && tiroir ? [traduire("Tiroir"), " ", terme(tiroir.t.libelle), tiroir.t.nom ? texteBrut(` · ${tiroir.t.nom}`) : null]
+      : [texteBrut(n === "rack" && rack ? nomDuRack(rack) : app?.nom || "")];
   barre.replaceChildren(
-    h("div", { class: "chemin" }, h("button", { onclick: remonter }, "◀ ", traduire("Retour")), titre ? h("strong", {}, texteBrut(titre)) : null),
+    h("div", { class: "chemin" }, h("button", { onclick: remonter }, "◀ ", traduire("Retour")), titre.length ? h("strong", {}, ...titre) : null),
     h("div", { class: "outils" },
       n === "objet" ? null : ModeTelephone.choixVue(),
       h("button", { onclick: () => { derniereVue = null; appliquerNiveau(true); }, title: "Recentrer la vue", "aria-label": "Recentrer la vue" },

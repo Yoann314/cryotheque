@@ -26,7 +26,7 @@ function etiquetteNom(nom, l, h) {
   const texture = toile(`generique|${nom}|${H}`, L, H, (g) => {
     g.fillStyle = "#fbfcfd"; g.fillRect(0, 0, L, H);
     g.fillStyle = "#20303c"; g.textAlign = "center"; g.textBaseline = "middle";
-    let corps = Math.min(H * 0.5, 96);
+    let corps = Math.min(H * 0.6, 112);
     do { g.font = `700 ${corps}px system-ui, sans-serif`; corps -= 3; } while (corps > 16 && g.measureText(nom).width > L * 0.9);
     g.fillText(nom, L / 2, H / 2, L * 0.92);
   });

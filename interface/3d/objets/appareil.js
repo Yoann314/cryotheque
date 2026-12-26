@@ -117,7 +117,7 @@ export function construireAppareil(d) {
       groupe.add(plaque);
     } else if (d.paillasse) {
       // Tablette qui ne se tire pas (étagère murale, paillasse, placard, armoire) : l'étiquette est sur son chant.
-      const plaque = etiquetteEtage(d, e), s = Math.min(2.1, W * 0.4 / ETIQUETTE_ETAGE.l);
+      const plaque = etiquetteEtage(d, e), s = Math.min(2.1, W * 0.46 / ETIQUETTE_ETAGE.l);
       const montant = d.animerPorte || ["placard", "armoire"].includes(d.allure) ? 0.5 : 0.12;   // à côté du rideau replié
       plaque.scale.setScalar(s);
       plaque.position.set(ETIQUETTE_ETAGE.l * s / 2 + montant, e.y - ETIQUETTE_ETAGE.h * s / 2 + 0.03, (e.recul ? 0.16 : 0.03) - (e.recul || 0));
@@ -177,8 +177,11 @@ export function construireAppareil(d) {
 
   // Étiquette au sol : nom et capacité.
   if (d.empile) return groupe;
-  const sol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.28, encre: "#374151", gras: false });
+  const sol = panneau(`${d.nom} · ${d.a.boites} / ${d.a.places}`, { taille: 0.42, encre: "#374151", gras: false });
   sol.userData.enseigne = true;
+  sol.center.set(0.5, 0.25);   // le bas du texte à son point d'ancrage : agrandi, il ne s'enfonce pas dans le sol
+  Object.assign(sol.userData, { aspect: sol.scale.x / sol.scale.y, taille: sol.scale.y, place: W + 1.8, z: d.porteP + 0.88 });
+  d.solSalle = sol;
   sol.position.set(W/2,-0.2-d.rehausse,d.porteP+0.88);
   groupe.add(sol);
   return groupe;
