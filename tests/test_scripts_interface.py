@@ -13,7 +13,7 @@ RACINE = Path(__file__).resolve().parents[1]
 class ScriptsInterface(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
     def test_scripts(self):
-        for nom in ("chargement", "interface_facade", "preferences_scope", "saisies", "temperature"):
+        for nom in ("accueil_demo", "chargement", "interface_facade", "preferences_scope", "saisies", "temperature"):
             with self.subTest(nom):
                 # Le script passe par l'entrée standard : le Python isolé de Windows ne transmet pas toujours les chemins accentués.
                 r = subprocess.run([shutil.which("node")], input=(RACINE / f"tests/test_{nom}.cjs").read_bytes(), cwd=RACINE, capture_output=True)

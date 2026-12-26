@@ -195,9 +195,10 @@ function baisser(sansVue = false) {
   return true;
 }
 
-/** Clic hors de la pile soulevée : elle redescend, l'étagère qu'elle avait fait sortir rentre, la vue revient. */
+/** Clic hors de la pile soulevée : elle redescend, l'étagère qu'elle avait fait sortir rentre, la vue revient.
+ *  Une boîte ouverte la cache : elle attend, et on la retrouve soulevée. */
 function reposerLevee() {
-  if (!levee) return false;
+  if (!levee || ["boite", "objet"].includes(niveau())) return false;
   const { tiree, rack } = levee;
   baisser(tiree && rackSorti === rack);
   if (tiree && rackSorti === rack) rentrerRack();
@@ -1945,15 +1946,13 @@ function dansLeVide(x, y) {
   return !lanceur.intersectObject(groupe, true).some((t) => t.object.visible && t.object.isMesh);
 }
 
-/** Clic dans le vide : tout se referme et l'on revient à la vue d'ensemble de l'appareil, puis à la salle. */
-function toutRefermer() {
+/** Clic dans le vide : la boîte ou l'objet ouvert retourne à sa place, sans toucher au rack ni au tiroir.
+ *  Rien d'ouvert : tout se referme et l'on revient à la vue d'ensemble de l'appareil, puis à la salle. */
+function refermer() {
   const n = niveau();
   if (n === "salle") return;
-  if (n !== "boite" && n !== "objet" && reposerLevee()) return;
   if (n === "boite" && ui.falcon) return fermerFalcon();
-  if (n === "boite" && ui.tube) { ui.tube = null; return dessiner(); }
-  // Objet ouvert : on le repose et l'on revient à l'appareil (ou à la salle) où il se trouve.
-  if (n === "objet") { fermerFiche(); return dessiner(); }
+  if (n === "boite" || n === "objet") return remonter();
   if (n === "appareil") return aller(null);
   ui.revele = null;
   tiroirsSortis.clear();
@@ -1963,7 +1962,6 @@ function toutRefermer() {
   vueDessus = vueCouvercle = false;
   infobulle.textContent = "";
   bulle.hidden = true;
-  if (n === "boite") { fermerFiche(); return dessiner(); }
   appliquerNiveau();
   mettreEnEvidence();
   boutons();
@@ -2868,8 +2866,7 @@ function brancher() {
         const cible = viseEn(e.clientX, e.clientY, null, Boolean(aPoser));
         const o = aPoser && cible && !destinationTransit(aPoser, cible.userData.cible) ? promouvoir(cible) : cible;
         if (o) cliquer(o);
-        else if (levee) reposerLevee();
-        else if (dansLeVide(e.clientX, e.clientY)) toutRefermer();
+        else if (!reposerLevee() && dansLeVide(e.clientX, e.clientY)) refermer();
       }
       depart = null; objetDepart = null; glisse = false;
     }

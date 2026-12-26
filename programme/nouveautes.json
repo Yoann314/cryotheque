@@ -1,5 +1,26 @@
 [
  {
+  "version": "0.6.3",
+  "notes": [
+   {
+    "fr": "En 3D, cliquer à côté d'une boîte ouverte la remet simplement à sa place : le rack, le tiroir ou l'étagère restent ouverts.",
+    "en": "In 3D, clicking beside an open box simply puts it back in its place: the rack, drawer or shelf stays open.",
+    "de": "In 3D legt ein Klick neben eine geöffnete Box sie einfach an ihren Platz zurück: Rack, Schublade oder Regalboden bleiben offen.",
+    "es": "En 3D, hacer clic al lado de una caja abierta solo la devuelve a su sitio: el rack, el cajón o el estante siguen abiertos.",
+    "zh": "在 3D 视图中，点击打开的盒子旁边，只会把它放回原位：架子、抽屉或层板保持打开。",
+    "ko": "3D 보기에서 열린 상자 옆을 클릭하면 상자만 제자리로 돌아갑니다. 랙, 서랍 또는 선반은 열린 상태로 유지됩니다."
+   },
+   {
+    "fr": "Corrigé : la démonstration et la tournée sur téléphone pouvaient rester bloquées sur l'écran de chargement.",
+    "en": "Fixed: the demo and the phone round could stay stuck on the loading screen.",
+    "de": "Behoben: Die Demo und der Rundgang auf dem Telefon konnten auf dem Ladebildschirm hängen bleiben.",
+    "es": "Corregido: la demostración y la ronda en el teléfono podían quedarse bloqueadas en la pantalla de carga.",
+    "zh": "已修复：演示版和手机巡查可能一直停留在加载画面。",
+    "ko": "수정됨: 데모와 휴대폰 순회가 로딩 화면에서 멈출 수 있던 문제를 해결했습니다."
+   }
+  ]
+ },
+ {
   "version": "0.6.2",
   "notes": [
    {

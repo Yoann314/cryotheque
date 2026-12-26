@@ -20,11 +20,12 @@
     if (data.refaits) return tournee.reprendre(data);
     const suite = attentes.get(data.id);
     attentes.delete(data.id);
-    if (!pret) { pret = true; setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now())); }
+    if (!pret) { pret = true; leverVoile(); }
     if (data.panne) console.error("Démonstration :", data.panne);
     suite?.(new Response([204, 304].includes(data.statut) ? null : data.corps, { status: data.statut, headers: data.entetes }), data.garde);
   };
   moteur.onerror = () => avancer({ etape: "echec" });
+  const leverVoile = () => setTimeout(() => voile?.remove(), Math.max(0, ACCUEIL - performance.now()));
 
   function avancer({ etape, detail }) {
     derniere = { etape, detail };   // la page n'est peut-être pas encore dessinée
@@ -97,6 +98,7 @@
       voile.append(logo, titre, document.createElement("i"), message);
       document.body.append(voile);
       avancer(derniere);
+      if (pret) leverVoile();   // le programme, déjà gardé par le navigateur, a répondu avant que la page soit construite
     }
   });
 })();
