@@ -112,6 +112,8 @@ window.CryoSaisies = (() => {
   }
 
   return { relever, remettre,
+    /** Le dernier élément touché, au doigt, à la souris ou au clavier. */
+    geste: () => geste,
     /** Personne n'a touché à la page depuis tant de millisecondes. */
     tranquille: (duree) => maintenant() - dernierMouvement > duree,
     /** Au début d'une action : le geste qui la lance et ce qu'elle enregistre. */

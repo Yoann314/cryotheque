@@ -1,5 +1,34 @@
 [
  {
+  "version": "0.5.2",
+  "notes": [
+   {
+    "fr": "Sur un serveur lent, la fenêtre se ferme dès que votre geste est accepté. L'enregistrement se termine derrière, avec un petit témoin en bas de l'écran.",
+    "en": "On a slow server, the window closes as soon as your action is accepted. Saving finishes in the background, with a small indicator at the bottom of the screen.",
+    "de": "Auf einem langsamen Server schließt sich das Fenster, sobald Ihre Aktion angenommen ist. Das Speichern läuft im Hintergrund weiter, mit einer kleinen Anzeige am unteren Bildschirmrand.",
+    "es": "En un servidor lento, la ventana se cierra en cuanto se acepta su acción. El guardado termina en segundo plano, con un pequeño indicador en la parte inferior de la pantalla.",
+    "zh": "服务器较慢时，操作一被接受，窗口就会关闭。保存在后台完成，屏幕底部会显示小提示。",
+    "ko": "서버가 느려도 작업이 접수되면 창이 바로 닫힙니다. 저장은 뒤에서 마무리되며 화면 아래에 작은 표시가 나타납니다."
+   },
+   {
+    "fr": "Étiquettes : une étiquette ronde pour le bouchon, avec celle du tube ou seule, plus de tailles, et la largeur et la hauteur se changent directement.",
+    "en": "Labels: a round label for the cap, with the tube label or on its own, more sizes, and you can change the width and height directly.",
+    "de": "Etiketten: ein rundes Etikett für den Deckel, zusammen mit dem Röhrchenetikett oder allein, mehr Größen, und Breite und Höhe lassen sich direkt ändern.",
+    "es": "Etiquetas: una etiqueta redonda para el tapón, junto con la del tubo o sola, más tamaños, y el ancho y el alto se cambian directamente.",
+    "zh": "标签：可为管盖打印圆形标签，与试管标签一起或单独打印；提供更多尺寸，并可直接修改宽度和高度。",
+    "ko": "라벨: 뚜껑용 둥근 라벨을 튜브 라벨과 함께 또는 따로 인쇄할 수 있고, 크기가 늘었으며 너비와 높이를 바로 바꿀 수 있습니다."
+   },
+   {
+    "fr": "Déplacer un tube en 3D ne montre plus un second tube dessous.",
+    "en": "Moving a tube in 3D no longer shows a second tube underneath.",
+    "de": "Beim Verschieben eines Röhrchens in 3D erscheint darunter kein zweites Röhrchen mehr.",
+    "es": "Al mover un tubo en 3D ya no aparece un segundo tubo debajo.",
+    "zh": "在 3D 中移动试管时，下方不再显示第二支试管。",
+    "ko": "3D에서 튜브를 옮길 때 아래에 두 번째 튜브가 더 이상 보이지 않습니다."
+   }
+  ]
+ },
+ {
   "version": "0.5.1",
   "notes": [
    {

@@ -4112,6 +4112,18 @@ if (typeof TEXTES !== "undefined") {
     "Montrez-moi →": ["Show me →", "Zeigen Sie es mir →", "Muéstremelo →", "演示给我看 →", "보여 주세요 →"],
     "✓ C'est ça !": ["✓ That's it!", "✓ Genau so!", "✓ ¡Eso es!", "✓ 就是这样！", "✓ 바로 그거예요!"],
     "Tapez un nom, une personne (@Alice) ou une adresse (FIFI-2-*). L'épingle, au bout de la ligne, montre en 3D où se trouve la boîte.": ["Type a name, a person (@Alice) or an address (FIFI-2-*). The pin at the end of the row shows in 3D where the box is.", "Geben Sie einen Namen, eine Person (@Alice) oder eine Adresse (FIFI-2-*) ein. Die Nadel am Zeilenende zeigt in 3D, wo die Box steht.", "Escriba un nombre, una persona (@Alice) o una dirección (FIFI-2-*). El marcador al final de la fila muestra en 3D dónde está la caja.", "输入名称、人员 (@Alice) 或地址 (FIFI-2-*)。行末的图钉会在 3D 中显示盒子的位置。", "이름, 사람(@Alice) 또는 주소(FIFI-2-*)를 입력하세요. 줄 끝의 핀이 상자의 위치를 3D로 보여 줍니다."],
+    "Microtube": ["Microtube", "Mikroröhrchen", "Microtubo", "微量离心管", "마이크로튜브"],
+    "Tube large": ["Large tube", "Großes Röhrchen", "Tubo ancho", "大试管", "큰 튜브"],
+    "Grande boîte": ["Large box", "Große Box", "Caja grande", "大盒子", "큰 상자"],
+    "Carrée": ["Square", "Quadratisch", "Cuadrada", "方形", "정사각형"],
+    "Étiquette du bouchon": ["Cap label", "Deckeletikett", "Etiqueta del tapón", "管盖标签", "뚜껑 라벨"],
+    "Sans": ["None", "Ohne", "Sin", "无", "없음"],
+    "Tube et bouchon": ["Tube and cap", "Röhrchen und Deckel", "Tubo y tapón", "试管和管盖", "튜브와 뚜껑"],
+    "Bouchon seul": ["Cap only", "Nur Deckel", "Solo tapón", "仅管盖", "뚜껑만"],
+    "Diamètre (mm)": ["Diameter (mm)", "Durchmesser (mm)", "Diámetro (mm)", "直径（mm）", "지름(mm)"],
+    "Écart avec le tube (mm)": ["Gap from the tube label (mm)", "Abstand zum Röhrchenetikett (mm)", "Separación con la etiqueta del tubo (mm)", "与试管标签的间距（mm）", "튜브 라벨과의 간격(mm)"],
+    "Les deux": ["Both", "Beides", "Ambos", "两者", "둘 다"],
+    "Sur cette planche, le bouchon prend l'étiquette suivante : découpez le rond.": ["On this sheet, the cap uses the next label: cut out the circle.", "Auf diesem Bogen nutzt der Deckel das nächste Etikett: Schneiden Sie den Kreis aus.", "En esta hoja, el tapón usa la etiqueta siguiente: recorte el círculo.", "在此标签纸上，管盖使用下一个标签：请剪下圆形。", "이 시트에서는 뚜껑이 다음 라벨을 사용합니다. 원을 오려 내세요."],
   })) {
     if (/\{#?\}/.test(source)) window.CryoPhrases[source] = valeurs;      // une phrase à nombre ou à nom variable
     else ["en", "de", "es", "zh", "ko"].forEach((l, i) => { if (TEXTES[l]) TEXTES[l][source] = valeurs[i]; });

@@ -552,7 +552,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if demande.get("appliquer"):
                 return suite.enregistrer(demande, lambda: api.operation_de(dossier, demande),
                                          lambda ecrit: self._api(lambda: agir(ecrit), niveau=priorite.ECRITURE))
-            if chemin == "/api/action":
+            if chemin == "/api/action" and not demande.get("recu"):
                 with priorite.niveau(priorite.ECRAN):
                     prevu = suite.prevoir(lambda lot, avant: api.prevoir(dossier, demande, session["auteur"], lot, avant))
                 if prevu is not None:

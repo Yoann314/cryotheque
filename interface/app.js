@@ -395,6 +395,7 @@ async function retirerActionEnAttente(action) {
 
 async function appel(url, corps) {
   let reponse;
+  if (ecrituresParties.size && !SANS_ATTENDRE.test(url)) await Promise.allSettled([...ecrituresParties]);
   const controleur = new AbortController();
   // Le programme tourne sur cet ordinateur : s'il s'arrête, on le sait aussitôt. S'il tarde, c'est le dossier partagé
   // qui est lent, et l'enregistrement va à son terme : abandonner trop tôt ferait croire à un échec, puis refaire
@@ -478,7 +479,7 @@ const ecritureCroisee = (e, enregistrement) => ["VERROUILLE", "REPRISE_REQUISE"]
 const CHAMPS_DU_POSTE = ["etat_id", "revision", "annulation", "verrou", "excel_ouvert", "pdf_etat"];
 
 function montrerEtatPrevu(prevu) {
-  if (!prevu || !etat || ui.recherche || ui.historique || ui.importation) return null;
+  if (!prevu || !etat || ui.historique || ui.importation) return null;
   const avant = etat;
   etat = { ...prevu };
   for (const cle of CHAMPS_DU_POSTE) if (cle !== "etat_id") etat[cle] = avant[cle];
@@ -508,28 +509,75 @@ const memeInventaire = (a, b) => {
 // deux ferait revenir l'écran en arrière ; la relecture du dernier vaut pour tous.
 let actionsEnCours = 0, numeroAction = 0, relectureDue = false, volEnCours = null;
 
-/** Simule, fait confirmer les saisies Excel en attente, montre le résultat, puis enregistre. */
+/** Petit témoin en bas à gauche : l'enregistrement suit son cours, sans rien bloquer. */
+function temoinEcriture(etatEcriture) {
+  const t = $("temoin-ecriture");
+  clearTimeout(temoinEcriture.minuteur);
+  t.hidden = !etatEcriture;
+  t.className = etatEcriture || "";
+  t.textContent = etatEcriture ? traduire(etatEcriture === "fait" ? "Enregistré." : "Enregistrement…") : "";
+  if (etatEcriture === "fait") temoinEcriture.minuteur = setTimeout(() => temoinEcriture(null), 1800);
+}
+
+/** Le bouton qui vient de servir attend la réponse : pas de second envoi par un double clic. */
+function occuperBouton() {
+  const geste = CryoSaisies.geste(), bouton = geste?.closest?.("form, dialog") && (geste.closest("button")
+    || geste.closest("form")?.querySelector("button.principal"));
+  if (!bouton || bouton.disabled) return () => {};
+  bouton.disabled = true;
+  bouton.setAttribute("aria-busy", "true");
+  return () => { bouton.disabled = false; bouton.removeAttribute("aria-busy"); };
+}
+
+/** Simule, fait confirmer les saisies Excel en attente, montre le résultat, puis enregistre.
+ *
+ *  Rend la main dès que le serveur a accepté le geste et que son résultat est à l'écran : une fenêtre se ferme, une
+ *  ligne se vide, le tube suivant se saisit. L'écriture des fichiers, elle, se termine derrière (témoin en bas de
+ *  l'écran) ; si elle échoue, l'écran revient en arrière et propose de recommencer. */
 async function agir(...demande) {
-  const numero = ++numeroAction;
+  const numero = ++numeroAction, liberer = occuperBouton();
   CryoSaisies.debutAction(demande[1]);
   actionsEnCours++;
-  try { return await executerAction(numero, ...demande); }
-  finally {
-    actionsEnCours--;
-    if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true, mode: "action" }); }
-  }
+  let accepter;
+  const acceptee = new Promise((suite) => { accepter = suite; });
+  const terminee = (async () => {
+    try { return await executerAction(numero, accepter, ...demande); }
+    finally {
+      actionsEnCours--;
+      if (!actionsEnCours && $("temoin-ecriture").className === "en-cours") temoinEcriture(null);
+      if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true, mode: "action" }); }
+    }
+  })();
+  try { return await Promise.race([acceptee, terminee]); }
+  finally { liberer(); }
 }
+
+// Écritures parties vers le serveur. Ce qui relit l'inventaire (calculs, historique, Labguru…) les attend.
+const ecrituresParties = new Set();
+let derniereEcriture = 0;
+function envoyerEcriture(requete) {
+  const envoi = appel("/api/action", requete);
+  derniereEcriture = performance.now();
+  ecrituresParties.add(envoi);
+  const finie = () => ecrituresParties.delete(envoi);
+  envoi.then(finie, finie);
+  return envoi;
+}
+const SANS_ATTENDRE = /^\/api\/(action|etat|battement|mise-a-jour|avis|session)\b/;
 
 /** Comme agir ; `montre` est appelé dès que le résultat est à l'écran, sans attendre la fin de l'enregistrement. */
 const agirAussitot = (action, parametres, montre) => agir(action, parametres, undefined, undefined, null, 1, montre);
 
-async function executerAction(numero, action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1, montre = null) {
-  let enregistrement = false, avant = null;
+async function executerAction(numero, accepter, action, parametres = {}, resolutions, apercuValide, fileId = null, essaiNumero = 1, montre = null) {
+  let enregistrement = false, avant = null, requete = null;
   if (actionsEnAttente.length && actionsEnAttente[0].id !== fileId) {
     message("Une modification attend le serveur. Résolvez-la avant de commencer une autre écriture.", true);
     return null;
   }
   try {
+    // Deux gestes à la suite : le premier doit être arrivé pour que l'aperçu du second en tienne compte.
+    const attente = 40 - (performance.now() - derniereEcriture);
+    if (ecrituresParties.size && attente > 0) await new Promise((suite) => setTimeout(suite, attente));
     const essai = await appel("/api/action", { action, parametres, resolutions, etat: true, connu: etatConnu() });
     const prevu = assemblerEtat(essai.etat);
     delete essai.etat;
@@ -552,19 +600,21 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
     const excel = essai.effets.filter((e) => e.origine === "Excel");
     if (action !== "synchroniser" && excel.length && !(await confirmer(
       "Ces saisies faites dans Excel seront aussi enregistrées", excel.map(decrire), "Enregistrer"))) return null;
-    const requete = { action, parametres, resolutions, appliquer: true, apercu: essai.apercu,
+    requete = { action, parametres, resolutions, appliquer: true, apercu: essai.apercu,
       client_operation_id: fileId || nouveauIdOperationClient() };
     let r;
     // L'objet apparaît à sa place quand l'animation l'y dépose, pas avant.
     if (volEnCours) { await volEnCours; volEnCours = null; }
     enregistrement = true;
     avant = montrerEtatPrevu(prevu);
+    temoinEcriture("en-cours");
+    const envoi = envoyerEcriture(requete);
     if (avant) {
       montre?.(essai.resultat);
       montre = null;
-      message("Enregistrement…");
+      if (!fileId) accepter({ ...essai, applique: true });
     }
-    try { r = await appel("/api/action", requete); }
+    try { r = await envoi; }
     catch (e) {
       if (e.code !== "SERVEUR_INJOIGNABLE") throw e;
       rendreEtat(avant);
@@ -578,17 +628,25 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
     if (avant && numero !== numeroAction) relectureDue = true;
     else { relectureDue = false; await charger({ prevu: Boolean(avant), mode: "action" }); }
     if (action === "restaurer_historique" && ui.historique) await chargerHistorique();
-    message(r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}` :
-      r.applique ? action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : "Enregistré."
-                 : "Aucun changement.");
+    const fait = r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}`
+      : !r.applique ? "Aucun changement." : action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : null;
+    if (actionsEnCours <= 1) temoinEcriture(r.applique ? "fait" : null);
+    if (fait) message(fait);
     return r;
   } catch (e) {
+    // Le réseau a pu couper après l'écriture : ce qui est enregistré ne doit pas passer pour un échec, ni partir deux fois.
+    if (enregistrement && e.status !== 401 && await dejaEnregistree(requete)) {
+      if (fileId) { actionsEnAttente = actionsEnAttente.filter((x) => x.id !== fileId); enregistrerFileEnAttente(); }
+      await charger({ prevu: Boolean(avant), mode: "action" });
+      if (actionsEnCours <= 1) temoinEcriture("fait");
+      return { applique: true, effets: [], avertissements: [], resultat: null };
+    }
     if (ecritureCroisee(e, enregistrement) && essaiNumero < ESSAIS_ECRITURE && !apercuValide
         && !["annuler", "retablir", "restaurer_historique"].includes(action)) {
       // Attente inégale d'un poste à l'autre, pour ne pas se croiser de nouveau.
       rendreEtat(avant);
       await new Promise((suite) => setTimeout(suite, 300 + Math.random() * 300 * essaiNumero));
-      return executerAction(numero, action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1, montre);
+      return executerAction(numero, accepter, action, parametres, resolutions, apercuValide, fileId, essaiNumero + 1, montre);
     }
     if (e.code === "SOURCE_MODIFIEE" && e.details?.[0]?.modele) {
       message(traduire("Ce modèle a été modifié entre-temps. Rouvrez-le pour vérifier sa version actuelle."), true);
@@ -609,10 +667,18 @@ async function executerAction(numero, action, parametres = {}, resolutions, aper
       mettreEnAttente({ action, parametres, resolutions, appliquer: false }, fileId);
       return { en_attente: true };
     }
-    message(e.message, true);
+    // La fenêtre est peut-être déjà refermée : la même demande peut repartir sans rien retaper.
+    message(e.message, true, avant && !apercuValide && !fileId && !["annuler", "retablir", "restaurer_historique"].includes(action)
+      ? ["Réessayer", () => agir(action, parametres, resolutions)] : null);
     await charger();
     return null;
   }
+}
+
+/** Vrai si cette demande a bien été écrite, d'après le reçu laissé à côté de l'inventaire. */
+async function dejaEnregistree(requete) {
+  try { return Boolean((await appel("/api/action", { action: requete.action, parametres: requete.parametres, recu: requete.client_operation_id })).applique); }
+  catch { return false; }
 }
 
 /** Les derniers états reçus, par leur numéro : le serveur n'envoie ensuite que l'écart avec celui que la page montre. */

@@ -546,6 +546,17 @@ html.telephone button.tel-puits.serre { font-size: 9.5px; letter-spacing: -.02em
 .liste button { width: 100%; text-align: left; }
 
 #message { position: fixed; inset: auto auto 16px 50%; margin: 0; border: 0; transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 5; }
+body:has(#temoin-ecriture:not([hidden])) #message { bottom: 62px; }
+#temoin-ecriture { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 7px 13px;
+  border-radius: 999px; background: var(--carte); color: var(--encre); border: 1px solid var(--trait); box-shadow: 0 4px 16px rgb(0 0 0 / .16);
+  font-size: calc(13px * var(--echelle-texte)); pointer-events: none; }
+#temoin-ecriture[hidden] { display: none; }
+#temoin-ecriture::before { content: ""; width: 11px; height: 11px; flex: none; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent;
+  animation: tourner-temoin .8s linear infinite; }
+#temoin-ecriture.fait::before { content: "✓"; width: auto; height: auto; border: 0; color: var(--accent); font-weight: 700; line-height: 1; animation: none; }
+@keyframes tourner-temoin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #temoin-ecriture::before { animation: none; } }
+button[aria-busy="true"] { opacity: .6; cursor: progress; }
 #message.erreur { background: #991b1b; color: #fff; }
 #message button { margin: -4px -6px -4px 14px; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent); color: var(--fond); font-weight: 700; }
 dialog { border: 1px solid var(--trait); border-radius: 12px; background: var(--carte); color: var(--encre); max-width: 560px; max-height: 80vh; overflow: auto; }
@@ -2729,6 +2740,13 @@ html.telephone .avis-bouton { display: none; }
 .etiquette .code-qr { flex: none; margin-left: auto; }
 .etiquette.ronde { justify-content: center; border-radius: 50%; text-align: center; }
 .etiquette.ronde .etiquette-texte { align-items: center; }
+.etiquette-duo { position: relative; }
+.etiquette-duo > * { position: absolute; }
+.etiquette.capuchon { border-style: solid; border-color: transparent; }
+.a-decouper .place-etiquette.a-part { outline: none !important; }
+.a-decouper .place-etiquette.a-part .etiquette { outline: .1mm dashed #9aa5b1; }
+.etq-feuille .place-etiquette.a-part .etiquette { outline: .15mm solid #d5dce6; }
+.etq-sous-titre { margin: 4px 0 0; font-weight: 650; font-size: calc(13.5px * var(--echelle-texte)); }
 .a-decouper .place-etiquette:not(.libre):not(.utilisee) { outline: .1mm dashed #9aa5b1; }
 
 /* Tout tient à l'écran : seules les colonnes défilent, quand leur liste est longue. */

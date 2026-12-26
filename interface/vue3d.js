@@ -1261,7 +1261,9 @@ function mettreEnEvidence() {
       if (boite3d.plan.plaque) p.trou.visible = Boolean(libreChoisie || sous || choisi || croix(p));
       // Case libre choisie : un tube fantôme s'y pose déjà, en attendant son nom.
       const rayon = p.trou.geometry?.parameters?.radius;
-      if (!p.tube && rayon && libreChoisie && !p.fantome && !boite3d.plan.plaque) {
+      // Pendant un glisser, le tube porté se montre lui-même : pas de second tube sous lui.
+      const attendu = !p.tube && !porte3d && ui.position === p.texte;
+      if (attendu && rayon && !p.fantome && !boite3d.plan.plaque) {
         const fantome = new THREE.Group();
         // Le fantôme dépasse du haut de la case (croisillons d'une boîte en carton compris).
         const hautCase = Math.max(0, ...p.groupe.children.map((o) => o.position.y));
@@ -1282,7 +1284,7 @@ function mettreEnEvidence() {
         p.trou.parent.add(fantome);
         p.fantome = fantome;
       }
-      if (p.fantome) p.fantome.visible = !p.tube && libreChoisie;
+      if (p.fantome) p.fantome.visible = attendu;
       if (p.corps) {
         const enDepot = enAttente("tube",p.tube.id);
         translucide(p.corps,enDepot);

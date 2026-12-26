@@ -1423,6 +1423,8 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
     """Écrit une action et garde ses états avant/après pour Annuler/Rétablir.
     ecrit(révision) : prévenu dès que l'écriture est faite, avant la relecture."""
     action = demande.get("action")
+    if demande.get("recu"):     # la réponse s'est perdue : cette demande a-t-elle été écrite ?
+        return dict(applique=stockage.lire_operation_client(dossier, demande["recu"]) is not None)
     client_id = demande.get("client_operation_id") if demande.get("appliquer") else None
     if client_id is not None:
         if (not isinstance(client_id, str) or not 1 <= len(client_id) <= 80
@@ -1485,10 +1487,14 @@ def agir_session(dossier, demande, auteur, session, pdf_en_arriere=False, origin
     if resultat["applique"]:
         if ecrit:
             ecrit(resultat["revision"])
-        apres = _instantane_session(dossier, conserver_classeurs=remplacement)
+        if client_id:
+            session.noter_resultat_client(client_id, resultat)
+        try:
+            apres = _instantane_session(dossier, conserver_classeurs=remplacement)
+        except Exception as e:      # tout est écrit : une relecture gênée par le réseau n'est pas un échec
+            print(f"Relecture après enregistrement : {e}", flush=True)
+            return resultat         # seul le bouton Annuler ne proposera pas ce geste
         champs = [str(e.get("champ") or "modification") for e in resultat["effets"][:2]]
         resume = ", ".join(champs) if champs else action.replace("_", " ")
         session.enregistrer(avant, apres, f"{action.replace('_', ' ')} — {resume}")
-        if client_id:
-            session.noter_resultat_client(client_id, resultat)
     return resultat

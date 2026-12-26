@@ -185,5 +185,27 @@ class Enchainer(Base):
         self.assertEqual(refus.exception.code, "SOURCE_MODIFIEE")
 
 
+class EcritMalgreTout(Base):
+    """Le partage réseau répond mal juste après une écriture : ce qui est enregistré reste un succès."""
+
+    def test_relecture_impossible_et_recu(self):
+        session, demande = application.SessionAnnulation(), dict(action="renommer_inventaire", parametres=dict(nom="Écrite"))
+        recu = dict(demande, recu="geste-1")
+        self.assertFalse(api.agir_session(self.d, recu, "Ana", session)["applique"])
+        vu = api.agir_session(self.d, demande, "Ana", session)
+        vrai, ecrite = api._instantane_session, []
+
+        def instantane(*a, **k):
+            if ecrite:
+                raise OSError("partage occupé")
+            return vrai(*a, **k)
+        with mock.patch.object(api, "_instantane_session", instantane):
+            fait = api.agir_session(self.d, dict(demande, appliquer=True, apercu=vu["apercu"], client_operation_id="geste-1"),
+                                    "Ana", session, ecrit=ecrite.append)
+        self.assertTrue(ecrite)
+        self.assertTrue(fait["applique"])
+        self.assertTrue(api.agir_session(self.d, recu, "Ana", session)["applique"])
+
+
 if __name__ == "__main__":
     unittest.main()
