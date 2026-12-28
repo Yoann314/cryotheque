@@ -105,7 +105,9 @@ summary > .point-maj { position: absolute; top: -3px; right: -3px; border: 1px s
 .preferences-affichage > #menu-retour { width: calc(100% + 8px); margin: 0 -4px; }
 .preferences-affichage label { display: grid; gap: 5px; margin: 0 6px; font-size: calc(12.5px * var(--echelle-texte)); color: var(--gris); }
 .preferences-affichage label[hidden] { display: none; }
-.preferences-affichage select { width: 100%; padding: 6px 10px; }
+html .preferences-affichage select:is(select, :focus) { width: 100%; min-height: 36px; padding: 6px 34px 6px 12px; appearance: none; -webkit-appearance: none; cursor: pointer;
+  background: linear-gradient(45deg, transparent 50%, var(--gris) 50%) right 18px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--gris) 50%) right 13px center / 5px 5px no-repeat, var(--fond); }
 .preferences-affichage .lien-palettes { margin: -6px 6px 0; font-size: calc(12.5px * var(--echelle-texte)); color: var(--accent); }
 .menu-segments { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--trait); border-radius: 11px; background: var(--fond); }
 .menu-segments button { flex: 1; min-width: 0; min-height: 30px; padding: 3px 6px; border-color: transparent; border-radius: 8px; background: transparent; font-size: calc(13px * var(--echelle-texte)); }
@@ -1086,7 +1088,7 @@ th.tableau-boite-commandes > input, td.tableau-boite-commandes > input { width: 
 #fiche:has(> .boite-entete) > * { flex-shrink: 0; }
 /* Sur écran étroit, la fiche est déjà positionnée (absolue) : ne pas l'écraser. */
 @media (min-width: 901px) { #fiche:has(> .boite-entete) { position: relative; } }
-#fiche:has(> .boite-entete) > .fermer { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 31;
+#fiche:has(> .boite-entete) > .fermer { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 5;
   width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 8px; border-color: transparent; background: transparent;
   color: var(--gris); }
 #fiche:has(> .boite-entete) > .fermer:hover { background: var(--fond); color: var(--encre); }
@@ -1150,17 +1152,16 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 .fiche-puces .bande-labguru .etat-pont { font-size: calc(12px * var(--echelle-texte)); white-space: nowrap; }
 #fiche .fiche-puces .bande-labguru button { min-height: 0; height: 20px; padding: 0 9px; border-radius: 999px; font-size: calc(12px * var(--echelle-texte)); }
 
-/* Onglets et actions sur une seule ligne, collée en haut quand on fait défiler. */
-.boite-barre { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 4px 16px; background: var(--carte); }
-.boite-outils { flex: none; display: flex; gap: 1px; margin-left: auto; }
-#fiche .outil-boite { display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0;
-  border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--encre); transition: background .15s, color .15s; }
+/* Onglets et actions dans une seule barre, au même gabarit que celle des modèles juste dessous ; collée en haut quand on défile. */
+.boite-barre { position: sticky; top: 6px; z-index: 3; display: flex; align-items: center; gap: 6px; margin: 8px 16px 0; padding: 3px;
+  border: 1px solid var(--trait); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--carte)); box-shadow: 0 -14px 0 var(--carte); }
+.boite-outils { flex: none; display: flex; gap: 0; margin-left: auto; padding-left: 5px; border-left: 1px solid var(--trait); }
+#fiche .outil-boite { display: grid; place-items: center; width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--gris); transition: background .12s, color .12s; }
 #fiche .outil-boite span { display: none; }
-#fiche .outil-boite .icone-interface { width: 18px; height: 18px; color: var(--accent); transition: transform .15s; }
-#fiche .outil-boite:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
-#fiche .outil-boite:hover .icone-interface { transform: translateY(-1px); }
+#fiche .outil-boite .icone-interface { width: 17px; height: 17px; color: inherit; }
+#fiche .outil-boite:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 #fiche .outil-boite.actif { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
-#fiche .outil-boite.danger .icone-interface { color: var(--danger); }
 #fiche .outil-boite.danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 
 .boite-carte { margin-top: 12px; padding: 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--trait));
@@ -1170,24 +1171,23 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 .boite-carte-fermer { margin-left: auto; min-height: 0; width: 28px; height: 28px; padding: 0; border-color: transparent; background: none; color: var(--gris); }
 .boite-carte form label { margin-top: 6px; }
 
-/* Onglets : un sélecteur centré sur toute la largeur, collé en haut quand on fait défiler le tableau. */
 #fiche { container: fiche / inline-size; }
 #fiche .boite-onglets { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; }
-#fiche .boite-onglets button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; padding: 4px 9px;
-  border: 0; border-bottom: 2px solid var(--trait); border-radius: 10px 10px 0 0; background: none; box-shadow: none; color: var(--gris);
-  font-weight: 650; font-size: calc(13px * var(--echelle-texte)); transition: color .15s, background .15s, border-color .15s; }
+#fiche .boite-onglets button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 30px; min-height: 0; padding: 0 12px;
+  border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--gris);
+  font-weight: 600; font-size: calc(13px * var(--echelle-texte)); transition: color .12s, background .12s; }
 #fiche .boite-onglets button > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#fiche .boite-onglets button .icone-interface { flex: none; width: 17px; height: 17px; }
-#fiche .boite-onglets button:hover { color: var(--encre); background: color-mix(in srgb, var(--encre) 5%, transparent); }
-#fiche .boite-onglets button.actif { color: var(--accent); border-bottom-color: var(--accent);
-  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 14%, transparent)); }
+#fiche .boite-onglets button .icone-interface { flex: none; width: 15px; height: 15px; margin: 0; color: inherit; }
+#fiche .boite-onglets button:hover { color: var(--encre); background: color-mix(in srgb, var(--encre) 6%, transparent); }
+#fiche .boite-onglets button.actif { background: var(--accent); color: var(--accent-encre, #fff); }
+#fiche .boite-onglets button.actif .boite-onglet-compte { background: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
 .boite-onglet-compte { flex: none; min-width: 20px; padding: 0 6px; border-radius: 99px; text-align: center; font-variant-numeric: tabular-nums;
   font-size: calc(11px * var(--echelle-texte)); background: color-mix(in srgb, var(--encre) 9%, transparent); color: var(--encre); }
 /* Panneau étroit (téléphone ou panneau rétréci) : tout tient sur une ligne. */
 @container fiche (max-width: 460px) {
-  .boite-barre { gap: 2px; padding: 4px 10px; }
-  #fiche .outil-boite { width: 28px; }
-  #fiche .boite-onglets button { padding: 4px 6px; font-size: calc(12px * var(--echelle-texte)); }
+  .boite-barre { gap: 2px; margin-inline: 10px; }
+  #fiche .outil-boite { width: 26px; }
+  #fiche .boite-onglets button { padding: 0 7px; font-size: calc(12px * var(--echelle-texte)); }
   #fiche .boite-onglets button .icone-interface { display: none; }
 }
 
@@ -1227,7 +1227,9 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 .segments input:hover + span { color: var(--encre); }
 .segments input:checked + span { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
 .segments input:focus-visible + span { outline: 2px solid var(--accent); }
-.boite-onglet-contenu { flex: 1; padding: 14px 16px 18px; }
+.boite-onglet-contenu { flex: 1; padding: 10px 16px 18px; }
+/* Un tube ouvert : le tableau laisse la moitié de la hauteur à sa fiche, juste dessous. */
+.boite-onglet-contenu.avec-tube .tableau-boite-defilement { max-height: max(180px, 34vh); }
 .boite-onglet-contenu > .bloc { border: 0; padding: 0; margin: 0; background: none; }
 .boite-onglet-contenu > .photo-boite > h3 { display: none; }
 .boite-onglet-contenu > form > label:first-child { margin-top: 0; }
@@ -1327,7 +1329,7 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 .tableau-boite-selection button .icone-interface { width: 15px; height: 15px; }
 .tableau-boite-selection-fermer { border-color: transparent !important; background: none !important; color: var(--gris); }
 
-/* Fiche du tube ouvert : carte posée au-dessus du tableau. */
+/* Fiche du tube ouvert, sous le tableau. */
 .boite-onglet-contenu > .fiche-tube { margin: 0 0 14px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--trait));
   border-radius: 12px; background: var(--carte); box-shadow: 0 4px 16px rgb(0 0 0 / .08); }
 .fiche-tube .barre-fiche { margin: 8px 0; }
@@ -1967,7 +1969,7 @@ html #fiche .boite-entete { display:block; background:none; backdrop-filter:none
 #fiche .boite-entete h2 { font-size:calc(24px * var(--echelle-texte)); letter-spacing:-.035em; }
 #fiche .boite-entete-adresse .adresse-pastille { background:none; padding:0; color:var(--gris); border:none; }
 .boite-remplissage .jauge { height:3px; border-radius:0; }
-#fiche .boite-onglet-contenu > .fiche-tube { flex-wrap:wrap; align-items:center; border:0; border-bottom:1px solid var(--trait); border-radius:0; margin:0 0 10px; box-shadow:none; }
+#fiche .boite-onglet-contenu > .fiche-tube { flex-wrap:wrap; align-items:center; border:0; border-radius:0; margin:10px 0 0; padding-inline:0; background:none; box-shadow:none; }
 #fiche .fiche-tube-entete { flex:1 1 175px; padding:0; margin:0; background:none; border:none; }
 #fiche .fiche-tube > .rubrique { padding:0; margin:0; border:0; background:none; }
 #fiche .fiche-tube > .rubrique[open] { width:100%; }
@@ -3263,7 +3265,7 @@ html .page-sujets button:hover { background: color-mix(in srgb, var(--accent) 8%
 .pret-reponses { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
 html .pret-reponses button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; text-align: left; }
 .pret-reponses small { color: var(--gris); } .pret-choisis { margin-top: 6px; } html .pret-choisis button { min-height: 28px; background: color-mix(in srgb, var(--accent) 20%, var(--carte)); }
-#fiche .outil-boite > b { height: 20px; line-height: 14px; font-size: 20px; color: var(--accent); }
+#fiche .outil-boite > b { height: 20px; line-height: 14px; font-size: 20px; color: inherit; }
 
 .page-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
 
@@ -3570,3 +3572,35 @@ dialog .porte-montrer input { width: auto; flex: none; margin: 0; }
 .porte-reglages { display: grid; gap: 12px; flex: 1; min-width: 190px; }
 .porte-reglages input[type="range"] { width: 100%; padding: 0; }
 @media (max-width: 560px) { .porte-atelier { flex-direction: column; align-items: center; } }
+
+.fiche-puces .bande-labguru.a-relier { padding: 0; border-style: dashed; }
+#fiche .fiche-puces .bande-labguru.a-relier button { display: inline-flex; align-items: center; gap: 6px; height: 24px; border: 0; background: none; color: var(--gris); font-size: calc(12.5px * var(--echelle-texte)); }
+#fiche .fiche-puces .bande-labguru.a-relier button:hover { color: var(--accent); }
+.tube-gestes .logo-labguru { width: 16px; height: 16px; }
+#dialogue-appareil .atelier-puces > .atelier-photo-choix { display: contents; }
+#dialogue-appareil .atelier-photo { display: inline-flex; align-items: center; gap: 7px; height: 34px; min-height: 0; max-width: 240px; padding: 0 14px; border-radius: 999px; background: var(--plaque); font-size: calc(13px * var(--echelle-texte)); white-space: nowrap; }
+.atelier-photo img { width: 24px; height: 24px; margin-left: -8px; border-radius: 50%; object-fit: cover; }
+
+/* Rien de la fiche ne passe par-dessus le menu ou une bulle. */
+#fiche { isolation: isolate; z-index: 0; }
+
+/* Atelier, porte fermée : la façade se compose sur l'appareil. */
+#dialogue-appareil .atelier-photo[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-encre); }
+.porte-fermee :is(.repere-etage, .atelier-traits .lien-bulle) { display: none !important; }
+.facade-coin { fill: var(--accent); stroke: #fff; stroke-width: 3; }
+.porte-fermee .atelier-traits .choix { fill-opacity: 0; }
+#dialogue-appareil .facade-fermer { margin-left: auto; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
+.facade-ligne { display: grid; gap: 4px; padding: 7px 10px; border: 1px solid transparent; border-radius: 12px; }
+.facade-ligne.choisie { border-color: var(--accent); }
+.facade-ligne label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.facade-ligne input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
+#dialogue-appareil .atelier-facade > footer { grid-template-columns: 1fr; }
+#dialogue-appareil .atelier-facade > footer button { min-height: 36px; padding: 6px 12px; font-size: calc(13px * var(--echelle-texte)); }
+.facade-ligne input[type="range"] { width: 100%; min-height: 0; padding: 0; }
+@media (max-width: 900px) {
+  .atelier-facade { gap: 4px; }
+  .facade-ligne { grid-column: 1 / -1; grid-template-columns: minmax(120px, 45%) 1fr; align-items: center; padding: 4px 8px; }
+  #dialogue-appareil .atelier-facade > footer { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+  .porte-fermee :is(.cote-puce, .cote-poignee, .cote-ligne) { display: none !important; }
+  .porte-fermee .atelier-conseil { visibility: hidden; }
+}

@@ -2354,6 +2354,13 @@ if (typeof TEXTES !== "undefined") {
     "Glissez un élément pour le placer, tirez son coin pour le dimensionner.": ["Drag an item to place it, pull its corner to resize it.", "Element ziehen, um es zu platzieren; an der Ecke ziehen, um die Größe zu ändern.", "Arrastre un elemento para colocarlo y tire de la esquina para cambiar su tamaño.", "拖动元素调整位置，拉动角点调整大小。", "요소를 끌어 위치를 정하고, 모서리를 당겨 크기를 바꾸세요."],
     "Remettre comme à l'origine": ["Restore the original front", "Ursprüngliche Front wiederherstellen", "Restaurar el frente original", "恢复原样", "원래대로 되돌리기"],
     "La façade de l'appareil est illisible.": ["The unit's front layout cannot be read.", "Die Frontgestaltung des Geräts ist nicht lesbar.", "No se puede leer el diseño del frente del equipo.", "无法读取设备正面布局。", "장비 앞면 배치를 읽을 수 없습니다."],
+    "Cette photo d'iPhone (HEIC) ne se lit pas ici. Ouvrez-la dans Aperçu, puis Fichier › Exporter en JPEG.": ["This iPhone photo (HEIC) cannot be read here. Open it in Preview, then File › Export as JPEG.", "Dieses iPhone-Foto (HEIC) kann hier nicht gelesen werden. In Vorschau öffnen, dann Ablage › Als JPEG exportieren.", "Esta foto de iPhone (HEIC) no se puede leer aquí. Ábrala en Vista Previa y luego Archivo › Exportar como JPEG.", "此处无法读取该 iPhone 照片 (HEIC)。请在“预览”中打开，然后选择“文件 › 导出为 JPEG”。", "이 iPhone 사진(HEIC)은 여기서 읽을 수 없습니다. 미리보기에서 열고 파일 › JPEG로 내보내기를 선택하세요."],
+    "Relier à Labguru": ["Link to Labguru", "Mit Labguru verbinden", "Vincular con Labguru", "连接 Labguru", "Labguru에 연결"],
+    "Relier Cryothèque à Labguru": ["Link Cryothèque to Labguru", "Cryothèque mit Labguru verbinden", "Vincular Cryothèque con Labguru", "将 Cryothèque 连接到 Labguru", "Cryothèque를 Labguru에 연결"],
+    "Photo de façade": ["Front photo", "Foto der Front", "Foto del frente", "正面照片", "앞면 사진"],
+    "🖼 Choisir une autre photo": ["🖼 Choose another photo", "🖼 Anderes Foto auswählen", "🖼 Elegir otra foto", "🖼 选择其他照片", "🖼 다른 사진 선택"],
+    "Ouvrir la porte": ["Open the door", "Tür öffnen", "Abrir la puerta", "开门", "문 열기"],
+    "🗑 Retirer la photo": ["🗑 Remove the photo", "🗑 Foto entfernen", "🗑 Quitar la foto", "🗑 移除照片", "🗑 사진 제거"],
   };
   /* Vocabulaire livré avec un inventaire neuf (types, champs, formats, couleurs, étiquettes des objets 3D). Il est
      à part des phrases : un tube que l'équipe a nommé « Volume » ou « Lot » garde son nom, voir termeFourni(). */

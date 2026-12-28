@@ -3,6 +3,7 @@
 
 let suiviLabguru = null;
 let labguruOccupe = false;
+let liaisonDemandee = false;
 let serveurLabguru = "";
 let boitesLabguru = null;       // dernière recherche : { cherche, elements, total, complete }
 
@@ -380,7 +381,14 @@ function etatDuPont(x) {
 
 /** Fiche d'une boîte : reliée ou non, et ce qui attend. */
 function bandeLabguru(b) {
-  if (!labguruRelie() || etat.configuration?.gabarits_boites?.find((g) => g.id === b.gabarit)?.genre !== "grille") return null;
+  if (etat.configuration?.gabarits_boites?.find((g) => g.id === b.gabarit)?.genre !== "grille") return null;
+  if (!suiviLabguru) {      // première fiche ouverte : l'état de la liaison se lit en arrière-plan
+    if (!liaisonDemandee) { liaisonDemandee = true; chargerLabguru().then(() => { if (suiviLabguru && ui.boite) dessinerFiche(); }); }
+    return null;
+  }
+  if (!labguruRelie()) return !suiviLabguru.possible ? null : h("div", { id: "bande-labguru", class: "bande-labguru a-relier" },
+    h("button", { type: "button", title: "Relier Cryothèque à Labguru", onclick: () => document.getElementById("labguru").click() },
+      h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), "Relier à Labguru"));
   relirePontLabguru();
   const x = lienBoiteLabguru(b.id);
   return h("div", { id: "bande-labguru", class: "bande-labguru" },

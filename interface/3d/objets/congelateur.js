@@ -223,7 +223,11 @@ export function textureEcran(d, accent, l, h, { tuiles = null, compact = false }
     g.font = `700 ${6 * u * v}px ${POLICE}`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#cfe3f1";
     g.fillText(ok ? dire("Fonctionnement normal") : alerte, 6 * u + 5 * u * v, 9.2 * u * v, W * 0.55);
     // Température : chiffres très gras, lueur d'accent.
-    const yT = compact ? 62 * u : 46 * u, taille = compact ? 52 * u : 40 * u;
+    const yT = compact ? 62 * u : 46 * u;
+    let taille = compact ? 52 * u : 40 * u;
+    // Chiffres et unité tiennent à gauche de la tuile : sur un écran étroit, ils rapetissent ensemble.
+    const large = (t) => { g.font = `900 ${t}px ${POLICE}`; const n = g.measureText(temp).width; g.font = `800 ${t * 0.35}px ${POLICE}`; return n + g.measureText(unite).width; };
+    taille *= Math.min(1, (W * 0.6 - 8 * u) / large(taille));
     g.fillStyle = "#ffffff"; g.shadowColor = accent; g.shadowBlur = 5 * u;
     g.font = `900 ${taille}px ${POLICE}`;
     g.fillText(temp, 6 * u, yT, W * 0.56);

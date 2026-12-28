@@ -32,6 +32,8 @@ class PorteEtTiroirLibre(Base):
         appliquer(self, "modifier_photo_appareil", appareil=ident, photo=photo(), porte="photo:50;62.5;40|ecran:non")
         a = self.appareil("M20")
         self.assertEqual((a["decor_porte"], a["photo_disponible"]), ("photo:50;62.5;40|ecran:non", True))
+        # La photo rendue dit sa version : la page reconnaît celle d'avant et ne la colle pas à la place de la nouvelle.
+        self.assertEqual(api.photo_appareil(self.d, ident)["version"], a["photo_version"])
         appliquer(self, "modifier_photo_appareil", appareil=ident, porte="photo:20;30;250|nom:50;10;30")       # la photo déborde
         self.assertEqual((self.appareil("M20")["decor_porte"], self.appareil("M20")["photo_disponible"]), ("photo:20;30;250|nom:50;10;30", True))
         for mauvaise in ("50;62;60", "photo:50;62;900", "nom:a;b;c", "nom:non|nom:non", "toit:non"):

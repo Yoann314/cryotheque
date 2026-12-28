@@ -9,13 +9,14 @@
 
 const CLE_VISITE = "cryotheque-visite-vue";
 
-/** Ce que la visite montre : la boîte la plus remplie d'un appareil à racks. */
+/** Ce que la visite montre : la boîte de tubes la plus remplie d'un rack, sinon la plus remplie de toutes. */
 const exempleVisite = { boite: null };
 
 function choisirExemples() {
   const comptes = new Map();
   for (const t of Object.values(etat.tubes)) if (t.statut === "present") comptes.set(t.boite, (comptes.get(t.boite) || 0) + 1);
-  const note = (b) => (b.genre === "grille" ? 1000 : 0) + (b.rack != null ? 500 : 0) + (comptes.get(b.id) || 0);
+  const racks = etat.appareils.flatMap((a) => (a.racks || []).map((r) => `${r.adresse}-`));
+  const note = (b) => (b.genre === "grille" ? 2000 : 0) + (b.lames ? 0 : 1000) + (racks.some((r) => b.adresse.startsWith(r)) ? 500 : 0) + (comptes.get(b.id) || 0);
   exempleVisite.boite = Object.values(etat.boites).filter((b) => etat.appareils.some((a) => a.id === b.appareil))
     .sort((a, b) => note(b) - note(a))[0] || null;
 }

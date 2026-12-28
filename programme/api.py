@@ -642,7 +642,8 @@ def photo_appareil(dossier, ident):
     lot, r = lecture_rapide.consulter(dossier)
     if not ident or not any(a.id == ident for a in r.apres.appareils):
         raise Erreur("USAGE", "Cet appareil n'existe plus dans l'inventaire.")
-    return dict(photo=lot.photos_appareils.get(ident, ""), revision=lot.revision)
+    photo = lot.photos_appareils.get(ident, "")     # tout juste choisie, la nouvelle n'est peut-être pas encore écrite
+    return dict(photo=photo, version=metier.empreinte_photo(photo)[:12], revision=lot.revision)
 
 
 def chercher(dossier, q, mode="et", sauf=(), inclure_anciens=False):

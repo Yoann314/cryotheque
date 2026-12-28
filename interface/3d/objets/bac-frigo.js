@@ -16,13 +16,13 @@ function rectangle(trace, x0, x1, y0, y1, r) {
 
 /**
  * Bac de largeur w (place occupée), de façade haute de h, profond de prof ; le fond est à y = 0 et la
- * façade à z = 0. `cible` : son nom (`sansNom` : « Tiroir 2 ») est écrit sur un scotch, et un clic dessus renomme le bac. Renvoie le groupe et les objets à rendre cliquables.
+ * façade à z = 0. `cible` : son nom (`sansNom` : « Tiroir 2 ») est écrit sur un scotch, et un clic dessus renomme le bac. `clair` : parois presque invisibles, pour voir ce qui s'empile contre elles. Renvoie le groupe et les objets à rendre cliquables.
  */
-export function construireBac(w, h, prof, numero = null, nom = "", cible = null, sansNom = "") {
+export function construireBac(w, h, prof, numero = null, nom = "", cible = null, sansNom = "", clair = false) {
   const groupe = new THREE.Group();
   const blanc = matiere("#f3f7f9", { roughness: 0.34 });
-  const givre = matiere("#d9eaf2", { roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false });
-  const paroi = matiere("#cfe2ec", { roughness: 0.3, transparent: true, opacity: 0.36, depthWrite: false });
+  const givre = matiere("#d9eaf2", { roughness: 0.2, transparent: true, opacity: clair ? 0.14 : 0.4, depthWrite: false });
+  const paroi = matiere("#cfe2ec", { roughness: 0.3, transparent: true, opacity: clair ? 0.16 : 0.36, depthWrite: false });
   const g = 0.02, L = w - 2 * g;
 
   // Cuve : fond, deux flancs nervurés et dos, surmontés d'un rebord blanc continu.
@@ -81,5 +81,5 @@ export function construireBac(w, h, prof, numero = null, nom = "", cible = null,
     marque.raycast = () => {};
     groupe.add(marque);
   }
-  return { groupe, cliquables: [cadre, panneau, creux, poignee] };
+  return { groupe, cliquables: [cadre, panneau, creux, poignee], fond };
 }

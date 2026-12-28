@@ -604,6 +604,8 @@ export function texturePlanBoite(b, tubes, plan) {
   g.textAlign="right";g.fillText(detail,W-56,71,360);g.textAlign="left";
   const x0 = 24, y0 = 138, largeur = W - 48, hauteur = H - y0 - 24;
   const parPosition = new Map(tubes.map((t) => [t.position, t]));
+  // Un nom trop long pour sa case laisse la place au texte écrit sur le dessus du tube, s'il y en a un.
+  const nomCourt = (tube, place) => String((g.measureText(tube.nom || "").width > place && tube.champs?.personnel_dessus) || tube.nom || "").trim();
   const dessinerCase = (x, y, w, h, repere, tube) => {
     if (b.genre === "grille") {
       const rayon = Math.min(w, h) * 0.45, cx = x + w / 2, cy = y + h / 2;
@@ -616,7 +618,7 @@ export function texturePlanBoite(b, tubes, plan) {
       g.fillText(repere, cx, cy - (tube ? rayon * 0.45 : 0), rayon * 1.2);
       if (tube) {
         g.fillStyle = "#0f172a"; g.font = `800 ${rayon * 0.39}px ${POLICE}`;
-        g.fillText(tube.nom, cx, cy + rayon * 0.13, rayon * 1.72);
+        g.fillText(nomCourt(tube, rayon * 1.72), cx, cy + rayon * 0.13, rayon * 1.72);
       }
       return;
     }
@@ -645,11 +647,12 @@ export function texturePlanBoite(b, tubes, plan) {
     // Nom du tube aussi grand que la case le permet, condensé plutôt que tronqué.
     let taille = Math.max(12, Math.min(40, h * 0.34));
     g.font = `900 ${taille}px ${POLICE}`;
-    while (taille > 14 && g.measureText(tube.nom || "").width > (w - marge * 2) * 1.08) {
+    const nom = nomCourt(tube, w - marge * 2);
+    while (taille > 14 && g.measureText(nom).width > (w - marge * 2) * 1.08) {
       taille -= 1; g.font = `900 ${taille}px ${POLICE}`;
     }
     g.fillStyle = "#0f172a"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(tube.nom || "", x + w / 2, y + marge + hr + (h - marge - hr) / 2 - ecart / 2, Math.max(8, w - marge * 2));
+    g.fillText(nom, x + w / 2, y + marge + hr + (h - marge - hr) / 2 - ecart / 2, Math.max(8, w - marge * 2));
   };
 
   if (plan?.lames) {
@@ -671,11 +674,12 @@ export function texturePlanBoite(b, tubes, plan) {
       g.save(); g.translate(x + cw / 2, y0 + 36 + (hauteur - 60) / 2); g.rotate(-Math.PI / 2);
       let taille = Math.min(30, cw * 0.7);
       g.font = `700 ${taille}px system-ui, sans-serif`;
-      while (taille > 11 && g.measureText(tube.nom || "").width > hauteur - 70) {
+      const nom = nomCourt(tube, hauteur - 70);
+      while (taille > 11 && g.measureText(nom).width > hauteur - 70) {
         taille -= 1; g.font = `700 ${taille}px system-ui, sans-serif`;
       }
       g.fillStyle = "#000000"; g.textBaseline = "middle";
-      g.fillText(tube.nom || "", 0, 0, hauteur - 70);
+      g.fillText(nom, 0, 0, hauteur - 70);
       g.restore();
     });
   } else if (b.genre === "grille" && b.positions.length) {

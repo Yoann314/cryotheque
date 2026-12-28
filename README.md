@@ -82,7 +82,7 @@ even in two lines:
 ### In your browser
 
 Open the [online demo](https://yoann314.github.io/cryotheque/) on a computer or a phone. It is the real program with a
-fictional lab: a −20 °C freezer, a −80 °C freezer and a nitrogen tank with six canisters. Change anything you like: your changes stay in your browser, and reloading the page starts over.
+fictional lab: a −20 °C freezer with free-stacking drawers and a front photo, a −80 °C freezer with racks and free stacks, a nitrogen tank with six canisters, and a bench showing every kind of object and box. Change anything you like: your changes stay in your browser, and reloading the page starts over.
 
 ### On your computer
 

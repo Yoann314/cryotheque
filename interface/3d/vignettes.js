@@ -150,7 +150,7 @@ async function produire(id, options, palette) {
     const objet = sansCibles(() => construireAppareil(d)), enseignes = [];
     objet.traverse((o) => { if (o.userData.enseigne) enseignes.push(o); });
     enseignes.forEach((o) => o.removeFromParent());    // son nom est écrit à côté
-    const place = d.a.photo_disponible && lireDecor(d.a.decor_porte).photo;
+    const place = d.a.photo_disponible && lireDecor(d.a.decor_porte, true).photo;
     if (place) await texturePhoto(d.a).then((t) => poserPhoto(d, t, place)).catch(() => {});
     return rendreObjet(objet, options, palette);
   }

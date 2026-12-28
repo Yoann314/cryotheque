@@ -2873,20 +2873,33 @@ const champRisques = (valeur, nom = "risque") =>
   champBloc("Risques biologiques", selecteurPuces(nom, valeur, optionsRisques(),
     { placeholder: "Aucun · choisir ou créer…", couleurs: false }));
 
+/** L'image d'un fichier ; ce que le navigateur ne décode pas d'une façon, il le décode parfois de l'autre (HEIC sur Mac). */
+async function ouvrirImage(fichier) {
+  try { return await createImageBitmap(fichier); } catch { /* seconde façon */ }
+  const adresse = URL.createObjectURL(fichier), image = new Image();
+  try { image.src = adresse; await image.decode(); return image; }
+  catch { throw new Error(traduire(/hei[cf]/i.test(`${fichier.type} ${fichier.name}`)
+    ? "Cette photo d'iPhone (HEIC) ne se lit pas ici. Ouvrez-la dans Aperçu, puis Fichier › Exporter en JPEG."
+    : "Ce navigateur ne peut pas lire cette image.")); }
+  finally { setTimeout(() => URL.revokeObjectURL(adresse), 5000); }
+}
+
+/** Toute photo est réduite ici, quel que soit son poids : 1 400 points au plus, 700 ko au plus. */
 async function lirePhotoReduite(fichier) {
-  if (!fichier || !fichier.type.startsWith("image/")) throw new Error(traduire("Choisissez un fichier image."));
-  if (typeof createImageBitmap !== "function") throw new Error(traduire("Ce navigateur ne peut pas lire cette image."));
-  const image = await createImageBitmap(fichier);
+  if (!fichier || !(fichier.type.startsWith("image/") || /\.(hei[cf]|jpe?g|png|webp|avif|gif|bmp|tiff?)$/i.test(fichier.name || ""))) throw new Error(traduire("Choisissez un fichier image."));
+  const image = await ouvrirImage(fichier);
   try {
-    let echelle = Math.min(1, 1800 / Math.max(image.width, image.height));
+    let echelle = Math.min(1, 1400 / Math.max(image.width, image.height));
     let qualite = 0.86;
     for (let essai = 0; essai < 10; essai += 1) {
       const toile = document.createElement("canvas");
       toile.width = Math.max(1, Math.round(image.width * echelle));
       toile.height = Math.max(1, Math.round(image.height * echelle));
-      toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+      const c = toile.getContext("2d");
+      c.fillStyle = "#fff"; c.fillRect(0, 0, toile.width, toile.height);      // un PNG transparent ne devient pas noir
+      c.drawImage(image, 0, 0, toile.width, toile.height);
       const blob = await new Promise((resolve) => toile.toBlob(resolve, "image/jpeg", qualite));
-      if (blob && blob.size <= 1_500_000) {
+      if (blob && blob.size <= 700_000) {
         return await new Promise((resolve, reject) => {
           const lecteur = new FileReader();
           lecteur.onload = () => resolve(lecteur.result);
@@ -2901,6 +2914,14 @@ async function lirePhotoReduite(fichier) {
     image.close?.();
   }
   throw new Error(traduire("La photo reste trop volumineuse après compression."));
+}
+
+/** Une photo enregistrée se montre d'elle-même ; après un échec, le bouton « Afficher la photo » reste. */
+const photosDemandees = new Map();
+function chargerSeule(cle, lire) {
+  if (Date.now() - (photosDemandees.get(cle) || 0) < 1500) return;
+  photosDemandees.set(cle, Date.now());
+  setTimeout(lire);
 }
 
 async function chargerPhotoBoite(id) {
@@ -2940,6 +2961,7 @@ async function enregistrerPhotoBoite(id, fichier) {
 function panneauPhotoBoite(b) {
   if (!b.photo_disponible) photosBoitesCache.delete(b.id);
   const photo = photosBoitesCache.get(b.id);
+  if (b.photo_disponible && !photo) chargerSeule(`boite:${b.id}`, () => chargerPhotoBoite(b.id));
   const enChargement = photosBoitesEnChargement.has(b.id);
   return h("section", { class: "bloc photo-boite" },
     h("h3", {}, traduire("Photo du couvercle ou de l'intérieur")),
@@ -2982,15 +3004,26 @@ async function chargerPhotoAppareil(id) {
   }
 }
 
+/** Enregistre la photo d'un appareil, aussitôt collée sur sa porte : `photo` vaut "" pour la retirer, undefined pour ne changer que `porte`, la façade. */
+async function poserPhotoAppareil(id, photo, porte) {
+  await Promise.allSettled([...gestesEnRoute]);      // l'appareil tout juste créé doit d'abord exister pour le programme
+  const appareil = etat.appareils.find((a) => a.id === id), decor = appareil?.decor_porte || "";
+  if (photo && porte === undefined && appareil && aPorte(appareil) && !/(^|\|)photo:\d/.test(decor))
+    porte = ["photo:50;71;52", decor].filter(Boolean).join("|");
+  const { photosFraiches } = await import("./3d/objets/decor-porte.js");
+  if (photo === undefined) return agir("modifier_photo_appareil", { appareil: id, porte });
+  if (photo) photosFraiches.set(id, { photo, avant: appareil?.photo_version || "" }); else photosFraiches.delete(id);
+  const r = await agir("modifier_photo_appareil", { appareil: id, photo, ...(porte === undefined ? {} : { porte }) });
+  if (r?.applique || r?.en_attente) {
+    if (photo) photosAppareilsCache.set(id, photo); else photosAppareilsCache.delete(id);
+    dessiner();
+  }
+  return r;
+}
+
 async function enregistrerPhotoAppareil(id, fichier) {
   try {
-    const photo = fichier ? await lirePhotoReduite(fichier) : "";
-    const resultat = await agir("modifier_photo_appareil", { appareil: id, photo });
-    if (resultat?.applique) {
-      if (photo) photosAppareilsCache.set(id, photo);
-      else photosAppareilsCache.delete(id);
-      dessiner();
-    }
+    await poserPhotoAppareil(id, fichier ? await lirePhotoReduite(fichier) : "");
   } catch (e) {
     message(e.message || traduire("La photo n'a pas pu être enregistrée."), true);
   }
@@ -3004,7 +3037,7 @@ async function reglerFacade(appareil) {
   if (!vue) return message("Cet appareil n'a pas de porte à décorer.", true);
   let photo = photosAppareilsCache.get(appareil.id) || "", neuve = false, choisie = "photo";
   if (!photo && appareil.photo_disponible) photo = (await appel(`/api/photo-appareil?id=${encodeURIComponent(appareil.id)}`).catch(() => null))?.photo || "";
-  const decor = lireDecor(appareil.decor_porte), origine = { photo: { x: 50, y: 65, l: 60 }, nom: vue.nom, ecran: vue.ecran };
+  const decor = lireDecor(appareil.decor_porte, appareil.photo_disponible), origine = { photo: { x: 50, y: 71, l: 52 }, nom: vue.nom, ecran: vue.ecran };
   const NOMS = { photo: "Photo", nom: "Nom", ecran: "Écran de température" }, porte = h("div", { class: "porte-apercu", style: `aspect-ratio:${vue.ratio};background-image:url("${vue.fond}")` });
   const pieces = Object.fromEntries(Object.keys(NOMS).map((sorte) => {
     const image = h("img", { alt: "", draggable: "false" }), coin = h("span", { class: "porte-coin", title: "Changer la taille" });
@@ -3073,11 +3106,12 @@ async function reglerFacade(appareil) {
   const enregistrer = h("button", { type: "button", class: "principal", onclick: async () => {
     enregistrer.disabled = true;
     const arrondi = (n) => Math.round(n * 10) / 10;
-    const porteDecor = Object.values(pieces).map((p) => (p.sorte === "photo" ? p.montre && photo : p.change || !p.montre)
+    const porteDecor = Object.values(pieces).map((p) => (p.sorte === "photo" ? photo : p.change || !p.montre)
       ? `${p.sorte}:${p.montre ? [p.x, p.y, p.l].map(arrondi).join(";") : "non"}` : "").filter(Boolean).join("|");
-    const r = await agir("modifier_photo_appareil", { appareil: appareil.id, ...(neuve ? { photo } : {}), porte: porteDecor });
+    const r = await (neuve ? poserPhotoAppareil(appareil.id, photo, porteDecor)
+      : agir("modifier_photo_appareil", { appareil: appareil.id, porte: porteDecor }));
     enregistrer.disabled = false;
-    if (r?.applique || r?.en_attente) { if (neuve) photosAppareilsCache.set(appareil.id, photo); d.close(); }
+    if (r?.applique || r?.en_attente) d.close();
   } }, "Enregistrer");
   d.replaceChildren(h("h3", {}, "Façade de l'appareil"), h("p", { class: "aide" }, texteBrut(appareil.nom)),
     h("div", { class: "porte-atelier" }, porte, lignes),
@@ -3089,6 +3123,7 @@ async function reglerFacade(appareil) {
 function panneauPhotoAppareil(appareil) {
   if (!appareil.photo_disponible) photosAppareilsCache.delete(appareil.id);
   const photo = photosAppareilsCache.get(appareil.id);
+  if (appareil.photo_disponible && !photo) chargerSeule(`appareil:${appareil.id}`, () => chargerPhotoAppareil(appareil.id));
   const enChargement = photosAppareilsEnChargement.has(appareil.id);
   return h("section", { class: "bloc photo-boite" },
     h("h3", {}, traduire("Photo de l'appareil")),
@@ -3220,7 +3255,17 @@ function refaireFiche() {
     const remettre = () => { if ($("fiche").dataset.cle === cle && $("fiche").scrollTop !== defilement) $("fiche").scrollTop = defilement; };
     window.CryoTableauBoite?.replacer?.();
     remettre();
-    if (defilement) requestAnimationFrame(remettre);
+    // Le tube tout juste choisi : sa fiche, sous le tableau, monte dans la vue sans en chasser le tableau.
+    const choisi = ui.boite && ui.tube !== ui.tubeMontre ? ui.tube : null;
+    ui.tubeMontre = ui.boite ? ui.tube : null;
+    if (defilement || choisi) requestAnimationFrame(() => {
+      remettre();
+      const volet = $("fiche"), carte = choisi && volet.querySelector(".fiche-tube"), tableau = volet.querySelector(".tableau-boite");
+      if (!carte || !tableau) return;
+      const v = volet.getBoundingClientRect(), barre = volet.querySelector(".boite-barre")?.offsetHeight || 0;
+      const manque = carte.getBoundingClientRect().bottom - v.bottom + 12, libre = tableau.getBoundingClientRect().top - v.top - barre - 14;
+      if (manque > 0 && libre > 0) volet.scrollTop += Math.min(manque, libre);
+    });
   }
 }
 
@@ -4861,10 +4906,10 @@ function ficheBoite(b) {
     iconeInterface(icone) || h("b", { "aria-hidden": "true" }, texteBrut(icone)), h("span", {}, libelle));
   const contenu = {
     tubes: () => [
-      tube ? ficheTube(tube) : null,
       window.CryoTableauBoite
       ? window.CryoTableauBoite.dessiner(b, tubes)
-      : [grille(b, tubes), legendeCouleurs(tubes)]],
+      : [grille(b, tubes), legendeCouleurs(tubes)],
+      tube ? ficheTube(tube) : null],
     ajout: () => ui.deplacement
       ? h("p", { class: "aide" }, traduire("Terminez le déplacement en cours avant d'ajouter des tubes."))
       : ajoutTubes(b),
@@ -4938,7 +4983,7 @@ function ficheBoite(b) {
         b.positions?.length ? ["▦ Scan de rack…", () => ouvrirScanRack(b)] : null,
         ["🕘 Son histoire", () => ouvrirHistorique({ id: b.id, nom: b.contenu })],
         ui.en3d ? null : ["📍 Voir en 3D", () => revelerEn3D(b.id)]], e.currentTarget)))),
-    h("div", { class: `boite-onglet-contenu onglet-${onglet}`, role: "tabpanel" }, contenu),
+    h("div", { class: `boite-onglet-contenu onglet-${onglet}${tube && onglet === "tubes" ? " avec-tube" : ""}`, role: "tabpanel" }, contenu),
   ];
 }
 
@@ -5481,11 +5526,12 @@ function ficheTube(t) {
       utilisable ? h("button", { type: "button", onclick: () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("tube", t.id); ui.deplacement = { type: "tube", id: t.id }; dessiner(); } }, "✥ Déplacer") : null,
       h("button", { type: "button", onclick: () => CryoEtiquettes.ouvrir({ boite: t.boite, tubes: [t.id] }) }, "🎫 Étiquette"),
       utilisable && t.statut === "present" ? h("button", { type: "button", onclick: () => dialoguePret([t.id], t.nom) }, "🤝 Prêter") : null,
+      labguruRelie() ? h("button", { type: "button", class: "geste-labguru", onclick: () => noterDansLabguru([t]) },
+        h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), "Labguru") : null,
       plusDActions(t.nom, () => [
         boiteTube ? ["⧉ Dupliquer", () => CryoTableauBoite.dupliquer(boiteTube, [t.id])] : null,
         ["▥ Code-barres…", () => dialogueCode(t)],
         ["🕘 Son histoire", () => ouvrirHistorique({ id: t.id, nom: t.nom })],
-        labguruRelie() ? ["📝 Noter dans Labguru", () => noterDansLabguru([t])] : null,
         utilisable ? "-" : null,
         utilisable ? ["⌛ Épuisé", () => agir("modifier_tube", { tube: t.id, statut: "epuise" })] : null,
         utilisable ? ["🗑 Mettre à la corbeille", () => agir("modifier_tube", { tube: t.id, statut: "corbeille" }), { classe: "danger" }] : null])),

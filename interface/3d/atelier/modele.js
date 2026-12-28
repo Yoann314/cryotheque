@@ -115,7 +115,7 @@ export function depuisAppareil(a, gabarits, copie = false) {
   const o = structuredClone(a.description), fiche = (g) => gabarits.find((x) => x.id === g) || {};
   const m = { type: o.type, allure: o.allure || "", temperature: o.temperature, nom: a.nom, piece: o.piece || "", tags: o.tags || [],
     gabarit_boite: o.gabarit_boite, dimensions: o.dimensions || [null, null, null], colonnes: 0, rangees: 0,
-    rackChoisi: { ...RACK }, niveaux: [], origine: o, edition: copie ? null : a.id };
+    rackChoisi: { ...RACK }, niveaux: [], origine: o, edition: copie ? null : a.id, decor: copie ? "" : a.decor_porte || "" };
   m.voulu = [m.dimensions[0], null, m.dimensions[2]];
   const garde = (x) => (copie ? {} : x);
   const nomme = (i, position) => { const nom = !copie && nomDonne(a.racks?.find((r) => r.etage === i + 1 && r.position === position)?.nom); return nom ? { nom } : {}; };
@@ -304,7 +304,7 @@ export function numerosFacade(m) {
 /** Même forme que l'appareil rendu par /api/etat : de quoi le décrire et le construire en 3D tout de suite. */
 export function planLocal(m, contenu = null) {
   const f = famille(m), nom = m.nom || "—", total = capacite(m);
-  const a = { id: m.edition || "atelier", nom, type: "", genre: m.type, temperature: m.temperature, allure: m.allure, tags: [], places: total,
+  const a = { id: m.edition || "atelier", nom, type: "", genre: m.type, temperature: m.temperature, allure: m.allure, decor_porte: m.decor || "", tags: [], places: total,
     boites: contenu?.total || 0, empiles: [], racks: [], etages: [], rangees_tiroirs: null, plateaux: {}, description: { etages: [], dimensions: m.dimensions } };
   if (f === "facade") {
     const numeros = numerosFacade(m), large = Math.max(1, ...m.niveaux.flatMap((n) => n.tiroirs.map((t) => t.boites)));

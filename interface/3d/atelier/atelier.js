@@ -5,6 +5,7 @@
 import { bilan, contenuDe, cotes, deplacable, deplacer, depuisAppareil, dupliquer, etirer, famille, inserer, niveauDe, placeNaturelle,
   porteObjets, poserRack, premierePlace, rack, reglerHauteur, reglerTiroirs, retirable, tiroirOccupe, versDescription } from "./modele.js";
 import { fondDegrade } from "../lumiere.js";
+import { Facade } from "./facade.js";
 import { etirerCote, oter, porter, suivre, tourner } from "./gestes.js";
 import { Habillage } from "./habillage.js";
 import { bulle, reserve } from "./reglages.js";
@@ -23,12 +24,13 @@ export async function ouvrirAtelier(appareil = null, copie = false) {
 }
 
 class Atelier {
-  /** reprise : { m, contenu } d'un appareil qui n'a pas pu être enregistré, remis sur l'établi tel quel. */
+  /** reprise : { m, contenu, photo } d'un appareil qui n'a pas pu être enregistré, remis sur l'établi tel quel. */
   constructor(appareil, copie, reprise = null) {
     this.passe = []; this.futur = [];
     this.images = new Map();                       // vignettes de la réserve
     this.salon = this.vue = this.habillage = this.cellule = null;
-    this.contenu = null;
+    this.contenu = this.facade = null;
+    this.photo = reprise?.photo;                   // photo de façade choisie ici ; "" : retirée ; undefined : inchangée
     this.choisi = null;
     this.dernier = 0;
     this.construire();
@@ -38,7 +40,7 @@ class Atelier {
     this.observateur.observe(this.dialogue);
     this.surPalette = () => this.peindreFond();
     window.addEventListener("cryo-palette", this.surPalette);
-    if (reprise) this.composer(reprise.m, reprise.contenu);
+    if (reprise) { this.composer(reprise.m, reprise.contenu); this.depart = null; }
     else if (appareil && !copie) this.composer(depuisAppareil(appareil, etat.configuration.gabarits_racks), contenuDe(etat, appareil));
     else if (appareil) this.copier(appareil);
     else this.allerAuSalon();
@@ -55,7 +57,7 @@ class Atelier {
       onpointerdown: (e) => this.appuyer(e), onpointermove: (e) => this.survoler(e), onpointerleave: () => this.survoler(null),
       onwheel: (e) => this.zoomer(e), ondblclick: (e) => this.revenir(e) });
     this.nom = h("input", { class: "atelier-nom", maxlength: 40, autocomplete: "off", spellcheck: "false", "aria-label": "Nom de l'appareil", placeholder: "Nom de l'appareil",
-      title: "Le nom sert d'adresse : FIFI-2-3-1-4.", oninput: () => { this.m.nom = this.nom.value; this.nom.removeAttribute("aria-invalid"); this.ajusterNom(); },
+      title: "Le nom sert d'adresse : FIFI-2-3-1-4.", oninput: () => { this.m.nom = this.nom.value; this.nom.removeAttribute("aria-invalid"); this.ajusterNom(); this.renommer(); },
       onkeydown: (e) => { if (e.key === "Enter") this.surface.focus(); } });
     this.puces = h("div", { class: "atelier-puces" });
     this.retour = bouton({ class: "atelier-retour", onclick: () => this.retourSalon() }, iconeInterface("←"), h("span", {}, "Autre appareil"));
@@ -85,12 +87,14 @@ class Atelier {
     this.l = this.dialogue.clientWidth; this.h = this.dialogue.clientHeight;
     const change = theatre.ajuster(this.l, this.h, Boolean(window.Vue3D?.economie?.()));
     if (this.salon && !this.salon.element.hidden) { this.salon.mesurer(); if (change) this.salon.redessiner(); }
-    if (this.vue) { this.vue.sale = true; this.cadrer(); if (this.choisi) this.dessinerBulle(); }
+    if (this.vue) { this.vue.sale = true; this.cadrer(); if (this.choisi || this.facade.fermee) this.dessinerBulle(); }
   }
   /** Marges occupées par l'interface, mesurées sur la page. */
   marges() {
     const haut = this.etabli.querySelector(".atelier-haut").getBoundingClientRect().bottom, bas = this.h - this.conseil.getBoundingClientRect().top;
     const cote = this.l > 900 ? 330 : this.l > 640 ? 90 : 34;
+    // En étroit, le panneau de la façade couvre le bas : la porte entière se tient au-dessus.
+    if (this.facade?.fermee && this.l <= 900) return [haut + 58, 30, (this.zoneBulle.firstChild?.offsetHeight || 0) + 30, 30];
     // En étroit, les cotes de profondeur et de largeur se posent l'une sous l'autre : il leur faut deux lignes.
     return [haut + 58, cote, bas + (this.l > 640 ? 62 : 100), this.l > 900 ? 230 : this.l > 640 ? 110 : 64];
   }
@@ -108,7 +112,7 @@ class Atelier {
       let bouge = false;
       if (this.vue) {
         bouge = this.vue.avancer(dt);
-        if (bouge) { theatre.dessiner(this.vue, { x: 0, y: 0, l: this.l, h: this.h }); this.habillage.placer(); }
+        if (bouge) { theatre.dessiner(this.vue, { x: 0, y: 0, l: this.l, h: this.h }); this.habillage.placer(); this.facade.placer(); }
       } else if (this.salon) bouge = this.salon.avancer(dt);
       if (!bouge) { cancelAnimationFrame(this.image); this.image = 0; }
     };
@@ -148,6 +152,7 @@ class Atelier {
     this.fondre(c.rect);
     this.salon.element.hidden = true;
     this.cellule = c;
+    this.photo = c.photo;
     const m = structuredClone(c.m);
     m.piece ||= ui.salle || "";
     m.nom ||= nomLibre(c.base);
@@ -158,12 +163,13 @@ class Atelier {
     m.origine = null;                              // un appareil neuf : rien ne le relie à son modèle
     m.nom = nomLibre(type?.[4] || a.nom);
     this.cellule = null;
+    this.photo = undefined;
     this.composer(m, null);
   }
   async retourSalon() {
     if (!this.cellule && this.passe.length && !await confirmer("Choisir un autre appareil ?", ["Celui que vous composez sera abandonné."], "Choisir un autre appareil")) return;
     this.fondre();
-    if (this.cellule) this.salon.garder(this.cellule, this.m);
+    if (this.cellule) { this.salon.garder(this.cellule, this.m); this.cellule.photo = this.photo; }
     this.rangerVue();
     this.allerAuSalon();
     (this.cellule?.bouton || this.salon.cellules[0].bouton).focus();
@@ -174,6 +180,7 @@ class Atelier {
   /** Pose un modèle sur l'établi. `arrivee` : d'où il vient au salon, pour continuer le mouvement. */
   composer(m, contenu, arrivee = null) {
     this.m = this.montre = m;
+    this.depart = sansFacade(m);
     this.contenu = contenu;
     this.passe = []; this.futur = [];
     this.choisi = null;
@@ -184,7 +191,10 @@ class Atelier {
     this.vue = new Vue(theatre, { ombres: !theatre.economie });
     const [lacet, tangage] = angleDe(m);
     Object.assign(this.vue.angle, arrivee?.angle || { lacet, tangage, zoom: 1 });
+    this.facade = new Facade(this);
+    this.vue.surMontage = () => this.facade.coller();
     this.vue.montrer(m, contenu);
+    this.facade.charger();
     this.vue.ouverture = arrivee?.ouverture || 0;
     this.vue.ouvertureVoulue = 1;
     this.habillage = new Habillage(this.vue, { surTirer: (axe, e) => this.tirer(axe, e), surCompter: (axe, delta) => this.compter(axe, delta),
@@ -205,7 +215,8 @@ class Atelier {
     this.vue?.fermer();
     this.habillage?.traits.remove();
     this.habillage?.couche.remove();
-    this.vue = this.habillage = null;
+    this.dialogue.classList.remove("porte-fermee");
+    this.vue = this.habillage = this.facade = null;
   }
   /** Main qui glisse de la réserve vers l'appareil, la toute première fois. */
   montrerGeste() {
@@ -222,6 +233,7 @@ class Atelier {
   // Ce que les gestes et les réglages demandent à l'atelier
 
   porte(retirable) {
+    this.facade.basculer(false);
     this.vue.fige = true;
     this.oublierGeste();
     this.zoneBulle.replaceChildren();
@@ -287,7 +299,7 @@ class Atelier {
     this.dire("Pièce retirée.", true);
     this.surface.focus({ preventScroll: true });
   }
-  choisir(id) { this.choisi = id; this.rafraichir(); this.reveiller(); }
+  choisir(id) { if (id) this.facade.basculer(false); this.choisi = id; this.rafraichir(); this.reveiller(); }
 
   // Souris, doigt, clavier
 
@@ -301,6 +313,7 @@ class Atelier {
   appuyer(e) {
     if (e.button) return;
     this.surface.focus({ preventScroll: true });
+    if (this.facade.fermee) return this.appuyerFacade(e);
     const { clientX: x, clientY: y } = e, cible = this.vue.sous(x, y), piece = cible?.piece;
     const mobile = piece && (piece.rack || deplacable(this.m, piece.id));
     suivre(this.surface, e, () => {
@@ -313,8 +326,19 @@ class Atelier {
       this.choisir(piece && piece.id !== this.choisi ? piece.id : null);
     });
   }
+  /** Porte fermée : on saisit ce qu'elle porte, ou l'on tourne autour de l'appareil. */
+  appuyerFacade(e) {
+    const { clientX: x, clientY: y } = e, active = this.facade.active;
+    suivre(this.surface, e, () => {
+      const geste = active && this.facade.saisir(x, y);
+      if (geste) return geste;
+      this.surface.classList.add("tourne");
+      return tourner(this, x, y);
+    }, () => active && this.facade.choisir(this.facade.sous(x, y)?.sorte));
+  }
   survoler(e) {
     if (!this.vue || this.vue.tenu || this.surface.classList.contains("tourne")) return;
+    if (this.facade.fermee) return this.facade.active && e?.buttons !== 1 ? this.facade.survoler(e?.clientX, e?.clientY) : undefined;
     const cible = e && this.vue.sous(e.clientX, e.clientY), cle = cible && (cible.piece?.id || `${cible.place.niveau}:${cible.place.position}`);
     if (cle === this.survole) return;
     this.survole = cle;
@@ -330,9 +354,9 @@ class Atelier {
     this.reveiller();
   }
   revenir(e) {
-    if (this.vue.sous(e.clientX, e.clientY)) return;
+    if (this.facade.fermee ? this.facade.active && this.facade.sous(e.clientX, e.clientY) : this.vue.sous(e.clientX, e.clientY)) return;
     const [lacet, tangage] = angleDe(this.m);
-    Object.assign(this.vue.angle, { lacet, tangage, zoom: 1 });
+    Object.assign(this.vue.angle, this.facade.fermee ? { lacet: 0, tangage: 0.02, zoom: 1 } : { lacet, tangage, zoom: 1 });
     this.vue.recadrer();
     this.reveiller();
   }
@@ -353,6 +377,7 @@ class Atelier {
 
   /** Ajoute une pièce de la réserve à sa place naturelle. */
   ajouter(p) {
+    this.facade.basculer(false);
     this.oublierGeste();
     let refus = "L'appareil est plein : douze étages au plus.";
     const ok = this.regler((t) => {
@@ -419,20 +444,20 @@ class Atelier {
     if (foyer) this.dialogue.querySelector(`[data-foyer="${foyer}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
   dessinerBulle() {
-    const el = bulle(this), avant = this.zoneBulle.firstChild;
+    const el = this.facade.panneau() || bulle(this), avant = this.zoneBulle.firstChild;
     // Sous la souris elle ne bouge pas : on peut cliquer dix fois de suite sur le même « + ».
-    const tenue = avant?.matches(":hover") && avant.dataset.piece === this.choisi ? avant.style.cssText : null;
+    const tenue = avant?.matches(":hover") && avant.dataset.piece === (this.choisi || "facade") ? avant.style.cssText : null;
     this.zoneBulle.replaceChildren(...(el ? [el] : []));
     this.habillage.bulle = el;
     if (!el) return;
-    el.dataset.piece = this.choisi;
+    el.dataset.piece = this.choisi || "facade";
     if (tenue !== null) { el.style.cssText = tenue; return; }
-    if (this.l <= 900) return;                     // fenêtre étroite : un volet au-dessus de la réserve (style.css)
+    if (this.l <= 900) { if (this.facade.fermee) this.cadrer(); return; }      // fenêtre étroite : un volet au-dessus de la réserve (style.css)
     // Position d'arrivée, une fois l'appareil recadré : la caméra peut encore être en route.
     const { cam } = this.vue;
     this.vue.cam = { ...this.vue.but };
     this.vue.reglerCamera();
-    const [, , droite] = this.habillage.emprise(), p = this.vue.montage.pieces.get(this.choisi), [, y0, , y1] = this.habillage.cadre(p.boite);
+    const [, , droite] = this.habillage.emprise(), p = this.vue.montage.pieces.get(this.choisi), [, y0, , y1] = p ? this.habillage.cadre(p.boite) : this.habillage.emprise();
     if (cam) { this.vue.cam = cam; this.vue.reglerCamera(); }
     const haut = this.etabli.querySelector(".atelier-haut").getBoundingClientRect().bottom + 12, bas = this.total.getBoundingClientRect().top - 12;
     el.style.left = `${Math.min(this.l - el.offsetWidth - 20, droite + 56)}px`;
@@ -454,6 +479,7 @@ class Atelier {
   }
   conseiller() {
     const port = this.dialogue.classList.contains("en-port"), f = famille(this.m), vide = this.m.niveaux.some((n) => n.racks) && !this.m.niveaux.some((n) => n.racks?.length);
+    if (this.facade.fermee) return this.conseil.replaceChildren(h("span", {}, "Glissez un élément pour le placer, tirez son coin pour le dimensionner."));
     const texte = port ? (this.dialogue.classList.contains("retirable") ? "Lâchez en dehors de l'appareil pour retirer la pièce." : "Lâchez à l'endroit voulu.")
       : vide ? "Glissez un rack dans l'appareil, ou touchez une place libre."
         : f === "azote" ? "Touchez un canister pour régler son portoir." : "Glissez une pièce dans l'appareil ; touchez-en une pour la régler.";
@@ -496,8 +522,35 @@ class Atelier {
         this.m.piece = v;
         this.dessinerPuces();
       }),
+      this.pucePhoto(),
       h("button", { type: "button", class: "atelier-tags", "aria-expanded": String(Boolean(this.fiche)), onclick: () => this.ouvrirFiche() },
         "🏷 ", m.tags.length ? texteBrut(m.tags.join(", ")) : h("span", {}, "Tags")));
+  }
+  /** Le nom écrit sur la porte suit celui que l'on tape. */
+  renommer() {
+    clearTimeout(this.minuteurNom);
+    this.minuteurNom = setTimeout(() => { if (this.vue && !this.vue.tenu && !this.facade.essai) { this.vue.montrer(this.m, this.contenu); this.reveiller(); } }, 250);
+  }
+  retirerPhoto() {
+    this.photo = etat.appareils.find((a) => a.id === this.m.edition)?.photo_disponible ? "" : undefined;
+    this.facade.changerPhoto();
+  }
+  choisirPhoto() { this.puces.querySelector('.atelier-photo-choix input[type="file"]')?.click(); }
+  /** La photo de la façade se choisit dès la composition ; elle part avec l'appareil. */
+  pucePhoto() {
+    const { m } = this, origine = m.edition && etat.appareils.find((a) => a.id === m.edition), garde = this.photo === undefined && origine?.photo_disponible;
+    const champ = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async (e) => {
+      const fichier = e.target.files?.[0]; e.target.value = "";
+      if (!fichier) return;
+      try { const photo = await lirePhotoReduite(fichier); if (!this.vue) return; this.photo = photo; this.facade.changerPhoto(); } catch (erreur) { this.dire(erreur.message); }
+    } });
+    // Un clic ferme la porte et montre la façade à régler ; un second la rouvre. Sans porte, la photo se choisit tout de suite.
+    const { face, fermee } = this.facade, montree = this.photo || garde;
+    const bouton = h("button", { type: "button", class: "atelier-photo", "data-foyer": "facade", "aria-pressed": face ? String(fermee) : null,
+      onclick: (e) => (face ? this.facade.basculer() : montree
+        ? menuFlottant(traduire("Photo de façade"), [["🖼 Choisir une autre photo", () => champ.click()], ["🗑 Retirer la photo", () => this.retirerPhoto(), { classe: "danger" }]], e.currentTarget)
+        : champ.click()) }, this.photo ? h("img", { src: this.photo, alt: "" }) : "📷 ", h("span", {}, face || montree ? "Photo de façade" : "Ajouter une photo"));
+    return h("span", { class: "atelier-photo-choix" }, champ, bouton);
   }
   ouvrirFiche() {
     if (this.fiche) return this.fermerFiche();
@@ -538,6 +591,12 @@ class Atelier {
       return this.dire(nom ? "Un autre appareil porte déjà ce nom." : "Donnez un nom à l'appareil.");
     }
     if (this.envoi) return;
+    const { photo } = this, decor = m.decor || "", avant = (m.edition && etat.appareils.find((a) => a.id === m.edition)?.decor_porte) || "";
+    const facade = (id) => { if (photo !== undefined || decor !== avant) void poserPhotoAppareil(id, photo, decor === avant ? undefined : decor); };
+    if (m.edition && sansFacade(m) === this.depart) {       // l'appareil n'a pas bougé : une seule étape à annuler, sa façade
+      this.dialogue.close(); ui.config = null; aller(m.edition);
+      return facade(m.edition);
+    }
     this.envoi = true;
     this.compterBoites(m);
     const description = versDescription(m);
@@ -550,9 +609,11 @@ class Atelier {
       { appareil: m.edition, description, ...(this.bilan.perdues.length ? { ranger: true } : {}) }, finir)
       : await agirAussitot("creer_appareil", { description }, finir);
     this.envoi = false;
+    const pose = m.edition || res?.resultat;
+    if (res && pose) facade(pose);
     if (prevu) {
       // Refusé après coup : l'appareil composé revient sur l'établi, rien n'est à refaire.
-      if (!res) new Atelier(null, false, { m, contenu }).dire($("message").textContent);
+      if (!res) new Atelier(null, false, { m, contenu, photo }).dire($("message").textContent);
       else if (res.applique && !m.edition && res.resultat !== prevu) aller(res.resultat);
       return;
     }
@@ -563,13 +624,14 @@ class Atelier {
     else this.dire($("message").textContent);      // le message de l'application est caché derrière cette fenêtre
   }
   async quitter() {
-    if (this.vue && this.passe.length && !await confirmer("Quitter sans enregistrer ?", ["Vos changements seront perdus."], "Quitter")) return;
+    if (this.vue && (this.passe.length || this.photo !== undefined) && !await confirmer("Quitter sans enregistrer ?", ["Vos changements seront perdus."], "Quitter")) return;
     this.dialogue.close();
   }
   nettoyer() {
     cancelAnimationFrame(this.image);
     this.image = 0;
     clearTimeout(this.minuteurAvis);
+    clearTimeout(this.minuteurNom);
     window.removeEventListener("cryo-palette", this.surPalette);
     this.observateur?.disconnect();
     this.rangerVue();
@@ -579,8 +641,9 @@ class Atelier {
   }
 }
 
+const sansFacade = (m) => JSON.stringify({ ...m, decor: null });
 /** Ce qui compte pour l'annulation : tout, sauf l'identité de l'appareil. */
-const signature = (m) => JSON.stringify([m.niveaux, m.temperature, m.colonnes, m.rangees, m.dimensions, m.rackChoisi]);
+const signature = (m) => JSON.stringify([m.niveaux, m.temperature, m.colonnes, m.rangees, m.dimensions, m.rackChoisi, m.decor || ""]);
 
 const pieces = (m) => m.niveaux.reduce((n, x) => n + 1 + (x.racks?.length || 0), 0);
 

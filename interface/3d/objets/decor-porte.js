@@ -3,10 +3,14 @@
 import * as THREE from "../../lib/three.module.min.js";
 
 const textures = new Map();
+/** Photos choisies sur cet ordinateur : { photo, avant: version remplacée, version }. Montrées sans attendre leur écriture. */
+export const photosFraiches = new Map();
 export const SORTES = ["photo", "nom", "ecran"];
+export const PLACE_PHOTO = { x: 50, y: 71, l: 52 };      // photo jamais placée : au milieu de la porte
 
 /** « photo:50;62;60|nom:50;12;70|ecran:non » : centre (x, et y depuis le haut) et largeur, en % de la porte ; « non » : caché. */
-export function lireDecor(texte) {
+export function lireDecor(texte, avecPhoto = false) {
+  if (!texte && avecPhoto) return { photo: { ...PLACE_PHOTO } };
   const res = {};
   for (const morceau of String(texte || "").split("|")) {
     const [sorte, place = ""] = morceau.split(":");
@@ -17,6 +21,10 @@ export function lireDecor(texte) {
   }
   return res;
 }
+
+/** L'inverse de lireDecor. */
+export const ecrireDecor = (decor) => SORTES.filter((s) => decor[s] !== undefined)
+  .map((s) => `${s}:${decor[s] ? [decor[s].x, decor[s].y, decor[s].l].join(";") : "non"}`).join("|");
 
 /** Prépare la face avant d'un battant : le nom et l'écran y sont chacun dans leur groupe. */
 export function facePorte(d, groupe, x, y, l, h, z) {
@@ -43,8 +51,13 @@ export function disposerDecor(d, decor) {
 export function texturePhoto(a) {
   const cle = `${a.id}:${a.photo_version || ""}`;
   if (!textures.has(cle)) {
-    const pret = window.appel(`/api/photo-appareil?id=${encodeURIComponent(a.id)}`).then(async (r) => {
-      if (!r.photo) throw new Error("photo absente");
+    const ici = photosFraiches.get(a.id);
+    if (ici && a.photo_version !== ici.avant) ici.version ??= a.photo_version;
+    const lue = ici?.photo && ici.version === a.photo_version ? Promise.resolve({ photo: ici.photo })
+      : window.appel(`/api/photo-appareil?id=${encodeURIComponent(a.id)}`);
+    const pret = lue.then(async (r) => {
+      // Le serveur peut encore rendre la photo d'avant : ne jamais la garder sous le nom de la nouvelle.
+      if (!r.photo || (r.version && a.photo_version && r.version !== a.photo_version)) throw new Error("photo pas encore écrite");
       return new THREE.TextureLoader().loadAsync(r.photo);
     }).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
     pret.catch(() => textures.delete(cle));

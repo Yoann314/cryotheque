@@ -44,5 +44,28 @@ class FenetreFermee(unittest.TestCase):
         self.assertLess(time.monotonic() - debut, 20)
 
 
+    def test_un_serveur_coupe_ne_garde_pas_python_en_vie(self):
+        """Onglet fermé, tout est bloqué (même l'écriture des classeurs) : le programme s'arrête quand même."""
+        code = ("import time\nfrom types import SimpleNamespace\nfrom programme import serveur\n"
+                "s = SimpleNamespace(relance=False, vie=dict(derniere=time.monotonic() - 99, fermeture=time.monotonic() - 50))\n"
+                "import threading\nthreading.Thread(target=time.sleep, args=(60,)).start()\nserveur._couperet(s, limite=.5, pas=.1)\n")
+        debut = time.monotonic()
+        subprocess.run([sys.executable, "-c", code], cwd=RACINE, env={**os.environ, "PYTHONPATH": str(RACINE)}, timeout=30, check=True)
+        self.assertLess(time.monotonic() - debut, 20)
+
+    def test_une_page_rouverte_garde_le_programme(self):
+        s = SimpleNamespace(relance=False)
+        vies = iter([True, True, False, True])
+        def vie(_):
+            try:
+                return next(vies)
+            except StopIteration:
+                s.relance = True
+                return False
+        with mock.patch.object(serveur, "_vie_de_la_page", vie), mock.patch.object(serveur, "_dernier_souffle") as fin:
+            serveur._couperet(s, limite=.05, pas=.03)
+        fin.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

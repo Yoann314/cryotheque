@@ -314,6 +314,7 @@ export class Vue {
     } else this.etire = { l: 1, h: 1, p: 1 };
     this.montage = neuf;
     this.scene.add(neuf.groupe);
+    this.surMontage?.();
     this.t = avant && !vite ? 0 : 1;
     this.eclairage();
     this.placer();

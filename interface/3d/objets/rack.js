@@ -444,9 +444,10 @@ export function construireRack(d,e,r) {
       const mots = typeof traduire === "function" ? traduire : (x) => x;
       const n = r.tiroirs[0].places.filter((p) => p.place.boite).length;
       const cuve = construireBac(w, r.hauteur - 0.05, prof, r.numero, r.nom,
-        d.sobre ? { type: "renommer_tiroir", id: d.id, numero: r.numero, texte: "Renommer ce tiroir" } : null, `${mots("Tiroir")} ${r.numero}`);
+        d.sobre ? { type: "renommer_tiroir", id: d.id, numero: r.numero, texte: "Renommer ce tiroir" } : null, `${mots("Tiroir")} ${r.numero}`, true);
       for (const o of cuve.cliquables) cliquable(o, { ...cible, texte: `${r.nom || `${mots("Tiroir")} ${r.numero}`} — ${n} ${mots(n > 1 ? "boîtes" : "boîte")}` });
       groupe.add(cuve.groupe);
+      r.fondBac = cuve.fond;
       reglette.removeFromParent(); bord.removeFromParent(); r.contour.removeFromParent(); plateau.removeFromParent();
     }
   }

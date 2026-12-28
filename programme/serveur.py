@@ -95,6 +95,8 @@ FENETRE_FERMEE = 2       # s : la fenêtre du Mac n'existe plus, personne ne va 
 FENETRE = "CRYOTHEQUE_FENETRE"      # numéro du programme qui montre la fenêtre du Mac
 CLASSEURS_MAX = 240      # s : laissées aux classeurs à la fermeture ; le reste, noté, reprend à la prochaine ouverture
 DERNIER_SOUFFLE = 10     # s : tout est fini ; au-delà, un fichier du serveur qui ne répond plus ne retient pas Python
+APRES_CLASSEURS = 60     # s : classeurs à jour, la copie de sauvegarde et la mise à jour ont ce temps pour finir
+ARRET_MAX = 300          # s après la fermeture de l'onglet : Python s'arrête, quoi qu'il attende encore
 
 
 def contexte_utilisateur(mode, auteur, session=""):
@@ -689,6 +691,23 @@ def _dernier_souffle(delai=DERNIER_SOUFFLE):
     minuteur.start()
 
 
+def _couperet(serveur, limite=ARRET_MAX, pas=5):
+    """Onglet fermé depuis trop longtemps : un disque ou un serveur qui ne répond plus ne garde pas Python en vie.
+
+    Rien n'est perdu : les gestes qui n'ont pas rejoint les classeurs sont notés, et repris à la prochaine ouverture.
+    """
+    depuis = None
+    while not serveur.relance:
+        if not _vie_de_la_page(serveur):
+            depuis = None           # rouverte entre-temps
+        elif depuis is None:
+            depuis = time.monotonic()
+        elif time.monotonic() - depuis > limite:
+            _dernier_souffle(0)
+            return
+        time.sleep(pas)
+
+
 def _surveiller(serveur):
     while True:
         time.sleep(1)
@@ -872,6 +891,7 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
     noter_ouverte(dossier, adresse)
     if arret_auto:
         threading.Thread(target=_surveiller, args=(serveur,), daemon=True).start()
+        threading.Thread(target=_couperet, args=(serveur,), daemon=True).start()
     serveur.maj.au_demarrage()
     serveur.copie.au_demarrage()
     noms_reseau.garder_python_ensuite()
@@ -885,6 +905,8 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         with contextlib.suppress(Exception):
             serveur.garder_vue()
     if not serveur.relance:
+        if arret_auto:
+            _dernier_souffle(APRES_CLASSEURS)       # copie et mise à jour se finissent, ou se refont la prochaine fois
         accueil_differe.vider()
         serveur.copie.a_la_fermeture()
         serveur.maj.a_la_fermeture()

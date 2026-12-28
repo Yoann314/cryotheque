@@ -3,28 +3,28 @@
   "version": "0.6.4",
   "notes": [
    {
-    "fr": "La façade d'un appareil se compose : collez une photo sur la porte, à la taille voulue, déplacez le nom, montrez ou cachez l'écran de température, avec un aperçu.",
-    "en": "Compose the front of a unit: stick a photo on the door at any size, move the name, show or hide the temperature display, with a preview.",
-    "de": "Die Front eines Geräts lässt sich gestalten: Foto in beliebiger Größe an die Tür kleben, Namen verschieben, Temperaturanzeige ein- oder ausblenden, mit Vorschau.",
-    "es": "El frente de un equipo se puede componer: pegue una foto en la puerta del tamaño que quiera, mueva el nombre y muestre u oculte la pantalla de temperatura, con vista previa.",
-    "zh": "可自定义设备正面：在门上贴任意大小的照片，移动名称，显示或隐藏温度屏幕，并可预览。",
-    "ko": "장비 앞면을 꾸밀 수 있습니다. 원하는 크기로 문에 사진을 붙이고, 이름을 옮기고, 온도 화면을 표시하거나 숨기며, 미리 볼 수 있습니다."
+    "fr": "La façade d'un appareil se compose : collez une photo sur la porte, à la taille voulue, déplacez le nom, montrez ou cachez l'écran de température, avec un aperçu. En créant ou en modifiant un appareil, « Photo de façade » ferme la porte et tout se place directement dessus. La photo se réduit toute seule.",
+    "en": "Compose the front of a unit: stick a photo on the door at any size, move the name, show or hide the temperature display, with a preview. When creating or editing a unit, “Front photo” closes the door and everything is placed right on it. The photo is reduced automatically.",
+    "de": "Die Front eines Geräts lässt sich gestalten: Foto in beliebiger Größe an die Tür kleben, Namen verschieben, Temperaturanzeige ein- oder ausblenden, mit Vorschau. Beim Anlegen oder Ändern eines Geräts schließt „Foto der Front“ die Tür, und alles wird direkt darauf platziert. Das Foto wird automatisch verkleinert.",
+    "es": "El frente de un equipo se puede componer: pegue una foto en la puerta del tamaño que quiera, mueva el nombre y muestre u oculte la pantalla de temperatura, con vista previa. Al crear o modificar un equipo, «Foto del frente» cierra la puerta y todo se coloca directamente en ella. La foto se reduce sola.",
+    "zh": "可自定义设备正面：在门上贴任意大小的照片，移动名称，显示或隐藏温度屏幕，并可预览。创建或修改设备时，点“正面照片”会关上门，可直接在门上摆放。照片会自动缩小。",
+    "ko": "장비 앞면을 꾸밀 수 있습니다. 원하는 크기로 문에 사진을 붙이고, 이름을 옮기고, 온도 화면을 표시하거나 숨기며, 미리 볼 수 있습니다. 장비를 만들거나 수정할 때 ‘앞면 사진’을 누르면 문이 닫히고 그 위에 바로 배치할 수 있습니다. 사진은 자동으로 줄어듭니다."
    },
    {
-    "fr": "Nouveau « tiroir libre » pour les congélateurs à tiroirs : il se tire comme un tiroir, et l'on y empile les boîtes comme sur une étagère.",
-    "en": "New “free-stacking drawer” for drawer freezers: it pulls out like a drawer, and boxes are stacked in it as on a shelf.",
-    "de": "Neue „Schublade zum freien Stapeln“ für Schubladen-Gefrierschränke: Sie lässt sich ausziehen, und die Boxen werden darin wie auf einem Regalboden gestapelt.",
-    "es": "Nuevo «cajón de apilado libre» para congeladores de cajones: se abre como un cajón y las cajas se apilan como en un estante.",
-    "zh": "抽屉式冰箱新增“自由堆叠抽屉”：像抽屉一样拉出，盒子可像在层板上一样堆叠。",
-    "ko": "서랍형 냉동고에 “자유 적재 서랍”이 추가되었습니다. 서랍처럼 당겨 열고, 선반처럼 박스를 쌓습니다."
+    "fr": "Nouveau « tiroir libre » pour les congélateurs à tiroirs : il se tire comme un tiroir, et l'on y empile les boîtes comme sur une étagère. On attrape les boîtes à travers ses parois.",
+    "en": "New “free-stacking drawer” for drawer freezers: it pulls out like a drawer, and boxes are stacked in it as on a shelf. Boxes can be grabbed through its walls.",
+    "de": "Neue „Schublade zum freien Stapeln“ für Schubladen-Gefrierschränke: Sie lässt sich ausziehen, und die Boxen werden darin wie auf einem Regalboden gestapelt. Die Boxen lassen sich durch die Wände hindurch greifen.",
+    "es": "Nuevo «cajón de apilado libre» para congeladores de cajones: se abre como un cajón y las cajas se apilan como en un estante. Las cajas se agarran a través de sus paredes.",
+    "zh": "抽屉式冰箱新增“自由堆叠抽屉”：像抽屉一样拉出，盒子可像在层板上一样堆叠。可隔着抽屉壁拿取盒子。",
+    "ko": "서랍형 냉동고에 “자유 적재 서랍”이 추가되었습니다. 서랍처럼 당겨 열고, 선반처럼 박스를 쌓습니다. 벽 너머로 박스를 잡을 수 있습니다."
    },
    {
-    "fr": "Panneau de droite plus compact, plus de place pour le tableur. Les tags s'ouvrent d'un clic et se retirent d'une croix. Un réglage ne fait plus remonter la page.",
-    "en": "More compact right-hand panel, more room for the spreadsheet. Tags open with a click and are removed with a cross. Changing a setting no longer scrolls the page to the top.",
-    "de": "Kompakterer rechter Bereich, mehr Platz für die Tabelle. Tags öffnen sich per Klick und werden mit einem Kreuz entfernt. Eine Einstellung lässt die Seite nicht mehr nach oben springen.",
-    "es": "Panel derecho más compacto, más espacio para la tabla. Las etiquetas se abren con un clic y se quitan con una cruz. Cambiar un ajuste ya no lleva la página al principio.",
-    "zh": "右侧面板更紧凑，表格空间更大。单击即可打开标签，点叉号即可移除。更改设置不再使页面跳回顶部。",
-    "ko": "오른쪽 패널이 더 간결해져 표 공간이 넓어졌습니다. 태그는 클릭하면 열리고 ×로 제거됩니다. 설정을 바꿔도 페이지가 맨 위로 올라가지 않습니다."
+    "fr": "Panneau de droite plus compact, plus de place pour le tableur. Les tags s'ouvrent d'un clic et se retirent d'une croix. Un réglage ne fait plus remonter la page. La fiche d'un tube s'ouvre sous le tableur.",
+    "en": "More compact right-hand panel, more room for the spreadsheet. Tags open with a click and are removed with a cross. Changing a setting no longer scrolls the page to the top. A tube's details open below the spreadsheet.",
+    "de": "Kompakterer rechter Bereich, mehr Platz für die Tabelle. Tags öffnen sich per Klick und werden mit einem Kreuz entfernt. Eine Einstellung lässt die Seite nicht mehr nach oben springen. Die Angaben eines Röhrchens öffnen sich unter der Tabelle.",
+    "es": "Panel derecho más compacto, más espacio para la tabla. Las etiquetas se abren con un clic y se quitan con una cruz. Cambiar un ajuste ya no lleva la página al principio. La ficha de un tubo se abre debajo de la tabla.",
+    "zh": "右侧面板更紧凑，表格空间更大。单击即可打开标签，点叉号即可移除。更改设置不再使页面跳回顶部。管子的详细信息在表格下方打开。",
+    "ko": "오른쪽 패널이 더 간결해져 표 공간이 넓어졌습니다. 태그는 클릭하면 열리고 ×로 제거됩니다. 설정을 바꿔도 페이지가 맨 위로 올라가지 않습니다. 튜브 정보는 표 아래에 열립니다."
    },
    {
     "fr": "Dans le tableur : glisser les lignes pour réordonner les tubes, échanger deux tubes, les dupliquer, changer la couleur de plusieurs bouchons, et une colonne « Dessus du tube » pour l'étiquette ronde.",
@@ -57,6 +57,14 @@
     "es": "Una IA puede guardar varias acciones a la vez: unos segundos en lugar de varios minutos.",
     "zh": "AI 可一次保存多个操作：只需几秒，而非几分钟。",
     "ko": "AI가 여러 작업을 한 번에 저장할 수 있습니다. 몇 분이 아니라 몇 초면 됩니다."
+   },
+   {
+    "fr": "Plus rapide : portes, tiroirs et boîtes s'ouvrent en moitié moins de temps environ, et les mouvements s'allègent sur un ordinateur lent.",
+    "en": "Faster: doors, drawers and boxes open in roughly half the time, and movements are lighter on a slow computer.",
+    "de": "Schneller: Türen, Schubladen und Boxen öffnen sich in etwa der halben Zeit, und auf langsamen Computern werden Bewegungen vereinfacht.",
+    "es": "Más rápido: puertas, cajones y cajas se abren en aproximadamente la mitad de tiempo, y los movimientos se aligeran en un ordenador lento.",
+    "zh": "更快：门、抽屉和盒子的打开时间约缩短一半，在较慢的电脑上动画也更轻量。",
+    "ko": "더 빨라짐: 문, 서랍, 박스가 약 절반의 시간에 열리고, 느린 컴퓨터에서는 움직임이 가벼워집니다."
    },
    {
     "fr": "Corrigé : des tubes déplacés à la suite pouvaient rester en l'air, et Python pouvait continuer de tourner après la fermeture.",

@@ -37,12 +37,12 @@ import { construireObjetPose } from "./3d/objets/objet-pose.js";
 
 // --- Dimensions -------------------------------------------------------------------
 
-const DUREE = 0.55;        // durée des animations (s)
-const DUREE_PORTE = 0.82;
-const DUREE_RACK = 0.72;
-const DUREE_TIROIR = 0.58;
+const DUREE = 0.38;        // durée des animations (s)
+const DUREE_PORTE = 0.5;
+const DUREE_RACK = 0.45;
+const DUREE_TIROIR = 0.38;
 const ECLAT_COUCHE = 0.42;  // écart ajouté entre deux couches de boîtes quand un tiroir de frigo est sorti
-const DUREE_CAMERA = 0.95;
+const DUREE_CAMERA = 0.6;
 const lisser = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const mouvementReduit = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 
@@ -259,7 +259,7 @@ const tientIci = (c) => c?.type === "plateau_case"
 // sortent, se croisent l'une devant l'autre et rentrent. Vaut aussi pour « Annuler » et les collègues.
 
 const glissements = new Map();        // clé → {objet, ecart, bosse, t0, arrivee, pose}
-const DUREE_GLISSE = 1100;
+const DUREE_GLISSE = 700;
 let echangeDemande = null;            // {source, cible, main} : la pièce que l'on vient de lâcher
 let lachesALaMain = new Set();        // boîtes et objets lâchés à la main : déjà à leur place, ils ne glissent pas
 
@@ -380,7 +380,7 @@ function animee(cle, depart = 0) {
   if (!valeurs.has(cle)) valeurs.set(cle, { v: depart, de: depart, but: depart, t: 1, duree: DUREE });
   return valeurs.get(cle);
 }
-const DUREE_FALCON = 2.6;
+const DUREE_FALCON = 1.7;
 function viser(cle, but, duree = DUREE) {
   const a = animee(cle);
   if (a.but !== but) {
@@ -545,13 +545,13 @@ let boite3d = null;   // {b, plan, groupe, couvercle, positions: [{texte, groupe
 // Un seul film, joué à l'endroit puis à l'envers : la vraie boîte du tiroir se soulève et s'approche, se fond
 // dans la boîte ouverte, puis le couvercle bascule. La fiche glisse au même pas, contre le bord de la vue.
 // Aux deux bouts, l'image est exactement celle de la salle, ou celle de la boîte ouverte.
-const DUREE_OUVRIR = 1100, DUREE_RANGER = 1000;
+const DUREE_OUVRIR = 700, DUREE_RANGER = 600;
 const COUCHE_TRAJET = 2;   // la boîte en vol se redessine seule par-dessus le voile
 let trajetBoite = null;   // {sens: 1 ouvre, -1 range, id, p: 0 dans l'appareil … 1 ouverte, porteur, autre: caméra de l'autre scène, salle et boite: tailles de la vue}
 let feuilles = null, derniereTaille = null, oeilTrajet = null;
 
 // Aucun trajet possible (objet posé, boîte voisine, place derrière nous) : la dernière image s'efface sur la nouvelle.
-const DUREE_FONDU = 260;
+const DUREE_FONDU = 200;
 let fonduVue = null;   // {l, h: taille de l'image gardée, actif, depuis}
 let feuilleFondu = null, vueMontree = null;
 
@@ -1129,10 +1129,9 @@ function cadrer(boite, lacet, tangage, marge = 1.15) {
   voyager();
 }
 
-/** Place les buts d'animation (portes, racks, tiroirs) et la caméra selon le niveau. */
 /** La photo se colle dès qu'elle est lue. Tout juste choisie, elle n'est pas encore écrite : on la redemande un peu plus tard. */
 function collerPhoto(d, essais = 6) {
-  const place = d.a?.photo_disponible && d.facePorte && lireDecor(d.a.decor_porte).photo;
+  const place = d.a?.photo_disponible && d.facePorte && lireDecor(d.a.decor_porte, true).photo;
   if (place) texturePhoto(d.a).then((texture) => {
     if (appareils3d.get(d.id) !== d) return;      // la salle a été refaite entre-temps
     const image = poserPhoto(d, texture, place);
@@ -1191,7 +1190,9 @@ function appliquerNiveau(force = false) {
     const tout = new THREE.Box3();
     for (const d of appareils3d.values()) tout.union(boiteMonde(d.groupe));
     if (emplacementAjout) tout.union(boiteMonde(emplacementAjout));
-    cadrer(tout, -0.32, 0.3, 1.12);
+    // Une longue rangée se regarde plus de face : de biais, ses derniers appareils deviendraient minuscules.
+    const longueur = tout.isEmpty() ? 0 : tout.max.x - tout.min.x;
+    cadrer(tout, -0.32 * Math.min(1, (34 / Math.max(34, longueur)) ** 2), 0.3, longueur > 34 ? 1.04 : 1.12);
   } else if (n === "appareil") {
     const d = appareils3d.get(ui.appareil);
     const b=new THREE.Box3(new THREE.Vector3(d.x-d.ep-0.1,-0.4,(d.z || 0)-d.profondeur-d.ep),
@@ -1512,17 +1513,20 @@ function noterGeste() {
 for (const genre of ["pointermove", "pointerdown", "wheel", "keydown"])
   addEventListener(genre, noterGeste, { passive: true, capture: true });
 let derniereImage = 0, minuterieNettete = 0, imageNette = false;
+let cadence = 16, leger = false;      // ms par image en mouvement, en moyenne : au-delà de 24, ce poste dessine ses mouvements moins finement
 
 function reglerDefinition(t, actif) {
   const ecran = window.devicePixelRatio || 1;
-  const bouge = modeEconomie && !imageNette && (actif || t - derniereImage < 120);
+  const ecart = t - derniereImage;
+  if (actif && !modeEconomie && ecart > 4 && ecart < 150) leger ||= (cadence += (Math.min(ecart, 60) - cadence) * 0.05) > 24;      // un seul à-coup ne compte pas
+  const bouge = (modeEconomie || leger) && !imageNette && (actif || ecart < 120);
   derniereImage = t;
   imageNette = false;
   if (bouge) {
     clearTimeout(minuterieNettete);
     minuterieNettete = setTimeout(() => { imageNette = true; reveillerCamera(); }, 160);
   }
-  const ratio = !modeEconomie ? Math.min(2, ecran) : bouge ? Math.min(1, ecran * 0.5) : Math.min(enTelephone() ? 2 : 1.5, ecran);
+  const ratio = !modeEconomie ? Math.min(bouge ? 1 : 2, ecran) : bouge ? Math.min(1, ecran * 0.5) : Math.min(enTelephone() ? 2 : 1.5, ecran);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
 }
 
@@ -1751,6 +1755,8 @@ function rendre() {
     derniereTaille = { l: w, h };
     renderer.render(sceneCourante, camera);
   }
+  // Les programmes graphiques resservent d'une boîte à l'autre : les jeter obligeait à les recompiler à chaque ouverture.
+  for (const p of renderer.info.programs) if (!p.garde) { p.garde = true; p.usedTimes++; }
   return fondreVue(toute) || bouge;
 }
 
@@ -1842,7 +1848,23 @@ function viseEn(x, y, ignorer = null, brut = false) {
     // Ailleurs dans l'appareil ouvert, tout reste cliquable : un clic sur un autre rack le tire.
     retenues.push(t);
   }
+  // Tiroir libre sorti : son fond cache l'étage du dessous ; entre deux cases, la boîte portée va à la plus proche.
+  const sorti = rackSorti && n !== "boite" && n !== "objet" ? rackDe(rackSorti)?.r : null;
+  const [fond] = sorti?.fondBac ? lanceur.intersectObject(sorti.fondBac, false) : [];
+  if (fond) {
+    while (retenues.length && retenues.at(-1).distance > fond.distance + 0.1) retenues.pop();
+    if (enPort && !retenues.some((t) => !["rack", "tiroir", "renommer_tiroir"].includes(t.object.userData.cible.type))) {
+      const w = new THREE.Vector3(), loin = (o) => o.getWorldPosition(w).distanceTo(fond.point);
+      const libres = sorti.tiroirs[0].boites.filter((x) => x.libre && x.mesh.visible && !x.mesh.userData.cible.niveau).map((x) => x.mesh);
+      if (libres.length) return libres.reduce((a, b) => (loin(b) < loin(a) ? b : a));
+    }
+  }
   if (!retenues.length) return n === "salle" ? porteDe(corpsVise()) : null;
+  // Et la main passe à travers ses parois, sinon elles cacheraient les piles rangées contre elles.
+  if (sorti?.bac && ["rack", "tiroir", "renommer_tiroir"].includes(retenues[0].object.userData.cible.type)) {
+    const dedans = retenues.findIndex(({ object: { userData: { cible: c } } }) => c.type === "boite" || c.type === "objet_pose" || (c.type === "plateau_case" && enPort));
+    if (dedans > 0) retenues.splice(0, dedans);
+  }
   const [premiere] = retenues;
   let objet = premiere.object;
   // Le dessus d'une boîte ou d'un objet posé est une case où empiler : elle passe avant ce qui la porte.
@@ -2347,7 +2369,7 @@ function brancher() {
   const ouvrirApres = (cle, action) => {
     if (cle === cibleSurvol) return;
     clearTimeout(minuteurSurvol); cibleSurvol = cle;
-    if (action) minuteurSurvol = setTimeout(() => { cibleSurvol = ""; action(); }, 700);
+    if (action) minuteurSurvol = setTimeout(() => { cibleSurvol = ""; action(); }, 500);
   };
   const ongletSous = (x, y) => {
     const id = document.elementFromPoint(x, y)?.closest?.("#appareils [data-appareil]")?.dataset.appareil;
@@ -2540,7 +2562,8 @@ function brancher() {
       porte3d.echange = libre?.tube?.id || null;
       // Au-dessus de la boîte, la cible est le trou choisi ; ailleurs, ce que vise le pointeur (une autre boîte…).
       // La cible « position » est portée par la pastille du trou, pas par le trou lui-même.
-      if (libre) sur = libre.tube ? libre.corps : libre.groupe.children.find((o) => o.userData.cible?.type === "position") || libre.trou;
+      const cibleDe = (genre) => { let vu = null; libre.groupe.traverse((o) => { if (!vu && o.userData.cible?.type === genre) vu = o; }); return vu; };
+      if (libre) sur = libre.tube ? cibleDe("tube") : libre.groupe.children.find((o) => o.userData.cible?.type === "position") || libre.trou;
       else if (chezLui || ["position", "tube"].includes(sur?.userData.cible.type)) sur = null;
       porte3d.sur = sur;
       mettreEnEvidence();
