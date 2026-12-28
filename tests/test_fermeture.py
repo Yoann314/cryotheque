@@ -62,8 +62,12 @@ class FenetreFermee(unittest.TestCase):
             except StopIteration:
                 s.relance = True
                 return False
-        with mock.patch.object(serveur, "_vie_de_la_page", vie), mock.patch.object(serveur, "_dernier_souffle") as fin:
-            serveur._couperet(s, limite=.05, pas=.03)
+        # Une horloge à nous : sur une machine chargée, de vraies pauses de quelques centièmes durent trop longtemps.
+        heure = [0]
+        horloge = SimpleNamespace(monotonic=lambda: heure[0], sleep=lambda n: heure.__setitem__(0, heure[0] + n))
+        with mock.patch.object(serveur, "_vie_de_la_page", vie), mock.patch.object(serveur, "time", horloge), \
+                mock.patch.object(serveur, "_dernier_souffle") as fin:
+            serveur._couperet(s, limite=5, pas=3)
         fin.assert_not_called()
 
 

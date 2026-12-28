@@ -1,6 +1,7 @@
 """Photo collée sur la porte et tiroir libre : enregistrés, relus dans Excel, refusés quand il le faut."""
 import base64
-import io
+import struct
+import zlib
 
 from programme import api
 from programme.erreurs import Erreur
@@ -10,10 +11,12 @@ from .test_socle import Base
 
 
 def photo():
-    from PIL import Image
-    tampon = io.BytesIO()
-    Image.new("RGB", (30, 20), "#2459C4").save(tampon, "PNG")
-    return "data:image/png;base64," + base64.b64encode(tampon.getvalue()).decode()
+    """Un vrai PNG bleu de 30 × 20, écrit à la main : Pillow n'est pas installé partout."""
+    def bloc(nom, donnees):
+        return struct.pack(">I", len(donnees)) + nom + donnees + struct.pack(">I", zlib.crc32(nom + donnees))
+    image = (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", 30, 20, 8, 2, 0, 0, 0))
+             + bloc(b"IDAT", zlib.compress((b"\0" + b"\x24\x59\xc4" * 30) * 20)) + bloc(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(image).decode()
 
 
 class PorteEtTiroirLibre(Base):

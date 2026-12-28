@@ -64,6 +64,8 @@ class Base(Socle):
     def panne(self):
         """Le programme s'arrête net : rien n'est rangé, le verrou reste."""
         self.carnet.gestes, self.carnet.presse = [], False
+        if self.carnet.fichier:         # le système ferme les fichiers d'un programme arrêté ; Windows n'efface pas un fichier ouvert
+            self.carnet._fermer_fichier()
         attente.poser(self.d, None)
         self.carnet = gestes.Carnet(self.d)
         verrou = self.d / stockage.NOM_VERROU
