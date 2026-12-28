@@ -8,6 +8,8 @@ décrite ici fait échouer les tests.
 _REGLAGES = "notation_positions, ordre_remplissage, sauter_i"
 
 ACTIONS = {
+    "enchainer": ("plusieurs à la fois", "Fait plusieurs actions en un seul enregistrement, toutes ou aucune : actions = [{action, parametres}]. « $1 » vaut l'ID créé par l'étape 1, « $2.3 » "
+                  "le troisième de l'étape 2 (créer une boîte, puis y ajouter des tubes).", "actions*"),
     # Boîtes
     "ranger": ("boîtes", "Crée une boîte à une adresse, ou à « premiere-libre:APPAREIL » ; empiler=true la pose sur ce qui est déjà à cette place d'une étagère.",
                "contenu*, ou*, tags, risque, gabarit, lignes, colonnes, types, empiler"),
@@ -102,7 +104,7 @@ ACTIONS = {
     "modifier_hierarchie_appareil": ("appareils", "Change les niveaux d'un appareil à structure libre.", "appareil*, description"),
     "dupliquer_appareil": ("appareils", "Crée un appareil vide sur le même modèle.", "appareil*, nom*"),
     "archiver_appareil": ("appareils", "Retire un appareil ; avec_contenu=true met ses boîtes à la corbeille.", "appareil*, avec_contenu"),
-    "modifier_photo_appareil": ("appareils", "Enregistre la photo d'un appareil (data:image/…;base64) ; vide : la retire.", "appareil*, photo"),
+    "modifier_photo_appareil": ("appareils", "Enregistre la photo d'un appareil (data:image/…;base64) ; vide : la retire. porte : la façade, « photo:x;y;largeur|nom:x;y;largeur|ecran:non » (centre et largeur en % de la porte ; non : caché) ; vide : comme à l'origine.", "appareil*, photo, porte"),
     "transfert_urgence": ("appareils", "Applique un plan de transfert en cas de panne (empreinte et transferts : calcul plan_urgence).", "empreinte*, deplacements"),
     "modifier_etage": ("appareils", "Nomme ou annote un étage.", "appareil*, etage*, nom, tags, remarques"),
     "ajouter_etage": ("appareils", "Ajoute un étage.", "appareil*, disposition, racks, gabarit, places"),

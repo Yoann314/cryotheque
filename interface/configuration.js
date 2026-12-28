@@ -140,7 +140,7 @@ window.renommerEtage = renommerEtage;
 /** Tiroir ou étagère de la façade d'un congélateur à tiroirs. */
 function renommerTiroir(appareilId, numero, ecrire = null) {
   const a = appareilDe(appareilId), fiche = (a?.rangees_tiroirs || []).flat().find((t) => t.numero === numero);
-  if (a) renommerPiece(`${a.nom} — ${traduire(fiche?.etagere ? "Étagère" : "Tiroir")} ${numero}`, fiche?.nom || "", "modifier_tiroir", { parent: a.id, tiroir: numero }, "", ecrire);
+  if (a) renommerPiece(`${a.nom} — ${traduire(fiche?.etagere && !fiche.bac ? "Étagère" : "Tiroir")} ${numero}`, fiche?.nom || "", "modifier_tiroir", { parent: a.id, tiroir: numero }, "", ecrire);
 }
 window.renommerTiroir = renommerTiroir;
 

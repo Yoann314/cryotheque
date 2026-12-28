@@ -1556,7 +1556,7 @@ def photo_config(inv):
                                       contact_alarme=a.contact_alarme, emplacement_cle=a.emplacement_cle,
                                       consigne_panne=a.consigne_panne,
                                       **({"allure": a.allure} if a.allure else {}), ordre=a.ordre,
-                                      rythmes_entretien=a.rythmes_entretien,
+                                      rythmes_entretien=a.rythmes_entretien, decor_porte=a.decor_porte,
                                       dimensions=" × ".join("" if v is None else f"{v:g}" for v in a.dimensions)
                                       if any(v is not None for v in a.dimensions) else "")
     for e in inv.etages:
@@ -1773,7 +1773,7 @@ def _palettes_a_jour(avant, apres):
 
 
 # Champs suivis depuis la version 0.5 : absents d'une référence plus ancienne, ils ne disent rien d'une saisie dans Excel.
-CHAMPS_APPARUS = {"appareils": {"ordre", "rythmes_entretien"}, "types": {"reglages", "garde_mois"}, "categories": {"description"}, "structure": {"nom", "remarques", "colonnes_plateau", "rangees_plateau",
+CHAMPS_APPARUS = {"appareils": {"ordre", "rythmes_entretien", "decor_porte"}, "types": {"reglages", "garde_mois"}, "categories": {"description"}, "structure": {"nom", "remarques", "colonnes_plateau", "rangees_plateau",
                                                          "disposition", "hauteur_utile"}}
 
 

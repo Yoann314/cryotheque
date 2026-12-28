@@ -97,7 +97,7 @@ export function decrireAppareil(a) {
         const prof = (Math.ceil(parCouche / nx) || 1) * PAS_PLACE;
         profondeur = Math.max(profondeur, prof);
         if (t.etagere) {
-          etage.racks.push({ cle: `${a.id}:1:T${t.numero}`, x, y: yRangee, ouvert: true, deTiroir: true, plateau: t.numero,
+          etage.racks.push({ cle: `${a.id}:1:T${t.numero}`, x, y: yRangee, ouvert: true, deTiroir: true, bac: Boolean(t.bac), plateau: t.numero,
             largeur: w, decalage, nom: t.nom || "", numero: t.numero, tags: [], grille: { colonnes: nx, rangees: prof / PAS_PLACE },
             tiroirs: [{ cle: `${a.id}:1:T${t.numero}:0`, y: 0, places: positions, libelle: "" }],
             profondeur: prof, hauteur: hauteurs[i], pasTiroir: hauteurs[i] });

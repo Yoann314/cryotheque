@@ -1,0 +1,48 @@
+"""Fermer Cryothèque ferme aussi son programme : rien ne continue de tourner derrière."""
+import os
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from programme import serveur
+
+RACINE = Path(__file__).resolve().parent.parent
+
+
+class FenetreFermee(unittest.TestCase):
+    def vie(self, derniere, fermeture, fenetre):
+        t = time.monotonic()
+        s = SimpleNamespace(vie=dict(derniere=derniere and t - derniere, fermeture=fermeture and t - fermeture))
+        with mock.patch.dict(os.environ, {serveur.FENETRE: str(fenetre)} if fenetre else {}):
+            return serveur._vie_de_la_page(s)
+
+    @unittest.skipIf(os.name == "nt", "la fenêtre du Mac")
+    def test_la_fenetre_partie_le_programme_suit(self):
+        mort = subprocess.Popen([sys.executable, "-c", ""])
+        mort.wait()
+        self.assertTrue(self.vie(None, None, mort.pid), "fermée avant d'avoir affiché la page")
+        self.assertTrue(self.vie(4, 3, mort.pid))
+        self.assertFalse(self.vie(4, None, mort.pid), "une autre page parle encore")
+        self.assertTrue(self.vie(75, None, mort.pid))
+        self.assertFalse(self.vie(None, None, os.getpid()), "la fenêtre attend encore")
+        self.assertFalse(self.vie(4, 3, os.getpid()), "la page se recharge peut-être")
+
+    def test_sans_fenetre_rien_ne_change(self):
+        self.assertFalse(self.vie(None, None, None))
+        self.assertFalse(self.vie(60, None, None))
+        self.assertTrue(self.vie(60, 13, None))
+
+    def test_une_lecture_bloquee_ne_retient_pas_python(self):
+        code = ("from concurrent.futures import ThreadPoolExecutor\nimport time\nfrom programme import serveur\n"
+                "ThreadPoolExecutor(1).submit(time.sleep, 60)\nserveur._dernier_souffle(.5)\n")
+        debut = time.monotonic()
+        subprocess.run([sys.executable, "-c", code], cwd=RACINE, env={**os.environ, "PYTHONPATH": str(RACINE)}, timeout=30, check=True)
+        self.assertLess(time.monotonic() - debut, 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

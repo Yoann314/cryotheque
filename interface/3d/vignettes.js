@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from "../lib/RoundedBoxGeometry.js";
 import { construireDasri } from "./objets/dasri.js";
 import { alleger, cadrerVignette, memoireComptee, sansCibles, teintesTheme, vider } from "./outils.js";
 
+import { lireDecor, poserPhoto, texturePhoto } from "./objets/decor-porte.js";
+
 let donnees, moteur, environnement;
 const modules = new Map(), images = new Map();
 let file = Promise.resolve(), repos;
@@ -95,6 +97,48 @@ export async function objetApercu(id, options = {}) {
   return apercu?.isObject3D ? apercu : null;
 }
 
+/** La porte vue bien de face, en morceaux : { fond, ratio, nom, ecran }. Le nom et l'écran sont des images à part, avec leur place d'origine. */
+async function photographierFacade(id) {
+  const [{ construireAppareil }, { decrireAppareil }] = await Promise.all([import("./objets/appareil.js"), import("./objets/plan-appareil.js")]);
+  const d = Object.assign(decrireAppareil({ ...etat.appareils.find((a) => a.id === id), decor_porte: "" }), { sobre: true });
+  for (const e of d.etages) e.racks = e.vides = [];
+  const objet = sansCibles(() => construireAppareil(d)), f = d.facePorte;
+  if (!f) { vider(objet); return null; }
+  initialiser();
+  const scene = new THREE.Scene(), soleil = new THREE.DirectionalLight("#ffffff", 1.4);
+  scene.environment = environnement;
+  soleil.position.set(4, 8, 10);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#8090a0", 0.9), soleil, objet);
+  scene.updateMatrixWorld(true);
+  const echelle = 900 / f.h;
+  const prendre = (x, y, l, h, nettete = 1) => {
+    moteur.setSize(Math.max(20, Math.round(l * echelle * nettete)), Math.max(20, Math.round(h * echelle * nettete)), false);
+    const centre = f.groupe.localToWorld(new THREE.Vector3(x, y, f.z)), camera = new THREE.OrthographicCamera(-l / 2, l / 2, h / 2, -h / 2, 0.1, 60);
+    camera.position.set(centre.x, centre.y, centre.z + 20);
+    moteur.render(scene, camera);
+    return moteur.domElement.toDataURL("image/png");
+  };
+  const seul = (garde) => objet.traverse((o) => { if (o.isMesh || o.isSprite || o.isLine) o.visible = garde(o); });
+  const dans = (o, groupe) => { for (let p = o; p; p = p.parent) if (p === groupe) return true; return false; };
+  const { nom, ecran } = f.pieces, res = { ratio: f.l / f.h };
+  try {
+    nom.groupe.visible = ecran.groupe.visible = false;
+    res.fond = prendre(f.x + f.l / 2, f.y + f.h / 2, f.l, f.h);
+    nom.groupe.visible = ecran.groupe.visible = true;
+    for (const [sorte, { groupe, cadre }] of Object.entries(f.pieces)) {
+      seul((o) => dans(o, groupe));
+      res[sorte] = { src: prendre(cadre.x, cadre.y, cadre.l, cadre.h, 2), rapport: cadre.h / cadre.l,
+        x: 100 * (cadre.x - f.x) / f.l, y: 100 * (1 - (cadre.y - f.y) / f.h), l: 100 * cadre.l / f.l };
+    }
+    return res;
+  } finally { vider(scene); alleger(); }
+}
+export function facadeAppareil(id) {
+  const resultat = file.then(attendre).then(() => photographierFacade(id));
+  file = resultat.catch(() => {}).then(rendreMemoire);
+  return resultat;
+}
+
 async function produire(id, options, palette) {
   if (id === "profil") return profil(options, palette);
   if (id === "un-appareil") {
@@ -106,6 +150,8 @@ async function produire(id, options, palette) {
     const objet = sansCibles(() => construireAppareil(d)), enseignes = [];
     objet.traverse((o) => { if (o.userData.enseigne) enseignes.push(o); });
     enseignes.forEach((o) => o.removeFromParent());    // son nom est écrit à côté
+    const place = d.a.photo_disponible && lireDecor(d.a.decor_porte).photo;
+    if (place) await texturePhoto(d.a).then((t) => poserPhoto(d, t, place)).catch(() => {});
     return rendreObjet(objet, options, palette);
   }
   const [catalogue, exemples] = await charger();

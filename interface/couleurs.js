@@ -6,9 +6,16 @@ function teinteBouchon(nom) {
   return (typeof etat !== "undefined" && etat?.bouchons?.[nom]) || (HEXA.test(nom || "") ? nom : "");
 }
 
-/** Couleurs à proposer : [nom, code], dans la langue des classeurs. */
-function bouchonsProposes() {
-  return (etat?.bouchons_proposes || Object.keys(etat?.bouchons || {})).map((nom) => [nom, etat.bouchons[nom]]);
+/** Les couleurs qu'on distingue d'un coup d'œil : les autres restent possibles par le « + ». */
+const BOUCHONS_COURANTS = [/^(rouge|red)$/i, /^orange$/i, /^(jaune|yellow)$/i, /^(vert|green)$/i, /^(bleu|blue)$/i, /^(violet|purple)$/i, /^(blanc|white)$/i, /^(noir|black)$/i];
+
+/** Couleurs à proposer : [nom, code], dans la langue des classeurs. La couleur en place y figure toujours. */
+function bouchonsProposes(actuel = "") {
+  const tous = (etat?.bouchons_proposes || Object.keys(etat?.bouchons || {})).filter((nom) => !HEXA.test(nom));
+  const courants = BOUCHONS_COURANTS.map((re) => tous.find((nom) => re.test(nom))).filter(Boolean);
+  const noms = courants.length >= 5 ? courants : tous.slice(0, 8);
+  if (actuel && teinteBouchon(actuel) && !noms.includes(actuel)) noms.push(actuel);
+  return noms.map((nom) => [nom, teinteBouchon(nom)]);
 }
 
 /** Nom d'une couleur de bouchon de la palette d'après son code ; à défaut, le code lui-même. */

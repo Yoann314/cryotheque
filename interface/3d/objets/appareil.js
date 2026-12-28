@@ -4,6 +4,7 @@ import { LARGEUR_RACK, PAS_PLACE, PLATEAU } from "../dimensions.js";
 import { construireCuveAzote } from "./cuve-azote.js";
 import { creerEffetFroid, genreFroid } from "../froid.js";
 import { construireCaisson, construirePorte } from "./congelateur.js";
+import { disposerDecor, lireDecor } from "./decor-porte.js";
 import { plateauPerfore } from "./portoirs.js";
 import { ETIQUETTE_ETAGE, etiquetteEtage } from "./etiquette-etage.js";
 import { construireRack, placeRackLibre } from "./rack.js";
@@ -143,6 +144,8 @@ export function construireAppareil(d) {
         const forme = { ...d, hauteur, coqueH: hauteur + d.ep, allureFrigo: true, frigo: true };
         const porte = construirePorte(partie, forme);
         d.portes.push(porte.pivot);
+        d.facePorte = forme.facePorte;      // la porte du haut ; celle du bas ne suit que ce qui est caché
+        if (!bas) { const { nom, ecran } = lireDecor(d.a?.decor_porte); disposerDecor(d, { nom: nom === false ? false : null, ecran: ecran === false ? false : null }); }
         if (!ecran) ecran = porte.ecran;
       }
       pivot = d.portes[0];
@@ -159,6 +162,7 @@ export function construireAppareil(d) {
     for (const porte of d.portes || [pivot]) porte.traverse(o=>{if(o.isMesh&&!o.userData.inerte)cliquable(o,{type:"porte_appareil",id:d.id,texte:`Ouvrir ou fermer ${d.nom}`});});
     if (ecran) ecran.userData.cible = { type: "editer_appareil", id: d.id, texte: `Modifier ${d.nom}` };
   }
+  disposerDecor(d, lireDecor(d.a?.decor_porte));
   {
     const theme = teintesTheme();
     const titre = panneau(d.nom, { taille: 0.68, fond: theme.enseigne, encre: theme.encreEnseigne, rayon: 16 });

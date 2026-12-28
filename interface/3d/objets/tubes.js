@@ -84,8 +84,10 @@ export function construireTube(t, c, gros, formes = new Map()) {
     g.add(bande);
   }
   g.userData.bouchon = bouchon;
+  // Le texte de l'étiquette ronde s'il y en a une, sinon la place du tube.
+  const dessusTube = String(t.champs?.personnel_dessus || "").trim();
   const dessus = new THREE.Mesh(f.pastille,
-    new THREE.MeshStandardMaterial({ map: etiquette([t.position || ""], { fond: "#f6f7f2", encre: "#111827", largeur: 96, hauteur: 96, taille: 39 }),roughness:0.64,transparent:sorti,opacity:sorti?0.35:1 }));
+    new THREE.MeshStandardMaterial({ map: etiquette([dessusTube || t.position || ""], { fond: "#f6f7f2", encre: "#111827", largeur: 96, hauteur: 96, taille: dessusTube ? Math.max(15, Math.min(39, 150 / dessusTube.length)) : 39 }),roughness:0.64,transparent:sorti,opacity:sorti?0.35:1 }));
   dessus.rotation.x = -Math.PI / 2;
   dessus.position.y = hh + f.hauteurCap + 0.002;
   g.add(corps, bouchon, dessus);

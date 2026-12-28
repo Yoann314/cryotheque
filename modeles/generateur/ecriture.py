@@ -136,7 +136,7 @@ def nom_de_tiroir(libelle, app, langue, tiroirs=()):
         return libelle
     bornes = [int(n) for n in re.findall(r"\d+", libelle)]
     ceux = [t for t in tiroirs if bornes[0] <= t.numero <= bornes[-1]] if app.type == "tiroirs" else []
-    quoi = "etagere" if ceux and all(t.etagere for t in ceux) else "tiroir"
+    quoi = "etagere" if ceux and all(t.etagere and not t.bac for t in ceux) else "tiroir"
     noms = " · ".join(t.nom for t in ceux if t.nom)
     return (f"{etiquette(quoi, langue, app.type, app.libelles_niveaux)} {libelle.replace('T', '')}"
             + (f"\n{noms}" if noms else ""))
@@ -1117,7 +1117,7 @@ def ecrire_configuration(inv, chemin):
             contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
             prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
             emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-            rythmes_entretien=a.rythmes_entretien or None, ordre=a.ordre or None, archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
+            rythmes_entretien=a.rythmes_entretien or None, decor_porte=a.decor_porte or None, ordre=a.ordre or None, archive=valeur("oui_non", "non", L), modifie_le=inv.date, modifie_par=inv.auteur, id=a.id))
     ecrire_tableau(wb.create_sheet(onglet("appareils", L)), schema.COLS_APPAREILS, lignes, L,
                    listes={"type": listes["type_appareil"], "archive": listes["oui_non"],
                            "heriter_tags": listes["oui_non"], "sauter_i": listes["oui_non"],
@@ -1136,7 +1136,7 @@ def ecrire_configuration(inv, chemin):
     for t in sorted(inv.tiroirs, key=lambda t: (t.appareil, t.parent, t.numero)):
         lignes.append(dict(niveau=valeur("niveau_structure", "tiroir", L), appareil=inv.appareil(t.appareil).nom,
                            parent=t.parent, numero=t.numero, nom=t.nom, capacite=t.places, tags=tags_texte(t.tags),
-                           disposition=valeur("disposition", "ouverte", L) if t.etagere else None,
+                           disposition=valeur("disposition", t.disposition, L) if t.etagere else None,
                            hauteur_utile=t.hauteur_utile or None,
                            heriter_tags=valeur("oui_non", "oui" if t.heriter_tags else "non", L),
                            remarques=t.remarques, modifie_le=inv.date, modifie_par=inv.auteur, id=t.id))

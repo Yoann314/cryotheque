@@ -77,7 +77,7 @@ def rangees_tiroirs(app, tiroirs):
 
 def fiche_tiroir(t, largeur, couches):
     """Un tiroir de façade tel que l'interface et l'assistant le décrivent."""
-    return dict(numero=t.numero, places=t.places, largeur=largeur, couches=couches, nom=t.nom, etagere=t.etagere,
+    return dict(numero=t.numero, places=t.places, largeur=largeur, couches=couches, nom=t.nom, etagere=t.etagere, bac=t.bac,
                 hauteur=t.hauteur_boites(2 if t.etagere else couches))
 
 
@@ -120,6 +120,7 @@ class Appareil:
     consigne_panne: str = ""
     photo: str = ""  # photo descriptive de l'appareil, en data URI JPEG/PNG/WebP
     photo_sha256: str = ""  # empreinte comparable ; l'image est conservée dans Cryothèque.xlsx
+    decor_porte: str = ""  # « photo:50;65;60|nom:50;12;70|ecran:non » : centre et largeur en % de la porte (interface/3d/objets/decor-porte.js)
     rythmes_entretien: str = ""  # « degivrage=12m; azote=7j » : combien de temps entre deux gestes du même genre
     ordre: int = 0  # rang choisi parmi les appareils ; 0 = jamais rangé, à la suite des autres
 
@@ -161,7 +162,8 @@ class Tiroir:
     """Tiroir d'un rack (parent = ID du rack) ou d'un congélateur à tiroirs (parent = ID de l'appareil).
 
     Dans un congélateur à tiroirs, il peut être plus haut que ses couches de boîtes (hauteur_utile, en cm),
-    ou n'être qu'une étagère (disposition « ouverte ») où boîtes et objets s'empilent librement."""
+    ou n'être qu'une étagère (disposition « ouverte ») où boîtes et objets s'empilent librement ; « bac » : la même
+    chose dans un tiroir qui se tire."""
     id: str
     parent: str
     appareil: str
@@ -176,7 +178,13 @@ class Tiroir:
 
     @property
     def etagere(self):
-        return self.disposition == "ouverte"
+        """On y empile librement : étagère, ou tiroir libre."""
+        return self.disposition in ("ouverte", "bac")
+
+    @property
+    def bac(self):
+        """Tiroir libre : une façade de tiroir, l'intérieur d'une étagère."""
+        return self.disposition == "bac"
 
     def hauteur_boites(self, defaut):
         """Hauteur intérieure, en boîtes empilées."""
@@ -519,7 +527,7 @@ class Inventaire:
 
     def nom_tiroir(self, app, t):
         """« Tiroir 3 », « Étagère 2 — Anticorps » : le numéro reste l'adresse."""
-        quoi = etiquette("etagere" if t.etagere else "tiroir", self.langue, app.type)
+        quoi = etiquette("etagere" if t.etagere and not t.bac else "tiroir", self.langue, app.type)
         return f"{quoi} {t.numero}" + (f" — {t.nom}" if t.nom else "")
 
     def chaine_rack(self, r):

@@ -41,7 +41,7 @@ VERROU_PERIME = 15 * 60      # s : une installation interrompue ne bloque pas le
 ESSAI_MAX = 180              # s : ouverture à l'essai, lente depuis un dossier du serveur
 AU_DEMARRAGE = 4             # s : laisse d'abord la page s'afficher
 ENTRE_RECHERCHES = 24 * 3600
-FERMETURE_MAX = 10 * 60      # s : une mise à jour en cours se termine avant l'arrêt, sans le retenir pour toujours
+FERMETURE_MAX = 2 * 60      # s : une mise à jour en cours se termine avant l'arrêt, sans le retenir pour toujours
 CERTIFICATS = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt")
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 

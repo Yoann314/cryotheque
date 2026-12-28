@@ -20,6 +20,9 @@ from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
 
 
+PLACE_FACADE = re.compile(r"(photo|nom|ecran):(?:non|(\d{1,3}(?:\.\d)?);(\d{1,3}(?:\.\d)?);(\d{1,3}(?:\.\d)?))")
+
+
 def _empreinte(inv):
     brut = json.dumps(metier.photo(inv), ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(brut).hexdigest()
@@ -78,7 +81,7 @@ def rendu_appareil(inv, a, couches=False):
         temperature=a.temperature, piece=a.piece, tags=a.tags, blocs=rendu, places=places, empiles=empiles,
         notation_positions=a.notation_positions, ordre_remplissage=a.ordre_remplissage,
         sauter_i=a.sauter_i, heriter_tags=a.heriter_tags,
-        photo_disponible=bool(a.photo or a.photo_sha256),
+        photo_disponible=bool(a.photo or a.photo_sha256), decor_porte=a.decor_porte, photo_version=(a.photo_sha256 or "")[:12],
         gabarit_boite=a.gabarit_boite, colonnes_tiroirs=a.colonnes_tiroirs,
         rangees_tiroirs=[[fiche_tiroir(t, l, c) for t, l, c in r]
                          for r in rangees_tiroirs(a, inv.tiroirs_de(a.id))] if a.type == "tiroirs" else None,
@@ -103,7 +106,7 @@ def rendu_appareil(inv, a, couches=False):
                      niveaux=inv.g_rack(a.gabarit_rack)["tiroirs"] if e.disposition == "racks" else 0,
                      boites=sum(1 for b in inv.boites if b.appareil == a.id and b.etage == e.numero))
                 for e in sorted((e for e in inv.etages if e.appareil == a.id), key=lambda e: e.numero)],
-        tiroirs=[dict(numero=t.numero, places=t.places, nom=t.nom, etagere=t.etagere, tags=t.tags, remarques=t.remarques,
+        tiroirs=[dict(numero=t.numero, places=t.places, nom=t.nom, etagere=t.etagere, bac=t.bac, tags=t.tags, remarques=t.remarques,
                       boites=sum(1 for b in inv.boites if b.appareil == a.id and b.tiroir == t.numero))
                  for t in inv.tiroirs_de(a.id)] if a.type == "tiroirs" else [])
 
@@ -589,7 +592,8 @@ def _photographier(lot, r):
     demandes = mouvements.en_attente(lot)
     config = configuration(inv)
     compteurs_tags = {t["nom"]: t["compteurs"] for t in config["tags"]}
-    proposes = {**{c[i]: c[2] for c in (r.apres.palettes or catalogue.PALETTES)["Bouchons"]},
+    palette = {c[i]: c[2] for c in (r.apres.palettes or catalogue.PALETTES)["Bouchons"]}
+    proposes = {**palette,
                 **{t["bouchon"]: t["bouchon"] for t in tubes.values() if catalogue.couleur_libre(t["bouchon"])}}
     return dict(
         nom=inv.nom, revision=lot.revision, appareils=appareils, boites=boites, tubes=tubes,
@@ -603,9 +607,9 @@ def _photographier(lot, r):
         emprunts=emprunts,
         entretiens=entretien.presenter(inv),
         # Une couleur se reconnaît dans les deux langues, mais ne se propose que dans celle des classeurs.
-        # Les couleurs libres déjà employées rejoignent la palette : elles s'affichent et se reproposent.
+        # Les couleurs libres déjà employées s'affichent, sans rejoindre celles qu'on propose : la palette grossirait sans fin.
         bouchons={**proposes, **{n: c for n, c in catalogue.teintes_bouchons(r.apres.palettes).items() if n not in proposes}},
-        bouchons_proposes=list(proposes),
+        bouchons_proposes=list(palette),
         corbeille=list(corbeille.values()),
         mouvements=[m for m in demandes if m["action"] != "ranger"],
         salle_attente=[m for m in demandes if m["action"] == "ranger"],
@@ -702,7 +706,60 @@ def _noms(valeur):
     return [str(x) for x in valeur] if isinstance(valeur, (list, tuple)) else str(valeur or "").splitlines()
 
 
+_RENVOI = re.compile(r"\$(\d+)(?:\.(\d+))?")
+
+
+def _identifiant(resultat, rang=None):
+    """L'identifiant de ce qu'une étape vient de faire ; d'une liste, le premier, ou celui de ce rang (1, 2…)."""
+    if isinstance(resultat, (list, tuple)):
+        rang = int(rang or 1)
+        if not 1 <= rang <= len(resultat):
+            raise Erreur("USAGE", "Cette étape n'a pas donné autant de résultats.")
+        return _identifiant(resultat[rang - 1])
+    if isinstance(resultat, dict):
+        resultat = resultat.get("id")
+    return getattr(resultat, "id", resultat)
+
+
+def _renvoyer(valeur, resultats):
+    """« $1 » vaut le résultat de l'étape 1 ; « $2.3 », le troisième de l'étape 2 ; aussi au début d'une adresse."""
+    if isinstance(valeur, dict):
+        return {k: _renvoyer(v, resultats) for k, v in valeur.items()}
+    if isinstance(valeur, list):
+        return [_renvoyer(v, resultats) for v in valeur]
+    trouve = _RENVOI.fullmatch(valeur) if isinstance(valeur, str) else None
+    if not trouve:
+        return valeur
+    n = int(trouve[1])
+    if not 1 <= n <= len(resultats):
+        raise Erreur("USAGE", f"« {valeur} » renvoie à une étape qui n'est pas encore faite.")
+    return _identifiant(resultats[n - 1], trouve[2])
+
+
+def _enchainer(etapes, dossier):
+    """Plusieurs actions en un seul enregistrement : toutes, ou aucune si l'une échoue."""
+    if not isinstance(etapes, list) or not 1 <= len(etapes) <= 500:
+        raise Erreur("USAGE", "actions : une liste de 1 à 500 étapes {action, parametres}.")
+    for n, e in enumerate(etapes, 1):
+        if not isinstance(e, dict) or not isinstance(e.get("parametres") or {}, dict):
+            raise Erreur("USAGE", f"Étape {n} : attendu {{action, parametres}}.")
+        if e.get("action") in SEULES or e.get("action") == "enchainer":
+            raise Erreur("USAGE", f"Étape {n} : « {e.get('action')} » se fait à part.")
+
+    def faire(c):
+        resultats = []
+        for n, e in enumerate(etapes, 1):
+            try:
+                resultats.append(_operation(str(e.get("action")), _renvoyer(e.get("parametres") or {}, resultats), dossier=dossier)(c))
+            except Erreur as x:
+                raise Erreur(x.code, f"Étape {n} ({e.get('action')}) : {x.message}", x.details)
+        return resultats
+    return faire
+
+
 def _operation(nom, p, dossier=None):
+    if nom == "enchainer":
+        return _enchainer(p.get("actions"), dossier)
     if nom == "enregistrer_variable":
         return lambda c: variables.enregistrer(c.inv, p)
     if nom == "fusionner_variables":
@@ -936,9 +993,19 @@ def _operation(nom, p, dossier=None):
     if nom == "modifier_photo_appareil":
         def modifier_photo_appareil(c):
             appareil = structure.trouver_appareil(c.inv, exiger("appareil"))
-            photo = p.get("photo")
-            if photo is None:
+            photo, porte = p.get("photo"), p.get("porte")
+            if photo is None and porte is None:
                 raise Erreur("USAGE", "Fournissez une image ou une valeur vide pour retirer la photo.")
+            if porte is not None:
+                sortes = [m[1] if (m := PLACE_FACADE.fullmatch(x)) and (m[2] is None or float(m[2]) <= 100 and float(m[3]) <= 100
+                                                                        and 3 <= float(m[4]) <= 400) else "" for x in str(porte).split("|")]
+                if porte and (not all(sortes) or len(set(sortes)) != len(sortes)):
+                    raise Erreur("USAGE", "La façade de l'appareil est illisible.")
+                appareil.decor_porte = str(porte)
+            if photo is None:
+                return appareil.id
+            if not photo:
+                appareil.decor_porte = "|".join(x for x in appareil.decor_porte.split("|") if not x.startswith("photo:"))
             appareil.photo = metier.valider_photo(photo)
             appareil.photo_sha256 = metier.empreinte_photo(appareil.photo)
             c.signature_details.append(dict(photo_appareil=appareil.id, sha256=appareil.photo_sha256))
@@ -1386,7 +1453,7 @@ def _executer(dossier, demande, operation, auteur, origine, pdf_en_arriere):
             reprendre_verrou=True, origine=origine,
             operation_id=f"OP-CLIENT-{client_id}" if client_id else None, pdf_en_arriere=pdf_en_arriere,
             photographier=_photographie if demande.get("etat") else None,
-            effets_seuls=bool(demande.get("etat")) and demande.get("action") not in SEULES and not demande.get("resolutions"))
+            effets_seuls=bool(demande.get("etat") or demande.get("effets_seuls")) and demande.get("action") not in SEULES and not demande.get("resolutions"))
         if fait["applique"] and demande.get("action") == "recevoir_tournee":
             from . import tournee
             tournee.noter_recue(dossier, fait["resultat"])

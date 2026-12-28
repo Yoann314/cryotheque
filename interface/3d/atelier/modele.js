@@ -122,7 +122,7 @@ export function depuisAppareil(a, gabarits, copie = false) {
   if (o.type === "tiroirs") {
     m.niveaux = [...(a.rangees_tiroirs || o.rangees || [])].reverse().map((r) => ({ id: id("n"), genre: "tiroirs", hauteur: null, mesure: true,
       tiroirs: r.map((t) => ({ id: id("t"), colonnes: t.largeur, couches: t.couches, boites: t.places, hauteur: t.hauteur || t.couches,
-        ...(t.etagere ? { etagere: true } : {}), ...(t.nom && !copie ? { nom: t.nom } : {}), ...garde({ numero: t.numero, avant: t }) })) }));
+        ...(t.etagere ? { etagere: true } : {}), ...(t.bac ? { bac: true } : {}), ...(t.nom && !copie ? { nom: t.nom } : {}), ...garde({ numero: t.numero, avant: t }) })) }));
     m.colonnes = Math.max(1, ...m.niveaux.map((n) => n.tiroirs.reduce((s, t) => s + t.colonnes, 0)));
     const fond = (t) => Math.ceil(t.boites / (t.couches * t.colonnes)), tous = m.niveaux.flatMap((n) => n.tiroirs);
     m.rangees = Math.max(1, ...tous.map(fond));
@@ -176,7 +176,7 @@ export function versDescription(m) {
   if (m.type === "tiroirs") {
     d.etages = [];
     d.rangees_tiroirs = [...m.niveaux].reverse().map((n) => n.tiroirs.map((t) => ({ ...(t.numero ? { numero: t.numero } : {}),
-      places: t.boites, largeur: t.colonnes, couches: t.couches, hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), nom: t.nom || "" })));
+      places: t.boites, largeur: t.colonnes, couches: t.couches, hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), bac: Boolean(t.bac), nom: t.nom || "" })));
   } else d.etages = m.niveaux.map((n) => ({ ...etageDecrit(m, n), nom: n.nom || "", ...(m.edition ? { depuis: n.depuis || 0 } : {}) }));
   return d;
 }
@@ -316,7 +316,7 @@ export function planLocal(m, contenu = null) {
     }) }));
     a.empiles.sort((x, y) => x.couche - y.couche);
     a.rangees_tiroirs = m.niveaux.map((n, i) => n.tiroirs.map((t, j) => ({ numero: numeros[i][j], places: t.boites, largeur: t.colonnes, couches: t.couches,
-      hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), nom: t.nom || "" }))).reverse();
+      hauteur: t.hauteur || t.couches, etagere: Boolean(t.etagere), bac: Boolean(t.bac), nom: t.nom || "" }))).reverse();
     a.blocs = [{ titre: [""], entetes: [], lignes: lignes.reverse() }];
     return a;
   }
@@ -387,9 +387,10 @@ export function niveauNeuf(m, genre, nombre = 1) {
     return tablette(m, { colonnes: c.largeur.n, rangees: c.profondeur.n });
   }
   if (genre === "tablette") return tablette(m, comme(m, voisin));
-  if (genre === "etagere") {                       // congélateur à tiroirs : une étagère ouverte sur toute la largeur
+  if (genre === "etagere" || genre === "bac") {                       // congélateur à tiroirs : une étagère ouverte sur toute la largeur
     const n = rangeeTiroirs(m, 1, 1);
     n.tiroirs[0].etagere = true;
+    if (genre === "bac") n.tiroirs[0].bac = true;      // la même place, dans un tiroir qui se tire
     delete n.tiroirs[0].hauteur;
     return partager(m, n);
   }
@@ -475,7 +476,7 @@ export function reglerTiroirs(m, niveau, { nombre, couches, hauteur }, occupe = 
     }
     const modele = n.tiroirs[0];
     while (n.tiroirs.length < nombre) n.tiroirs.push({ id: id("t"), couches: modele.couches, hauteur: modele.hauteur,
-      ...(modele.etagere ? { etagere: true } : {}), ...(modele.rangees ? { rangees: modele.rangees } : {}) });
+      ...(modele.etagere ? { etagere: true } : {}), ...(modele.bac ? { bac: true } : {}), ...(modele.rangees ? { rangees: modele.rangees } : {}) });
   }
   if (couches) for (const t of n.tiroirs) t.couches = borner(couches, 1, LIMITES.couches);
   // Une rangée a la hauteur de son tiroir le plus haut : ils la partagent tous.
@@ -491,6 +492,7 @@ export function reglerTiroir(m, niveau, tiroir, change) {
   Object.assign(t, change);
   if (change.couches) for (const x of n.tiroirs) x.hauteur = Math.max(x.hauteur || 1, change.couches);
   if ("nom" in change) return n.id;                // rien d'autre ne bouge
+  if (!t.bac) delete t.bac;
   if (change.etagere === false) { delete t.etagere; t.couches = 1; }
   partager(m, n);
   ajuste(m);

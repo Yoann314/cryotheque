@@ -1,5 +1,74 @@
 [
  {
+  "version": "0.6.4",
+  "notes": [
+   {
+    "fr": "La façade d'un appareil se compose : collez une photo sur la porte, à la taille voulue, déplacez le nom, montrez ou cachez l'écran de température, avec un aperçu.",
+    "en": "Compose the front of a unit: stick a photo on the door at any size, move the name, show or hide the temperature display, with a preview.",
+    "de": "Die Front eines Geräts lässt sich gestalten: Foto in beliebiger Größe an die Tür kleben, Namen verschieben, Temperaturanzeige ein- oder ausblenden, mit Vorschau.",
+    "es": "El frente de un equipo se puede componer: pegue una foto en la puerta del tamaño que quiera, mueva el nombre y muestre u oculte la pantalla de temperatura, con vista previa.",
+    "zh": "可自定义设备正面：在门上贴任意大小的照片，移动名称，显示或隐藏温度屏幕，并可预览。",
+    "ko": "장비 앞면을 꾸밀 수 있습니다. 원하는 크기로 문에 사진을 붙이고, 이름을 옮기고, 온도 화면을 표시하거나 숨기며, 미리 볼 수 있습니다."
+   },
+   {
+    "fr": "Nouveau « tiroir libre » pour les congélateurs à tiroirs : il se tire comme un tiroir, et l'on y empile les boîtes comme sur une étagère.",
+    "en": "New “free-stacking drawer” for drawer freezers: it pulls out like a drawer, and boxes are stacked in it as on a shelf.",
+    "de": "Neue „Schublade zum freien Stapeln“ für Schubladen-Gefrierschränke: Sie lässt sich ausziehen, und die Boxen werden darin wie auf einem Regalboden gestapelt.",
+    "es": "Nuevo «cajón de apilado libre» para congeladores de cajones: se abre como un cajón y las cajas se apilan como en un estante.",
+    "zh": "抽屉式冰箱新增“自由堆叠抽屉”：像抽屉一样拉出，盒子可像在层板上一样堆叠。",
+    "ko": "서랍형 냉동고에 “자유 적재 서랍”이 추가되었습니다. 서랍처럼 당겨 열고, 선반처럼 박스를 쌓습니다."
+   },
+   {
+    "fr": "Panneau de droite plus compact, plus de place pour le tableur. Les tags s'ouvrent d'un clic et se retirent d'une croix. Un réglage ne fait plus remonter la page.",
+    "en": "More compact right-hand panel, more room for the spreadsheet. Tags open with a click and are removed with a cross. Changing a setting no longer scrolls the page to the top.",
+    "de": "Kompakterer rechter Bereich, mehr Platz für die Tabelle. Tags öffnen sich per Klick und werden mit einem Kreuz entfernt. Eine Einstellung lässt die Seite nicht mehr nach oben springen.",
+    "es": "Panel derecho más compacto, más espacio para la tabla. Las etiquetas se abren con un clic y se quitan con una cruz. Cambiar un ajuste ya no lleva la página al principio.",
+    "zh": "右侧面板更紧凑，表格空间更大。单击即可打开标签，点叉号即可移除。更改设置不再使页面跳回顶部。",
+    "ko": "오른쪽 패널이 더 간결해져 표 공간이 넓어졌습니다. 태그는 클릭하면 열리고 ×로 제거됩니다. 설정을 바꿔도 페이지가 맨 위로 올라가지 않습니다."
+   },
+   {
+    "fr": "Dans le tableur : glisser les lignes pour réordonner les tubes, échanger deux tubes, les dupliquer, changer la couleur de plusieurs bouchons, et une colonne « Dessus du tube » pour l'étiquette ronde.",
+    "en": "In the spreadsheet: drag rows to reorder tubes, swap two tubes, duplicate them, change the colour of several caps, and a “Tube top” column for the round label.",
+    "de": "In der Tabelle: Zeilen ziehen, um Röhrchen umzuordnen, zwei Röhrchen tauschen, duplizieren, die Farbe mehrerer Deckel ändern, und eine Spalte „Deckel des Röhrchens“ für das runde Etikett.",
+    "es": "En la tabla: arrastre filas para reordenar los tubos, intercambie dos tubos, duplíquelos, cambie el color de varios tapones, y una columna «Parte superior del tubo» para la etiqueta redonda.",
+    "zh": "表格中：拖动行可重新排列管子，交换两支管子，复制管子，批量更改管盖颜色，并新增用于圆形标签的“管顶标签”列。",
+    "ko": "표에서 행을 끌어 튜브 순서를 바꾸고, 두 튜브를 맞바꾸고, 복제하고, 여러 뚜껑의 색을 한꺼번에 바꿀 수 있으며, 둥근 라벨용 “튜브 윗면” 열이 추가되었습니다."
+   },
+   {
+    "fr": "Les modèles de colonnes tiennent sur une ligne, avec une recherche, et chaque boîte garde le sien.",
+    "en": "Column templates fit on one line, with a search, and each box keeps its own.",
+    "de": "Spaltenvorlagen passen in eine Zeile, mit Suche, und jede Box behält ihre eigene.",
+    "es": "Los modelos de columnas caben en una línea, con búsqueda, y cada caja conserva el suyo.",
+    "zh": "列模板排成一行并支持搜索，每个盒子保留各自的模板。",
+    "ko": "열 템플릿이 한 줄에 표시되고 검색할 수 있으며, 박스마다 자기 템플릿을 유지합니다."
+   },
+   {
+    "fr": "Fermer la porte d'un appareil range d'abord ce qui était ouvert dedans.",
+    "en": "Closing a unit's door first puts away whatever was open inside.",
+    "de": "Beim Schließen der Gerätetür wird zuerst alles weggeräumt, was darin offen war.",
+    "es": "Al cerrar la puerta de un equipo, primero se guarda lo que estaba abierto dentro.",
+    "zh": "关闭设备门时，会先收好里面打开的物品。",
+    "ko": "장비 문을 닫으면 안에 열려 있던 것이 먼저 정리됩니다."
+   },
+   {
+    "fr": "Une IA peut enregistrer plusieurs actions d'un coup : quelques secondes au lieu de plusieurs minutes.",
+    "en": "An AI can save several actions at once: a few seconds instead of several minutes.",
+    "de": "Eine KI kann mehrere Aktionen auf einmal speichern: wenige Sekunden statt mehrerer Minuten.",
+    "es": "Una IA puede guardar varias acciones a la vez: unos segundos en lugar de varios minutos.",
+    "zh": "AI 可一次保存多个操作：只需几秒，而非几分钟。",
+    "ko": "AI가 여러 작업을 한 번에 저장할 수 있습니다. 몇 분이 아니라 몇 초면 됩니다."
+   },
+   {
+    "fr": "Corrigé : des tubes déplacés à la suite pouvaient rester en l'air, et Python pouvait continuer de tourner après la fermeture.",
+    "en": "Fixed: tubes moved one after another could stay in the air, and Python could keep running after closing.",
+    "de": "Behoben: Nacheinander verschobene Röhrchen konnten in der Luft bleiben, und Python konnte nach dem Schließen weiterlaufen.",
+    "es": "Corregido: los tubos movidos uno tras otro podían quedarse en el aire, y Python podía seguir ejecutándose tras cerrar.",
+    "zh": "已修复：连续移动的管子可能悬在空中，以及关闭后 Python 仍可能继续运行。",
+    "ko": "수정됨: 연이어 옮긴 튜브가 공중에 떠 있거나, 닫은 뒤에도 Python이 계속 실행될 수 있던 문제."
+   }
+  ]
+ },
+ {
   "version": "0.6.3",
   "notes": [
    {

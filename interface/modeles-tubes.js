@@ -155,15 +155,17 @@ function ouvrirModelesTubes(prefill = null, seul = false) {
     const lignes = h("ol", { class: "modeles-colonnes" });
     const apercu = h("div", { class: "modeles-apercu-grand" });
     const cadre = h("div", { class: "modeles-editeur" });
+    let prise = null;      // la colonne qu'on fait glisser : jamais en texte, un champ l'aurait collée
     function teinter() { cadre.style?.setProperty?.("--teinte", teinteModele(nom.value || m.id || "?")); }
     function afficher() {
       lignes.replaceChildren(...cols.map((c, i) => h("li", { class: "modeles-colonne" + (i ? "" : " fixe"), draggable: i ? "true" : null,
-        ondragstart: (e) => { e.dataTransfer.setData("text/plain", c); e.currentTarget.classList.add("en-vol"); },
-        ondragend: (e) => e.currentTarget.classList.remove("en-vol"),
+        ondragstart: (e) => { e.dataTransfer.setData("text/plain", ""); e.dataTransfer.effectAllowed = "move"; prise = c; e.currentTarget.classList.add("en-vol"); },
+        ondragend: (e) => { prise = null; e.currentTarget.classList.remove("en-vol"); },
         ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("survolee"); },
         ondragleave: (e) => e.currentTarget.classList.remove("survolee"),
-        ondrop: (e) => { e.preventDefault(); const j = cols.indexOf(e.dataTransfer.getData("text/plain"));
-          if (i && j > 0) { cols.splice(j, 1); cols.splice(i, 0, c === cols[i] ? c : e.dataTransfer.getData("text/plain")); afficher(); } } },
+        ondrop: (e) => { e.preventDefault(); const j = cols.indexOf(prise);
+          if (i && j > 0 && i !== j) cols.splice(i, 0, ...cols.splice(j, 1));
+          afficher(); } },
         h("span", { class: "modeles-poignee", "aria-hidden": "true" }, i ? "⋮⋮" : "🔒"),
         h("span", { class: "modeles-colonne-rang" }, String(i + 1)),
         h("span", { class: "modeles-colonne-nom" }, nomColonne(c, definitions)),

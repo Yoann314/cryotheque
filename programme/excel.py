@@ -711,7 +711,7 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                     contrat_maintenance=a.contrat_maintenance, dernier_degivrage=a.dernier_degivrage,
                     prochaine_maintenance=a.prochaine_maintenance, contact_alarme=a.contact_alarme,
                     emplacement_cle=a.emplacement_cle, consigne_panne=a.consigne_panne, allure=a.allure,
-                    rythmes_entretien=a.rythmes_entretien, ordre=a.ordre or "", archive=_oui(False, L), id=a.id)
+                    rythmes_entretien=a.rythmes_entretien, decor_porte=a.decor_porte, ordre=a.ordre or "", archive=_oui(False, L), id=a.id)
 
     ws = feuille(wb, "appareils")
     # Colonne apparue avec les frigos à tiroirs en grille : ajoutée en fin d'onglet au premier besoin,
@@ -719,8 +719,9 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
     for cle, besoin in (("colonnes_tiroirs", lambda a: a.colonnes_tiroirs > 1),
                         ("facade_tiroirs", lambda a: bool(a.facade_tiroirs)),
                         ("allure", lambda a: bool(a.allure)), ("ordre", lambda a: bool(a.ordre)),
-                        ("rythmes_entretien", lambda a: bool(a.rythmes_entretien))):
-        if any((a.type == "tiroirs" or cle in ("allure", "ordre", "rythmes_entretien")) and besoin(a) for a in inv.appareils) and \
+                        ("rythmes_entretien", lambda a: bool(a.rythmes_entretien)),
+                        ("decor_porte", lambda a: bool(a.decor_porte))):
+        if any((a.type == "tiroirs" or cle in ("allure", "ordre", "rythmes_entretien", "decor_porte")) and besoin(a) for a in inv.appareils) and \
                 cle not in entetes(ws, schema.COLS_APPAREILS):
             col = next(c for c in schema.COLS_APPAREILS if c.cle == cle)
             derniere_col = max((c.column for c in ws[1] if c.value not in (None, "")), default=0)
@@ -750,7 +751,7 @@ def construire_configuration(lot, inv, revision, auteur, retires=(), remplacer_p
                         heriter_tags=_oui(o.heriter_tags, L), remarques=o.remarques, id=o.id)
         return dict(niveau=schema.valeur("niveau_structure", "tiroir", L),
                     appareil=metier.nom_appareil(inv, o.appareil), parent=o.parent, numero=o.numero, nom=o.nom,
-                    capacite=o.places, disposition=schema.valeur("disposition", "ouverte", L) if o.etagere else "",
+                    capacite=o.places, disposition=schema.valeur("disposition", o.disposition, L) if o.etagere else "",
                     tags=", ".join(o.tags), heriter_tags=_oui(o.heriter_tags, L), remarques=o.remarques, id=o.id,
                     hauteur_utile=o.hauteur_utile or "")
 

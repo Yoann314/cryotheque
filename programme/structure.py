@@ -131,7 +131,8 @@ def _forme_tiroir(t, numero, largeur, couches, places, etagere=False, connue=0):
     forme = {}
     if "etagere" in t:
         etagere = metier_module._booleen(t["etagere"] or False, "étagère")
-        forme["disposition"] = "ouverte" if etagere else ""
+        bac = metier_module._booleen(t.get("bac") or False, "tiroir libre")
+        forme["disposition"] = "bac" if etagere and bac else "ouverte" if etagere else ""
     if etagere:
         couches = 1
         if places % largeur:

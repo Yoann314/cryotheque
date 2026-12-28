@@ -24,7 +24,7 @@ window.Pieces = (() => {
       return e?.nom || `${traduire(a.genre === "azote" ? "Canister" : "Étage")} ${p.etage}`;
     }
     const t = facade(p) && (a.rangees_tiroirs || []).flat().find((x) => x.numero === p.tiroir);
-    return t?.nom || `${traduire(t?.etagere ? "Étagère" : "Tiroir")} ${p.tiroir}`;
+    return t?.nom || `${traduire(t?.etagere && !t.bac ? "Étagère" : "Tiroir")} ${p.tiroir}`;
   }
 
   /** Ce que ferait `source` lâchée sur `cible` : { action, parametres, texte }, ou null si c'est impossible. */

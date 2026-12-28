@@ -1,9 +1,11 @@
 """Serveur MCP local sur stdio, sans écriture implicite ni accès réseau, sauf vers Labguru si --labguru le permet."""
 
 import json
+import signal
 import sys
+import uuid
 
-from . import actions, api, application, labguru, metier, mise_a_jour, mouvements, pistes, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
+from . import actions, api, application, gestes, labguru, metier, mise_a_jour, mouvements, pistes, pont_labguru, recherche, ressources, stockage, structure, tournee, vue_excel
 from .erreurs import Erreur
 
 VERSION_MODERNE = "2026-07-28"
@@ -95,6 +97,10 @@ _TOUS = [
     _outil("cryo_action", "Fait n'importe quelle action de l'interface (liste et paramètres : cryo_actions), y compris annuler et retablir. Écriture protégée par aperçu.",
            {"action": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True},
             **_ECRITURE}, ("action",)),
+    _outil("cryo_enchainer", "Fait plusieurs actions (cryo_actions) en un seul enregistrement : à préférer dès qu'il y en a plus d'une, un appel au lieu de dix. Toutes, ou aucune si l'une échoue. « $1 » dans les paramètres vaut l'ID créé par l'étape 1, « $2.3 » le troisième de l'étape 2 : ranger une boîte puis ajouter_tubes avec boite=« $1 ». Écriture protégée par aperçu.",
+           {"actions": {"type": "array", "items": {"type": "object", "properties": {
+               "action": {"type": "string"}, "parametres": {"type": "object", "additionalProperties": True}}, "required": ["action"]}},
+            **_ECRITURE}, ("actions",)),
     _outil("cryo_mises_a_jour", "Choisit les mises à jour automatiques du logiciel pour toute l'équipe, à la demande de la personne : versions stables, dernières versions (essai) ou aucune. Sans choix, donne le réglage actuel. Écrit tout de suite, sans aperçu.",
            {"automatique": {"type": "string", "enum": ["stable", "essai", "non"]}}),
     _outil("cryo_tournees", "Tournées sans réseau préparées pour un téléphone : date, mouvements déjà reçus. ", {}, (), True),
@@ -163,9 +169,12 @@ def _ecrire(dossier, auteur, action, parametres, args, session=None):
     if appliquer and not empreinte:
         raise Erreur("USAGE", "L'application exige l'empreinte apercu retournée par un appel précédent.")
     demande = {"action": action, "parametres": parametres, "appliquer": appliquer,
-               "apercu": empreinte}
-    resultat = (api.agir_session(dossier, demande, auteur, session, origine="MCP") if session
-                else api.agir(dossier, demande, auteur, origine="MCP"))
+               "apercu": empreinte, "effets_seuls": True}
+    if session and appliquer and getattr(session, "carnet", False):
+        resultat = _noter(dossier, demande, auteur, session)
+    else:
+        resultat = (api.agir_session(dossier, demande, auteur, session, origine="MCP") if session
+                    else api.agir(dossier, demande, auteur, origine="MCP"))
     if not appliquer and (resultat.get("effets") or resultat.get("resultat")):
         resultat["instruction"] = "Pour enregistrer, rappeler le même outil avec appliquer=true et cet apercu."
     return resultat
@@ -179,6 +188,20 @@ def _excel(dossier, args):
     return {"classeur": f["classeur"], "feuille": f["feuille"], "debut": f["debut"], "fin": f["fin"], "total": f["total"],
             "cellules": {f"{lettres[c[0]]}{ligne['n']}": c[1] for ligne in f["lignes"] for c in ligne["cellules"]
                          if c[1] != "" and c[0] in lettres}}
+
+
+def _noter(dossier, demande, auteur, session):
+    """Comme l'interface : le geste est noté en une fraction de seconde, les classeurs suivent derrière, plusieurs à la fois."""
+    demande = {**demande, "client_operation_id": uuid.uuid4().hex, "origine": "MCP"}
+    carnet = gestes.de(dossier)
+    carnet.attendre()
+    fait = carnet.noter(demande, auteur, session)
+    if fait is not None:
+        return dict(fait)
+    with carnet.directement(demande) as issue:
+        fait = api.agir_session(dossier, demande, auteur, session, origine="MCP")
+        issue["applique"] = fait.get("applique")
+    return fait
 
 
 def _executer(dossier, auteur, nom, args, etat_session):
@@ -352,24 +375,18 @@ def _appeler(dossier, auteur, nom, args, session=None):
         tags = [str(x).strip() for x in args["tags"] if str(x).strip()]
         if not objets or not tags:
             raise Erreur("USAGE", "Indiquez au moins un objet et un tag.")
-        def taguer(ctx):
-            changes = []
-            for ref in objets:
-                nom_tubes = [t for t in ctx.inv.tubes if metier.normaliser(t.nom) == metier.normaliser(ref)]
-                if len(nom_tubes) > 1:
-                    raise Erreur("USAGE", f"Plusieurs tubes portent ce nom « {ref} » ; utilisez un ID ou une adresse.",
-                                 [t.id for t in nom_tubes])
-                try:
-                    t = mouvements.trouver_tube(ctx.inv, ref)
-                except Erreur:
-                    t = None
-                if t:
-                    changes.append(metier.modifier_tube(ctx.inv, t.id,
-                        tags=list(dict.fromkeys(t.tags + tags))).id)
-                else:
-                    changes.extend(b.id for b in metier.taguer(ctx.inv, [ref], tags))
-            return changes
-        return _ecrire_fonction(dossier, auteur, taguer, args)
+        inv, ids = application.consulter(dossier)[1].apres, []
+        for ref in objets:
+            nom_tubes = [t for t in inv.tubes if metier.normaliser(t.nom) == metier.normaliser(ref)]
+            if len(nom_tubes) > 1:
+                raise Erreur("USAGE", f"Plusieurs tubes portent ce nom « {ref} » ; utilisez un ID ou une adresse.",
+                             [t.id for t in nom_tubes])
+            try:
+                t = mouvements.trouver_tube(inv, ref)
+            except Erreur:
+                t = None
+            ids += [t.id] if t else [b.id for b in metier.trouver_boites(inv, [ref])]
+        return _ecrire(dossier, auteur, "modifier_lot", {"objets": list(dict.fromkeys(ids)), "ajouter_tags": tags}, args, session)
     if nom == "cryo_attendre":
         params = {"elements": args["elements"], "origine": args.get("origine") or "MCP"}
         return _ecrire(dossier, auteur, "ajouter_attente", params, args, session)
@@ -411,20 +428,11 @@ def _appeler(dossier, auteur, nom, args, session=None):
             if not isinstance(args["tubes"], list):
                 raise Erreur("USAGE", "tubes doit être une liste d'identifiants.")
             return cahier.noter({"langue": "fr", **args})
+    if nom == "cryo_enchainer":
+        return _ecrire(dossier, auteur, "enchainer", {"actions": args["actions"]}, args, session)
     if nom == "cryo_action":
         return _ecrire(dossier, auteur, str(args["action"]), args.get("parametres") or {}, args, session)
     raise Erreur("USAGE", f"Outil inconnu : {nom}.")
-
-
-def _ecrire_fonction(dossier, auteur, operation, args):
-    appliquer, empreinte = args.get("appliquer") is True, args.get("apercu")
-    if appliquer and not empreinte:
-        raise Erreur("USAGE", "L'application exige l'empreinte apercu retournée par un appel précédent.")
-    resultat = application.executer(dossier, operation, appliquer=appliquer, auteur=auteur, apercu=empreinte,
-                                    origine="MCP")
-    if not appliquer and (resultat.get("effets") or resultat.get("resultat")):
-        resultat["instruction"] = "Pour enregistrer, rappeler le même outil avec appliquer=true et cet apercu."
-    return resultat
 
 
 def _reponse(id_, resultat=None, erreur=None, moderne=False):
@@ -461,7 +469,7 @@ def traiter(message, dossier, auteur, etat_session):
         return _reponse(ident, {"resultType": "complete", "supportedVersions": list(VERSIONS),
                                 "capabilities": {"tools": {}},
                                 "_meta": {"io.modelcontextprotocol/serverInfo": INFO},
-                                "instructions": "Les lectures sont immédiates. Pour toute écriture, commencer par appliquer=false, puis fournir l'empreinte apercu avec appliquer=true. cryo_actions décrit toutes les actions possibles."}, moderne=True)
+                                "instructions": "Les lectures sont immédiates. Pour toute écriture, commencer par appliquer=false, puis fournir l'empreinte apercu avec appliquer=true. cryo_actions décrit toutes les actions possibles. Pour plusieurs actions, un seul cryo_enchainer."}, moderne=True)
     if methode == "initialize":
         if moderne:
             return _reponse(ident, erreur={"code": -32600, "message": "Ce processus utilise le cycle MCP moderne."})
@@ -473,7 +481,7 @@ def traiter(message, dossier, auteur, etat_session):
         etat_session["initialise"] = True
         return _reponse(ident, {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
                                 "serverInfo": INFO,
-                                "instructions": "Les lectures sont immédiates. Pour toute écriture, commencer par appliquer=false, puis fournir l'empreinte apercu avec appliquer=true. cryo_actions décrit toutes les actions possibles."})
+                                "instructions": "Les lectures sont immédiates. Pour toute écriture, commencer par appliquer=false, puis fournir l'empreinte apercu avec appliquer=true. cryo_actions décrit toutes les actions possibles. Pour plusieurs actions, un seul cryo_enchainer."})
     if methode in ("notifications/initialized", "notifications/cancelled", "notifications/progress"):
         return None
     if moderne:
@@ -543,7 +551,20 @@ def lancer(dossier, auteur, ecriture=False, photos=(), masques=(), avec_labguru=
     session = {"mode": None, "initialise": False, "version": None,
                "ecriture": ecriture, "photos": photos, "masques": masques, "labguru": avec_labguru,
                "annulation": application.SessionAnnulation()}
+    session["annulation"].carnet = True
+    if ecriture:
+        gestes.de(dossier).reprendre(auteur)
+        # Un client pressé coupe le programme juste après avoir fermé l'entrée : ce qui est noté finit d'abord d'entrer
+        # dans les classeurs. S'il insiste, rien n'est perdu : l'ouverture suivante le reprend.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     ressources.figer()  # une mise à jour peut remplacer le programme pendant une longue session
+    try:
+        _boucle(dossier, auteur, session)
+    finally:
+        gestes.fermer()
+
+
+def _boucle(dossier, auteur, session):
     for ligne in sys.stdin.buffer:
         if len(ligne) > 8_000_000:
             sys.stdout.write(json.dumps(_reponse(None, erreur={"code": -32700, "message": "Message trop volumineux."})) + "\n")

@@ -52,7 +52,7 @@ const table = vm.runInNewContext(source + "\nwindow.CryoTableauBoite", {
   localStorage: { getItem: (k) => memoire.get(k) || null, setItem: (k, v) => memoire.set(k, v) },
   texteBrut: (s) => s, termeFourni: (s) => s, libVariable: (s) => s, bouchonsProposes: () => Object.entries(donnees.bouchons), teinteBouchon: (nom) => donnees.bouchons[nom] || "", nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" }, body: corps, querySelector: () => null,
     addEventListener() {}, removeEventListener() {} }, innerWidth: 1280, innerHeight: 800, setInterval: () => 0, clearInterval() {}, CSS: { escape: (s) => s },
-  requestAnimationFrame: () => {},
+  requestAnimationFrame: () => {}, glissable: (e) => e, deposable: (e) => e, echangerTubes() {}, placerTubes() {}, ouvrirCouleur() {}, icone: () => new Element("i"),
   ouvrirModelesTubes: (...args) => appels.push(["modeles", ...args]),
   etat: donnees, ui: {}, h, traduire: (s) => s, agir: async (...args) => { appels.push(args); if (annuler) return null; return { applique: true, resultat: "VC1" }; }, dessiner: () => {},
 });
@@ -108,19 +108,19 @@ const celluleZero = tableauZero.all().find((e) => e.tag === "input" && e.attrs["
 assert.equal(String(celluleZero.attrs.value), "0", "Une valeur numérique nulle reste visible");
 
 donnees.configuration.vues_colonnes_boites = [{ id: "VC1", nom: "Nom seulement", colonnes: ["nom"], ordre: ["nom"] }];
-memoire.set("cryotheque-tableau-boite-vue-active", "VC1");
+memoire.set("cryotheque-tableau-boite:BX3", JSON.stringify({ vueActive: "VC1" }));
 const tableauVue = table.dessiner({ id: "BX3", positions: [], gabarit: "GB01" }, [tubes[0]]);
 const entetesVue = tableauVue.all().filter((e) => e.attrs.class === "tableau-boite-tri-entete");
-assert.equal(entetesVue.length, 2);
+assert.equal(entetesVue.length, 3);   // « Dessus du tube » suit toujours le nom, tant qu'on ne le masque pas
 assert.equal(entetesVue[0].text().replace(/[ ▲▼]/g, ""), "Pos");
 assert.equal(entetesVue[1].text(), "Nom");
 memoire.set("cryotheque-tableau-boite:BX_EXISTANTE", JSON.stringify({
-  ordre: ["position", "nom", "souche"], visibles: ["nom", "souche"], vueActive: null,
+  ordre: ["position", "nom", "souche"], visibles: ["nom", "souche"], sansDessus: true, vueActive: null,
   cellule: { tube: "nouveau", cle: "nom" },
 }));
 const tableauExistant = table.dessiner({ id: "BX_EXISTANTE", positions: [], gabarit: "GB01" }, [tubes[0]]);
-assert.equal(tableauExistant.all().filter((e) => e.attrs.class === "tableau-boite-tri-entete").length, 2,
-  "Le modèle choisi s'applique aussi aux boîtes déjà consultées");
+assert.equal(tableauExistant.all().filter((e) => e.attrs.class === "tableau-boite-tri-entete").length, 3,
+  "Le modèle choisi pour une boîte ne change pas les autres");
 
 const element = (classe) => racineTable.all().find((e) => e.attrs.class === classe);
 element("tableau-boite-nouveau-nom").attrs.onkeydown({
@@ -147,8 +147,9 @@ assert.equal(JSON.parse(memoire.get("cryotheque-tableau-boite:BX1")).largeurs.no
 donnees.configuration.vues_colonnes_boites.push({ id: "VC2", nom: "Équipe", colonnes: ["nom", "perso:p2"],
   ordre: ["nom", "perso:p2"], definitions: [{ key: "personnel_p2", label: "Équipe" }] });
 const tableauModele = table.dessiner({ id: "BX4", positions: [], gabarit: "GB01" }, [tubes[0]]);
-tableauModele.all().find((e) => e.tag === "select" && e.children.some((c) => c.attrs?.value === "VC2"))
-  .attrs.onchange({ currentTarget: { value: "VC2" } });
+tableauModele.all().find((e) => e.attrs.role === "radio" && e.text().startsWith("Équipe")).attrs.onclick();
+assert.equal(JSON.parse(memoire.get("cryotheque-tableau-boite:BX4")).vueActive, "VC2");
+assert.equal(JSON.parse(memoire.get("cryotheque-tableau-boite:BX1")).vueActive ?? null, null, "Un modèle reste attaché à sa boîte");
 assert.ok(!tableauModele.all().some((e) => e.text() === "Enregistrer comme modèle…"));
 
 async function verifierModelePersonnel() {

@@ -3,10 +3,12 @@
 import ast
 import json
 import re
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from programme import actions, api, application, mcp, vue_excel
+from programme import actions, api, application, attente, gestes, mcp, stockage, vue_excel
 from programme.erreurs import Erreur
 
 from .test_socle import Base
@@ -72,6 +74,41 @@ class ParMcp(Base):
         self.ecrire("cryo_action", session, action="annuler")
         self.assertEqual(self.appeler("cryo_ou", adresse=tube["id"])["notes"], tube["notes"] or "")
         self.assertEqual(self.appeler("cryo_ou", adresse=tube["boite"])["remarques"], "Couvercle fendu\nà changer")
+
+    def test_enchainer_tout_ou_rien(self):
+        avant = api.etat(self.d)
+        etapes = [{"action": "ranger", "parametres": {"contenu": f"Lot {i}", "ou": f"premiere-libre:{avant['appareils'][0]['nom']}"}} for i in (1, 2)]
+        etapes.append({"action": "ajouter_tubes", "parametres": {"boite": "$1", "noms": "a\nb"}})
+        etapes.append({"action": "modifier_tube", "parametres": {"tube": "$3.2", "notes": "ok"}})
+        self.ecrire("cryo_enchainer", actions=etapes)
+        apres = api.etat(self.d)
+        neuves = {b["contenu"]: i for i, b in apres["boites"].items() if i not in avant["boites"]}
+        self.assertEqual(set(neuves), {"Lot 1", "Lot 2"})
+        self.assertEqual({t["nom"]: t["notes"] or "" for t in apres["tubes"].values() if t["boite"] == neuves["Lot 1"]}, {"a": "", "b": "ok"})
+        for faux in ([etapes[0], {"action": "modifier_tube", "parametres": {"tube": "TU999999"}}], [{"action": "annuler"}], []):
+            with self.assertRaises(Erreur):
+                api.agir(self.d, {"action": "enchainer", "parametres": {"actions": faux}, "appliquer": True}, "ia")
+        self.assertEqual(api.etat(self.d)["revision"], apres["revision"])
+
+    def test_une_ia_note_ses_gestes_sans_attendre_les_classeurs(self):
+        annulation = application.SessionAnnulation()
+        annulation.carnet = True
+        session = {"mode": "legacy", "initialise": True, "ecriture": True, "annulation": annulation}
+        boites = list(api.etat(self.d)["boites"])[:3]
+        with mock.patch.object(gestes, "CALME", 60), mock.patch.object(gestes.Carnet, "_echeance", lambda c: 0 if c.presse else time.monotonic() + 60):
+            for n, b in enumerate(boites):
+                self.ecrire("cryo_noter", session, objet=b, note=f"note {n}")
+            self.ecrire("cryo_action", session, action="annuler")
+            carnet = gestes.de(self.d)
+            self.assertTrue(carnet.gestes)
+            self.assertEqual(self.appeler("cryo_ou", session, adresse=boites[1])["remarques"], "note 1")
+            carnet.fermer()
+            gestes.oublier(self.d)
+        with attente.sur_disque():
+            fiches = api.etat(self.d)["boites"]
+        self.assertEqual([fiches[b]["remarques"] or "" for b in boites[:2]], ["note 0", "note 1"])
+        self.assertNotEqual(fiches[boites[2]]["remarques"], "note 2")
+        self.assertIn("MCP", {l["origine"] for l in stockage.lire_journal(self.d)})
 
     def test_decouverte_sans_lire_le_code(self):
         self.assertIn("ranger", [a["nom"] for a in self.appeler("cryo_actions")["actions"]])

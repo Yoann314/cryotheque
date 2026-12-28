@@ -220,7 +220,8 @@ class Carnet:
             if connu:
                 return connu
             entree = session.prochain(action) if annule else None
-            geste = Geste(demande, auteur, dict(annuler="annulation", retablir="rétablissement").get(action, "interface"),
+            geste = Geste(demande, auteur, dict(annuler="annulation", retablir="rétablissement").get(
+                action, demande.get("origine") or "interface"),
                           numero, entree and entree.get("geste"))
             geste.annonce = entree and entree["description"]
             try:

@@ -1123,7 +1123,7 @@ def _lire_appareils(conf, inv):
             prochaine_maintenance=date_appareil(l, "prochaine_maintenance"),
             contact_alarme=texte(l.get("contact_alarme")), emplacement_cle=texte(l.get("emplacement_cle")),
             consigne_panne=texte(l.get("consigne_panne")), allure=texte(l.get("allure")),
-            rythmes_entretien=texte(l.get("rythmes_entretien")), ordre=max(0, entier(l.get("ordre")) or 0)))
+            rythmes_entretien=texte(l.get("rythmes_entretien")), decor_porte=texte(l.get("decor_porte")), ordre=max(0, entier(l.get("ordre")) or 0)))
     inv.appareils.sort(key=lambda a: (not a.ordre, a.ordre))     # jamais rangé : à la suite, dans l'ordre du classeur
 
     for _, l in lire_tableau(feuille(conf, "structure"), schema.COLS_STRUCTURE):
@@ -1147,7 +1147,7 @@ def _lire_appareils(conf, inv):
                                       entier(l.get("capacite")) or 0, tags=liste_tags(l.get("tags")),
                                       heriter_tags=cle_valeur("oui_non", l.get("heriter_tags"), "oui") == "oui",
                                       remarques=texte(l.get("remarques")), nom=texte(l.get("nom")),
-                                      disposition="ouverte" if cle_valeur("disposition", l.get("disposition"), "") == "ouverte"
+                                      disposition=d if (d := cle_valeur("disposition", l.get("disposition"), "")) in ("ouverte", "bac")
                                       else "", hauteur_utile=nombre(l.get("hauteur_utile")) or 0))
         elif niveau == "contenant":
             appareil_obj = next(a for a in inv.appareils if a.id == app)

@@ -250,7 +250,7 @@ def contenu_configuration(inv, parametres):
 APPARUS = ("verifiee_le", "verifiee_par", "constat", "stock_min", "code", "garder_jusqu_au")
 
 
-HORS_CLASSEUR = ("ordre", "rythmes_entretien")
+HORS_CLASSEUR = ("ordre", "rythmes_entretien", "decor_porte")
 
 
 def contenus(inv):

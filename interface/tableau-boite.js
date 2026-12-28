@@ -1,11 +1,13 @@
 /* Mini-tableau de la boîte, affiché à côté de la scène 3D. */
 (() => {
   const PREFIXE = "cryotheque-tableau-boite:";
-  const CLE_VUE_ACTIVE = "cryotheque-tableau-boite-vue-active";
   const COLONNES_FIXES = [
     { cle: "position", libelle: "Pos" },
     { cle: "nom", libelle: "Nom" },
   ];
+  // Ce qui est écrit sur l'étiquette ronde du bouchon, à côté du nom écrit sur le flanc du tube.
+  const CHAMP_DESSUS = "personnel_dessus";
+  let replacer = () => {};      // remet le défilement du tableau affiché, dès qu'il est dans la page
   const cache = new Map();
   // Le préfixe « personnel_ » fait garder le champ dans Détails.xlsx (lecture.py).
   const CHAMP_MICROTUBES = "personnel_microtubes";
@@ -35,12 +37,10 @@
   let collateur = null;
 
   function lire(b) {
-    let active;
-    try { active = localStorage.getItem(CLE_VUE_ACTIVE); } catch { /* stockage facultatif */ }
+    // Chaque boîte garde son propre modèle de colonnes : en ouvrir une autre ne le change pas.
     const precedente = cache.get(b.id);
-    if (precedente && (precedente.vueActive || "-") === active
-        && (!precedente.vueActive || [...(etat.configuration.vues_colonnes_boites || []), ...(etat.configuration.modeles_tubes || [])]
-          .some((v) => v.id === active))) {
+    if (precedente && (!precedente.vueActive || [...(etat.configuration.vues_colonnes_boites || []), ...(etat.configuration.modeles_tubes || [])]
+          .some((v) => v.id === precedente.vueActive))) {
       return precedente;
     }
     let sauvegarde = {};
@@ -53,14 +53,15 @@
       masquees: Array.isArray(sauvegarde.masquees) ? sauvegarde.masquees : [],
       selectionTubes: Array.isArray(sauvegarde.selectionTubes) ? sauvegarde.selectionTubes : [],
       replies: Array.isArray(sauvegarde.replies) ? sauvegarde.replies : [],
-      vueActive: active === "-" ? null : active || sauvegarde.vueActive || null,
+      vueActive: sauvegarde.vueActive || null,
+      sansDessus: Boolean(sauvegarde.sansDessus),
       panneau: Boolean(sauvegarde.panneau),
       tri: sauvegarde.tri || { cle: "position", sens: 1 },
       cellule: sauvegarde.cellule || null,
     };
     const partagee = [...(etat?.configuration?.vues_colonnes_boites || []), ...(etat?.configuration?.modeles_tubes || [])].find((v) => v.id === config.vueActive);
     if (partagee) {
-      if (!config.ordre.length || (active && active !== sauvegarde.vueActive)) {
+      if (!config.ordre.length) {
         config.ordre = [...partagee.ordre];
         config.visibles = [...partagee.colonnes];
       }
@@ -80,11 +81,10 @@
     try {
       localStorage.setItem(PREFIXE + b.id, JSON.stringify({
         largeurs: config.largeurs, ordre: config.ordre, visibles: config.visibles, personnelles: config.personnelles, masquees: config.masquees,
-        selectionTubes: config.selectionTubes, replies: config.replies, vueActive: config.vueActive,
+        selectionTubes: config.selectionTubes, replies: config.replies, vueActive: config.vueActive, sansDessus: config.sansDessus,
         panneau: config.panneau, tri: config.tri, cellule: config.cellule,
       }));
     } catch { /* le tableau reste utilisable si le navigateur bloque le stockage local */ }
-    try { localStorage.setItem(CLE_VUE_ACTIVE, config.vueActive || "-"); } catch { /* préférence facultative */ }
     // La vue 3D d'une plaque ou d'un portoir allume les puits cochés ici.
     window.dispatchEvent(new CustomEvent("cryo-selection-tableau", { detail: { id: b.id, selection: config.selectionTubes || [] } }));
   }
@@ -93,7 +93,7 @@
     try { return JSON.parse(localStorage.getItem(PREFIXE + id) || "{}").selectionTubes || []; } catch { return []; }
   }
 
-  function catalogueColonnes(tubes, config) {
+  function catalogueColonnes(tubes, config, dessus = false) {
     const res = [...COLONNES_FIXES];
     const vues = new Map(res.map((x) => [x.cle, x]));
     const ajouter = (cle, libelle, personnel = false) => {
@@ -102,6 +102,7 @@
       vues.set(cle, col);
       res.push(col);
     };
+    if (dessus) ajouter(CHAMP_DESSUS, "Dessus du tube");
     // Seules les variables des types d'échantillons présents dans la boîte : sans ce filtre,
     // une boîte de tissus affichait aussi les 50 champs des plasmides, anticorps, virus…
     for (const [cle] of Object.entries(etat?.configuration?.bibliotheque_variables || {})) {
@@ -118,7 +119,7 @@
     for (const tube of tubes) {
       for (const cle of tube.variables_modele || []) if (!config.masquees.includes(cle)) ajouter(cle, libVariable(cle));
       for (const cle of Object.keys(tube.champs || {})) {
-        if (CHAMPS_INTERNES.has(cle)) continue;
+        if (CHAMPS_INTERNES.has(cle) || (cle === CHAMP_DESSUS && !dessus)) continue;
         if (!clesPersonnelles.has(cle) && !config.masquees.includes(cle)) ajouter(cle, cle);
       }
     }
@@ -131,6 +132,11 @@
   function ordreEtVisibles(config, colonnes) {
     const existantes = new Set(colonnes.map((c) => c.cle));
     const ordre = [...config.ordre.filter((k) => existantes.has(k))];
+    // L'étiquette du dessus suit le nom, quel que soit le modèle, sauf si on l'a masquée.
+    if (existantes.has(CHAMP_DESSUS)) {
+      if (!ordre.includes(CHAMP_DESSUS)) ordre.splice(ordre.indexOf("nom") + 1 || ordre.length, 0, CHAMP_DESSUS);
+      if (config.visibles.length) config.visibles = config.sansDessus ? config.visibles.filter((k) => k !== CHAMP_DESSUS) : [...new Set([...config.visibles, CHAMP_DESSUS])];
+    }
     for (const col of colonnes) if (!ordre.includes(col.cle)) ordre.push(col.cle);
     config.ordre = ordre;
     if (!config.visibles.length) config.visibles = ordre.slice();
@@ -216,14 +222,36 @@
     return true;
   }
 
+  /** Copie des tubes dans leur boîte, à la suite d'eux s'il y a la place, sinon aux premières places libres. */
+  async function dupliquer(b, ids) {
+    const prises = new Set(Object.values(etat.tubes).filter((t) => t.boite === b.id && ["present", "sorti"].includes(t.statut)).map((t) => t.position));
+    const places = (b.positions || []).map((p) => p.texte), dernier = Math.max(...ids.map((id) => places.indexOf(etat.tubes[id]?.position)));
+    const suite = places.slice(dernier + 1).filter((p) => !prises.has(p));
+    const r = await agir("coller_tubes", { boite: b.id, tubes: ids, position: suite.length >= ids.length ? suite[0] : "" });
+    if (Array.isArray(r?.resultat)) {
+      const config = lire(b);
+      config.selectionTubes = r.resultat; sauver(b, config);
+      ui.position = null;
+      globalThis.dessiner();
+    }
+    return r;
+  }
+
   /** Barre d'actions sur les tubes cochés : sortir, remettre, étiquettes, corbeille. */
   function barreSelection(b, lignes, config, rendre, source = null) {
     const choisis = lignes.filter((t) => config.selectionTubes?.includes(t.id));
     if (!choisis.length) return null;
+    const communs = (lire) => (choisis.every((t) => lire(t) === lire(choisis[0])) ? lire(choisis[0]) : "");
+    const couleur = (changer, actuel) => {
+      const pastille = choixBouchon(actuel, changer, "Couleur des bouchons sélectionnés", "conic-gradient(#d9466f, #f3d67a, #35a98c, #2459c4, #7457d1, #d9466f)");
+      pastille.append(h("span", {}, traduire("Bouchons")));
+      return pastille;
+    };
     if (source) {
       return h("div", { class: "tableau-boite-selection", role: "toolbar", "aria-label": traduire("Puits sélectionnés") },
         h("strong", {}, source.portoir ? `${choisis.length} ${traduire(choisis.length > 1 ? "tubes sélectionnés" : "tube sélectionné")}`
           : choisis.length > 1 ? `${choisis.length} ${traduire("puits")}` : traduire("1 puits")),
+        source.portoir ? couleur(async (c) => { for (const t of choisis) await source.modifier(t, { couleur: teinteBouchon(c) }); }, communs((t) => t.bouchon || "")) : null,
         h("button", { type: "button", class: "danger", onclick: async () => {
           if (await confirmer("Vider les puits sélectionnés ?", choisis.map((t) => `${t.position} — ${t.nom}`), "Vider")) {
             config.selectionTubes = []; sauver(b, config); source.vider(choisis);
@@ -241,14 +269,18 @@
       typeof iconeInterface === "function" ? iconeInterface(icone) : null, h("span", {}, libelle));
     return h("div", { class: "tableau-boite-selection", role: "toolbar", "aria-label": traduire("Tubes sélectionnés") },
       h("strong", {}, `${choisis.length} ${traduire(choisis.length > 1 ? "tubes sélectionnés" : "tube sélectionné")}`),
+      couleur((c) => agir("modifier_tubes", { modifications: choisis.map((t) => ({ tube: t.id, bouchon: c, attendu: { boite: t.boite, statut: t.statut } })) }),
+        communs((t) => t.bouchon || "")),
+      choisis.length === 2 && choisis.every((t) => t.position) ? bouton("⇄", "Échanger", () => echangerTubes(choisis[0].id, choisis[1].id)) : null,
       choisis.some((t) => t.statut === "present") ? bouton("📤", "Sortir", () => changerStatut("sorti")) : null,
       choisis.some((t) => t.statut === "sorti") ? bouton("↩", "Remettre", () => changerStatut("present")) : null,
-      bouton("⧉", "Copier", () => copier(b)),
+      bouton("⧉", "Dupliquer", () => dupliquer(b, choisis.map((t) => t.id))),
+      bouton("📋", "Copier", () => copier(b)),
       bouton("🏷", "Tags", () => {
-        const communs = (choisis[0].tags || []).filter((nom) => choisis.every((t) => t.tags.includes(nom)));
-        modifierTags(`${choisis.length} ${traduire("tubes sélectionnés")}`, communs, (tags) =>
+        const partages = (choisis[0].tags || []).filter((nom) => choisis.every((t) => t.tags.includes(nom)));
+        modifierTags(`${choisis.length} ${traduire("tubes sélectionnés")}`, partages, (tags) =>
           agir("modifier_tubes", { modifications: choisis.map((t) => ({ tube: t.id,
-            tags: [...new Set([...t.tags.filter((x) => !communs.includes(x)), ...tags])].join(", ") })) }));
+            tags: [...new Set([...t.tags.filter((x) => !partages.includes(x)), ...tags])].join(", ") })) }));
       }),
       bouton("🎫", "Étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id, tubes: choisis.map((t) => t.id) })),
       labguruRelie() ? bouton("📝", "Noter dans Labguru", () => noterDansLabguru(choisis)) : null,
@@ -285,7 +317,7 @@
     };
     function ouvrir() {
       if (palette) return fermer();
-      const couleurs = [["", "#ffffff"], ...bouchonsProposes()];
+      const couleurs = [["", "#ffffff"], ...bouchonsProposes(actuel)];
       palette = h("div", { class: "palette-bouchon", role: "listbox", "aria-label": traduire(libelle),
         onkeydown: (e) => {
           const items = [...palette.querySelectorAll("button")], i = items.indexOf(document.activeElement);
@@ -309,6 +341,35 @@
       (palette.querySelector('[aria-selected="true"]') || palette.querySelector("button"))?.focus();
     }
     return bouton;
+  }
+
+  /** Tous les modèles dans un menu, avec une recherche : plus simple quand il y en a beaucoup. */
+  function choisirModele(ancre, modeles, actif, teinte, appliquer) {
+    document.getElementById("menu-modeles")?.remove();
+    const sansAccent = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const ligne = (m) => h("button", { type: "button", "aria-pressed": String((m?.id || null) === (actif || null)), style: m ? `--teinte:${teinte(m.nom || m.id)}` : null,
+      onclick: () => { pop.hidePopover(); appliquer(m?.id || ""); } },
+      h("i", { class: m ? null : "sans", "aria-hidden": "true" }), h("span", {}, m ? nomModeleColonnes(m) : traduire("Aucun modèle")),
+      m ? h("small", {}, String((m.colonnes || []).length)) : null);
+    const liste = h("div", { class: "menu-modeles-liste" });
+    const montrer = () => {
+      const q = sansAccent(cherche.value.trim());
+      const trouves = modeles.filter((m) => sansAccent(nomModeleColonnes(m)).includes(q) || sansAccent(m.nom).includes(q));
+      liste.replaceChildren(...(q ? [] : [ligne(null)]), ...trouves.map(ligne));
+      if (!trouves.length) liste.append(h("p", { class: "aide" }, traduire("Aucun modèle trouvé")));
+    };
+    const cherche = h("input", { type: "search", placeholder: traduire("Chercher un modèle…"), "aria-label": traduire("Chercher un modèle…"), autocomplete: "off", oninput: () => montrer() });
+    const pop = h("div", { popover: "auto", class: "menu-flottant menu-modeles", id: "menu-modeles",
+      onkeydown: (e) => {
+        const items = [...liste.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+        if (e.key === "Enter" && e.target === cherche) { e.preventDefault(); items[0]?.click(); }
+        if (e.key === "ArrowDown") { e.preventDefault(); (items[i + 1] || items[0])?.focus(); }
+        if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? items[i - 1] : cherche).focus(); }
+      } }, cherche, liste);
+    montrer();
+    document.body.append(pop);
+    ouvrirPopover(pop, ancre);
+    cherche.focus();
   }
 
   /** Amène une ligne dans la partie visible du tableau, sans bouger la fiche : la carte du tube ouvert reste à l'écran.
@@ -340,7 +401,7 @@
     const enveloppe = h("section", { class: "tableau-boite" + (source ? " tableau-boite-puits" : ""), "data-boite": b.id,
       "aria-label": traduire(plaque ? "Puits" : "Tubes") });
     const rendre = () => {
-      colonnes = catalogueColonnes(tubes, config);
+      colonnes = catalogueColonnes(tubes, config, !source && !plaque);
       ({ ordre, visibles } = ordreEtVisibles(config, colonnes));
       parCle = new Map(colonnes.map((c) => [c.cle, c]));
       // « Pos » est la première colonne fixe (case, bouchon, position, sortie) : jamais déplacée.
@@ -349,9 +410,9 @@
       const lignes = [...tubes].sort((a, b2) => comparer(a, b2,
         parCle.get(config.tri.cle) || parCle.get("position"), config) * (config.tri.sens || 1));
 
-      // Barre du haut : modèles de colonnes, « ≡ Colonnes » puis « Tri : … ».
+      // Une seule ligne en haut : le choix d'un modèle, les modèles (qui défilent), leur gestion et les colonnes.
+      // Le tri se fait d'un clic sur l'en-tête d'une colonne.
       // L'impression du plan de boîte est dans le menu de la vue 3D (« Imprimer le plan de la boîte »).
-      const optionsTri = [parCle.get("position"), ...colonnesVisibles].filter(Boolean);
       const modeles = [...(etat.configuration?.modeles_tubes || []), ...(etat.configuration?.vues_colonnes_boites || [])];
       const actif = modeles.find((m) => m.id === config.vueActive);
       const appliquerModele = (id) => {
@@ -370,41 +431,40 @@
       // Chaque modèle a sa teinte, tirée de son nom : on le reconnaît d'un coup d'œil d'une boîte à l'autre.
       const teinte = (texte) => [...String(texte)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 360, 7);
       const modifie = actif && JSON.stringify(actif.ordre.filter((k) => k !== "position"))
-        !== JSON.stringify(config.ordre.filter((k) => k !== "position" && config.visibles.includes(k)));
-      const barreActions = h("div", { class: "tableau-boite-actions" },
-        h("div", { class: "tableau-modeles", role: "radiogroup", "aria-label": traduire("Modèle de colonnes") },
-          h("span", { class: "tableau-modeles-titre", "aria-hidden": "true" }, traduire("Modèles")),
-          modeles.slice(0, 6).map((m) => h("button", { type: "button", role: "radio",
-            class: "tableau-modele-puce" + (m.id === config.vueActive ? " actif" : ""),
-            "aria-checked": m.id === config.vueActive ? "true" : "false", style: `--teinte:${teinte(m.nom || m.id)}`,
-            title: (m.colonnes || []).map((k) => parCle.get(k) ? label(parCle.get(k)) : libVariable(k)).join(" · "),
-            onclick: () => appliquerModele(m.id === config.vueActive ? "" : m.id) },
-            h("i", { "aria-hidden": "true" }), nomModeleColonnes(m),
-            h("small", {}, String((m.colonnes || []).length)))),
-          modifie ? h("button", { type: "button", class: "tableau-modele-modifie",
-            title: traduire("Enregistrer l'ordre actuel dans ce modèle"),
-            onclick: () => ouvrirModelesTubes({ ...actif, ordre: config.ordre.filter((k) => config.visibles.includes(k)) }) },
-            traduire("Modèle modifié")) : null,
-          // La liste complète, pour les équipes qui ont beaucoup de modèles (et pour le clavier).
-          h("select", { class: "tableau-modeles-tous", "aria-label": traduire("Tous les modèles"),
-            onchange: (e) => appliquerModele(e.currentTarget.value) },
-            h("option", { value: "" }, traduire("Aucun")), modeles.map((m) =>
-              h("option", { value: m.id, selected: m.id === config.vueActive || null }, nomModeleColonnes(m)))),
-          h("button", { type: "button", class: "tableau-modeles-gerer", title: traduire("Gérer les modèles"),
-            onclick: () => ouvrirModelesTubes() }, h("span", { "aria-hidden": "true" }, "⚙"), " ", traduire("Gérer les modèles"))),
-        h("button", { type: "button", class: "tableau-boite-colonnes-bouton",
+        !== JSON.stringify(config.ordre.filter((k) => k !== "position" && config.visibles.includes(k)
+          && (k !== CHAMP_DESSUS || actif.ordre.includes(CHAMP_DESSUS))));
+      const puceModele = (m) => h("button", { type: "button", role: "radio",
+        class: "tableau-modele-puce" + (m.id === config.vueActive ? " actif" : ""),
+        "aria-checked": m.id === config.vueActive ? "true" : "false", style: `--teinte:${teinte(m.nom || m.id)}`,
+        title: (m.colonnes || []).map((k) => parCle.get(k) ? label(parCle.get(k)) : libVariable(k)).join(" · "),
+        onclick: () => appliquerModele(m.id === config.vueActive ? "" : m.id) },
+        h("i", { "aria-hidden": "true" }), nomModeleColonnes(m), h("small", {}, String((m.colonnes || []).length)));
+      const rail = h("div", { class: "tableau-modeles-rail", role: "radiogroup", "aria-label": traduire("Modèle de colonnes"),
+        onscroll: () => { if (rail.isConnected) config.railModeles = rail.scrollLeft; },
+        // La molette verticale fait aussi défiler cette ligne.
+        onwheel: (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && rail.scrollWidth > rail.clientWidth) { e.preventDefault(); rail.scrollLeft += e.deltaY; } } },
+        modeles.map(puceModele));
+      const barreActions = h("div", { class: "tableau-boite-actions tableau-modeles" },
+        h("button", { type: "button", class: "tableau-modeles-choisir", "aria-haspopup": "dialog", title: traduire("Choisir un modèle"),
+          onclick: (e) => choisirModele(e.currentTarget, modeles, config.vueActive, teinte, appliquerModele) },
+          traduire("Modèles"), h("span", { "aria-hidden": "true" }, " ▾")),
+        rail,
+        modifie ? h("button", { type: "button", class: "tableau-modele-modifie",
+          title: traduire("Enregistrer l'ordre actuel dans ce modèle"),
+          onclick: () => ouvrirModelesTubes({ ...actif, ordre: config.ordre.filter((k) => config.visibles.includes(k)) }) },
+          traduire("Modèle modifié")) : null,
+        h("button", { type: "button", class: "tableau-modeles-gerer", title: traduire("Gérer les modèles"), "aria-label": traduire("Gérer les modèles"),
+          onclick: () => ouvrirModelesTubes() }, h("span", { "aria-hidden": "true" }, "⚙"), h("span", { class: "large-seulement" }, traduire("Gérer"))),
+        h("button", { type: "button", class: "tableau-boite-colonnes-bouton", title: traduire("Colonnes"), "aria-label": traduire("Colonnes"),
           "aria-expanded": config.panneau ? "true" : "false", onclick: () => {
             config.panneau = !config.panneau; rendre();
-          } }, h("span", { "aria-hidden": "true" }, "≡ "), traduire("Colonnes")),
-        h("label", { class: "tableau-boite-tri" },
-          h("select", { "aria-label": traduire("Trier par"), onchange: (e) => {
-            config.tri = { cle: e.currentTarget.value, sens: 1 }; sauver(b, config); rendre();
-          } }, optionsTri.map((c) => h("option", { value: c.cle, selected: c.cle === config.tri.cle || null },
-            `${traduire("Tri")} : ${c.cle === "position" ? traduire("position") : label(c)}`)))));
+          } }, h("span", { "aria-hidden": "true" }, "≡"), h("span", { class: "large-seulement" }, traduire("Colonnes"))));
       const toutesCochees = lignes.length > 0 && lignes.every((t) => config.selectionTubes?.includes(t.id));
       const triPos = config.tri.cle === "position";
+      // Rangées par position, les lignes se glissent par leur poignée : les tubes prennent la place les uns des autres.
+      const deplacables = triPos && !source && lignes.filter((t) => t.position).length > 1;
       const cles = ["position", ...colonnesVisibles.map((col) => col.cle)];
-      const largeur = (cle) => config.largeurs[cle] || (cle === "position" ? 178 : cle === "nom" ? 232 : 140);
+      const largeur = (cle) => config.largeurs[cle] || (cle === "position" ? (deplacables ? 194 : 178) : cle === "nom" ? 232 : 140);
       function appliquerLargeurs(table) {
         table.style.width = cles.reduce((total, cle) => total + largeur(cle), 0) + "px";
         table.style.tableLayout = "fixed";
@@ -431,7 +491,7 @@
           ondblclick: () => { delete config.largeurs[cle]; sauver(b, config); rendre(); }
         });
       }
-      const tableau = h("div", { class: "tableau-boite-defilement", onscroll: () => { config.defilement = [tableau.scrollTop, tableau.scrollLeft]; } },
+      const tableau = h("div", { class: "tableau-boite-defilement", onscroll: () => { if (tableau.isConnected) config.defilement = [tableau.scrollTop, tableau.scrollLeft]; } },
         h("table", {},
           h("thead", {}, h("tr", {},
             h("th", { class: "tableau-boite-commandes", scope: "col",
@@ -470,15 +530,21 @@
           `${traduire("Coller")} ${ui.position ? `${traduire("en")} ${ui.position}` : traduire("ici")}`),
         h("button", { type: "button", class: "tableau-boite-presse-vider", title: traduire("Vider"), "aria-label": traduire("Vider"),
           onclick: () => { presse.tubes = []; presse.texte = ""; rendre(); } }, "✕")) : null;
-      const aide = h("p", { class: "tableau-boite-aide" },
-        traduire("Cliquez dans une case pour l'écrire · Entrée : ligne suivante · Échap : annuler"));
+      const place = config.defilement, fiche = enveloppe.isConnected ? enveloppe.closest("#fiche") : null, haut = fiche?.scrollTop;
       // La barre de sélection vient sous le tableau (collée en bas) : en apparaissant, elle ne décale pas les lignes
       // au-dessus, sinon le clic suivant tombait sur la ligne d'à côté.
-      enveloppe.replaceChildren(...[barreActions, panneau, bandeauColler, aide, tableau, selectionActive].filter(Boolean));
-      // La case où l'on écrivait reste active après l'enregistrement (le tableau est redessiné).
-      const place = config.defilement;
-      requestAnimationFrame(() => {
+      enveloppe.replaceChildren(...[barreActions, panneau, bandeauColler, tableau, selectionActive].filter(Boolean));
+      // Le tableau et le panneau restent où ils étaient : aussitôt, puis une fois la page mise en place.
+      const remettre = () => {
         if (place) [tableau.scrollTop, tableau.scrollLeft] = place;
+        if (config.railModeles) rail.scrollLeft = config.railModeles;
+        if (fiche && fiche.scrollTop !== haut) fiche.scrollTop = haut;
+      };
+      replacer = remettre;
+      remettre();
+      // La case où l'on écrivait reste active après l'enregistrement (le tableau est redessiné).
+      requestAnimationFrame(() => {
+        remettre();
         // Le tube qu'on vient de choisir, en 3D ou ailleurs, défile une fois jusqu'à l'écran.
         const ouvert = !source && ui.tube;
         if (ouvert && config.ligneMontree !== ouvert) montrerLigne(enveloppe.querySelector(".tableau-boite-ligne.est-ouvert"), microtubes(etat.tubes[ouvert] || {}).length > 0);
@@ -559,13 +625,19 @@
         const ouvert = source ? source.ouverte(tube) : ui.tube === tube.id;
         const micros = !source && estFalcon(tube) ? microtubes(tube) : null;
         const sorti = tube.statut === "sorti";
-        return h("tr", { class: `tableau-boite-ligne${sorti ? " est-sorti" : ""}${selectionnee ? " est-coche" : ""}${
-          ouvert ? " est-ouvert" : ""}${micros?.length ? " est-falcon-plein" : ""}`, "data-tube": tube.id },
+        const attributs = { class: `tableau-boite-ligne${sorti ? " est-sorti" : ""}${selectionnee ? " est-coche" : ""}${
+          ouvert ? " est-ouvert" : ""}${micros?.length ? " est-falcon-plein" : ""}`, "data-tube": tube.id };
+        const mobile = deplacables && tube.position;
+        if (mobile) deposable(attributs, (o) => o.type === "tube" && o.id !== tube.id && etat.tubes[o.id]?.boite === b.id, (o) => rangerLigne(o.id, tube.id));
+        return h("tr", attributs,
           h("td", { class: "tableau-boite-commandes" },
+            mobile ? h("span", glissable({ class: "tableau-boite-glisser", title: traduire("Glisser pour changer de place") }, { type: "tube", id: tube.id }),
+              "⠿", h("b", {}, texteBrut(tube.nom))) : null,
             h("input", { type: "checkbox", checked: selectionnee || null, "aria-label": `${traduire("Sélectionner")} ${tube.nom}`,
               onchange: (e) => {
                 const selection = new Set(config.selectionTubes || []);
                 e.currentTarget.checked ? selection.add(tube.id) : selection.delete(tube.id);
+                if (!source) oublierPlace();
                 config.selectionTubes = [...selection]; sauver(b, config); rendre();
               } }),
             source?.portoir ? choixBouchon(tube.bouchon || "", (c) => source.modifier(tube, { couleur: teinteBouchon(c) }),
@@ -592,7 +664,21 @@
             saisie(valeur(tube, col, config), `${tube.id}|${col.cle}`, (v) => enregistrerCellule(tube, col, v),
               { "data-colonne": col.cle, "aria-label": `${label(col)} · ${tube.position || ""}`,
                 placeholder: col.cle === "nom" ? "" : "—" },
-              () => { if (!source) window.Vue3D?.surlignerTube?.(tube.id); }))));
+              () => {
+                if (source) return;
+                window.Vue3D?.surlignerTube?.(tube.id);
+                oublierPlace();
+              }))));
+      }
+
+      /** Lignes glissées sur une autre : les tubes se suivent dans le nouvel ordre, sur les mêmes places. */
+      function rangerLigne(id, cible) {
+        const places = lignes.filter((t) => t.position), ids = places.map((t) => t.id);
+        const bloc = config.selectionTubes?.includes(id) ? ids.filter((x) => config.selectionTubes.includes(x)) : [id];
+        if (bloc.includes(cible)) return;
+        const suite = ids.filter((x) => !bloc.includes(x));
+        suite.splice(suite.indexOf(cible) + (ids.indexOf(id) < ids.indexOf(cible) ? 1 : 0), 0, ...bloc);
+        return placerTubes(suite.map((x, i) => [x, places[i].position]));
       }
 
       /** Bouton du Falcon : « ＋ microtubes » s'il est vide, sinon ▾ et leur nombre (replier / déplier). */
@@ -668,6 +754,14 @@
                 PetitsTubes.modifier(tube, [], noms.map((nom) => ({ id: nouvelIdMicro(), nom, bouchon })));
               } })));
         return [ajout, ...lignesMicro];
+      }
+
+      /** Un tube existant est choisi : celui qui attendait son nom dans une case vide disparaît. */
+      function oublierPlace() {
+        if (!ui.position) return;
+        ui.position = null;
+        window.Vue3D?.oublierPosition?.();
+        enveloppe.querySelector("tr.tableau-boite-nouveau")?.replaceWith(ligneNouveau());
       }
 
       /* Ligne « Nouveau tube » : on tape le nom, on choisit la couleur du bouchon et le type de
@@ -804,6 +898,7 @@
               const actifs = new Set(config.visibles);
               e.currentTarget.checked ? actifs.add(cle) : actifs.delete(cle);
               if (!actifs.has("nom")) actifs.add("nom");
+              if (cle === CHAMP_DESSUS) config.sansDessus = !actifs.has(cle);
               config.visibles = config.ordre.filter((x) => actifs.has(x)); sauver(b, config); rendre();
             } }),
           h("span", { class: "tableau-boite-libelle-colonne" }, label(col)),
@@ -832,11 +927,11 @@
         }
       })),
       h("div", { class: "tableau-boite-raccourcis" },
-        h("button", { type: "button", onclick: () => { config.visibles = config.ordre.slice(); sauver(b, config); rendre(); } }, traduire("Tout afficher")),
-        h("button", { type: "button", onclick: () => { config.visibles = ["nom"]; sauver(b, config); rendre(); } }, traduire("Nom seul")),
+        h("button", { type: "button", onclick: () => { config.sansDessus = false; config.visibles = config.ordre.slice(); sauver(b, config); rendre(); } }, traduire("Tout afficher")),
+        h("button", { type: "button", onclick: () => { config.sansDessus = true; config.visibles = ["nom"]; sauver(b, config); rendre(); } }, traduire("Nom seul")),
         h("button", { type: "button", onclick: () => {
           config.ordre = colonnes.map((c) => c.cle); config.visibles = config.ordre.slice();
-          config.tri = { cle: "position", sens: 1 }; sauver(b, config); rendre();
+          config.sansDessus = false; config.tri = { cle: "position", sens: 1 }; sauver(b, config); rendre();
         } }, traduire("Ordre par défaut"))),
       h("div", { class: "tableau-boite-vues" },
         h("label", {}, h("span", {}, traduire("Vue partagée")),
@@ -892,5 +987,5 @@
     return window.open(url, "_blank", "noopener");
   }
 
-  window.CryoTableauBoite = { selection, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse };
+  window.CryoTableauBoite = { selection, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse, dupliquer, replacer: () => replacer() };
 })();

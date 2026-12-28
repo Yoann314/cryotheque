@@ -35,7 +35,9 @@ def bibliotheque(inv):
     from modeles.generateur import catalogue
     L = inv.langue
     i = 0 if L == "fr" else 1
-    resultat = {}
+    # L'étiquette ronde du bouchon, à côté du nom écrit sur le flanc du tube.
+    resultat = {"personnel_dessus": dict(cle="personnel_dessus", libelle=("Dessus du tube", "Tube top")[i],
+                                         genre="texte", unite="", choix="", aide="")}
     for _, champs in catalogue.TYPES_ECHANTILLONS:
         for cle, libelles, genre, unite, choix in champs:
             resultat.setdefault(cle, dict(cle=cle, libelle=libelles[i], genre=genre or "texte",

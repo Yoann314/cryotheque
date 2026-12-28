@@ -329,7 +329,7 @@ class Application:
         journal = Path(tempfile.gettempdir()) / f"cryotheque-{zlib.crc32(str(self.dossier).encode()):08x}.log"
         with open(journal, "wb") as sortie:
             copie = dict(CRYOTHEQUE_LOGICIEL=ressources.origine) if ressources.origine else {}
-            self.programme = subprocess.Popen(commande(self.dossier, self.auteur), env=dict(os.environ, **copie),
+            self.programme = subprocess.Popen(commande(self.dossier, self.auteur), env=dict(os.environ, CRYOTHEQUE_FENETRE=str(os.getpid()), **copie),
                                               stdin=subprocess.DEVNULL, stdout=sortie,
                                               stderr=sortie, start_new_session=True)
         while True:

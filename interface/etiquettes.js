@@ -86,7 +86,7 @@
   const variables = (champs) => Object.fromEntries(Object.entries(champs || {})
     .filter(([k, v]) => k !== "personnel_microtubes" && String(v ?? "").trim()).map(([k, v]) => [`champ:${k}`, `${libelle(k)} ${v}`]));
 
-  const deTube = (t) => ({ cle: t.id, place: t.position || "", type: "tube", id: t.id, nom: t.nom, couleur: couleurTube(t), adresse: t.adresse, date: date(t.congele), jour: t.congele || "",
+  const deTube = (t) => ({ cle: t.id, place: t.position || "", type: "tube", id: t.id, nom: t.nom, dessus: t.champs?.personnel_dessus || "", couleur: couleurTube(t), adresse: t.adresse, date: date(t.congele), jour: t.congele || "",
     genre: t.type ? termeFourni(t.type) : "", quantite: t.quantite || "", tags: t.tags.join(", "), ...variables(t.champs) });
   const dePetit = (t, m) => ({ cle: `${t.id}/${m.id}`, type: "tube", id: `${t.id}/${m.id}`, nom: m.nom, couleur: teinteBouchon(m.bouchon),
     adresse: `${t.adresse} › ${t.nom}`, date: "", genre: "", quantite: "", tags: (m.tags || []).join(", "), ...variables(m.champs) });
@@ -133,7 +133,7 @@
   function etiquetteCapuchon(e, d) {
     const anneau = reglages.contenu.includes("couleur") && e.couleur ? Math.max(0.5, d * 0.07) : 0, utile = d - 2 * anneau;
     const place = reglages.surCapuchon !== "nom" && e.place, deux = reglages.surCapuchon === "deux" && place;
-    const nom = place && !deux ? null : ajuster(String(e.nom || e.id), utile * (deux ? 0.78 : 0.86), utile * (deux ? 0.42 : 0.6), d * 0.34, { uneLigne: d * 0.17, min: 1 });
+    const nom = place && !deux ? null : ajuster(String(e.dessus || e.nom || e.id), utile * (deux ? 0.78 : 0.86), utile * (deux ? 0.42 : 0.6), d * 0.34, { uneLigne: d * 0.17, min: 1 });
     const haut = place ? ajuster(place, utile * 0.6, utile * (deux ? 0.3 : 0.6), d * (deux ? 0.26 : 0.42)) : null;
     const ligne = (t, balise) => t && h(balise, { style: `font-size:${mm(t.taille)}` }, t.lignes.map((l) => h("span", {}, texteBrut(l.trimEnd()))));
     return h("div", { class: "etiquette ronde capuchon", style: `width:${mm(d)};height:${mm(d)};border-width:${mm(anneau)}${anneau ? `;border-color:${e.couleur}` : ""}` },

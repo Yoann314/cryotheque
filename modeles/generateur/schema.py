@@ -297,6 +297,7 @@ COLS_APPAREILS = [
     Col("consigne_panne", "Consigne en cas de panne", "Failure instructions", 36),
     Col("allure", "Forme 3D", "3D shape", 14),
     Col("rythmes_entretien", "Rythmes d'entretien", "Upkeep schedule", 24),
+    Col("decor_porte", "Façade", "Door layout", 24),
     Col("ordre", "Ordre", "Order", 8),
     Col("archive", "Archivé", "Archived", 8),
 ] + SUIVI + [Col("id", "ID", "ID", 8)]
@@ -468,6 +469,7 @@ LISTES = {
         "racks": ("racks à tiroirs", "drawer racks"),
         "ouverte": ("étagère ouverte", "open shelf"),
         "vide": ("vide", "empty"),
+        "bac": ("tiroir libre", "free-stacking drawer"),
     },
     "niveau_structure": {
         "etage": ("Étage", "Shelf"),

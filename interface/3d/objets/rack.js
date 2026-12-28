@@ -439,6 +439,16 @@ export function construireRack(d,e,r) {
     plateau.visible = Boolean(r.deTiroir);   // étagère d'un congélateur à tiroirs : son seul plateau, sorti ou non
     r.plateauSortie = plateau;
     groupe.add(plateau);
+    if (r.bac) {
+      // Tiroir libre : la cuve et la façade d'un tiroir ; dedans, les places d'une étagère.
+      const mots = typeof traduire === "function" ? traduire : (x) => x;
+      const n = r.tiroirs[0].places.filter((p) => p.place.boite).length;
+      const cuve = construireBac(w, r.hauteur - 0.05, prof, r.numero, r.nom,
+        d.sobre ? { type: "renommer_tiroir", id: d.id, numero: r.numero, texte: "Renommer ce tiroir" } : null, `${mots("Tiroir")} ${r.numero}`);
+      for (const o of cuve.cliquables) cliquable(o, { ...cible, texte: `${r.nom || `${mots("Tiroir")} ${r.numero}`} — ${n} ${mots(n > 1 ? "boîtes" : "boîte")}` });
+      groupe.add(cuve.groupe);
+      reglette.removeFromParent(); bord.removeFromParent(); r.contour.removeFromParent(); plateau.removeFromParent();
+    }
   }
   // Façade à tiroirs : chaque bac repose sur une tablette fixe, comme dans un vrai congélateur.
   if (r.fixe) profiles(groupe, r.tiroirs.filter((t) => t.y > 0.01).map((t) => [r.largeur / 2, t.y - 0.016, -prof / 2, r.largeur, 0.02, prof]),

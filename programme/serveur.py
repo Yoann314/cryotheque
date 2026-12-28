@@ -13,6 +13,7 @@ import ipaddress
 import secrets
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.request
@@ -89,7 +90,11 @@ FICHIERS = {
 TYPES_3D = {"js": "text/javascript", "json": "application/json", "html": "text/html"}
 
 SANS_SIGNE_DE_VIE = 180  # s : onglet fermé, navigateur quitté (les onglets cachés battent au moins 1×/min)
-APRES_FERMETURE = 25     # s : délai après la fermeture de l'onglet (laisse le temps de recharger)
+APRES_FERMETURE = 12     # s : délai après la fermeture de l'onglet (laisse le temps de recharger)
+FENETRE_FERMEE = 2       # s : la fenêtre du Mac n'existe plus, personne ne va recharger la page
+FENETRE = "CRYOTHEQUE_FENETRE"      # numéro du programme qui montre la fenêtre du Mac
+CLASSEURS_MAX = 240      # s : laissées aux classeurs à la fermeture ; le reste, noté, reprend à la prochaine ouverture
+DERNIER_SOUFFLE = 10     # s : tout est fini ; au-delà, un fichier du serveur qui ne répond plus ne retient pas Python
 
 
 def contexte_utilisateur(mode, auteur, session=""):
@@ -203,9 +208,13 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             pass
 
         def handle_one_request(self):
+            debut = time.monotonic()
             super().handle_one_request()
             if getattr(self, "path", None) and not self.path.startswith("/api/fermer"):
-                vie["derniere"], vie["fermeture"] = time.monotonic(), None
+                vie["derniere"] = time.monotonic()
+                # Une demande partie avant la fermeture et finie après ne rouvre pas la page.
+                if vie["fermeture"] is not None and debut > vie["fermeture"]:
+                    vie["fermeture"] = None
 
         def _repondre(self, statut, corps, type_, entetes=(), reprise=False):
             """reprise : le navigateur peut garder ce fichier et demander seulement s'il a changé (304)."""
@@ -649,14 +658,45 @@ def a_quitter(vie, maintenant, sans_vie=SANS_SIGNE_DE_VIE, apres=APRES_FERMETURE
     return maintenant - vie["derniere"] > sans_vie
 
 
+def _fenetre_fermee():
+    """Vrai quand la fenêtre du Mac qui a démarré ce programme n'existe plus, même si la page n'a pas pu le dire."""
+    try:
+        os.kill(int(os.environ[FENETRE]), 0)
+    except (KeyError, ValueError, PermissionError):
+        return False
+    except OSError:
+        return True
+    return False
+
+
+def _vie_de_la_page(serveur):
+    """Ce que la page a dit, complété par la fenêtre : partie avant d'avoir rien affiché, elle ne préviendra jamais."""
+    vie, maintenant = serveur.vie, time.monotonic()
+    if os.name != "nt" and _fenetre_fermee():
+        if vie["derniere"] is None:
+            return True
+        return a_quitter(vie, maintenant, sans_vie=70, apres=FENETRE_FERMEE)    # une autre page peut être ouverte ailleurs
+    return a_quitter(vie, maintenant)
+
+
+def _dernier_souffle(delai=DERNIER_SOUFFLE):
+    """Tout est enregistré : Python attend encore ses lectures en cours, parfois pour toujours sur un serveur coupé."""
+    def partir():
+        sys.stdout.flush()
+        os._exit(0)
+    minuteur = threading.Timer(delai, partir)
+    minuteur.daemon = True
+    minuteur.start()
+
+
 def _surveiller(serveur):
     while True:
-        time.sleep(2)
-        if a_quitter(serveur.vie, time.monotonic()) and not serveur.suite.occupe():
+        time.sleep(1)
+        if _vie_de_la_page(serveur) and not serveur.suite.occupe():
             if gestes.en_attente():
                 print("Onglet fermé : Cryothèque finit de mettre les classeurs à jour.", flush=True)
-            gestes.fermer()         # ce qui ne peut pas y aller (Excel ouvert) reste noté pour la prochaine ouverture
-            if not a_quitter(serveur.vie, time.monotonic()) or serveur.suite.occupe():
+            gestes.fermer(CLASSEURS_MAX)    # ce qui ne peut pas y aller (Excel ouvert) reste noté pour la prochaine ouverture
+            if not _vie_de_la_page(serveur) or serveur.suite.occupe():
                 continue            # rouverte entre-temps
             print("Onglet fermé : Cryothèque s'arrête.", flush=True)
             serveur.shutdown()
@@ -841,13 +881,15 @@ def ouvrir(dossier, auteur, port=0, navigateur=True, arret_auto=False, fenetre=F
         print("\nFermé.")
     finally:
         serveur.server_close()
-        gestes.fermer()
+        gestes.fermer(CLASSEURS_MAX if arret_auto else gestes.PATIENCE)
         with contextlib.suppress(Exception):
             serveur.garder_vue()
     if not serveur.relance:
         accueil_differe.vider()
         serveur.copie.a_la_fermeture()
         serveur.maj.a_la_fermeture()
+        if arret_auto:
+            _dernier_souffle()
     if serveur.relance and not serveur.maj.relancer(serveur.server_address[1], arret_auto):
         raise Erreur("ERREUR", "Cryothèque n'a pas pu se relancer. Rouvrez-la par son icône.")
 

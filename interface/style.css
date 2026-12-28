@@ -318,12 +318,11 @@ main:has(#fiche[hidden]) #poignee-fiche { display: none; }
 .outil-fiche:hover { border-color: var(--accent); color: var(--accent); }
 .outil-fiche.danger:hover { border-color: var(--danger); color: var(--danger); }
 .tableau-boite { min-width: 0; margin: 8px 0 12px; border: 1px solid var(--trait); border-radius: 12px;
-  background: var(--carte); overflow: hidden; box-shadow: 0 4px 14px rgb(15 23 42 / .06); }
+  background: var(--carte); overflow: clip; box-shadow: 0 4px 14px rgb(15 23 42 / .06); }
 .tableau-boite-actions { display: flex; align-items: center; gap: 6px; }
-.tableau-boite-actions button, .tableau-boite-tri select { min-height: 32px; border: 1px solid var(--trait); border-radius: 8px;
+.tableau-boite-actions button { min-height: 32px; border: 1px solid var(--trait); border-radius: 8px;
   padding: 4px 8px; color: var(--encre); background: var(--carte); font-size: calc(12px * var(--echelle-texte)); }
-.tableau-boite-tri { display: flex; align-items: center; gap: 5px; font-size: calc(11px * var(--echelle-texte)); color: var(--gris); }
-.tableau-boite-defilement { max-height: min(44vh, 470px); overflow: auto; overscroll-behavior: contain; }
+.tableau-boite-defilement { max-height: max(300px, calc(100vh - 370px)); overflow: auto; overscroll-behavior: contain; }
 .tableau-boite table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 .tableau-boite th, .tableau-boite td { border-bottom: 1px solid var(--trait); border-right: 1px solid var(--trait);
   padding: 3px 5px; text-align: left; white-space: nowrap; }
@@ -341,7 +340,7 @@ button.tableau-boite-bouchon, button.tableau-boite-bouchon:hover { border: 0 !im
 button.tableau-boite-bouchon:hover i, button.tableau-boite-bouchon[aria-expanded="true"] i { transform: scale(1.25); }
 .tableau-boite-bouchon i { transition: transform .12s; }
 /* Palette des couleurs de bouchon : de vraies pastilles, le nom en info-bulle. */
-.palette-bouchon { position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(7, 24px); gap: 6px; padding: 9px;
+.palette-bouchon { position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(5, 24px); gap: 8px; padding: 9px;
   background: var(--carte, #fff); border: 1px solid color-mix(in srgb, var(--encre) 16%, transparent);
   border-radius: 12px; box-shadow: 0 12px 30px rgb(0 0 0 / .28); }
 /* min-height annulé : la hauteur minimale commune des boutons (34 px, 44 px au doigt) les étirait en ovale. */
@@ -373,8 +372,6 @@ button.tableau-boite-bouchon:hover i, button.tableau-boite-bouchon[aria-expanded
 .tableau-boite-vues { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--trait); }
 .tableau-boite-vues > label { display: grid; gap: 4px; font-size: calc(11px * var(--echelle-texte)); color: var(--gris); }
 @media (max-width: 520px) {
-  .tableau-boite-actions { flex-wrap: wrap; }
-  .tableau-boite-tri { width: 100%; }
   .tableau-boite-defilement { max-height: 38vh; }
 }
 .fiche-tube { border-color: color-mix(in srgb, var(--accent) 35%, var(--trait)); box-shadow: 0 6px 20px rgb(0 0 0 / .12); }
@@ -1057,7 +1054,6 @@ button.lien { border: 0; background: none; color: var(--accent); padding: 4px 0;
 /* Tableau des tubes, aligné sur les photos de référence Y22 (contrôle Luna, point 14). */
 .tableau-boite { font-size: calc(13px * var(--echelle-texte)); }
 .tableau-boite-actions { border-bottom: 0; }
-.tableau-boite-tri { margin-right: 0; }
 .tableau-boite-colonnes-bouton { font-weight: 650; }
 .tableau-boite table { font-size: calc(13px * var(--echelle-texte)); }
 .tableau-boite th { text-align: left; }
@@ -1095,7 +1091,7 @@ th.tableau-boite-commandes > input, td.tableau-boite-commandes > input { width: 
   color: var(--gris); }
 #fiche:has(> .boite-entete) > .fermer:hover { background: var(--fond); color: var(--encre); }
 #fiche > .boite-entete, #fiche > .boite-remplissage, #fiche > .fiche-puces, #fiche > .bande-labguru, #fiche > .alerte-urgence,
-#fiche > .boite-outils, #fiche > .boite-carte { margin-left: 16px; margin-right: 16px; }
+#fiche > .boite-carte { margin-left: 16px; margin-right: 16px; }
 
 .boite-entete { --couleur-boite: var(--accent); display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center;
   margin-top: 14px; padding: 0 40px 0 0; }
@@ -1119,7 +1115,7 @@ th.tableau-boite-commandes > input, td.tableau-boite-commandes > input { width: 
 button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(--accent); }
 .boite-entete-format + .id-discret::before { content: "·"; margin-right: 8px; }
 
-.boite-remplissage { display: grid; gap: 5px; margin-top: 12px; font-size: calc(13px * var(--echelle-texte)); }
+.boite-remplissage { display: grid; gap: 5px; margin-top: 7px; font-size: calc(13px * var(--echelle-texte)); }
 /* Résumé d'un objet posé : quelques faits utiles en petites cartes (contenu, niveau, lot…). */
 .resume-objet { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; margin: 12px 0 0; }
 .resume-objet > div { padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--encre) 5%, transparent);
@@ -1128,22 +1124,39 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
   color: var(--gris); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-objet dd { margin: 2px 0 0; font-weight: 650; font-size: calc(13px * var(--echelle-texte)); overflow-wrap: anywhere; }
 .resume-objet dd small { font-weight: 500; color: var(--gris); }
-.boite-remplissage-chiffres { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.boite-remplissage-chiffres strong { font-size: calc(16px * var(--echelle-texte)); font-variant-numeric: tabular-nums; }
-.boite-remplissage-sortis { color: var(--gris); }
-.boite-remplissage-libres { margin-left: auto; color: var(--gris); }
-.boite-remplissage .jauge { margin: 0; background: color-mix(in srgb, var(--trait) 80%, transparent); }
+.boite-compte { font-size: calc(12px * var(--echelle-texte)); color: var(--gris); font-variant-numeric: tabular-nums; }
+.boite-compte strong { color: var(--encre); font-size: calc(13px * var(--echelle-texte)); }
+.boite-remplissage .jauge { margin: 0; height: 3px; background: color-mix(in srgb, var(--trait) 80%, transparent); }
 .boite-remplissage .jauge i { background: var(--couleur-boite-jauge, var(--accent)); border-radius: 3px; }
-#fiche > .fiche-puces { margin-top: 10px; margin-bottom: 0; }
+#fiche > .fiche-puces { margin-top: 7px; margin-bottom: 0; align-items: center; }
+/* Les tags sont des boutons : un clic les change, la croix au survol en retire un, « + Tag » en ajoute. */
+.fiche-puces span.puce, .tags-tube span.puce { margin: 0; }
+.puce-modifiable { position: relative; cursor: pointer; }
+.puce-modifiable:hover, .puce-modifiable:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--encre) 28%, transparent); }
+#fiche .puce-modifiable .puce-retirer { position: absolute; top: 50%; right: 2px; width: 18px; height: 18px; padding: 0 0 1px; transform: translateY(-50%); display: grid; place-items: center;
+  border-radius: 50%; background: rgb(17 24 39 / .82); color: #fff; font-size: 13px; opacity: 0; box-shadow: none; transition: opacity .12s; }
+.puce-modifiable:hover .puce-retirer, .puce-modifiable .puce-retirer:focus-visible { opacity: 1 !important; }
+#fiche .puce-modifiable .puce-retirer:hover { background: var(--danger); }
+@media (hover: none) { .puce-modifiable { padding-right: 24px !important; } #fiche .puce-modifiable .puce-retirer { opacity: .8; } }
+#fiche .puce-ajout { min-height: 0; border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); background: none; box-shadow: none; color: var(--accent); font-weight: 600; cursor: pointer; }
+#fiche .puce-ajout:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.fiche-puces .puce, .fiche-puces .bande-labguru, #fiche .fiche-puces .note-ajout, #fiche .fiche-puces .note-collee { box-sizing: border-box; height: 26px; min-height: 0; line-height: 1.2; font-size: calc(12.5px * var(--echelle-texte)); }
+.fiche-puces span.puce { display: inline-flex; align-items: center; }
+#fiche .fiche-puces .note-ajout { margin: 0; padding: 0 9px; border-radius: 999px; }
+#fiche .fiche-puces .note-collee { flex: 0 1 auto; align-items: center; width: auto; min-width: 90px; max-width: min(100%, 320px); margin: 0; padding: 0 10px; border-radius: 4px 999px 999px 4px; }
+.fiche-puces .note-collee span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fiche-puces .note-collee .icone-interface { width: 14px; height: 14px; margin: 0; }
+.fiche-puces .bande-labguru { flex-wrap: nowrap; gap: 6px; margin: 0; padding: 0 4px 0 8px; border-radius: 999px; }
+.fiche-puces .bande-labguru .etat-pont { font-size: calc(12px * var(--echelle-texte)); white-space: nowrap; }
+#fiche .fiche-puces .bande-labguru button { min-height: 0; height: 20px; padding: 0 9px; border-radius: 999px; font-size: calc(12px * var(--echelle-texte)); }
 
-/* Actions : une seule barre, colonnes égales, icône au-dessus du mot. */
-.boite-outils { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin-top: 14px; padding: 4px;
-  border: 1px solid var(--trait); border-radius: 16px; background: color-mix(in srgb, var(--encre) 3%, var(--carte)); }
-#fiche .outil-boite { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; min-height: 56px; padding: 7px 4px;
-  border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--encre); text-align: center;
-  font-size: calc(12px * var(--echelle-texte)); font-weight: 600; line-height: 1.15; transition: background .15s, color .15s; }
-#fiche .outil-boite span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-#fiche .outil-boite .icone-interface { width: 20px; height: 20px; color: var(--accent); transition: transform .15s; }
+/* Onglets et actions sur une seule ligne, collée en haut quand on fait défiler. */
+.boite-barre { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 4px 16px; background: var(--carte); }
+.boite-outils { flex: none; display: flex; gap: 1px; margin-left: auto; }
+#fiche .outil-boite { display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--encre); transition: background .15s, color .15s; }
+#fiche .outil-boite span { display: none; }
+#fiche .outil-boite .icone-interface { width: 18px; height: 18px; color: var(--accent); transition: transform .15s; }
 #fiche .outil-boite:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
 #fiche .outil-boite:hover .icone-interface { transform: translateY(-1px); }
 #fiche .outil-boite.actif { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
@@ -1159,9 +1172,8 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 
 /* Onglets : un sélecteur centré sur toute la largeur, collé en haut quand on fait défiler le tableau. */
 #fiche { container: fiche / inline-size; }
-#fiche .boite-onglets { position: sticky; top: 0; z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px;
-  margin-top: 10px; padding: 6px 16px; background: var(--carte); }
-#fiche .boite-onglets button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 40px; padding: 6px 8px;
+#fiche .boite-onglets { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; }
+#fiche .boite-onglets button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; padding: 4px 9px;
   border: 0; border-bottom: 2px solid var(--trait); border-radius: 10px 10px 0 0; background: none; box-shadow: none; color: var(--gris);
   font-weight: 650; font-size: calc(13px * var(--echelle-texte)); transition: color .15s, background .15s, border-color .15s; }
 #fiche .boite-onglets button > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1173,10 +1185,9 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
   font-size: calc(11px * var(--echelle-texte)); background: color-mix(in srgb, var(--encre) 9%, transparent); color: var(--encre); }
 /* Panneau étroit (téléphone ou panneau rétréci) : tout tient sur une ligne. */
 @container fiche (max-width: 460px) {
-  .boite-outils { grid-auto-columns: auto; justify-content: space-between; }
-  #fiche .outil-boite { min-height: 50px; min-width: 40px; padding: 6px 1px; font-size: calc(10.5px * var(--echelle-texte)); letter-spacing: -.01em; }
-  #fiche .boite-onglets { padding: 6px 10px; gap: 2px; }
-  #fiche .boite-onglets button { padding: 6px 3px; font-size: calc(12px * var(--echelle-texte)); }
+  .boite-barre { gap: 2px; padding: 4px 10px; }
+  #fiche .outil-boite { width: 28px; }
+  #fiche .boite-onglets button { padding: 4px 6px; font-size: calc(12px * var(--echelle-texte)); }
   #fiche .boite-onglets button .icone-interface { display: none; }
 }
 
@@ -1224,17 +1235,23 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 /* Tableau des tubes dans l'onglet : sans cadre en double, lignes aérées et survol net. */
 .boite-onglet-contenu .tableau-boite { margin: 0; box-shadow: none; }
 .tableau-boite-actions { justify-content: space-between; padding: 8px 8px 6px; background: none; }
-.tableau-boite-tri { order: -1; }
-.tableau-boite-tri select { min-height: 30px; }
-/* Rail des modèles de colonnes : une puce colorée par modèle, l'actif en relief, comme des onglets de classeur. */
-.tableau-boite-actions { flex-wrap: wrap; row-gap: 8px; }
-.tableau-modeles { order: -2; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin: -8px -8px 0; padding: 7px 8px; border-bottom: 1px solid var(--trait); background: color-mix(in srgb, var(--fond) 70%, transparent); }
-.tableau-modeles::-webkit-scrollbar { display: none; }
-.tableau-modeles-titre { flex: none; padding: 0 6px 0 4px; font-size: calc(10.5px * var(--echelle-texte)); font-weight: 800;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--gris); }
+/* Une seule ligne : choisir un modèle, les modèles (défilement horizontal), leur gestion, les colonnes. */
+.tableau-boite-actions.tableau-modeles { flex-wrap: nowrap; gap: 5px; padding: 5px 6px; border-bottom: 1px solid var(--trait);
+  background: color-mix(in srgb, var(--fond) 70%, transparent); }
+.tableau-modeles-rail { flex: 1 1 0; min-width: 0; display: flex; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 2px; }
+.tableau-modeles-rail::-webkit-scrollbar { display: none; }
+.tableau-boite-actions .tableau-modeles-choisir { flex: none; min-height: 28px; padding: 0 11px; border-radius: 999px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tableau-boite-actions .tableau-modeles-choisir:hover { border-color: var(--accent); color: var(--accent); }
+.large-seulement { display: none; }
+@container fiche (min-width: 560px) { .large-seulement { display: inline; } }
+.menu-modeles { width: 300px; }
+.menu-modeles input { width: 100%; margin: 0 0 6px; }
+.menu-modeles i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: hsl(var(--teinte, 0) 70% 52%); }
+.menu-modeles i.sans { background: none; border: 1.5px solid var(--gris); box-sizing: border-box; }
+.menu-modeles .aide { margin: 6px; }
+
 .tableau-boite-actions .tableau-modele-puce { --c: hsl(var(--teinte) 70% 52%); flex: none; display: inline-flex; align-items: center; gap: 7px;
-  min-height: 30px; padding: 0 6px 0 10px; border-radius: 999px; border: 1px solid transparent; background: transparent;
+  min-height: 28px; padding: 0 5px 0 9px; border-radius: 999px; border: 1px solid transparent; background: transparent;
   color: var(--encre); font-weight: 650; white-space: nowrap; cursor: pointer;
   transition: background .2s, border-color .2s, transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; }
 .tableau-modele-puce i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
@@ -1248,8 +1265,6 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
   background: #fef3c7; color: #92400e; font-weight: 700; white-space: nowrap; animation: modele-pulse 2.4s ease-in-out infinite; }
 .tableau-modele-modifie::before { content: "● "; }
 @keyframes modele-pulse { 50% { box-shadow: 0 0 0 4px rgb(245 158 11 / .18); } }
-.tableau-modeles-tous { flex: none; margin-left: auto; max-width: 9.5em; min-height: 30px; border-radius: 999px; padding: 0 8px;
-  border: 1px solid var(--trait); background: var(--carte); font-size: calc(12px * var(--echelle-texte)); }
 /* Bouton bien visible, avec son nom : on y crée et range les modèles de colonnes. */
 .tableau-boite-actions .tableau-modeles-gerer { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 30px;
   padding: 3px 12px; border-radius: 999px; font-weight: 650; font-size: calc(12.5px * var(--echelle-texte));
@@ -1795,6 +1810,13 @@ button.nuance-plus, button.nuance-plus:hover { flex: 0 0 auto; box-sizing: borde
   conic-gradient(#e53935, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935) border-box !important; box-shadow: none !important; transition: transform .15s; }
 button.nuance-plus:hover { transform: scale(1.1); }
 .nuancier-grand button.nuance-plus, .nuancier-grand button.nuance-plus:hover { width: 32px; height: 32px; font-size: 19px; }
+.tableau-boite-selection button.tableau-boite-bouchon { width: auto; padding: 0 6px; gap: 6px; }
+.tableau-boite-glisser { display: inline-block; width: 14px; margin-right: 2px; vertical-align: middle; text-align: center; color: var(--gris); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.tableau-boite-glisser b { display: none; }
+.tableau-boite-ligne:hover .tableau-boite-glisser { color: var(--accent); }
+.tableau-boite-glisser.fantome-glisse { width: auto !important; height: auto !important; padding: 5px 12px; border-radius: 9px; background: var(--accent); color: var(--accent-encre); box-shadow: 0 8px 22px rgb(0 0 0 / .3); }
+.tableau-boite-glisser.fantome-glisse b { display: inline; margin-left: 6px; }
+.tableau-boite-ligne.depot-survol td { background: color-mix(in srgb, var(--accent) 24%, var(--carte)) !important; box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
 .palette-bouchon button.nuance-plus, .palette-bouchon button.nuance-plus:hover { width: 24px; height: 24px; font-size: 15px; }
 .choix-couleur { position: fixed; z-index: 10020; box-sizing: border-box; width: 236px; display: grid; gap: 10px; padding: 12px; border-radius: 14px;
   color: var(--encre); background: var(--carte, #fff); border: 1px solid color-mix(in srgb, var(--encre) 18%, transparent); box-shadow: 0 16px 44px rgb(0 0 0 / .38); }
@@ -1860,7 +1882,6 @@ html[data-theme="sombre"] .badge-sorti { color: #fbbf24; }
 .tableau-boite-ligne.est-sorti td:first-child { opacity: 1; }
 
 /* ── Tableau des tubes : saisie directe dans les cases, sortie en couleur, microtubes des Falcon ── */
-.tableau-boite-aide { margin: 0 10px 6px; color: var(--gris); font-size: calc(11px * var(--echelle-texte)); }
 .tableau-boite th { text-transform: uppercase; letter-spacing: .04em; font-size: calc(10.5px * var(--echelle-texte)); }
 .tableau-boite td { height: 38px; }
 .tableau-boite-ligne:nth-child(even of .tableau-boite-ligne) td { background: color-mix(in srgb, var(--fond) 45%, var(--carte)); }
@@ -1979,7 +2000,7 @@ html #fiche .boite-entete { display:block; background:none; backdrop-filter:none
 .tableau-boite table[style] td .tableau-boite-saisie { min-width:0; }
 
 .tags-tube { display:flex; flex-wrap:wrap; gap:4px; margin-block:4px; }
-.tags-tube .puce { font-size:11px; padding:2px 6px; border-radius:4px; }
+.tags-tube .puce { min-height: 22px; font-size:11.5px; padding:1px 9px; }
 .tableau-boite th .poignee-colonne { z-index:1; }
 
 /* Assistant « Nouvel appareil » : curseurs de taille aux couleurs des cotes de l'aperçu 3D. */
@@ -2557,7 +2578,7 @@ h2 > .logo-labguru { margin-right: .3em; }
 #dialogue.dialogue-tournee { width: min(680px, calc(100vw - 24px)); }
 .retour-tournee { display: grid; gap: 10px; }
 .retour-tournee > * { margin: 0; }
-.retour-tournee .table-defilante { max-height: calc(100vh - 330px); overflow: auto; }
+.retour-tournee .table-defilante { max-height: calc(100vh - 370px); overflow: auto; }
 .mouvements-tournee { list-style: none; margin: 0; padding: 0; }
 .mouvements-tournee li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 2px; border-top: 1px solid var(--trait); }
 .mouvements-tournee label { display: flex; gap: 10px; align-items: flex-start; flex: 1; min-width: 0; cursor: pointer; }
@@ -3528,3 +3549,24 @@ html .page .place-appareils { display: grid; gap: 0; margin: 0; padding: 0; list
 html .pistes button { min-width: min(320px, 100%); display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 14px; border-radius: 10px; text-align: left; font-weight: 650; }
 .pistes small { color: var(--gris); font-weight: 500; white-space: nowrap; }
 .tel-rien { display: grid; justify-items: stretch; padding: 12px; }
+
+/* --- Photo sur la porte d'un appareil ----------------------------------------------------------- */
+dialog:has(.porte-atelier) { width: min(760px, 94vw); max-width: none; }
+.porte-atelier { display: flex; gap: 20px; align-items: flex-start; margin: 12px 0; }
+.porte-apercu { position: relative; flex: none; height: min(58vh, 560px); aspect-ratio: 1 / 2; border-radius: 12px; overflow: hidden; background: #dfe6ea center / 100% 100% no-repeat; box-shadow: 0 10px 28px rgb(0 0 0 / .3); }
+.porte-piece { position: absolute; cursor: grab; touch-action: none; }
+.porte-piece[hidden] { display: none; }
+.porte-piece:hover, .porte-piece.choisie { outline: 2px solid var(--accent); }
+.porte-piece.choisie { z-index: 1; }
+.porte-photo, .porte-photo.choisie { z-index: 0; }
+.porte-piece:active { cursor: grabbing; }
+.porte-piece img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.porte-coin { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-sizing: border-box; cursor: nwse-resize; touch-action: none; opacity: 0; }
+.porte-piece:hover .porte-coin, .choisie .porte-coin { opacity: 1; }
+.porte-ligne { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; }
+.porte-ligne.choisie { border-color: var(--accent); }
+dialog .porte-montrer { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; }
+dialog .porte-montrer input { width: auto; flex: none; margin: 0; }
+.porte-reglages { display: grid; gap: 12px; flex: 1; min-width: 190px; }
+.porte-reglages input[type="range"] { width: 100%; padding: 0; }
+@media (max-width: 560px) { .porte-atelier { flex-direction: column; align-items: center; } }

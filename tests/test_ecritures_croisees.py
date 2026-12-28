@@ -28,6 +28,7 @@ const bouton = { disabled: false, closest: () => bouton, setAttribute() {}, remo
 const refus = (erreur, details = []) => ({ erreur, message: erreur, details });
 const jeton = "", clearTimeout = () => {}, vues = [], cache = { clear() {} };
 const photosBoitesCache = cache, photosAppareilsCache = cache, dessiner = () => vues.push(etat.nom);
+const avecGestesMontres = (e) => e;
 let etat = { nom: "avant", boites: {}, tubes: {}, revision: "r1" }, prevu;
 class AbortController { abort() {} }
 let reponses = [], recu = false, retenue = null;

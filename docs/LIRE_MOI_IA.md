@@ -151,6 +151,8 @@ La sortie JSON de `historique-voir` contient une `empreinte` de sauvegarde. Pour
 
 `cryotheque --dossier /chemin/vers/inventaire mcp` démarre un serveur MCP local sur les flux standard, sans ouvrir de port réseau. Il expose les outils de recherche, localisation, plan, places libres, vérification, statistiques, historique, salle d'attente, rangement, déplacement, tags, lecture d'une photo enregistrée via `cryo_photo` et toutes les actions de l'interface. Un assistant capable de vision peut alors lire le plan manuscrit ; toute saisie proposée passe par l'aperçu d'une action d'écriture. Les clients modernes utilisent le cycle sans poignée de main `2026-07-28` ; les clients antérieurs négocient une version à poignée de main jusqu'à `2025-11-25`. Pour toute écriture, appeler d'abord avec `appliquer=false`, puis confirmer le même appel avec `appliquer=true` et la valeur `apercu` reçue. Le serveur ne contacte aucun modèle.
 
+**Vitesse.** Sur le serveur d'une équipe, mettre les classeurs à jour prend 10 à 30 s. Garde donc **un seul serveur MCP ouvert** pour tout ton travail : une écriture y est à l'abri en une fraction de seconde et les classeurs suivent derrière, plusieurs à la fois. Relancer le programme à chaque action, ou passer par la ligne de commande, fait payer cette durée à chaque fois ; en ligne de commande, réunis tout dans une seule action `enchainer`.
+
 Pour découvrir l'inventaire sans rien connaître du logiciel, dans cet ordre :
 
 | Outil | À quoi il sert |
@@ -167,6 +169,7 @@ Pour découvrir l'inventaire sans rien connaître du logiciel, dans cet ordre :
 | `cryo_a_eliminer` | ce dont la durée de garde est passée, boîte par boîte |
 | calcul `places_libres` (par `cryo_calcul`) | toutes les adresses libres, dans l'ordre du plan ; `appareil` pour n'en regarder qu'un |
 | `cryo_faire_place` | boîtes vides à retirer et boîtes peu remplies à réunir ; s'enregistre avec `regrouper_boites` |
+| `cryo_enchainer` | **plusieurs actions en un seul enregistrement**, toutes ou aucune : à préférer dès la deuxième. `$1` vaut l'ID créé par l'étape 1 (`ranger` une boîte, puis `ajouter_tubes` avec `boite: "$1"`) |
 | `cryo_action` | faire n'importe quelle action, y compris `annuler` et `retablir` pour la session MCP en cours |
 
 `cryo_mises_a_jour` (avec `--autoriser-ecriture`) choisit les mises à jour automatiques du logiciel. En ligne de commande : `mises-a-jour --automatique stable|essai|non`, et `--installer` pour installer tout de suite. Ce choix vaut pour toute l'équipe : ne le changer que sur demande.

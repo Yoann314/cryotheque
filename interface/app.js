@@ -216,6 +216,7 @@ const TRACES_ICONES = {
   "🔀": "M3 6h3c6 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3",
   "🛒": "M3 4h2.500l2 11h10l2-8H6.200M9 20h.01M16.500 20h.01",
   "▥": "M4 6v12M7 6v12M10 6v9M13 6v12M16 6v9M20 6v12M18.500 6v9",
+  "⇄": "M4 8h15l-4-4M20 16H5l4 4",
   "📋": "M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 3h6v4H9zM9 14l2 2 4-4",
   "🤝": "M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-4 2-6 6-6 1.500 0 2.700.3 3.700.9M14.500 18H21m-2.500-2.500L21 18l-2.500 2.500",
   "🚪": "M4 21h16M7 21V4l10-2v19M14 12h.1",
@@ -483,6 +484,7 @@ function montrerEtatPrevu(prevu) {
   const avant = etat;
   etat = { ...prevu };
   for (const cle of CHAMPS_DU_POSTE) if (cle !== "etat_id") etat[cle] = avant[cle];
+  etat = avecGestesMontres(etat);
   photosBoitesCache.clear();
   photosAppareilsCache.clear();
   if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
@@ -738,7 +740,7 @@ async function charger({ siChange = false, prevu = false, mode = "exterieur", di
       photosBoitesCache.clear();
       photosAppareilsCache.clear();
     }
-    etat = nouvelEtat;
+    etat = avecGestesMontres(nouvelEtat);
     if (ui.recherche) await chercher($("recherche").value, false);
     if (ui.boite && !etat.boites[ui.boite]) ui.boite = null;
     if (ui.tube && !etat.tubes[ui.tube]) ui.tube = null;
@@ -1190,8 +1192,19 @@ function ongletSurvole(x, y) {
   if (id && id !== ui.appareil) g.minuteur = setTimeout(() => aller(id), 700);
 }
 
+/** Près du haut ou du bas du tableau des tubes, un glisser le fait défiler. */
+function defilerAuBord(x, y) {
+  const g = glisser2d, zone = document.querySelector(".tableau-boite-defilement"), r = zone?.getBoundingClientRect();
+  g.bord = r && x > r.left && x < r.right ? (y > r.top - 20 && y < r.top + 60 ? -9 : y > r.bottom - 36 && y < r.bottom + 30 ? 9 : 0) : 0;
+  if (g.bord && !g.defile) {
+    const pas = () => { if (!g.actif || !g.bord) { g.defile = 0; return; } zone.scrollTop += g.bord; g.defile = requestAnimationFrame(pas); };
+    g.defile = requestAnimationFrame(pas);
+  }
+}
+
 function finirGlisser2d() {
   const g = glisser2d;
+  g.bord = 0;
   clearTimeout(g.minuteur);
   g.onglet = null;
   g.fantome?.remove();
@@ -1228,6 +1241,7 @@ document.addEventListener("pointermove", (e) => {
   }
   e.preventDefault();
   g.fantome.style.transform = `translate(${e.clientX + 8}px, ${e.clientY + 8}px)`;
+  defilerAuBord(e.clientX, e.clientY);
   const cible = cibleDepot(e.clientX, e.clientY);
   ongletSurvole(e.clientX, e.clientY);
   if (cible !== g.cible) {
@@ -1271,12 +1285,55 @@ async function deposerBoite(id, place) {
 async function deposerTube(id, boite, position = null) {
   const t = etat.tubes[id];
   if (!t || (t.boite === boite && (!position || t.position === position))) return;
-  montrerAvantServeur((e) => tubeDeplaceLocalement(e, id, boite, position));
-  const r = await agir("deplacer_tube", { tube: id, boite, position });
-  if (r?.applique) { ui.tube = id; dessiner(); }
-  else if (!r?.en_attente) await charger();
-  return r;
+  // Lâché, il s'enfonce : le tube posé n'est pas choisi (un tube choisi reste levé).
+  if (ui.tube === id) ui.tube = null;
+  ui.position = null;
+  return enFile((e) => tubeDeplaceLocalement(e, id, boite, position), () => agir("deplacer_tube", { tube: id, boite, position }));
 }
+
+/** Deux tubes d'une même boîte prennent la place l'un de l'autre. */
+async function echangerTubes(id, autre) {
+  const a = etat.tubes[id], b = etat.tubes[autre];
+  if (!a || !b || a === b || a.boite !== b.boite || !a.position || !b.position) return;
+  if ([id, autre].includes(ui.tube)) ui.tube = null;
+  ui.position = null;
+  return placerTubes([[id, b.position], [autre, a.position]]);
+}
+
+/** Donne leur place à des tubes d'une même boîte, d'un seul geste : [[tube, position]…]. */
+function placerTubes(places) {
+  const modifications = places.filter(([id, position]) => etat.tubes[id] && etat.tubes[id].position !== position)
+    .map(([tube, position]) => ({ tube, position }));
+  if (!modifications.length) return;
+  return enFile((e) => { for (const m of modifications) changerTube(e, m.tube, { position: m.position }); },
+    () => agir("modifier_tubes", { modifications }));
+}
+
+// Plusieurs tubes lâchés coup sur coup : chacun se montre aussitôt à sa place et y reste, même quand arrive la réponse
+// d'un déplacement précédent, qui ne connaît pas encore les suivants. Les demandes, elles, partent l'une après l'autre.
+const gestesMontres = new Set();
+let fileDeGestes = Promise.resolve();
+async function enFile(montrer, envoyer) {
+  gestesMontres.add(montrer);
+  montrerAvantServeur(montrer);
+  const tour = fileDeGestes.then(envoyer);
+  fileDeGestes = tour.catch(() => {});
+  try {
+    const r = await tour;
+    gestesMontres.delete(montrer);
+    if (!r?.applique && !r?.en_attente) await charger();
+    return r;
+  } finally { gestesMontres.delete(montrer); }
+}
+/** Remet sur un état reçu du serveur les gestes déjà à l'écran et pas encore partis. */
+function avecGestesMontres(e) {
+  if (!gestesMontres.size) return e;
+  const copie = { ...e };
+  for (const montrer of gestesMontres) montrer(copie);
+  return copie;
+}
+/** Les états sont partagés entre l'écran et ce que le serveur a envoyé : on remplace, on ne modifie jamais sur place. */
+function changerTube(e, id, quoi) { e.tubes = { ...e.tubes, [id]: { ...e.tubes[id], ...quoi } }; }
 
 // --- Déplacement affiché tout de suite --------------------------------------------------------
 // Enregistrer un déplacement demande trois échanges avec le serveur (essai, écriture des classeurs,
@@ -1321,7 +1378,7 @@ function tubeDeplaceLocalement(e, id, boite, position) {
   let pos = position;
   if (!pos && b.positions?.length) pos = b.positions.map((p) => p.texte).find((p) => !prises.has(p));
   if ((b.positions?.length && !pos) || (pos && prises.has(pos))) return false;
-  Object.assign(t, { boite, position: pos || null });
+  changerTube(e, id, { boite, position: pos || null });
 }
 
 // --- Dessin -----------------------------------------------------------------
@@ -1344,6 +1401,31 @@ function puce(nom, herite = false) {
   const couleur = etat.tags.find((t) => t.nom === nom)?.couleur || "#d6d6d6";
   return h("span", { class: "puce" + (herite ? " herite" : ""), style: `background:${couleur};color:${contrasteCouleur(couleur)}`,
                      title: herite ? "Tag hérité du contenant" : null }, texteBrut(nom));
+}
+
+/** Les tags d'un objet : un clic sur l'un d'eux ouvre leur choix, la croix au survol en retire un, « + Tag » en ajoute. */
+function rangTags(nom, tags, enregistrer, herites = []) {
+  const ouvrir = () => modifierTags(nom, tags, enregistrer);
+  return [...tags.map((t) => {
+    const p = puce(t);
+    p.classList.add("puce-modifiable");
+    Object.assign(p, { tabIndex: 0, title: traduire("Changer les tags"), onclick: ouvrir,
+      onkeydown: (e) => { if (e.target === p && ["Enter", " "].includes(e.key)) { e.preventDefault(); ouvrir(); } } });
+    p.setAttribute("role", "button");
+    p.append(h("button", { type: "button", class: "puce-retirer", title: "Retirer ce tag", "aria-label": texteBrut(`${traduire("Retirer")} ${t}`),
+      onclick: (e) => { e.stopPropagation(); e.currentTarget.disabled = true; enregistrer(tags.filter((x) => x !== t)); } }, "×"));
+    return p;
+  }), ...herites.map((t) => puce(t, true)),
+  h("button", { type: "button", class: "puce puce-ajout", title: "Ajouter un tag", onclick: ouvrir }, texteBrut("+ "), traduire("Tag"))];
+}
+
+/** Occupation d'une boîte ou d'un objet : quelques mots dans l'adresse, et un trait dessous. */
+function occupation(remplis, total, mots, libres, sortis = 0) {
+  const taux = total ? Math.min(100, Math.round(100 * remplis / total)) : 0;
+  return [h("span", { class: "boite-compte" }, h("strong", {}, String(remplis)), ` / ${total} ${traduire(mots)}`,
+    sortis ? ` · ${sortis} ${traduire("sortis")}` : "", ` · ${Math.max(0, total - remplis)} ${traduire(libres)}`),
+  h("div", { class: "boite-remplissage" }, h("div", { class: "jauge", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100,
+    "aria-valuenow": taux, "aria-label": traduire("Remplissage") }, h("i", { style: `width:${taux}%` })))];
 }
 
 function compterCorbeille() {
@@ -2390,7 +2472,7 @@ const rangeesDuFond = (places, colonnes) => Array.from({ length: Math.ceil(place
   places.slice(r * colonnes, (r + 1) * colonnes)).reverse().flat();
 
 /** « Tiroir 3 », « Étagère 4 », ou le numéro suivi du nom que l'équipe a donné. */
-const nomTiroir = (t) => t.nom ? `${t.numero} · ${t.nom}` : `${traduire(t.etagere ? "Étagère" : "Tiroir")} ${t.numero}`;
+const nomTiroir = (t) => t.nom ? `${t.numero} · ${t.nom}` : `${traduire(t.etagere && !t.bac ? "Étagère" : "Tiroir")} ${t.numero}`;
 
 function planTiroirs(a) {
   const parTiroir = placesParTiroir(a);
@@ -2401,7 +2483,7 @@ function planTiroirs(a) {
     return h("div", { class: "rangee-frigo" }, r.map((t) => {
       const places = parTiroir.get(t.numero) || [], piece = { piece: "tiroir", appareil: a.id, tiroir: t.numero };
       const nb = Math.max(1, t.couches || 1);
-      const renommer = { titre: t.etagere ? "Renommer cette étagère" : "Renommer ce tiroir", action: () => renommerTiroir(a.id, t.numero) };
+      const renommer = { titre: t.etagere && !t.bac ? "Renommer cette étagère" : "Renommer ce tiroir", action: () => renommerTiroir(a.id, t.numero) };
       const plateau = t.etagere && etat.plateaux_objets?.[`${a.id}:${t.numero}`];
       if (plateau) return casier2d({ titre: nomTiroir(t), piece, places, tiroir: true, style: `flex:${t.largeur} 0 0`, renommer,
         colonnes: t.largeur, gabarit: a.gabarit_boite, contenu: planPlateau(a, places, t.numero, plateau) });
@@ -2877,6 +2959,9 @@ function panneauPhotoBoite(b) {
         traduire("Supprimer la photo")) : null));
 }
 
+/** Appareils à porte pleine, où coller une photo : ni paillasse, ni cuve d'azote, ni coffre. */
+const aPorte = (a) => a.allure === "incubateur" || (!["paillasse", "azote"].includes(a.genre) && a.allure !== "coffre");
+
 async function chargerPhotoAppareil(id) {
   if (photosAppareilsCache.has(id) || photosAppareilsEnChargement.has(id)) return;
   photosAppareilsEnChargement.add(id);
@@ -2911,6 +2996,96 @@ async function enregistrerPhotoAppareil(id, fichier) {
   }
 }
 
+/** La façade d'un appareil : photo, nom et écran se placent et se dimensionnent sur sa vraie porte, vue de face. */
+async function reglerFacade(appareil) {
+  const d = $("dialogue");
+  const [{ facadeAppareil }, { lireDecor }] = await Promise.all([import("./3d/vignettes.js"), import("./3d/objets/decor-porte.js")]);
+  const vue = await facadeAppareil(appareil.id).catch(() => null);
+  if (!vue) return message("Cet appareil n'a pas de porte à décorer.", true);
+  let photo = photosAppareilsCache.get(appareil.id) || "", neuve = false, choisie = "photo";
+  if (!photo && appareil.photo_disponible) photo = (await appel(`/api/photo-appareil?id=${encodeURIComponent(appareil.id)}`).catch(() => null))?.photo || "";
+  const decor = lireDecor(appareil.decor_porte), origine = { photo: { x: 50, y: 65, l: 60 }, nom: vue.nom, ecran: vue.ecran };
+  const NOMS = { photo: "Photo", nom: "Nom", ecran: "Écran de température" }, porte = h("div", { class: "porte-apercu", style: `aspect-ratio:${vue.ratio};background-image:url("${vue.fond}")` });
+  const pieces = Object.fromEntries(Object.keys(NOMS).map((sorte) => {
+    const image = h("img", { alt: "", draggable: "false" }), coin = h("span", { class: "porte-coin", title: "Changer la taille" });
+    const el = h("div", { class: `porte-piece porte-${sorte}` }, image, coin), { x, y, l } = decor[sorte] || origine[sorte];
+    const p = { sorte, el, image, coin, x, y, l, rapport: vue[sorte]?.rapport || 1, change: Boolean(decor[sorte]),
+      montre: sorte === "photo" ? Boolean(photo && (decor.photo || !appareil.photo_disponible)) : decor[sorte] !== false };
+    if (sorte !== "photo") image.src = vue[sorte].src;
+    el.addEventListener("pointerdown", (e) => saisir(p, e));
+    porte.append(el);
+    return [sorte, p];
+  }));
+  if (appareil.photo_disponible && !appareil.decor_porte) pieces.photo.montre = Boolean(photo);
+  const maxi = (p) => (p.sorte === "photo" ? 300 : 100);
+  /** Une pièce ne quitte jamais la porte ; la photo peut la déborder, elle est alors coupée. */
+  function placer(p) {
+    p.l = Math.max(5, Math.min(maxi(p), p.l));
+    const haut = p.l * p.rapport * vue.ratio, dans = (v, t) => (p.sorte === "photo" ? Math.max(0, Math.min(100, v)) : t >= 100 ? 50 : Math.max(t / 2, Math.min(100 - t / 2, v)));
+    p.x = dans(p.x, p.l); p.y = dans(p.y, haut);
+    Object.assign(p.el.style, { left: `${p.x - p.l / 2}%`, top: `${p.y - haut / 2}%`, width: `${p.l}%`, height: `${haut}%` });
+    p.el.hidden = !p.montre;
+    p.el.classList.toggle("choisie", p.sorte === choisie);
+    // Le coin reste sur la porte, même quand la photo la déborde.
+    Object.assign(p.coin.style, { right: `${Math.max(0, (p.x + p.l / 2 - 100) / p.l * 100)}%`, bottom: `${Math.max(0, (p.y + haut / 2 - 100) / haut * 100)}%` });
+  }
+  const lignes = h("div", { class: "porte-reglages" });
+  function regler() {
+    lignes.replaceChildren(...Object.values(pieces).map((p) => h("div", { class: "porte-ligne" + (p.sorte === choisie ? " choisie" : ""), onpointerdown: () => { choisie = p.sorte; tout(false); } },
+      h("label", { class: "porte-montrer" }, h("input", { type: "checkbox", checked: p.montre || null, disabled: p.sorte === "photo" && !photo || null,
+        onchange: (e) => { p.montre = e.target.checked; tout(); } }), traduire(NOMS[p.sorte])),
+      h("input", { type: "range", min: 5, max: maxi(p), step: 1, value: p.l, disabled: !p.montre || null, "aria-label": texteBrut(`${traduire("Taille")} : ${traduire(NOMS[p.sorte])}`),
+        oninput: (e) => { p.l = Number(e.target.value); p.change = true; placer(p); } }))),
+      h("label", { class: "bouton-fichier" }, traduire(photo ? "Choisir une autre photo" : "Choisir une photo"),
+        h("input", { type: "file", accept: "image/*", onchange: (e) => { const f = e.target.files?.[0]; e.target.value = ""; choisir(f); } })),
+      h("p", { class: "aide" }, "Glissez un élément pour le placer, tirez son coin pour le dimensionner."),
+      h("button", { type: "button", onclick: () => {
+        for (const p of Object.values(pieces)) Object.assign(p, { x: origine[p.sorte].x, y: origine[p.sorte].y, l: origine[p.sorte].l, change: false, montre: p.sorte !== "photo" });
+        tout();
+      } }, "Remettre comme à l'origine"));
+  }
+  function tout(redessiner = true) {
+    Object.values(pieces).forEach(placer);
+    if (redessiner) regler(); else lignes.querySelectorAll(".porte-ligne").forEach((l, i) => l.classList.toggle("choisie", Object.keys(pieces)[i] === choisie));
+  }
+  function saisir(p, e) {
+    e.preventDefault(); p.el.setPointerCapture(e.pointerId);
+    choisie = p.sorte; tout(false);
+    const r = porte.getBoundingClientRect(), de = { px: e.clientX, py: e.clientY, x: p.x, y: p.y, l: p.l, coin: e.target === p.coin };
+    const bouger = (ev) => {
+      const dx = 100 * (ev.clientX - de.px) / r.width, dy = 100 * (ev.clientY - de.py) / r.height;
+      p.change = true;
+      if (de.coin) {      // le coin opposé ne bouge pas
+        p.l = Math.max(5, Math.min(maxi(p), de.l + dx));
+        p.x = de.x + (p.l - de.l) / 2; p.y = de.y + (p.l - de.l) * p.rapport * vue.ratio / 2;
+      } else { p.x = de.x + dx; p.y = de.y + dy; }
+      placer(p);
+    };
+    const lacher = () => { for (const [g, f] of [["pointermove", bouger], ["pointerup", lacher], ["pointercancel", lacher]]) p.el.removeEventListener(g, f); regler(); };
+    for (const [g, f] of [["pointermove", bouger], ["pointerup", lacher], ["pointercancel", lacher]]) p.el.addEventListener(g, f);
+  }
+  pieces.photo.image.onload = () => { const i = pieces.photo.image; pieces.photo.rapport = i.naturalHeight / i.naturalWidth; placer(pieces.photo); };
+  if (photo) pieces.photo.image.src = photo;
+  const choisir = async (fichier) => {
+    if (!fichier) return;
+    try { photo = await lirePhotoReduite(fichier); neuve = true; pieces.photo.image.src = photo; pieces.photo.montre = true; choisie = "photo"; tout(); } catch (e) { message(e.message, true); }
+  };
+  const enregistrer = h("button", { type: "button", class: "principal", onclick: async () => {
+    enregistrer.disabled = true;
+    const arrondi = (n) => Math.round(n * 10) / 10;
+    const porteDecor = Object.values(pieces).map((p) => (p.sorte === "photo" ? p.montre && photo : p.change || !p.montre)
+      ? `${p.sorte}:${p.montre ? [p.x, p.y, p.l].map(arrondi).join(";") : "non"}` : "").filter(Boolean).join("|");
+    const r = await agir("modifier_photo_appareil", { appareil: appareil.id, ...(neuve ? { photo } : {}), porte: porteDecor });
+    enregistrer.disabled = false;
+    if (r?.applique || r?.en_attente) { if (neuve) photosAppareilsCache.set(appareil.id, photo); d.close(); }
+  } }, "Enregistrer");
+  d.replaceChildren(h("h3", {}, "Façade de l'appareil"), h("p", { class: "aide" }, texteBrut(appareil.nom)),
+    h("div", { class: "porte-atelier" }, porte, lignes),
+    h("div", { class: "actions" }, enregistrer, h("button", { type: "button", onclick: () => d.close() }, "Annuler")));
+  tout();
+  d.showModal();
+}
+
 function panneauPhotoAppareil(appareil) {
   if (!appareil.photo_disponible) photosAppareilsCache.delete(appareil.id);
   const photo = photosAppareilsCache.get(appareil.id);
@@ -2930,6 +3105,7 @@ function panneauPhotoAppareil(appareil) {
           e.target.value = "";
           if (fichier) await enregistrerPhotoAppareil(appareil.id, fichier);
         } })),
+      aPorte(appareil) ? h("button", { type: "button", onclick: () => reglerFacade(appareil) }, "Sur la porte…") : null,
       appareil.photo_disponible ? h("button", { type: "button", class: "danger",
         onclick: () => enregistrerPhotoAppareil(appareil.id, "") }, traduire("Supprimer la photo")) : null));
 }
@@ -3040,7 +3216,11 @@ function refaireFiche() {
     // afficherait « [object HTMLDivElement] » à la place de la grille.
     const croix = enTelephone() && ui.boite ? [] : [fermer()];    // la fiche du téléphone a son bouton Retour
     $("fiche").replaceChildren(...croix, ...aplatirFiche(contenu));
-    $("fiche").scrollTop = defilement;
+    // Tout de suite, puis une fois la page mise en place : le tableau et les vignettes prennent leur hauteur un peu après.
+    const remettre = () => { if ($("fiche").dataset.cle === cle && $("fiche").scrollTop !== defilement) $("fiche").scrollTop = defilement; };
+    window.CryoTableauBoite?.replacer?.();
+    remettre();
+    if (defilement) requestAnimationFrame(remettre);
   }
 }
 
@@ -3961,17 +4141,12 @@ function fichePortoir(o, grille) {
           h("span", { class: "boite-entete-format" }, `${positions.length / colonnes} × ${colonnes}`),
           h("span", { class: "id-discret" }, texteBrut(o.id)),
           lienFournisseur(`objet:${o.type}`, nomObjetCatalogue(o.type, cat[o.type]))))),
-    h("div", { class: "boite-remplissage" },
-      h("div", { class: "boite-remplissage-chiffres" },
-        h("span", {}, h("strong", {}, String(remplis)), ` / ${positions.length} ${traduire("tubes")}`),
-        h("span", { class: "boite-remplissage-libres" }, `${positions.length - remplis} ${traduire("places libres")}`)),
-      h("div", { class: "jauge", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": taux,
-        "aria-label": traduire("Remplissage") }, h("i", { style: `width:${taux}%` }))),
-    o.tags.length ? h("div", { class: "fiche-puces" }, o.tags.map((t) => puce(t))) : null,
+    ...occupation(remplis, positions.length, "tubes", "places libres"),
+    h("div", { class: "fiche-puces" }, rangTags(o.nom, o.tags, (tags) => enregistrer({}, { tags }))),
+    h("div", { class: "boite-barre" },
     h("div", { class: "boite-outils", role: "toolbar", "aria-label": traduire("Actions sur l'objet") },
       outil("✥", "Déplacer", () => document.querySelector(".transit3d") ? Vue3D.mettreDeCote("objet_pose", o.id) : ouvrirObjetPoseDialogue(o.id, true)),
       outil("⧉", "Dupliquer", () => dupliquerObjetPose(o)),
-      outil("🏷", "Tags", () => modifierTags(o.nom, o.tags, (tags) => enregistrer({}, { tags }))),
       window.CryoTableauBoite ? outil("🖨", "Plan", () => window.CryoTableauBoite.ouvrirPlanA4(o.id)) : null,
       outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre l'objet à la corbeille ?", [o.nom], "Mettre à la corbeille")
@@ -3982,7 +4157,7 @@ function fichePortoir(o, grille) {
         class: cle === onglet ? "actif" : null, "aria-selected": cle === onglet ? "true" : "false",
         onclick: () => { if (cle !== "puits") ui.puitsChoisi = null; ui.ongletObjet = cle; dessiner(); } },
         iconeInterface(icone), h("span", {}, traduire(libelle)),
-        cle === "puits" ? h("span", { class: "boite-onglet-compte" }, String(remplis)) : null))),
+        cle === "puits" ? h("span", { class: "boite-onglet-compte" }, String(remplis)) : null)))),
     h("div", { class: `boite-onglet-contenu onglet-${onglet}`, role: "tabpanel" }, contenu),
   ];
 }
@@ -4071,18 +4246,12 @@ function ficheObjetPose(o) {
           h("span", { class: "boite-entete-format" }, texteBrut(nomObjetCatalogue(o.type, cat[o.type]))),
           o.quantite > 1 ? h("span", { class: "boite-entete-format" }, `× ${o.quantite}`) : null,
           lienFournisseur(`objet:${o.type}`, nomObjetCatalogue(o.type, cat[o.type]))))),
-    n ? h("div", { class: "boite-remplissage" },
-      h("div", { class: "boite-remplissage-chiffres" },
-        h("span", {}, h("strong", {}, String(remplis)), ` / ${positions.length} ${traduire(grille.portoir ? "tubes" : "puits")}`),
-        h("span", { class: "boite-remplissage-libres" }, `${positions.length - remplis} ${traduire(grille.portoir ? "places libres" : "puits vides")}`)),
-      h("div", { class: "jauge", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100,
-        "aria-valuenow": Math.round(100 * remplis / (positions.length || 1)) },
-        h("i", { style: `width:${Math.round(100 * remplis / (positions.length || 1))}%` }))) : null,
+    ...(n ? occupation(remplis, positions.length, grille.portoir ? "tubes" : "puits", grille.portoir ? "places libres" : "puits vides") : []),
     resumeObjetPose(o, bouteille, n),
-    o.tags.length ? h("div", { class: "fiche-puces" }, o.tags.map((t) => puce(t))) : null,
+    h("div", { class: "fiche-puces" }, rangTags(o.nom, o.tags, (tags) => enregistrer({}, { tags }))),
+    h("div", { class: "boite-barre" },
     h("div", { class: "boite-outils", role: "toolbar", "aria-label": traduire("Actions sur l'objet") },
       outil("✥", "Déplacer", () => document.querySelector(".transit3d") ? Vue3D.mettreDeCote("objet_pose", o.id) : ouvrirObjetPoseDialogue(o.id, true)),
-      outil("🏷", "Tags", () => modifierTags(o.nom, o.tags, (tags) => enregistrer({}, { tags }))),
       outil("🗑", "Corbeille", async () => {
         if (await confirmerCorbeille("Mettre l'objet à la corbeille ?", [o.nom], "Mettre à la corbeille")
             && (await agir("retirer_objet_pose", { id: o.id }))?.applique) { fermerFiche(); dessiner(); }
@@ -4090,7 +4259,7 @@ function ficheObjetPose(o) {
     h("div", { class: "boite-onglets", role: "tablist", "aria-label": traduire("Rubriques de l'objet") },
       onglets.map(([cle, icone, libelle]) => h("button", { type: "button", role: "tab", class: cle === onglet ? "actif" : null,
         "aria-selected": cle === onglet ? "true" : "false", onclick: () => { ui.ongletObjet = cle; dessiner(); } },
-        iconeInterface(icone), h("span", {}, traduire(libelle))))),
+        iconeInterface(icone), h("span", {}, traduire(libelle)))))),
     h("div", { class: `boite-onglet-contenu onglet-${onglet}`, role: "tabpanel" }, contenu),
   ];
 }
@@ -4650,7 +4819,7 @@ const ONGLETS_BOITE = [["tubes", "≡", "Tubes"], ["ajout", "➕", "Ajout en sé
 function blocNote(cle, valeur, enregistrer) {
   const ouvrir = (oui) => { ui.noteOuverte = oui ? cle : null; if (oui) ui.titreModifie = null; dessinerFiche(); };
   if (ui.noteOuverte !== cle) return valeur
-    ? h("button", { type: "button", class: "note-collee", title: "Modifier la note", onclick: () => ouvrir(true) },
+    ? h("button", { type: "button", class: "note-collee", title: texteBrut(valeur), "aria-label": "Modifier la note", onclick: () => ouvrir(true) },
       iconeInterface("📝"), h("span", {}, texteBrut(valeur)))
     : h("button", { type: "button", class: "note-ajout", onclick: () => ouvrir(true) }, "📝 Ajouter une note");
   const saisie = h("textarea", { rows: 3, maxlength: 2000, placeholder: "Écrire une note…", "aria-label": "Note" }, texteBrut(valeur || ""));
@@ -4675,7 +4844,6 @@ function ficheBoite(b) {
   const emprunt = etat.emprunts.find((e) => e.objet === b.id && e.actif);
   const capacite = b.capacite || b.positions.length || 0;
   const presents = tubes.filter((t) => t.statut === "present").length;
-  const taux = capacite ? Math.min(100, Math.round(100 * tubes.length / capacite)) : 0;
   const gabarit = (etat.configuration?.gabarits_boites || []).find((g) => g.id === b.gabarit);
   const format = b.lignes > 1 && b.colonnes > 1 ? `${b.lignes} × ${b.colonnes}` : gabarit?.nom || "";
   // Un tube ou une place choisis dans le plan ramènent sur l'onglet « Tubes » (une fois, au moment du choix).
@@ -4703,13 +4871,26 @@ function ficheBoite(b) {
     reglages: () => [reglagesBoite(b), reglageStock(b), reglageGarde(b)],
     photo: () => panneauPhotoBoite(b),
   }[onglet]();
+  const place = capacite ? occupation(tubes.length, capacite, b.plaque ? "puits remplis" : "tubes", b.plaque ? "puits vides" : "places libres", tubes.length - presents) : null;
+  const note = blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques }));
+  const onglets = h("div", { class: "boite-onglets", role: "tablist", "aria-label": traduire("Rubriques de la boîte") },
+      ONGLETS_BOITE.map(([id, icone, libelle]) => h("button", { type: "button", role: "tab",
+        class: id === onglet ? "actif" : null, "aria-selected": id === onglet ? "true" : "false",
+        onclick: () => {
+          if (id === onglet) return;
+          ui.ongletBoite = id;
+          if (id !== "tubes" && !(id === "ajout" && ui.tube && CryoTableauBoite.estFalcon(etat.tubes[ui.tube]))) ui.tube = null;
+          if (id !== "tubes" && id !== "ajout") ui.position = null;
+          dessiner();
+        } }, iconeInterface(id === "tubes" && b.plaque ? "🧫" : icone), h("span", {}, id === "tubes" && b.plaque ? "Puits" : libelle),
+        id === "tubes" ? h("span", { class: "boite-onglet-compte" }, String(tubes.length)) : null)));
   return [
     h("header", { class: "boite-entete", style: b.couleur ? `--couleur-boite:${b.couleur}` : null },
       h("div", { class: "boite-entete-pastille", "aria-hidden": "true" }, iconeInterface(b.plaque ? "🧫" : "📦")),
       h("div", { class: "boite-entete-texte" },
         titreModifiable(`boite:${b.id}`, b.contenu, (contenu) => agir("modifier", { boite: b.id, contenu })),
         h("div", { class: "boite-entete-adresse" },
-          h("span", { class: "adresse-pastille" }, texteBrut(b.adresse)),
+          h("span", { class: "adresse-pastille" }, texteBrut(b.adresse)), place?.[0],
           // Une plaque se dit par son nombre de puits (« Plaque 24 puits »), pas par sa grille.
           b.plaque ? h("span", { class: "boite-entete-format" }, terme(gabarit?.nom || `Plaque ${capacite} puits`))
             : format ? h("span", { class: "boite-entete-format" }, terme(format)) : null,
@@ -4718,18 +4899,12 @@ function ficheBoite(b) {
       ui.deplacement || enDuplication ? null : h("div", { class: "boite-voisines" }, boitesVoisines(b).map((v, i) => h("button", { type: "button", disabled: !v || null,
         "aria-label": i ? "Boîte suivante" : "Boîte précédente", "aria-keyshortcuts": i ? "Alt+ArrowDown" : "Alt+ArrowUp",
         title: v ? texteBrut(`${traduire(i ? "Boîte suivante" : "Boîte précédente")} (Alt ${i ? "↓" : "↑"})\n${v.contenu} · ${v.adresse}`) : null, onclick: () => ouvrirBoite(v.id) }, i ? "›" : "‹")))),
-    capacite ? h("div", { class: "boite-remplissage" },
-      h("div", { class: "boite-remplissage-chiffres" },
-        h("span", {}, h("strong", {}, String(tubes.length)), ` / ${capacite} ${traduire(b.plaque ? "puits remplis" : "tubes")}`),
-        tubes.length > presents ? h("span", { class: "boite-remplissage-sortis" },
-          `${tubes.length - presents} ${traduire("sortis")}`) : null,
-        h("span", { class: "boite-remplissage-libres" },
-          `${Math.max(0, capacite - tubes.length)} ${traduire(b.plaque ? "puits vides" : "places libres")}`)),
-      h("div", { class: "jauge", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": taux,
-        "aria-label": traduire("Remplissage") }, h("i", { style: `width:${taux}%` }))) : null,
-    b.tags.length || b.tags_herites.length || b.risque ? h("div", { class: "fiche-puces" },
+    place?.[1],
+    h("div", { class: "fiche-puces" },
       b.risque ? h("span", { class: "puce-risque", title: traduire("Risque biologique") }, "☣ ", texteBrut(b.risque)) : null,
-      b.tags.map((t) => puce(t)), b.tags_herites.map((t) => puce(t, true))) : null,
+      rangTags(b.contenu, b.tags, (tags) => agir("modifier", { boite: b.id, tags: tags.join(", ") }), b.tags_herites),
+      ui.noteOuverte === `boite:${b.id}` ? null : note, window.bandeLabguru?.(b)),
+    ui.noteOuverte === `boite:${b.id}` ? note : null,
     emprunt ? h("div", { class: "alerte-urgence" }, `Prêtée à ${emprunt.emprunteur}`,
       emprunt.retour_prevu ? ` · retour prévu ${window.formaterDateLocale(emprunt.retour_prevu)}` : "",
       h("button", { onclick: () => agir("rendre_emprunt", { emprunt: emprunt.id }) }, "Enregistrer le retour")) : null,
@@ -4739,14 +4914,16 @@ function ficheBoite(b) {
       h("button", { onclick: ouvrirStocks }, "Voir les stocks")) : null,
     b.garder_jusqu_au && b.garder_jusqu_au < dansJours(0) ? h("div", { class: "alerte-urgence" }, `Durée de garde passée depuis le ${window.formaterDateLocale(b.garder_jusqu_au)}`,
       h("button", { onclick: () => ouvrirGarde({ ouvertes: new Set([b.id]) }) }, "Voir ce qui est à éliminer")) : null,
-    window.bandeLabguru?.(b),
-    blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques })),
+    enDuplication ? h("section", { class: "boite-carte" },
+      h("div", { class: "boite-carte-titre" }, iconeInterface("⧉"), h("strong", {}, traduire("Dupliquer cette boîte")),
+        h("button", { type: "button", class: "boite-carte-fermer", "aria-label": "Fermer", onclick: annulerDuplicationBoites }, "✕")),
+      panneauDuplicationBoites(b)) : null,
+    h("div", { class: "boite-barre" }, onglets,
     h("div", { class: "boite-outils", role: "toolbar", "aria-label": traduire("Actions sur la boîte") },
       emprunt || ui.deplacement ? null : outil("✥", "Déplacer", () => { if (document.querySelector(".transit3d")) return Vue3D.mettreDeCote("boite", b.id); ui.deplacement = { type: "boite", id: b.id }; dessiner(); }),
       outil("⧉", "Dupliquer", () => {
         if (enDuplication) annulerDuplicationBoites(); else ouvrirDuplicationBoites(b);
       }, enDuplication ? "actif" : ""),
-      outil("🏷", "Tags", () => modifierTags(b.contenu, b.tags, (tags) => agir("modifier", { boite: b.id, tags: tags.join(", ") }))),
       window.CryoTableauBoite ? outil("🖨", "Plan", () => window.CryoTableauBoite.ouvrirPlanA4(b.id)) : null,
       b.plaque ? null : outil("🎫", "Étiquettes", () => CryoEtiquettes.ouvrir({ boite: b.id })),
       emprunt ? null : outil("🗑", "Corbeille", async () => {
@@ -4760,22 +4937,7 @@ function ficheBoite(b) {
         ["▥ Code-barres…", () => dialogueCode(b)],
         b.positions?.length ? ["▦ Scan de rack…", () => ouvrirScanRack(b)] : null,
         ["🕘 Son histoire", () => ouvrirHistorique({ id: b.id, nom: b.contenu })],
-        ui.en3d ? null : ["📍 Voir en 3D", () => revelerEn3D(b.id)]], e.currentTarget))),
-    enDuplication ? h("section", { class: "boite-carte" },
-      h("div", { class: "boite-carte-titre" }, iconeInterface("⧉"), h("strong", {}, traduire("Dupliquer cette boîte")),
-        h("button", { type: "button", class: "boite-carte-fermer", "aria-label": "Fermer", onclick: annulerDuplicationBoites }, "✕")),
-      panneauDuplicationBoites(b)) : null,
-    h("div", { class: "boite-onglets", role: "tablist", "aria-label": traduire("Rubriques de la boîte") },
-      ONGLETS_BOITE.map(([id, icone, libelle]) => h("button", { type: "button", role: "tab",
-        class: id === onglet ? "actif" : null, "aria-selected": id === onglet ? "true" : "false",
-        onclick: () => {
-          if (id === onglet) return;
-          ui.ongletBoite = id;
-          if (id !== "tubes" && !(id === "ajout" && ui.tube && CryoTableauBoite.estFalcon(etat.tubes[ui.tube]))) ui.tube = null;
-          if (id !== "tubes" && id !== "ajout") ui.position = null;
-          dessiner();
-        } }, iconeInterface(id === "tubes" && b.plaque ? "🧫" : icone), h("span", {}, id === "tubes" && b.plaque ? "Puits" : libelle),
-        id === "tubes" ? h("span", { class: "boite-onglet-compte" }, String(tubes.length)) : null))),
+        ui.en3d ? null : ["📍 Voir en 3D", () => revelerEn3D(b.id)]], e.currentTarget)))),
     h("div", { class: `boite-onglet-contenu onglet-${onglet}`, role: "tabpanel" }, contenu),
   ];
 }
@@ -4988,7 +5150,8 @@ function grille(b, tubes) {
           t?.couleur_vue && `--couleur-tube:${t.couleur_vue};--encre-tube:${contrasteCouleur(t.couleur_vue)}`].filter(Boolean).join(";"),
         onclick: () => cliquerPosition(b, p.texte, t) };
       return h("button", t
-        ? glissable(attributs, { type: "tube", id: t.id })
+        ? deposable(glissable(attributs, { type: "tube", id: t.id }),
+          (o) => o.type === "tube" && o.id !== t.id && etat.tubes[o.id]?.boite === b.id, (o) => echangerTubes(o.id, t.id))
         : deposable(attributs, (o) => o.type === "tube", (o) => deposerTube(o.id, b.id, p.texte)),
         // Lames : fente numérotée 1…n, comme sur la boîte et dans la 3D.
         b.lames ? [h("b", { class: "repere-lame" }, String(rang + 1)), t ? texteBrut(t.nom) : null]
@@ -5127,10 +5290,10 @@ function nuancierBouchon(nom, valeur, speciaux = []) {
       h("input", { type: "radio", name: nom, value: v, checked: valeur === v || null, disabled: inactif || null,
         "aria-label": traduire(libelle) }),
       h("span", { "aria-hidden": "true" }, symbole))),
-    bouchonsProposes().map(([c, hex]) => h("label", { class: "nuance", title: nomCouleur(c) },
+    bouchonsProposes(valeur).map(([c, hex]) => h("label", { class: "nuance", title: nomCouleur(c) },
       h("input", { type: "radio", name: nom, value: c, checked: valeur === c || null, "aria-label": nomCouleur(c) }),
       h("span", { style: `--nuance:${hex}` }))),
-    couleurLibre(nom, valeur, bouchonsProposes().map(([c]) => c)));
+    couleurLibre(nom, valeur, bouchonsProposes(valeur).map(([c]) => c)));
 }
 
 /** Couleurs proposées pour une boîte : celles du thème d'abord, puis les classiques, adoucies pour s'y accorder. */
@@ -5249,7 +5412,7 @@ function ficheTube(t) {
   const bibliotheque = etat.configuration?.bibliotheque_variables || {};
   const visibles = (type?.champs || []).filter((c) => c.visible || t.champs[c.cle]);
   const connus = new Set(visibles.map((c) => c.cle));
-  for (const cle of new Set([...(t.variables_modele || []), ...Object.keys(t.champs || {})])) {
+  for (const cle of new Set(["personnel_dessus", ...(t.variables_modele || []), ...Object.keys(t.champs || {})])) {
     // Les microtubes d'un Falcon sont montrés dans le tableau de la boîte, pas en champ brut.
     if (connus.has(cle) || cle === "personnel_microtubes") continue;
     connus.add(cle);
@@ -5282,7 +5445,7 @@ function ficheTube(t) {
       !boiteTube?.plaque ? profilTube(t) : h("span", { class: "fiche-tube-bouchon", "aria-hidden": "true" }),
       h("div", { class: "fiche-entete-texte" },
         h("h3", {}, texteBrut(t.nom)),
-        t.tags.length ? h("div", { class: "tags-tube" }, t.tags.map((nom) => puce(nom))) : null,
+        h("div", { class: "tags-tube" }, rangTags(t.nom, t.tags, (tags) => agir("modifier_tube", { tube: t.id, tags: tags.join(", ") }))),
         h("small", {}, t.precieux ? h("b", { class: "tube-precieux" }, "Précieux") : null, texteBrut([termeFourni(t.type_tube), termeFourni(t.type)].filter(Boolean).join(" · "))),
         h("div", { class: "fiche-adresse" },
           t.position ? h("span", { class: "adresse-pastille" }, `${traduire("Position")} ${t.position}`) : null,
@@ -5319,6 +5482,7 @@ function ficheTube(t) {
       h("button", { type: "button", onclick: () => CryoEtiquettes.ouvrir({ boite: t.boite, tubes: [t.id] }) }, "🎫 Étiquette"),
       utilisable && t.statut === "present" ? h("button", { type: "button", onclick: () => dialoguePret([t.id], t.nom) }, "🤝 Prêter") : null,
       plusDActions(t.nom, () => [
+        boiteTube ? ["⧉ Dupliquer", () => CryoTableauBoite.dupliquer(boiteTube, [t.id])] : null,
         ["▥ Code-barres…", () => dialogueCode(t)],
         ["🕘 Son histoire", () => ouvrirHistorique({ id: t.id, nom: t.nom })],
         labguruRelie() ? ["📝 Noter dans Labguru", () => noterDansLabguru([t])] : null,

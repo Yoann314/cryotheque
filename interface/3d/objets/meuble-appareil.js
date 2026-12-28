@@ -12,6 +12,7 @@ import { UNITE_CM } from "../dimensions.js";
 import { creerEffetFroid } from "../froid.js";
 import { etagereFil, etagereMurale, paillasse, textureArmoire } from "./meubles.js";
 import { textureEcran, textureNom, textureReflet } from "./congelateur.js";
+import { facePorte } from "./decor-porte.js";
 
 const traduireTexte = (texte) => (typeof globalThis.traduire === "function" ? globalThis.traduire(texte) : texte);
 
@@ -167,7 +168,12 @@ export function habillerMeuble(groupe, d) {
     poignee.position.set(-largeurPorte + 0.17, basPorte + hauteurPorte * 0.52, 0.42);
     const joint = pave(largeurPorte - 0.4, hauteurPorte - 0.4, 0.04, matiere("#b7bec3", { roughness: 0.7 }));
     joint.position.set(-largeurPorte / 2, porte.position.y, -0.01);
-    exterieure.add(porte, cadreAccent, cadreSombre, ecran, reflet, nom, poignee, joint);
+    const { pieces } = facePorte(d, exterieure, -largeurPorte, basPorte, largeurPorte, hauteurPorte, 0.36);
+    pieces.ecran.groupe.add(cadreAccent, cadreSombre, ecran, reflet);
+    pieces.nom.groupe.add(nom);
+    pieces.ecran.cadre = { x: xe, y: ye, l: le + 0.3, h: he + 0.3 };
+    pieces.nom.cadre = { x: xe, y: nom.position.y, l: ln, h: hn };
+    exterieure.add(porte, poignee, joint);
     for (const x of [0.35, W - 0.35]) for (const z of [-0.4, -D + 0.4]) {
       const pied = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.12, 16), matiere("#30363b", { roughness: 0.6 }));
       pied.position.set(x, sol - 0.02, z); groupe.add(pied);

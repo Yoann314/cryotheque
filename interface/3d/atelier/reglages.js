@@ -12,7 +12,7 @@ export function reserve(m) {
   const racks = () => GENRES_RACKS.map(([genre, nom, , vignette]) => ({ cle: genre, nom, creer: (t) => rack(1, rackDuGenre(t, genre)), image: () => vignetteRack(vignette) }));
   const tiroirs = ["Tiroir", "2 tiroirs", "3 tiroirs"].map((nom, i) => etage(`tiroirs${i + 1}`, nom, "tiroirs", i + 1));
   const clayette = etage("tablette", m.type === "paillasse" && m.allure !== "incubateur" ? "Tablette" : "Clayette", "tablette");
-  return { frigo: () => [clayette, ...tiroirs.slice(0, 2)], facade: () => [...tiroirs, etage("etagere", "Étagère", "etagere")],
+  return { frigo: () => [clayette, ...tiroirs.slice(0, 2)], facade: () => [...tiroirs, etage("bac", "Tiroir libre", "bac"), etage("etagere", "Étagère", "etagere")],
     racks: () => [etage("racks", "Étage", "racks"), etage("tablette", "Étage ouvert", "tablette"), ...racks()],
     coffre: racks, azote: () => [etage("canister", "Canister", "canister")], meuble: () => [clayette] }[famille(m)]();
 }
@@ -47,7 +47,7 @@ export function nommer(m, id) {
   const n = niveauDe(m, id), f = famille(m), numero = m.niveaux.indexOf(n) + 1, r = n?.racks?.find((x) => x.id === id);
   if (f === "azote") return [`${traduire("Canister")} ${numero}`, ""];
   if (r) return [`${r.modele === "pile" ? traduire("Pile") : "Rack"} ${r.position}`, `${traduire("Étage")} ${numero}`];
-  if (f === "facade") return [traduire(n.tiroirs.every((t) => t.etagere) ? "Étagère" : n.tiroirs.length > 1 ? "Rangée de tiroirs" : "Tiroir"), ""];
+  if (f === "facade") return [traduire(n.tiroirs.every((t) => t.bac) ? "Tiroir libre" : n.tiroirs.every((t) => t.etagere) ? "Étagère" : n.tiroirs.length > 1 ? "Rangée de tiroirs" : "Tiroir"), ""];
   const genre = n.genre === "tiroirs" ? (n.tiroirs.length > 1 ? "Tiroirs" : "Tiroir") : n.genre === "racks" ? "" : m.allure === "paillasse" && numero === 1 ? "Plan de travail"
     : f === "meuble" && m.allure !== "incubateur" ? "Tablette" : "Clayette";
   return [`${traduire("Étage")} ${numero}`, genre && traduire(genre)];
@@ -59,14 +59,15 @@ function reglagesTiroir(at, m, n, regler, boites) {
   const lignes = [], fond = t.rangees || m.rangees;
   if (n.tiroirs.length > 1) lignes.push(h("div", { class: "bulle-choix", role: "group", "aria-label": "Tiroir à régler" }, n.tiroirs.map((x, i) =>
     h("button", { type: "button", "data-foyer": `tiroir${i}`, "aria-pressed": String(x === t), onclick: () => { at.tiroir = x.id; at.rafraichir(); } },
-      texteBrut(x.nom || `${traduire(x.etagere ? "Étagère" : "Tiroir")} ${x.numero || i + 1}`)))));
+      texteBrut(x.nom || `${traduire(x.etagere && !x.bac ? "Étagère" : "Tiroir")} ${x.numero || i + 1}`)))));
   lignes.push(h("label", { class: "bulle-ligne" }, h("span", {}, "Nom"), h("input", { value: t.nom || "", maxlength: 40, placeholder: traduire("Facultatif"),
     "data-foyer": "nom-tiroir", onchange: (e) => changer({ nom: e.target.value.trim() }) })));
-  lignes.push(h("div", { class: "bulle-choix", role: "group", "aria-label": "Forme" }, [[false, "Tiroir"], [true, "Étagère"]].map(([etagere, nom]) =>
-    h("button", { type: "button", "data-foyer": `forme${etagere}`, "aria-pressed": String(Boolean(t.etagere) === etagere), onclick: () => changer({ etagere }) }, nom))));
+  lignes.push(h("div", { class: "bulle-choix", role: "group", "aria-label": "Forme" }, [["", "Tiroir"], ["bac", "Tiroir libre"], ["etagere", "Étagère"]].map(([forme, nom]) =>
+    h("button", { type: "button", "data-foyer": `forme${forme}`, "aria-pressed": String((t.bac ? "bac" : t.etagere ? "etagere" : "") === forme),
+      onclick: () => changer({ etagere: Boolean(forme), bac: forme === "bac" }) }, nom))));
   if (!t.etagere) lignes.push(compteur("couches", "Étages de boîtes", t.couches, [1, Math.min(LIMITES.couches, Math.max(1, Math.floor(40 / (t.colonnes * fond))))], (v) => changer({ couches: v })),
     h("p", { class: "bulle-aide" }, t.couches < hautDe(n) ? "Un seul grand espace par étage : de quoi ranger des boîtes à Falcon." : "Moins d'étages que de boîtes de haut : de quoi ranger des boîtes à Falcon."));
-  else lignes.push(h("p", { class: "bulle-aide" }, "On y pose et on y empile librement boîtes et objets."));
+  else lignes.push(h("p", { class: "bulle-aide" }, t.bac ? "Il se tire comme un tiroir ; dedans, on empile les boîtes comme on veut, jusqu'à sa hauteur." : "On y pose et on y empile librement boîtes et objets."));
   if (m.rangees > 1) lignes.push(compteur("fond", "Profondeur", fond, [1, m.rangees], (v) => changer({ rangees: v }), { texte: boites }));
   return lignes;
 }

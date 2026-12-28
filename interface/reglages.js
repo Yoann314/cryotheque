@@ -125,6 +125,7 @@ function actionsAppareil(a) {
       if (nom && nom !== a.nom) agir("modifier_appareil", { appareil: a.id, nom });
     }], "-",
     ["🔧 Noter un entretien…", () => dialogueEntretien({ appareil: a.id })],
+    aPorte(a) ? ["🖼 Façade : photo, nom, écran…", () => reglerFacade(a)] : null,
     ["⧉ Dupliquer…", () => dupliquer(a)],
     ["➕ Nouveau à partir de celui-ci…", () => ouvrirNouvelAppareil(a, true)],
     ["📤 Exporter comme gabarit partageable", () => exporterGabarit("appareil", a.id)], "-",

@@ -10,6 +10,7 @@
  */
 import * as THREE from "../../lib/three.module.min.js";
 import { matiere, pave, piece, profiles, rectangleArrondi, temperatureAffichee, toile } from "../outils.js";
+import { facePorte } from "./decor-porte.js";
 
 const POLICE = "ui-rounded, 'SF Pro Rounded', 'Avenir Next', system-ui, sans-serif";
 const dire = (texte) => (typeof globalThis.traduire === "function" ? globalThis.traduire(texte) : texte);
@@ -71,18 +72,21 @@ function porteFrigo(battant, d, L, h, p) {
     const plot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.2, 20), chrome);
     plot.rotation.x = Math.PI / 2; plot.position.set(xb, yb + s * (lb / 2 - 0.12), p + 0.1); battant.add(plot);
   }
+  const { pieces } = d.facePorte;
   // Écran tactile du même dessin que celui des congélateurs (plus petit, version compacte), dans un
   // cadre chromé ; le nom de l'appareil est écrit sur la porte juste au-dessus, comme sur le −80.
   const la = THREE.MathUtils.clamp(L * 0.36, 0.8, 1.35), ha = la * 0.5;
   const xa = L / 2, ya = h - Math.min(0.75, h * 0.16) - ha / 2; // B3 : écran et nom centrés sur la porte.
-  piece(battant, chrome, la + 0.1, ha + 0.1, 0.03, xa, ya, p + 0.01, 0.05);
-  piece(battant, matiere("#222b33", { roughness: 0.42, metalness: 0.35 }), la + 0.05, ha + 0.05, 0.04, xa, ya, p + 0.012, 0.035);
+  piece(pieces.ecran.groupe, chrome, la + 0.1, ha + 0.1, 0.03, xa, ya, p + 0.01, 0.05);
+  piece(pieces.ecran.groupe, matiere("#222b33", { roughness: 0.42, metalness: 0.35 }), la + 0.05, ha + 0.05, 0.04, xa, ya, p + 0.012, 0.035);
   const ecran = new THREE.Mesh(new THREE.PlaneGeometry(la, ha), new THREE.MeshBasicMaterial({
     map: textureEcran(d, accentFroid(d), la, ha, { compact: true }), toneMapped: false }));
-  ecran.position.set(xa, ya, p + 0.034); battant.add(ecran);
+  ecran.position.set(xa, ya, p + 0.034); pieces.ecran.groupe.add(ecran);
   const ln = Math.min(L * 0.62, la + 0.7), hn = Math.min(0.56, ln * 0.2);
   const nom = new THREE.Mesh(new THREE.PlaneGeometry(ln, hn), new THREE.MeshBasicMaterial({ map: textureNom(d, ln, hn), transparent: true }));
-  nom.position.set(xa, ya + ha / 2 + 0.1 + hn / 2, p + 0.003); battant.add(nom);
+  nom.position.set(xa, ya + ha / 2 + 0.1 + hn / 2, p + 0.003); pieces.nom.groupe.add(nom);
+  pieces.nom.cadre = { x: xa, y: nom.position.y, l: ln, h: hn };
+  pieces.ecran.cadre = { x: xa, y: ya, l: la + 0.1, h: ha + 0.1 };
   // Filet chromé en bas de porte.
   piece(battant, chrome, L * 0.84, 0.04, 0.02, L / 2, 0.14, p + 0.005, 0.01);
   // Pas de poignée pivotante : groupe vide pour l'animation d'ouverture.
@@ -308,34 +312,39 @@ export function construirePorte(groupe, d) {
     [ep * 0.75, ep * 0.75, L - ep * 1.5, h - ep * 1.5, 0.1], 0.04, matiere("#2b3742", { roughness: 0.7 }), 0.01).translateZ(0.008));
   piece(battant, matiere("#e4ebef", { roughness: 0.45 }), L - ep * 1.6, h - ep * 1.6, 0.06, L / 2, h / 2, -0.02, 0.05);
 
+  facePorte(d, battant, 0, 0, L, h, p);
   if (allureFrigo(d)) {
     const ecran = porteFrigo(battant, d, L, h, p);
     charnieres(groupe, battant, d, W, ep, L, h, p, brosse, graphite);
     return { pivot, ecran };
   }
+  const { pieces } = d.facePorte;
   // Écran tactile dans un cadre sombre à liseré d'accent, nom de l'appareil au-dessus.
   const le = THREE.MathUtils.clamp(L * 0.44, 1.1, 2.5), he = le * 0.64;
   const xe = L / 2, ye = h * 0.62, z = p; // B3 : écran centré sur la porte.
-  piece(battant, matiere(accent, { roughness: 0.3, metalness: 0.3 }), le + 0.3, he + 0.3, 0.05, xe, ye, z + 0.005, 0.16);
-  piece(battant, graphite, le + 0.24, he + 0.24, 0.07, xe, ye, z + 0.015, 0.13);
+  piece(pieces.ecran.groupe, matiere(accent, { roughness: 0.3, metalness: 0.3 }), le + 0.3, he + 0.3, 0.05, xe, ye, z + 0.005, 0.16);
+  piece(pieces.ecran.groupe, graphite, le + 0.24, he + 0.24, 0.07, xe, ye, z + 0.015, 0.13);
   const ecran = new THREE.Mesh(new THREE.PlaneGeometry(le, he),
     new THREE.MeshBasicMaterial({ map: textureEcran(d, accent, le, he), toneMapped: false }));
-  ecran.position.set(xe, ye, z + 0.052); battant.add(ecran);
+  ecran.position.set(xe, ye, z + 0.052); pieces.ecran.groupe.add(ecran);
   const reflet = new THREE.Mesh(new THREE.PlaneGeometry(le + 0.16, he + 0.16),
     new THREE.MeshBasicMaterial({ map: textureReflet(), transparent: true, depthWrite: false }));
-  reflet.position.set(xe, ye, z + 0.056); reflet.userData.inerte = true; reflet.raycast = () => {}; battant.add(reflet);
+  reflet.position.set(xe, ye, z + 0.056); reflet.userData.inerte = true; reflet.raycast = () => {}; pieces.ecran.groupe.add(reflet);
   const ln = Math.min(L * 0.8, le + 0.8), hn = Math.min(0.72, ln * 0.2);
   const nom = new THREE.Mesh(new THREE.PlaneGeometry(ln, hn),
     new THREE.MeshBasicMaterial({ map: textureNom(d, ln, hn), transparent: true }));
-  nom.position.set(xe, ye + he / 2 + 0.15 + hn / 2 + 0.06, z + 0.003); battant.add(nom);
+  nom.position.set(xe, ye + he / 2 + 0.15 + hn / 2 + 0.06, z + 0.003); pieces.nom.groupe.add(nom);
   // Bouton de veille rond, anneau lumineux, sous le cadre à gauche.
   const bouton = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 28), graphite);
-  bouton.rotation.x = Math.PI / 2; bouton.position.set(xe - le / 2, ye - he / 2 - 0.3, z + 0.015); battant.add(bouton);
+  bouton.rotation.x = Math.PI / 2; bouton.position.set(xe - le / 2, ye - he / 2 - 0.3, z + 0.015); pieces.ecran.groupe.add(bouton);
   const anneauLed = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 32),
     new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }));
-  anneauLed.position.set(xe - le / 2, ye - he / 2 - 0.3, z + 0.032); battant.add(anneauLed);
+  anneauLed.position.set(xe - le / 2, ye - he / 2 - 0.3, z + 0.032); pieces.ecran.groupe.add(anneauLed);
   // Lecteur de badge discret à droite sous l'écran.
-  piece(battant, graphite, 0.32, 0.2, 0.025, xe + le / 2 - 0.16, ye - he / 2 - 0.3, z + 0.012, 0.05);
+  piece(pieces.ecran.groupe, graphite, 0.32, 0.2, 0.025, xe + le / 2 - 0.16, ye - he / 2 - 0.3, z + 0.012, 0.05);
+
+  pieces.nom.cadre = { x: xe, y: nom.position.y, l: ln, h: hn };
+  pieces.ecran.cadre = { x: xe, y: ye - 0.13, l: le + 0.3, h: he + 0.56 };
 
   // Poignée du TSX : une anse carrée gris clair, aux angles arrondis, qui pivote autour d'un moyeu
   // fixé sur l'angle avant gauche de la porte. Porte fermée, elle est rabattue le long du flanc ;

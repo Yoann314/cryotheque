@@ -211,7 +211,7 @@ class PanneauBoiteRefondu(Base):
         self.assertIn('const ONGLETS_BOITE = [["tubes", "≡", "Tubes"], ["ajout", "➕", "Ajout en série"], '
                       '["reglages", "⚙", "Réglages"], ["photo", "📷", "Photo"]];', app)
         fiche = self.fiche()
-        for outil in ('"Déplacer"', '"Dupliquer"', '"Tags"', '"Plan"', '"Corbeille"'):
+        for outil in ('"Déplacer"', '"Dupliquer"', '"Plan"', '"Corbeille"', "rangTags("):   # les tags s'ouvrent sur eux-mêmes
             self.assertIn(outil, fiche)
         self.assertIn('role: "tablist"', fiche)
         self.assertNotIn('rubrique("Autres actions"', app)  # l'ancien fourre-tout a disparu
