@@ -386,7 +386,7 @@ function bandeLabguru(b) {
     if (!liaisonDemandee) { liaisonDemandee = true; chargerLabguru().then(() => { if (suiviLabguru && ui.boite) dessinerFiche(); }); }
     return null;
   }
-  if (!labguruRelie()) return !suiviLabguru.possible ? null : h("div", { id: "bande-labguru", class: "bande-labguru a-relier" },
+  if (!labguruRelie()) return !suiviLabguru.possible && suiviLabguru.raison !== "demo" ? null : h("div", { id: "bande-labguru", class: "bande-labguru a-relier" },
     h("button", { type: "button", title: "Relier Cryothèque à Labguru", onclick: () => document.getElementById("labguru").click() },
       h("img", { class: "logo-labguru", src: "labguru.svg", alt: "" }), "Relier à Labguru"));
   relirePontLabguru();

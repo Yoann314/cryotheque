@@ -1,5 +1,34 @@
 [
  {
+  "version": "0.6.5",
+  "notes": [
+   {
+    "fr": "En thème sombre, le sol de la vue générale est gris très foncé.",
+    "en": "In the dark theme, the floor of the overview is very dark grey.",
+    "de": "Im dunklen Design ist der Boden der Gesamtansicht sehr dunkelgrau.",
+    "es": "En el tema oscuro, el suelo de la vista general es gris muy oscuro.",
+    "zh": "深色主题下，总览的地面为深灰色。",
+    "ko": "어두운 테마에서는 전체 보기의 바닥이 아주 짙은 회색입니다."
+   },
+   {
+    "fr": "Sans choix de votre part, le thème clair ou sombre suit celui de l'ordinateur.",
+    "en": "Unless you choose one, the light or dark theme follows your computer.",
+    "de": "Ohne eigene Auswahl folgt das helle oder dunkle Design dem Computer.",
+    "es": "Si no elige ninguno, el tema claro u oscuro sigue el del ordenador.",
+    "zh": "如未自行选择，浅色或深色主题会跟随电脑设置。",
+    "ko": "따로 선택하지 않으면 밝은 테마나 어두운 테마가 컴퓨터 설정을 따릅니다."
+   },
+   {
+    "fr": "Fiche d'une boîte : les tags et le bouton Labguru ne sont plus coupés.",
+    "en": "Box details: the tags and the Labguru button are no longer cut off.",
+    "de": "Box-Details: Die Tags und die Labguru-Schaltfläche werden nicht mehr abgeschnitten.",
+    "es": "Ficha de una caja: las etiquetas y el botón Labguru ya no aparecen cortados.",
+    "zh": "盒子详情：标签和 Labguru 按钮不再被截断。",
+    "ko": "박스 정보: 태그와 Labguru 버튼이 더 이상 잘리지 않습니다."
+   }
+  ]
+ },
+ {
   "version": "0.6.4",
   "notes": [
    {

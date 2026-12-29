@@ -3,7 +3,7 @@
  * texte courant, le texte secondaire et les boutons ; la page palettes.html le recalcule.
  *
  * Le thème (Clair / Sombre / Système) règle la luminosité ; la palette ne règle que les couleurs :
- * chacune existe donc dans les deux modes. « Cryotech », tirée du logo, est l'apparence de départ, en sombre.
+ * chacune existe donc dans les deux modes. « Cryotech », tirée du logo, est l'apparence de départ ; le thème de départ suit l'ordinateur.
  */
 (function () {
   "use strict";
@@ -130,8 +130,8 @@
   function modeActif() {
     let t = document.documentElement.dataset.themeChoisi;
     try { t ||= localStorage.getItem(CLE_THEME); } catch { /* stockage indisponible */ }
-    if (t === "systeme") return matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";
-    return t === "clair" ? "clair" : "sombre";
+    if (t === "clair" || t === "sombre") return t;
+    return matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";      // sans choix : comme l'ordinateur
   }
   function couleurs(p = palette(), mode = modeActif()) { return p.modes[mode]; }
 

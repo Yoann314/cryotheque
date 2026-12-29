@@ -1154,7 +1154,7 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 
 /* Onglets et actions dans une seule barre, au même gabarit que celle des modèles juste dessous ; collée en haut quand on défile. */
 .boite-barre { position: sticky; top: 6px; z-index: 3; display: flex; align-items: center; gap: 6px; margin: 8px 16px 0; padding: 3px;
-  border: 1px solid var(--trait); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--carte)); box-shadow: 0 -14px 0 var(--carte); }
+  border: 1px solid var(--trait); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--carte)); box-shadow: 0 -7px 0 var(--carte); }   /* cache le jour au-dessus, sans mordre sur les tags (8 px) */
 .boite-outils { flex: none; display: flex; gap: 0; margin-left: auto; padding-left: 5px; border-left: 1px solid var(--trait); }
 #fiche .outil-boite { display: grid; place-items: center; width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0;
   border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--gris); transition: background .12s, color .12s; }

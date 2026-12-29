@@ -18,7 +18,7 @@ function modificationsLocalesEnAttente() {
     return envoiEnAttente || actionsEnAttente.length > 0 || !Array.isArray(stockees) || stockees.length > 0;
   } catch { return true; }
 }
-const themeAffichage = localStorage.getItem("cryotheque-theme") || "sombre";
+const themeAffichage = localStorage.getItem("cryotheque-theme") || "systeme";
 const tailleTexte = localStorage.getItem("cryotheque-taille-texte") || "1";
 function appliquerPreferencesAffichage() {
   // Le thème règle la luminosité ; la palette (palettes.js) ses couleurs.

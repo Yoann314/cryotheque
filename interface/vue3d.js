@@ -504,22 +504,25 @@ function construireSalle() {
     sceneSalle.add(decor);
   }
 
-  const sol = toile("gres", 256, 256, g => {
-    g.fillStyle = "#b5c3cc"; g.fillRect(0,0,256,256);
+  // Grès clair le jour, gris très foncé en thème sombre.
+  const nuit = window.CryoPalettes?.modeActif() === "sombre";
+  const sol = toile(nuit ? "gres-nuit" : "gres", 256, 256, g => {
+    g.fillStyle = nuit ? "#1b1d20" : "#b5c3cc"; g.fillRect(0,0,256,256);
     let seed = 59;
     const hasard = () => (seed = seed * 16807 % 2147483647)/2147483647;
     for (let i=0;i<18000;i++) {
-      g.fillStyle = i%2 ? "#ffffff20" : "#23374610";
+      g.fillStyle = i%2 ? (nuit ? "#ffffff08" : "#ffffff20") : (nuit ? "#00000020" : "#23374610");
       g.fillRect(hasard()*256,hasard()*256,1,1);
     }
-    g.strokeStyle = "#798e9b"; g.strokeRect(0,0,256,256);
-    g.strokeStyle = "#dae4ea"; g.strokeRect(1,1,254,254);
+    g.strokeStyle = nuit ? "#0f1012" : "#798e9b"; g.strokeRect(0,0,256,256);
+    g.strokeStyle = nuit ? "#2b2e32" : "#dae4ea"; g.strokeRect(1,1,254,254);
   });
   sol.wrapS = sol.wrapT = THREE.RepeatWrapping;
   const taille = Math.max(600,total*12);
   sol.repeat.set(taille/4,taille/4);
   const dalle = new THREE.Mesh(new THREE.PlaneGeometry(taille,taille),
-    new THREE.MeshStandardMaterial({map:sol,roughness:0.48}));
+    // La nuit, mat : un sol brillant renvoyait une grande tache de lumière.
+    new THREE.MeshStandardMaterial(nuit ? {map:sol,roughness:1,envMapIntensity:0.35} : {map:sol,roughness:0.48}));
   dalle.rotation.x = -Math.PI/2;
   dalle.position.y = -0.36;
   dalle.receiveShadow = true;
