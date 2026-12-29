@@ -134,6 +134,8 @@ def _sans_accent(texte):
 def nettoyer(nom, defaut):
     """Nom accepté par Windows, macOS et les liens d'Excel."""
     nom = unicodedata.normalize("NFC", str(nom or ""))
+    # Un caractère sans usage connu, un emoji trop récent par exemple : le disque du Mac refuse ce nom de fichier.
+    nom = "".join("-" if unicodedata.category(c) in ("Cn", "Co", "Cs") else c for c in nom)
     nom = " ".join(re.sub(r'[<>:"/\\|?*#%\x00-\x1f]', "-", nom).split()).strip(" .")
     if re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", nom):
         nom = "_" + nom

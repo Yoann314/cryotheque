@@ -52,7 +52,7 @@ const table = vm.runInNewContext(source + "\nwindow.CryoTableauBoite", {
   localStorage: { getItem: (k) => memoire.get(k) || null, setItem: (k, v) => memoire.set(k, v) },
   texteBrut: (s) => s, termeFourni: (s) => s, libVariable: (s) => s, bouchonsProposes: () => Object.entries(donnees.bouchons), teinteBouchon: (nom) => donnees.bouchons[nom] || "", nomModeleColonnes, FormData: class { get() { return "Vue"; } }, document: { documentElement: { lang: "fr" }, body: corps, querySelector: () => null,
     addEventListener() {}, removeEventListener() {} }, innerWidth: 1280, innerHeight: 800, setInterval: () => 0, clearInterval() {}, CSS: { escape: (s) => s },
-  requestAnimationFrame: () => {}, glissable: (e) => e, deposable: (e) => e, echangerTubes() {}, placerTubes() {}, ouvrirCouleur() {}, icone: () => new Element("i"),
+  requestAnimationFrame: () => {}, glissable: (e) => e, deposable: (e) => e, echangerTubes() {}, placerTubes() {}, ouvrirCouleur() {}, icone: () => new Element("i"), labguruRelie: () => false,
   ouvrirModelesTubes: (...args) => appels.push(["modeles", ...args]),
   etat: donnees, ui: {}, h, traduire: (s) => s, agir: async (...args) => { appels.push(args); if (annuler) return null; return { applique: true, resultat: "VC1" }; }, dessiner: () => {},
 });

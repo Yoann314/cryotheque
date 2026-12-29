@@ -489,7 +489,7 @@ def position(stock, boite):
         return brut.replace(" ", "").upper()
     try:
         rang, lignes, colonnes = int(float(brut)), int(boite.get("rows") or 0), int(boite.get("cols") or 0)
-    except ValueError:
+    except (ValueError, OverflowError, TypeError):
         return ""
     if not (lignes and colonnes and 1 <= rang <= lignes * colonnes and lignes <= 26):
         return ""

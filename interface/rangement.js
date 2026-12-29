@@ -34,13 +34,19 @@ function imprimerListe(titre, boites, tubes) {
 
 // --- Exports ----------------------------------------------------------------------
 
+/** Nom donné par le serveur : sa forme en %XX garde les accents, le chinois et le coréen. */
+function nomDuFichier(reponse) {
+  const entete = reponse.headers.get("Content-Disposition") || "", complet = /filename\*=UTF-8''([^;]+)/.exec(entete)?.[1];
+  return complet ? decodeURIComponent(complet) : /filename="([^"]+)"/.exec(entete)?.[1];
+}
+
 async function exporter(format, portee = {}) {
   const q = new URLSearchParams({ format, ...Object.fromEntries(Object.entries(portee).filter(([, v]) => v)),
     unite: window.CryoTemperature?.unite() || "C" });
   try {
     const r = await fetch(`/api/export?${q}`, { headers: { "X-Cryotheque": jeton } });
     if (!r.ok) throw new Error((await r.json()).message);
-    const nom = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || `export.${format}`;
+    const nom = nomDuFichier(r) || `export.${format}`;
     telecharger(nom, await r.blob());
   } catch (e) {
     message(e.message, true);
@@ -60,7 +66,7 @@ async function pdfConsultation() {
     const unite = window.CryoTemperature?.unite() || "C";
     const r = await fetch(`/api/consultation?unite=${encodeURIComponent(unite)}`, { headers: { "X-Cryotheque": jeton } });
     if (!r.ok) throw new Error((await r.json()).message);
-    const nom = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || "Plans (consultation).pdf";
+    const nom = nomDuFichier(r) || "Plans (consultation).pdf";
     telecharger(nom, await r.blob());
   } catch (e) {
     message(e.message, true);

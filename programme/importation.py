@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from modeles.generateur.schema import ONGLETS
 from modeles.generateur.texte_securise import lire_csv
 
-from . import classeur_rapide, classeur_recu, gabarits, lecture, metier
+from . import classeur_rapide, classeur_recu, gabarits, lecture, metier, saisie
 from .classeur_recu import COLONNES_MAX, LIGNES_MAX
 from .erreurs import Erreur
 from .lecture import normaliser, texte
@@ -83,7 +83,7 @@ def _tableau(nom, contenu, nom_feuille=None):
     feuille_lue = ""
     try:
         if extension == "csv":
-            brut = contenu.decode("utf-8-sig")
+            brut = classeur_recu.texte_recu(contenu)
             try:
                 separateur = csv.Sniffer().sniff(brut[:8192], delimiters=";,\t|").delimiter
             except csv.Error:
@@ -115,7 +115,7 @@ def _tableau(nom, contenu, nom_feuille=None):
     except Exception as e:
         raise Erreur("FICHIERS_INVALIDES", f"Le tableur est illisible : {e}")
     lignes = [[v.date().isoformat() if isinstance(v, datetime) else
-               v.isoformat() if isinstance(v, date) else texte(v) for v in ligne] for ligne in lignes]
+               v.isoformat() if isinstance(v, date) else saisie.propre(texte(v)) for v in ligne] for ligne in lignes]
     lignes = [l for l in lignes if any(x.strip() for x in l)]
     if not lignes:
         raise Erreur("FICHIERS_INVALIDES", "Le tableau ne contient aucune donnée.")

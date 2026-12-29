@@ -472,13 +472,20 @@ class Application:
     def _locale(url):
         return str(url("scheme")) in ("about", "blob", "data", "") or str(url("host")) in ("127.0.0.1", "localhost")
 
+    @staticmethod
+    def _dehors(url):
+        """Fournisseur, Labguru, GitHub, courrier : dans l'application habituelle. Jamais « file: » ni un autre genre de
+        lien, que macOS ouvrirait en lançant une application."""
+        if str(url("scheme")).lower() in ("https", "http", "mailto"):
+            classe("NSWorkspace")("sharedWorkspace")("openURL:", url)
+
     def _navigation(self, _page, action, bloc):
         action = Objet(action)
         url = action("request")("URL")
         if action.sait("shouldPerformDownload") and action("shouldPerformDownload", retour=ctypes.c_bool):
             return repondre(bloc, 2)
-        if url and not self._locale(url):        # fournisseur, Labguru, GitHub : dans le navigateur habituel
-            classe("NSWorkspace")("sharedWorkspace")("openURL:", url)
+        if url and not self._locale(url):
+            self._dehors(url)
             return repondre(bloc, 0)
         repondre(bloc, 1)
 
@@ -506,7 +513,7 @@ class Application:
     def _nouvelle_page(self, _page, config, action, _options):
         url = Objet(action)("request")("URL")
         if url and str(url("absoluteString")) and not self._locale(url):
-            classe("NSWorkspace")("sharedWorkspace")("openURL:", url)
+            self._dehors(url)
             return None
         page = self._page(Objet(config))
         fenetre = self._fenetre(page, "Cryothèque")

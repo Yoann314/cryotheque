@@ -2,7 +2,7 @@
 import * as THREE from "../../lib/three.module.min.js";
 import { BOITE } from "../dimensions.js";
 import { RoundedBoxGeometry } from "../../lib/RoundedBoxGeometry.js";
-import { anisotropieMax, cliquable, creerToile, echelleTexte, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
+import { anisotropieMax, autresCaches, cliquable, creerToile, echelleTexte, matiere, pave, piece, pilule, profiles, rectangleArrondi, toile } from "../outils.js";
 import { construireFalcon, construireFalconDebout, construireLame, construireTube, FALCON_DEBOUT } from "./tubes.js";
 import { construireSachetFerme, fabriquerSachet } from "./sachet.js";
 import { fabriquerPlaqueOuverte, formatPlaque } from "./plaque-ouverte.js";
@@ -356,6 +356,18 @@ function enFalcon(b, tubes) {
     tubes.map((t) => ({ ...t, ...place(t.colonne || 1) }))];
 }
 
+/** Une plaque fermée coûte cher à former et se répète : on la forme une fois, chaque boîte en reçoit une copie avec ses matières à elle. */
+const plaquesFermees = new Map();
+autresCaches.add(plaquesFermees);
+function plaqueFermee(b) {
+  const cle = `${b.plaque}|${b.positions?.length || b.capacite}`;
+  if (!plaquesFermees.has(cle)) plaquesFermees.set(cle, formatPlaque(b).modele());
+  const copie = plaquesFermees.get(cle).clone(true), propres = new Map();
+  const propre = (m) => propres.get(m) || propres.set(m, m.clone()).get(m);
+  copie.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(propre) : propre(o.material); });
+  return copie;
+}
+
 export function construireBoite(b, tubes = [], { aTravers = false } = {}) {
   [b, tubes] = enFalcon(b, tubes);
   if (b.plaque) {
@@ -363,7 +375,7 @@ export function construireBoite(b, tubes = [], { aTravers = false } = {}) {
     const [L,P,H] = dimensionsFermees(b);
     const m = new THREE.Mesh(new THREE.BoxGeometry(L,H,P),new THREE.MeshBasicMaterial({visible:false}));
     m.scale.setScalar(BOITE.l / L);
-    const plaque = formatPlaque(b).modele();
+    const plaque = plaqueFermee(b);
     plaque.scale.setScalar(20); // culture.js utilise une unité pour 20 mm
     plaque.position.y = -H/2;
     const avant = new THREE.Mesh(new THREE.PlaneGeometry(64,9),new THREE.MeshBasicMaterial({
@@ -731,7 +743,7 @@ function etiquetteCouvercle(b, teinte, L, P) {
  * Boîte ouverte, centrée sur l'origine : parois, croisillons, repères, couvercle à charnière
  * avec son plan, positions et tubes. Les parties cliquables sont déclarées par cliquable().
  */
-export function fabriquerBoiteOuverte(b, tubes, eco = false) {
+export function fabriquerBoiteOuverte(b, tubes) {
   if (b.sachet) return fabriquerSachet(b);
   // Plaque de culture : une vraie plaque à puits, pas une boîte à tubes.
   if (b.plaque && b.positions.length) {
@@ -954,9 +966,9 @@ export function fabriquerBoiteOuverte(b, tubes, eco = false) {
     g.add(trou);
     const entree = { texte: p.texte, groupe: g, tube: p.tube, trou, x, z, ligne: p.ligne, colonne: p.colonne };
     if (p.tube) {
-      entree.corps = plan.horizontal ? construireFalcon(p.tube, undefined, eco)
+      entree.corps = plan.horizontal ? construireFalcon(p.tube)
         : plan.falcon || window.CryoTableauBoite?.estFalcon(p.tube)
-          ? construireFalconDebout(p.tube, plan.falcon && !plan.mixte ? plan.falcon === "15" : undefined, eco)
+          ? construireFalconDebout(p.tube, plan.falcon && !plan.mixte ? plan.falcon === "15" : undefined)
         : plan.lames ? construireLame(p.tube, pasZ - 0.3)
           : construireTube(p.tube, c, plan.compartiments, formesTubes);
       g.add(entree.corps);

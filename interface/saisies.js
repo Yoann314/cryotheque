@@ -91,6 +91,7 @@ window.CryoSaisies = (() => {
       for (const v of r.volets) { const e = retrouver(racine, v); if (e) { e.open = v.ouvert; volets.add(e); } }
       for (const c of r.champs) {
         const e = retrouver(racine, c);
+        e?.completer?.();                                           // une longue liste ne se remplit qu'au besoin
         if (!e || e.disabled || e.readOnly || lue(e) === c.valeur) continue;
         const autre = mode === "exterieur" && !coche(e) && c.origine !== undefined && lue(e) !== c.origine ? lue(e) : null;
         origines.set(e, lue(e));

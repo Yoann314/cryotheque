@@ -75,7 +75,7 @@ def noter_experience(dossier, plan, tubes):
 def _entier(valeur):
     try:
         return int(float(valeur))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

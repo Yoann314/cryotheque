@@ -705,7 +705,7 @@ input.selecteur-saisie { flex: 1; min-width: 9em; width: auto; border: 0; paddin
 /* Fenêtre moyenne : la poignée y règle aussi la largeur. */
 @media (min-width: 601px) and (max-width: 900px) {
   html:not(.telephone) main:has(#vue.vue-3d) #fiche { flex-basis: var(--largeur-fiche, 52%); max-width: calc(100vw - 224px); }
-  html:not(.telephone) main:has(#vue.vue-3d) #fiche:has(> .boite-entete) { flex-basis: var(--largeur-fiche-boite, 52%); }
+  html:not(.telephone) main:has(#vue.vue-3d) #fiche.fiche-boite { flex-basis: var(--largeur-fiche-boite, 52%); }
 }
 @media (max-width: 1100px) {
   header .libelle { display: none; }
@@ -977,7 +977,7 @@ textarea.noms-tubes { font-family: ui-monospace, SFMono-Regular, Menlo, monospac
 #appareils > button.ajout-appareil:hover { filter:brightness(1.1); box-shadow:0 2px 8px #112c4333; }
 /* Fenêtre moyenne : le « ＋ » suffit dès qu'il y a des appareils, leurs onglets gardent la place. */
 @media (min-width:641px) and (max-width:940px) {
-  #appareils:has(.liste-appareils > button:nth-of-type(2)) > button.ajout-appareil > span { display:none; }
+  #appareils > .liste-appareils.garnie + button.ajout-appareil > span { display:none; }
 }
 @media (max-width:640px) {
   #appareils { flex-wrap:wrap; }
@@ -1092,21 +1092,21 @@ th.tableau-boite-commandes > input, td.tableau-boite-commandes > input { width: 
 /* ==== Panneau d'une boîte ouverte (refonte) ====================================================
    Une seule couleur d'action (l'accent de la palette), le rouge pour la corbeille, la couleur de la
    boîte en simple liseré : la lecture ne dépend jamais de la seule couleur (icône + texte partout). */
-#fiche:has(> .boite-entete) { padding: 0; display: flex; flex-direction: column; }
-#fiche:has(> .boite-entete) > * { flex-shrink: 0; }
+#fiche.fiche-boite { padding: 0; display: flex; flex-direction: column; }
+#fiche.fiche-boite > * { flex-shrink: 0; }
 /* Sur écran étroit, la fiche est déjà positionnée (absolue) : ne pas l'écraser. */
-@media (min-width: 901px) { #fiche:has(> .boite-entete) { position: relative; } }
+@media (min-width: 901px) { #fiche.fiche-boite { position: relative; } }
 /* Au-dessus du titre, qui est un <header> et en reçoit le rang (30) : sinon il avale le clic. */
-#fiche:has(> .boite-entete) > .fermer { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 31;
+#fiche.fiche-boite > .fermer { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 31;
   width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 8px; border-color: transparent; background: transparent;
   color: var(--gris); }
-#fiche:has(> .boite-entete) > .fermer:hover { background: var(--fond); color: var(--encre); }
+#fiche.fiche-boite > .fermer:hover { background: var(--fond); color: var(--encre); }
 #fiche > .boite-entete, #fiche > .boite-remplissage, #fiche > .fiche-puces, #fiche > .bande-labguru, #fiche > .alerte-urgence,
 #fiche > .boite-carte { margin-left: 16px; margin-right: 16px; }
 
 .boite-entete { --couleur-boite: var(--accent); display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center;
   margin-top: 14px; padding: 0 40px 0 0; }
-#fiche:has(.boite-voisines) > .boite-entete h2 { padding-right: 62px; }
+#fiche > .boite-entete.avec-voisines h2 { padding-right: 62px; }
 .boite-voisines { position: absolute; top: -3px; right: 34px; z-index: 4; display: flex; gap: 2px; }
 #fiche .boite-voisines button { width: 30px; height: 32px; min-height: 0; padding: 0 0 3px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--gris); font-size: 20px; line-height: 1; }
 #fiche .boite-voisines button:not(:disabled):hover { background: var(--fond); color: var(--encre); }
@@ -1163,7 +1163,7 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
 #fiche .fiche-puces .bande-labguru button { min-height: 0; height: 20px; padding: 0 9px; border-radius: 999px; font-size: calc(12px * var(--echelle-texte)); }
 
 /* Onglets et actions dans une seule barre, au même gabarit que celle des modèles juste dessous ; collée en haut quand on défile. */
-.boite-barre { position: sticky; top: 6px; z-index: 3; display: flex; align-items: center; gap: 6px; margin: 8px 16px 0; padding: 3px;
+.boite-barre { position: sticky; top: 6px; z-index: 5; /* au-dessus des en-têtes figés du tableau et de sa barre de sélection */ display: flex; align-items: center; gap: 6px; margin: 8px 16px 0; padding: 3px;
   border: 1px solid var(--trait); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--carte)); box-shadow: 0 -7px 0 var(--carte); }   /* cache le jour au-dessus, sans mordre sur les tags (8 px) */
 .boite-outils { order: 2; flex: none; display: flex; gap: 0; margin-left: auto; padding-left: 5px; border-left: 1px solid var(--trait); }
 #fiche .outil-boite { display: grid; place-items: center; width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0;
@@ -1196,8 +1196,8 @@ button.lien-fournisseur.vide:hover, .lien-fournisseur button:hover { color: var(
   font-size: calc(11px * var(--echelle-texte)); background: color-mix(in srgb, var(--encre) 9%, transparent); color: var(--encre); }
 /* Panneau large : chaque action montre son nom à côté de son icône. */
 @container fiche (min-width: 900px) {
-  #fiche .outil-boite:not(:has(> b)) { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 6px; font-weight: 600; font-size: calc(12px * var(--echelle-texte)); }
-  #fiche .outil-boite:not(:has(> b)) span { display: inline; white-space: nowrap; }
+  #fiche .outil-boite:not(.sans-icone) { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 6px; font-weight: 600; font-size: calc(12px * var(--echelle-texte)); }
+  #fiche .outil-boite:not(.sans-icone) span { display: inline; white-space: nowrap; }
   #fiche .outil-boite .icone-interface { flex: none; width: 15px; height: 15px; margin: 0; }
 }
 /* Panneau moyen : les onglets laissent leur icône pour garder leur nom entier. */
@@ -1900,7 +1900,7 @@ dialog.fiche-objet-pose { width: min(920px, 94vw); }
 
 /* Boîte ouverte : la colonne de droite prend la place par défaut ; la boîte n'en garde que le minimum. */
 @media (min-width: 901px) {
-  #fiche:has(> .boite-entete) { width: var(--largeur-fiche-boite, min(64vw, calc(100vw - 420px))); }
+  #fiche.fiche-boite { width: var(--largeur-fiche-boite, min(64vw, calc(100vw - 420px))); }
   /* Une largeur réglée sur un grand écran ne pousse pas la vue ni la poignée hors d'une fenêtre plus petite. */
   #fiche { box-sizing: border-box; max-width: max(300px, calc(100vw - 224px)); }
 }
@@ -1927,7 +1927,7 @@ html[data-theme="sombre"] .badge-sorti { color: #fbbf24; }
 td[data-colonne="nom"] > .tableau-boite-saisie { font-weight: 650; min-width: 120px; }
 .tableau-boite-ligne.est-sorti .tableau-boite-saisie { color: var(--gris); text-decoration: line-through; }
 .tableau-boite-col-nom { white-space: nowrap; }
-.tableau-boite-col-nom:has(.tableau-boite-micros) > .tableau-boite-saisie { width: calc(100% - 92px); vertical-align: middle; }
+.tableau-boite-col-nom.avec-micros > .tableau-boite-saisie { width: calc(100% - 92px); vertical-align: middle; }
 /* Sortir (à emporter) : pastille ambrée ; sorti : badge vert qui remet le tube. */
 .tableau-boite .tableau-boite-sortir { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 24px; min-width: 28px; min-height: 0;
   margin-left: 4px; padding: 0 7px; border: 0; border-radius: 999px; background: #f0a53a !important; color: #241603; cursor: pointer; vertical-align: middle;
@@ -1946,8 +1946,8 @@ td[data-colonne="nom"] > .tableau-boite-saisie { font-weight: 650; min-width: 12
 .tableau-boite .tableau-boite-micros.vide:hover { color: var(--accent); border-color: var(--accent); }
 /* Vide, le bouton n'apparaît qu'au bout de la ligne montrée : les noms restent alignés à gauche. */
 @media (hover: hover) {
-  .tableau-boite-col-nom:has(> .tableau-boite-micros.vide) { position: relative; }
-  .tableau-boite-col-nom:has(> .tableau-boite-micros.vide) > .tableau-boite-saisie { width: 100%; }
+  .tableau-boite-col-nom.micros-vide { position: relative; }
+  .tableau-boite-col-nom.micros-vide > .tableau-boite-saisie { width: 100%; }
   .tableau-boite .tableau-boite-micros.vide { position: absolute; z-index: 1; right: 4px; top: 50%; margin: 0; transform: translateY(-50%); background: var(--carte) !important; opacity: 0; transition: opacity .12s; }
   .tableau-boite tr:is(:hover, :focus-within) .tableau-boite-micros.vide { opacity: 1; }
   @container fiche (max-width: 640px) { .tableau-boite .tableau-boite-micros.vide { padding: 0 6px; } .tableau-boite-micros.vide > b { display: none; } }

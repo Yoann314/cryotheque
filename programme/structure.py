@@ -1558,8 +1558,6 @@ def ajouter_champ(inv, type_, libelle, genre="texte", unite="", choix="", obliga
     # Même clé que le champ homonyme d'un autre type : ils partagent la colonne (T10).
     cle = next((c["cle"] for t in inv.types for c in t["champs"] if normaliser(c["libelle"]) == normaliser(libelle)),
                None) or cle_champ(libelle)
-    if cle in {col.cle for col in schema.COLS_TUBES_COMMUNES + schema.SUIVI} | {"id"}:
-        cle = f"champ_{cle}"  # « Nom », « Notes »… existent déjà parmi les colonnes communes
     c = dict(cle=cle, cle_lue=None, libelle=libelle, libelle_lu=None, genre=genre, unite=str(unite or "").strip(),
              choix=str(choix or "").strip(), obligatoire=bool(obligatoire), defaut=str(defaut or ""),
              aide=str(aide or ""), visible=True, ordre=len(ty["champs"]) + 1)

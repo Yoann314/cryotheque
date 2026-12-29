@@ -14,7 +14,7 @@ from copy import deepcopy
 from datetime import date
 
 from . import (activite, application, attente, controle, deplacements, emprunts, entretien, etiquettes, export, faire_place, fournisseurs, gabarits, garde, gestes_groupes, groupes_positions, historique, importation, lecture_rapide,
-               metier, mouvements, pdf, objets_poses, placement, pont_labguru, profils, quantites, recherche, reprise, revue, scan_rack, statistiques, stockage,
+               metier, mouvements, pdf, objets_poses, placement, pont_labguru, profils, quantites, recherche, reprise, revue, saisie, scan_rack, statistiques, stockage,
                structure, tri, urgence, variables)
 from .erreurs import Erreur
 from .lecture import jour, normaliser, texte
@@ -230,9 +230,16 @@ def apercu_appareil(dossier, description):
     return dict(appareil=rendu, bilan=bilan)
 
 
+def _parametres(p):
+    """Les paramètres d'une demande, sans les caractères qu'un classeur ne peut pas garder (voir saisie.py)."""
+    if not isinstance(p or {}, dict):
+        raise Erreur("USAGE", "Les paramètres d'une demande se donnent par leur nom.")
+    return saisie.propre(p or {})
+
+
 def calcul(dossier, demande):
     """Calculs sans écriture demandés par l'interface : aperçus, suggestions, lecture de fichier."""
-    nom, p = demande.get("calcul"), demande.get("parametres") or {}
+    nom, p = demande.get("calcul"), _parametres(demande.get("parametres"))
     if nom == "historique_liste":
         return dict(sauvegardes=historique.lister(dossier))
     if nom == "historique_apercu":
@@ -759,6 +766,7 @@ def _enchainer(etapes, dossier):
 
 
 def _operation(nom, p, dossier=None):
+    p = _parametres(p)
     if nom == "enchainer":
         return _enchainer(p.get("actions"), dossier)
     if nom == "enregistrer_variable":

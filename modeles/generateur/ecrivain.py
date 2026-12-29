@@ -44,6 +44,16 @@ class _Inattendu(Exception):
     """Cellule qu'il vaut mieux confier à openpyxl."""
 
 
+class _Archive(ZipFile):
+    """Dernier garde-fou : openpyxl laisse passer deux caractères qui rendent un classeur illisible, pour nous comme pour Excel."""
+
+    def writestr(self, nom, contenu, *a, **k):
+        octets = contenu.encode("utf-8") if isinstance(contenu, str) else contenu
+        if str(nom).endswith((".xml", ".rels")) and (b"\xef\xbf\xbe" in octets or b"\xef\xbf\xbf" in octets):
+            raise IllegalCharacterError("Caractère interdit dans un classeur.")
+        super().writestr(nom, octets, *a, **k)
+
+
 def echapper(v):
     if "&" in v:
         v = v.replace("&", "&amp;")
@@ -375,7 +385,7 @@ def xml_lignes(lignes, premiere, styles=()):
 def enregistrer(wb, destination=None):
     """Octets du classeur, ou écriture dans `destination` (chemin ou fichier ouvert)."""
     tampon = io.BytesIO() if destination is None else destination
-    archive = ZipFile(tampon, "w", ZIP_DEFLATED, allowZip64=True)
+    archive = _Archive(tampon, "w", ZIP_DEFLATED, allowZip64=True)
     wb.properties.modified = datetime.now(tz=timezone.utc).replace(tzinfo=None)
     Ecrivain(wb, archive).save()
     return tampon.getvalue() if destination is None else None

@@ -1,4 +1,4 @@
-"""Classeurs envoyés par quelqu'un (listes, imports, revues) : bornés avant et pendant la lecture."""
+"""Fichiers envoyés par quelqu'un (listes, imports, revues, lecteurs) : bornés avant et pendant la lecture."""
 
 import io
 import zipfile
@@ -18,6 +18,16 @@ def verifier_taille(contenu):
     with zipfile.ZipFile(io.BytesIO(contenu)) as archive:
         if sum(i.file_size for i in archive.infolist()) > DECOMPRESSE_MAX:
             raise Erreur("FICHIERS_INVALIDES", "Le classeur décompressé dépasse 100 Mo.")
+
+
+def texte_recu(contenu):
+    """Texte d'un fichier .csv ou .txt. Un Excel français sous Windows écrit ses accents en cp1252, un lecteur en UTF-16."""
+    for codage in (("utf-16",) if contenu[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")):
+        try:
+            return contenu.decode(codage)
+        except UnicodeError:
+            pass
+    raise Erreur("FICHIERS_INVALIDES", "Fichier texte illisible (ni UTF-8 ni Windows).")
 
 
 def ouvrir(contenu, data_only=True):

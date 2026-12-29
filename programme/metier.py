@@ -1133,7 +1133,7 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
         t.heriter_tags = _booleen(heriter_tags, "hériter les tags")
     if champs is not None:
         # « Date de congélation » se propose aussi comme variable : c'est la même date, elle n'a qu'une colonne.
-        champs = dict(champs)
+        champs = {_cle_variable(inv, t, k): v for k, v in champs.items()}
         saisie = champs.pop("date_congelation", None)
         if saisie is not None and congele is None:
             congele = str(saisie)
@@ -1208,6 +1208,22 @@ def modifier_tube(inv, ref, nom=None, notes=None, tags=None, statut=None, type_e
                 emprunt["rendu_le"] = aujourdhui()
         t.statut = statut
     return t
+
+
+def _cle_variable(inv, tube, nom):
+    """Clé d'une variable donnée par sa clé ou par le nom affiché. Une variable sans colonne se perdrait à la relecture, et
+    « id » remplacerait l'identifiant du tube : toute autre est refusée."""
+    if nom in tube.champs or re.fullmatch(r"personnel_[a-z0-9_]{1,69}", str(nom)):
+        return nom
+    from . import variables
+    connues = variables.bibliotheque(inv)
+    if nom in connues or any(c["cle"] == nom for ty in inv.types for c in ty["champs"]):
+        return nom
+    voulu = variables.normaliser(nom)
+    for cle, v in connues.items():
+        if voulu and voulu in (variables.normaliser(cle), variables.normaliser(v["libelle"])):
+            return cle
+    raise Erreur("INTROUVABLE", f"Variable inconnue : « {str(nom)[:60]} ». Créez-la d'abord dans les variables de l'inventaire.")
 
 
 def _ecrire_champs(inv, porteur, champs):

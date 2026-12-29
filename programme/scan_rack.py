@@ -5,10 +5,10 @@ parfois une grille, avec un mot pour les places vides et un autre pour les codes
 """
 
 import csv
-import io
 import re
+from itertools import islice
 
-from . import metier
+from . import classeur_recu, metier
 from .erreurs import Erreur
 from .horloge import aujourdhui
 from .lecture import normaliser
@@ -34,18 +34,14 @@ def _texte(nom, contenu):
     if isinstance(contenu, str):
         return contenu
     if contenu[:2] == b"PK":
-        from openpyxl import load_workbook
         try:
-            ws = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True).worksheets[0]
-            return "\n".join("\t".join("" if v is None else str(v).strip() for v in l) for l in ws.iter_rows(values_only=True, max_row=MAX_LIGNES))
+            lues = islice(classeur_recu.lignes(classeur_recu.ouvrir(contenu).worksheets[0]), MAX_LIGNES)
+            return "\n".join("\t".join("" if c.value is None else str(c.value).strip() for c in l) for l in lues)
+        except Erreur:
+            raise
         except Exception:
             raise Erreur("FICHIERS_INVALIDES", "Ce fichier Excel n'a pas pu être lu.") from None
-    for codage in (("utf-16",) if contenu[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")):
-        try:
-            return contenu.decode(codage)
-        except UnicodeError:
-            pass
-    raise Erreur("FICHIERS_INVALIDES", "Ce fichier n'est pas un texte lisible.")
+    return classeur_recu.texte_recu(contenu)
 
 
 def lire(nom, contenu):

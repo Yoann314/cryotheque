@@ -91,12 +91,7 @@ def lire_fichier(nom, contenu):
         while lignes and not any(lignes[-1]):
             lignes.pop()
         return lignes
-    for codage in ("utf-8-sig", "cp1252"):
-        try:
-            return tableau(contenu.decode(codage))
-        except UnicodeDecodeError:
-            pass
-    raise Erreur("FICHIERS_INVALIDES", "Fichier texte illisible (ni UTF-8 ni Windows).")
+    return tableau(classeur_recu.texte_recu(contenu))
 
 
 def _date(v):

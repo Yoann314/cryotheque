@@ -16,14 +16,15 @@ import ssl
 import sys
 import threading
 import time
+import unicodedata
 import urllib.request
 import webbrowser
 from pathlib import Path
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
-from . import accueil_differe, api, application, avis, copies, enchainement, etats, gestes, installation, labguru, lecture, lecture_rapide, mise_a_jour, noms_reseau, poste, priorite, ressources, stockage, telephone, tournee
+from . import accueil_differe, api, application, avis, copies, enchainement, etats, gestes, installation, labguru, lecture, lecture_rapide, mise_a_jour, noms_reseau, poste, priorite, ressources, saisie, stockage, telephone, tournee, voisins
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -111,6 +112,29 @@ def contexte_utilisateur(mode, auteur, session=""):
 def meme_secret(recu, attendu):
     """Comparaison à temps constant ; un accent dans le texte reçu ne la fait pas échouer."""
     return secrets.compare_digest(recu.encode("utf-8", "surrogatepass"), attendu.encode("utf-8"))
+
+
+AUTRE_COMPTE = """<!doctype html><meta charset=utf-8><title>Cryothèque</title>
+<p>Cryothèque est ouvert par une autre personne sur cet ordinateur. Ouvrez Cryothèque depuis votre propre session.</p>
+<p>Someone else opened Cryothèque on this computer. Open Cryothèque from your own session.</p>"""
+
+
+def _demande(corps):
+    """La demande JSON d'une page, textes nettoyés (voir saisie.py) ; None si ce n'en est pas une."""
+    def refuser(constante):
+        raise ValueError(constante)     # NaN et Infinity ne sont pas du JSON
+    try:
+        lue = json.loads(corps, parse_constant=refuser)
+        if isinstance(lue, dict) and isinstance(lue.get("parametres") or {}, dict):
+            return saisie.propre(lue)
+    except (ValueError, RecursionError):
+        pass
+    return None
+
+
+def _en_octets(donnees):
+    """Une réponse part toujours, même si un nom de fichier abîmé s'y trouve."""
+    return json.dumps(donnees, ensure_ascii=False, default=str).encode("utf-8", "replace")
 
 
 def scoper_index(contenu, inventaire_id, contexte):
@@ -252,8 +276,7 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
         def _json(self, donnees, statut=200, entetes=()):
-            self._repondre(statut, json.dumps(donnees, ensure_ascii=False, default=str).encode(),
-                           "application/json", entetes)
+            self._repondre(statut, _en_octets(donnees), "application/json", entetes)
 
         def _local(self):
             hote = (self.headers.get("Host") or "").rsplit(":", 1)[0]
@@ -320,12 +343,12 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                         if not suivre():        # rangé entre-temps par le programme d'un collègue ?
                             raise
                         resultat = stockage.avec_reprise(dossier, session["auteur"], fonction)
-                    return 200, json.dumps(resultat, ensure_ascii=False, default=str).encode()
+                    return 200, _en_octets(resultat)
             except Erreur as e:
                 statut, reponse = 409, dict(erreur=e.code, message=e.message, details=e.details)
             except Exception as e:
                 statut, reponse = 500, dict(erreur="ERREUR", message=f"Erreur inattendue : {e}")
-            return statut, json.dumps(reponse, ensure_ascii=False, default=str).encode()
+            return statut, _en_octets(reponse)
 
         def _enregistrer(self, demande, session, allegee):
             """Note le geste dans le carnet, ou l'écrit tout de suite s'il ne peut pas y passer."""
@@ -368,10 +391,14 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                            "unite": un.get("unite", "C")})
             except Erreur as e:
                 return self._json(dict(erreur=e.code, message=e.message), 409)
+            except Exception as e:
+                return self._json(dict(erreur="ERREUR", message=f"Erreur inattendue : {e}"), 500)
             self.send_response(200)
             self.send_header("Content-Type", type_)
             self.send_header("Content-Length", str(len(corps)))
-            self.send_header("Content-Disposition", f'attachment; filename="{nom}"')
+            # Un en-tête ne transporte que des lettres latines : un nom chinois ou coréen y voyage en %XX.
+            simple = re.sub(r'[^ -~]|["\\]', "_", nom)
+            self.send_header("Content-Disposition", f"attachment; filename=\"{simple}\"; filename*=UTF-8''{quote(unicodedata.normalize('NFC', nom))}")
             if self.close_connection:
                 self.send_header("Connection", "close")
             self.send_header("Cache-Control", "no-store")
@@ -383,6 +410,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if not self._client_autorise():
                 return self._repondre(403, b"", "text/plain")
             url = urlparse(self.path)
+            if not partager and url.path in ("/", "/api/plan-boite-a4") and voisins.etranger(self):
+                return self._repondre(403, AUTRE_COMPTE.encode(), "text/html")
             if url.path == "/deconnexion" and partager:
                 session = self._session()
                 if session:
@@ -498,26 +527,24 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                     taille = 0
                 if taille <= 0 or taille > 8192:
                     return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête de connexion invalide."), 413)
-                try:
-                    donnees = json.loads(self.rfile.read(taille))
-                except (ValueError, UnicodeDecodeError):
-                    return self._json(dict(erreur="FICHIERS_INVALIDES", message="Formulaire de connexion invalide."), 400)
-                if not isinstance(donnees, dict):
+                donnees = _demande(self.rfile.read(taille))
+                if donnees is None:
                     return self._json(dict(erreur="FICHIERS_INVALIDES", message="Formulaire de connexion invalide."), 400)
                 nom = " ".join(str(donnees.get("nom") or "").split())
-                saisie = str(donnees.get("code") or "") if isinstance(donnees, dict) else ""
+                saisi = str(donnees.get("code") or "")
                 ip = self.client_address[0]
                 maintenant = time.monotonic()
                 with verrou_tentatives:
-                    recentes = [t for t in tentatives.get(ip, []) if maintenant - t < 300]
-                    tentatives[ip] = recentes
+                    for autre in [a for a, essais in tentatives.items() if not any(maintenant - t < 300 for t in essais)]:
+                        del tentatives[autre]
+                    recentes = tentatives[ip] = [t for t in tentatives.get(ip, []) if maintenant - t < 300]
                     if len(recentes) >= 10:
                         return self._json(dict(erreur="TROP_ESSAIS", message="Trop d'essais. Attendez cinq minutes."), 429)
                     recentes.append(maintenant)    # compté avant la vérification : cent essais simultanés n'en font pas cent
                 nom_valide = (bool(nom) and len(nom) <= 60
                               and all(ord(c) >= 32 and ord(c) != 127 for c in nom)
                               and not nom.lstrip().startswith(("=", "+", "-", "@")))
-                if not nom_valide or not meme_secret(saisie, code):
+                if not nom_valide or not meme_secret(saisi, code):
                     return self._json(dict(erreur="CONNEXION_REFUSEE", message="Code ou nom invalide."), 403)
                 with verrou_tentatives:
                     if maintenant in tentatives.get(ip, []):
@@ -559,10 +586,8 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
                 erreur = '{"erreur":"FICHIERS_INVALIDES","message":"La requête dépasse 36 Mo."}'.encode("utf-8")
                 return self._repondre(413, erreur,
                                       "application/json")
-            corps = self.rfile.read(taille)
-            try:
-                demande = json.loads(corps)
-            except (ValueError, UnicodeDecodeError):
+            demande = _demande(self.rfile.read(taille))
+            if demande is None:
                 return self._json(dict(erreur="FICHIERS_INVALIDES", message="Requête JSON invalide."), 400)
             if chemin == "/api/mise-a-jour":
                 return self._api(lambda: mettre_a_jour(demande), attendre=False)

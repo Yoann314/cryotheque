@@ -20,13 +20,25 @@ globalThis.document = { documentElement: { dataset: {} }, createElement: () => (
 const o = await import("./3d/outils.js");
 const points = ({ c }) => c.width * c.height;
 assert.ok(points(o.creerToile(2000, 1500)) <= 101_000);
-for (let i = 0; i < 400; i++) o.toile("t" + i, 600, 400, () => {});
+// Une étiquette ne se dessine qu'à son premier affichage, une seule fois ; les autres ne pèsent rien.
+let dessins = 0;
+for (let i = 0; i < 400; i++) o.toile("t" + i, 600, 400, () => { dessins++; });
+assert.equal(dessins, 0, "une étiquette jamais montrée n'est pas dessinée");
+for (let i = 0; i < 400; i++) assert.ok(o.toile("t" + i, 600, 400, () => {}).image.width > 0);
+for (let i = 0; i < 400; i++) assert.ok(o.toile("t" + i, 600, 400, () => {}).image.width > 0);
+assert.equal(dessins, 400);
 const scene = { traverse: (f) => f({ material: { map: o.toile("vue", 600, 400, () => {}) } }) };
 o.scenesVues.add(scene);
 const cachee = o.toile("cachee", 600, 400, () => {}), visible = o.toile("vue", 600, 400, () => {});
+assert.ok(cachee.image.width > 0 && visible.image.width > 0);
+const jamais = o.toile("jamais", 600, 400, () => { throw new Error("dessinée pour être libérée"); });
 o.alleger();
 assert.equal(cachee.image.width, 0, "une image que rien ne montre est rendue");
 assert.ok(visible.image.width > 0, "une image montrée reste");
+assert.notEqual(o.toile("jamais", 600, 400, () => {}), jamais, "une étiquette sans image sort aussi de la réserve");
+const erreurs = console.error; let signalee = 0; console.error = () => { signalee++; };
+assert.ok(o.toile("ratée", 60, 40, () => { throw new Error("dessin"); }).image.width > 0, "un dessin manqué n'arrête pas la vue");
+console.error = erreurs; assert.equal(signalee, 1);
 telephone = false;
 assert.equal(points(o.creerToile(100, 50)), 100 * 50 * 4, "un ordinateur garde sa finesse");
 '''

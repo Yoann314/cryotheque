@@ -121,6 +121,12 @@ const photosBoitesCache = new Map();
 const photosBoitesEnChargement = new Set();
 const photosAppareilsCache = new Map();
 const photosAppareilsEnChargement = new Set();
+/** Un calcul sur tout l'inventaire, gardé tant que l'inventaire est le même (chaque changement remplace `etat`). */
+function parEtat(calculer) {
+  let pour = null, valeur;
+  return () => { if (pour !== etat) [valeur, pour] = [calculer(), etat]; return valeur; };
+}
+const boitesARisque = parEtat(() => new Set(Object.values(etat.tubes).filter((t) => t.risque).map((t) => t.boite)));
 const tagsTubesParEtat = new WeakMap();
 let generationRecherche = 0;
 const ui = {
@@ -244,9 +250,15 @@ const TRACES_ICONES = {
   "≡": "M4 6h16M4 12h16M4 18h10",
 };
 
+const dessinees = new Map();
 function iconeInterface(symbole) {
   const trace = TRACES_ICONES[symbole.replace(/\uFE0F/g, "")];
   if (!trace) return null;
+  if (!dessinees.has(trace)) dessinees.set(trace, dessinerIcone(trace));
+  return dessinees.get(trace).cloneNode(true);      // un tableau de boîte en montre des centaines
+}
+
+function dessinerIcone(trace) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
   for (const [k,v] of Object.entries({ viewBox:"0 0 24 24", class:"icone-interface", fill:"none", stroke:"currentColor",
     "stroke-width":"1.8", "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true" })) svg.setAttribute(k,v);
@@ -273,7 +285,7 @@ function h(balise, attributs = {}, ...enfants) {
       const symbole = !["option", "textarea"].includes(balise) && e.match(/^([^\s]+)(?=\s|$)/)?.[1];
       const icone = symbole && iconeInterface(symbole);
       if (icone) {
-        const reste = traduit.replace(/^([^\s]+)(?=\s|$)/, (mot) => iconeInterface(mot) ? "" : mot);
+        const reste = traduit.replace(/^([^\s]+)(?=\s|$)/, (mot) => TRACES_ICONES[mot.replace(/\uFE0F/g, "")] ? "" : mot);
         return [icone, document.createTextNode(reste)];
       }
       return [document.createTextNode(traduit)];
@@ -789,8 +801,7 @@ function correspond(boite, objet = null) {
   const appareil = etat.appareils.find((a) => a.id === boite.appareil);
   if (ui.filtres.appareil && boite.appareil !== ui.filtres.appareil) return false;
   if (ui.filtres.temperature && filtrerTexte(appareil?.temperature) !== filtrerTexte(ui.filtres.temperature)) return false;
-  if (ui.risquesSeulement && !boite.risque &&
-      !Object.values(etat.tubes).some((t) => t.boite === boite.id && t.risque)) return false;
+  if (ui.risquesSeulement && !boite.risque && !boitesARisque().has(boite.id)) return false;
   return true;
 }
 
@@ -1557,7 +1568,15 @@ function toutDessiner() {
   dessinerFiltres();
   dessinerBarreAppareils();
   $("appareils").hidden = enPause;
-  $("vue").className = "";
+  // En 3D d'un dessin à l'autre, la vue garde sa classe : l'ôter puis la remettre refaisait deux fois toute la mise en page.
+  const reste3d = ui.en3d && $("vue").className === "vue-3d" && !ui.importation;
+  if (!reste3d) $("vue").className = "";
+  dessiner3d.montree = false;
+  dessinerVue(telephone);
+  if (reste3d && !dessiner3d.montree && $("vue").className === "vue-3d") $("vue").className = "";
+}
+
+function dessinerVue(telephone) {
   if (ui.importation) {
     $("fiche").hidden = true;
     window.CryoImport?.dessiner();
@@ -1605,7 +1624,6 @@ function toutDessiner() {
   else if (filtresAvancesActifs() || ui.risquesSeulement || ui.tags.size || ui.tagsExclus.size || ui.modePersonnel)
     dessinerResultats();
   else dessinerEnsemble();
-  if (ui.en3d) window.Vue3D?.langue?.();
 }
 
 /** Nombre de filtres en cours : tags inclus ou exclus, risques, « mes affaires », filtres détaillés. */
@@ -1771,7 +1789,8 @@ function placerFiltres() {
 window.addEventListener("resize", () => { if (ui.panneauFiltres) placerFiltres(); });
 
 function dessiner3d() {
-  $("vue").className = "vue-3d";
+  dessiner3d.montree = true;
+  if ($("vue").className !== "vue-3d") $("vue").className = "vue-3d";
   // La 3D est un module chargé après ce fichier : il redessine dès qu'il est prêt.
   if (!window.Vue3D) return $("vue").replaceChildren(h("p", { class: "aide" }, "Chargement de la vue 3D…"));
   const scene = Vue3D.afficher();
@@ -1816,7 +1835,10 @@ function choixCouleurs() {
         selected: p.nom === ui.paletteCouleurs || null }, terme(p.nom))))));
 }
 
+let couleursPosees = {};
 function appliquerCouleursVue() {
+  if (couleursPosees.etat === etat && couleursPosees.coloration === ui.coloration && couleursPosees.palette === ui.paletteCouleurs) return;
+  couleursPosees = { etat, coloration: ui.coloration, palette: ui.paletteCouleurs };
   const palette = etat.configuration?.palettes?.find((p) => p.nom === ui.paletteCouleurs)
     || etat.configuration?.palettes?.[0];
   const couleurs = palette?.couleurs || [];
@@ -1827,15 +1849,18 @@ function appliquerCouleursVue() {
     "champ:resistance": ["resistance", "resistant", "antibiotique"],
     "champ:plasmide": ["plasmide", "plasmid"],
   };
+  // Tout l'inventaire y passe : une même valeur ne se calcule qu'une fois.
+  const teintes = new Map(), fiches = new Map([...etat.tags].reverse().map((t) => [t.nom, t]));
+  const retenir = (cle, calculer) => { if (!teintes.has(cle)) teintes.set(cle, calculer()); return teintes.get(cle); };
   for (const tube of Object.values(etat.tubes)) {
     let valeur = "", couleur = "";
     if (ui.coloration === "bouchon") {
       valeur = tube.bouchon || "Bouchon non défini";
-      couleur = teinteBouchon(tube.bouchon);
+      couleur = retenir(`bouchon:${tube.bouchon}`, () => teinteBouchon(tube.bouchon));
     } else if (ui.coloration.startsWith("tag:")) {
       const categorie = ui.coloration.slice(4);
       const noms = [...(tube.tags || []), ...(tube.tags_herites || [])];
-      const tag = noms.map((n) => etat.tags.find((t) => t.nom === n))
+      const tag = noms.map((n) => fiches.get(n))
         .find((t) => t?.categorie === categorie);
       valeur = tag?.nom || "";
       couleur = tag?.couleur || "";
@@ -1849,11 +1874,11 @@ function appliquerCouleursVue() {
     else if (ui.coloration === "mois") valeur = String(tube.congele || "").slice(0, 7);
     else if (ui.coloration === "type") valeur = tube.type || "";
     valeur = String(valeur || "").trim();
-    if (!couleur && valeur && couleurs.length) {
+    if (!couleur && valeur && couleurs.length) couleur = retenir(`valeur:${valeur}`, () => {
       let hash = 0;
       for (const caractere of valeur) hash = (hash * 31 + caractere.codePointAt(0)) | 0;
-      couleur = couleurs[Math.abs(hash) % couleurs.length].code;
-    }
+      return couleurs[Math.abs(hash) % couleurs.length].code;
+    });
     tube.couleur_vue = couleur;
     tube.valeur_couleur_vue = valeur || "Non renseigné";
   }
@@ -2085,7 +2110,7 @@ function dessinerBarreAppareils() {
     h("button", { class: "principal", onclick: () => { menuCaches.hidePopover?.(); window.ouvrirNouvelAppareil?.(); } },
       "＋ Ajouter un appareil"),
     h("div", { class: "appareils-caches" }));
-  const liste = h("div", { class: "liste-appareils" },
+  const liste = h("div", { class: `liste-appareils${visibles.length ? " garnie" : ""}` },
     h("button", { "aria-current": String(!ui.appareil && !ui.recherche && !pageLecture() && !ui.config),
       onclick: () => aller(null) }, "Vue d'ensemble"),
     ...visibles.map((a) => h("button", zonePiece(poigneePiece({ "data-appareil": a.id, "aria-current": String(ui.appareil === a.id && !ui.recherche && !pageLecture() && !ui.config),
@@ -2109,7 +2134,7 @@ function dessinerBarreAppareils() {
           "aria-pressed": String(ui.excel ? mode === "excel" : mode === "liste" ? ui.liste : mode !== "excel" && !ui.liste && (mode === "3d") === ui.en3d),
           onclick: () => choisirVue(mode) }, nom))),
     menuSalles, menuCaches);
-  replierAppareils();
+  requestAnimationFrame(replierAppareils);      // avec la mise en page de l'image suivante, au lieu d'en forcer une de plus
   if (!replierAppareils.observateur) {
     replierAppareils.observateur = new ResizeObserver(() => replierAppareils());
     replierAppareils.observateur.observe($("appareils"));
@@ -2696,7 +2721,7 @@ function separerListe(texte) {
   return String(texte || "").split(",").map((x) => x.trim()).filter(Boolean);
 }
 
-function optionsTags() {
+const optionsTags = parEtat(() => {
   const conf = etat.configuration?.tags || [];
   const vus = new Set();
   const options = [];
@@ -2721,7 +2746,7 @@ function optionsTags() {
   for (const o of Object.values(etat.objets_poses || {}))
     for (const d of Object.values(o.champs?.puits_details || {})) ajouter(d.tags);
   return options;
-}
+});
 
 function modifierTags(nom, tags, enregistrer) {
   const d = h("dialog", { class: "dialogue-objet-pose dialogue-tags", onclose: () => d.remove() });
@@ -2740,7 +2765,7 @@ function modifierTags(nom, tags, enregistrer) {
   d.querySelector(".selecteur-saisie").focus();
 }
 
-function optionsRisques() {
+const optionsRisques = parEtat(() => {
   const vus = new Map();
   const ajouter = (r, groupe) => {
     for (const v of separerListe(r)) if (!vus.has(v.toLocaleLowerCase())) vus.set(v.toLocaleLowerCase(), { valeur: v, groupe });
@@ -2749,7 +2774,7 @@ function optionsRisques() {
   Object.values(etat.tubes || {}).forEach((t) => ajouter(t.risque, "Déjà utilisés"));
   RISQUES_COURANTS.forEach((r) => ajouter(r, "Suggestions"));
   return [...vus.values()];
-}
+});
 
 function selecteurPuces(nom, valeurs, options, { placeholder = "Ajouter…", couleurs = true } = {}) {
   let choisies = [...new Set(separerListe(Array.isArray(valeurs) ? valeurs.join(",") : valeurs))];
@@ -3273,7 +3298,10 @@ function refaireFiche() {
     // La fiche peut contenir des groupes d'éléments : on les aplatit, sinon le navigateur
     // afficherait « [object HTMLDivElement] » à la place de la grille.
     const croix = enTelephone() && ui.boite ? [] : [fermer()];    // la fiche du téléphone a son bouton Retour
-    $("fiche").replaceChildren(...croix, ...aplatirFiche(contenu));
+    const neuf = [...croix, ...aplatirFiche(contenu)];
+    if (!window.CryoTableauBoite?.garder($("fiche"), neuf)) $("fiche").replaceChildren(...neuf);
+    // Une classe plutôt que « :has() » dans la feuille de style : le navigateur y recalculait tout le tableau à chaque mot changé ailleurs.
+    $("fiche").classList.toggle("fiche-boite", Boolean($("fiche").querySelector(":scope > .boite-entete")));
     // Tout de suite, puis une fois la page mise en place : le tableau et les vignettes prennent leur hauteur un peu après.
     const remettre = () => { if ($("fiche").dataset.cle === cle && $("fiche").scrollTop !== defilement) $("fiche").scrollTop = defilement; };
     window.CryoTableauBoite?.replacer?.();
@@ -4925,7 +4953,7 @@ function ficheBoite(b) {
   if (ui.duplicationBoites && ui.duplicationBoites.mode !== "manuel" && ui.duplicationBoites.source !== b.id) ui.duplicationBoites = null;
   const enDuplication = ui.duplicationBoites?.source === b.id;
   const outil = (icone, libelle, onclick, classe = "") => h("button", { type: "button",
-    class: `outil-boite${classe ? ` ${classe}` : ""}`, title: libelle, onclick },
+    class: `outil-boite${iconeInterface(icone) ? "" : " sans-icone"}${classe ? ` ${classe}` : ""}`, title: libelle, onclick },
     iconeInterface(icone) || h("b", { "aria-hidden": "true" }, texteBrut(icone)), h("span", {}, libelle));
   const contenu = {
     tubes: () => [
@@ -4953,7 +4981,7 @@ function ficheBoite(b) {
         } }, iconeInterface(id === "tubes" && b.plaque ? "🧫" : icone), h("span", {}, id === "tubes" && b.plaque ? "Puits" : libelle),
         id === "tubes" ? h("span", { class: "boite-onglet-compte" }, String(tubes.length)) : null)));
   return [
-    h("header", { class: "boite-entete", style: b.couleur ? `--couleur-boite:${b.couleur}` : null },
+    h("header", { class: `boite-entete${ui.deplacement || enDuplication ? "" : " avec-voisines"}`, style: b.couleur ? `--couleur-boite:${b.couleur}` : null },
       h("div", { class: "boite-entete-pastille", "aria-hidden": "true" }, iconeInterface(b.plaque ? "🧫" : "📦")),
       h("div", { class: "boite-entete-texte" },
         titreModifiable(`boite:${b.id}`, b.contenu, (contenu) => agir("modifier", { boite: b.id, contenu })),
@@ -5462,6 +5490,23 @@ function formeEtVolumeTube(t, emprunt) {
     h("div", { class: "formes-tube" }, catalogue.filter((x) => codes.includes(x.id)).map(tuile)));
 }
 
+/** Tous les tubes de l'inventaire sont des parents possibles : la liste ne se remplit qu'au moment où l'on y va. */
+function choixParent(t, parent) {
+  const option = (id, nom) => h("option", { value: id, selected: id === (t.issu_de || "") || null }, nom);
+  const liste = h("select", { name: "issu_de" }, option("", "— Aucun parent —"),
+    t.issu_de ? option(t.issu_de, texteBrut(parent ? `${parent.nom} — ${parent.id}` : t.issu_de)) : null);
+  liste.completer = () => {
+    delete liste.completer;
+    const choisi = liste.value, ordre = new Intl.Collator();
+    const autres = Object.values(etat.tubes).filter((x) => x.id !== t.id).sort((a, b) => ordre.compare(a.nom, b.nom));
+    if (parent) liste.lastChild.remove();
+    liste.append(...autres.map((x) => option(x.id, texteBrut(`${x.nom} — ${x.id}`))));
+    liste.value = choisi;
+  };
+  for (const geste of ["pointerdown", "focus"]) liste.addEventListener(geste, () => liste.completer?.());
+  return liste;
+}
+
 function ficheTube(t) {
   // Un autre tube : ses rubriques repartent repliées, comme à la première ouverture.
   if (ui.tubeRubriques !== t.id) { ui.tubeRubriques = t.id; ui.rubriquesOuvertes.clear(); }
@@ -5472,8 +5517,6 @@ function ficheTube(t) {
   const emprunt = etat.emprunts.find((e) => e.objet === t.id && e.actif);
   const parent = etat.tubes[t.issu_de];
   const enfants = Object.values(etat.tubes).filter((x) => x.issu_de === t.id).sort((a, b) => a.nom.localeCompare(b.nom));
-  const parentsPossibles = Object.values(etat.tubes).filter((x) => x.id !== t.id)
-    .sort((a, b) => a.nom.localeCompare(b.nom));
   const utilisable = ["present", "sorti"].includes(t.statut) && !emprunt;
   const seuilCycles = type?.seuil_cycles;
   const alerteCycles = seuilCycles !== undefined && seuilCycles !== null && Number(t.cycles || 0) > Number(seuilCycles);
@@ -5579,11 +5622,7 @@ function ficheTube(t) {
         champTags(t.tags),
         rubrique("Plus d'options", false,
           h("div", { class: "colonnes" },
-            champ("Issu de (tube parent)", h("select", { name: "issu_de" },
-              h("option", { value: "" }, "— Aucun parent —"),
-              t.issu_de && !parent ? h("option", { value: t.issu_de, selected: true }, texteBrut(t.issu_de)) : null,
-              parentsPossibles.map((x) => h("option", { value: x.id, selected: x.id === t.issu_de || null },
-                texteBrut(`${x.nom} — ${x.id}`))))),
+            champ("Issu de (tube parent)", choixParent(t, parent)),
             champ("Cycles congélation / décongélation", h("input", { name: "cycles", type: "number", min: 0, step: 1, value: t.cycles || 0 })),
             champ("À garder jusqu'au", h("input", { name: "garder_jusqu_au", type: "date", value: t.garde_selon === "tube" ? t.garde_fin : "" })),
             champ("Hériter les tags du contenant", h("select", { name: "heriter_tags" },

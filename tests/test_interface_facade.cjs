@@ -20,6 +20,10 @@ class Element {
   replaceChildren(...children) { this.children = []; this.append(...children); }
   showModal() { this.open = true; }
   close() { this.open = false; }
+  cloneNode() {
+    const copie = new Element(this.tag, { ...this.attrs }, this.children.map((x) => x instanceof Element ? x.cloneNode(true) : x));
+    return Object.assign(copie, { innerHTML: this.innerHTML });
+  }
   replaceWith(other) {
     const index = this.parent.children.indexOf(this);
     this.parent.children[index] = other; other.parent = this.parent;

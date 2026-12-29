@@ -316,7 +316,7 @@ export function placeMicro(i, petit, total = 1) {
   return new THREE.Vector3(r * Math.cos(angle), 0.45 + niveau * 0.84 * echelleMicro(total, petit), r * Math.sin(angle));
 }
 
-export function construireFalcon(t, forcePetit, eco = false) {
+export function construireFalcon(t, forcePetit) {
   const g = new THREE.Group();
   const petit = forcePetit ?? /15\s*m[lL]/i.test(t.type_tube || "");
   const r = petit ? 0.29 : 0.43, axe = petit?0.35:0.51, debut = -1.66;
@@ -353,7 +353,7 @@ export function construireFalcon(t, forcePetit, eco = false) {
   contenu.castShadow = !sorti;
   const micros = window.CryoTableauBoite?.microtubes(t) || [];
   contenu.visible = !micros.length;
-  if (micros.length && !eco) {
+  if (micros.length) {      // même en mode économie : un Falcon plein ne doit jamais paraître vide
     // Même échelle dans la boîte et à l’ouverture. Le Falcon mesure 3,32 unités.
     const n = micros.length, rayon = 0.108, longueur = 0.76;
     const corpsMicro = new THREE.InstancedMesh(new THREE.CylinderGeometry(rayon, rayon * 0.55, longueur, 10),
@@ -479,8 +479,8 @@ export const FALCON_DEBOUT = { longueur: 3.32, paroi: 1.9, capot: 1.6 };
  * Tube Falcon debout dans sa case : le même modèle que le Falcon couché, redressé
  * pointe en bas, bouchon en haut, la zone d'écriture tournée vers l'avant de la boîte.
  */
-export function construireFalconDebout(t, petit, eco = false) {
-  const couche = construireFalcon(t, petit, eco);
+export function construireFalconDebout(t, petit) {
+  const couche = construireFalcon(t, petit);
   const { debut, axe, longueur } = couche.userData;
   // Rotation d'un quart de tour autour de z : x devient y. La pointe (debut, axe) arrive en (0, 0).
   couche.rotation.z = Math.PI / 2;

@@ -48,7 +48,8 @@ class FicheBoite2D(Base):
     def test_la_fiche_aplatit_ses_groupes_d_elements(self):
         app = source("app.js")
         self.assertIn("function aplatirFiche(", app)
-        self.assertRegex(app, r'\$\("fiche"\)\.replaceChildren\(\.\.\.croix, \.\.\.aplatirFiche\(contenu\)\)')
+        self.assertIn("const neuf = [...croix, ...aplatirFiche(contenu)];", app)
+        self.assertRegex(app, r'\$\("fiche"\)\.replaceChildren\(\.\.\.neuf\)')
         self.assertNotIn("...contenu.filter(Boolean)", app)
 
 
@@ -232,8 +233,8 @@ class PanneauBoiteRefondu(Base):
 
     def test_mobile_garde_la_fiche_positionnee(self):
         css = source("style.css")
-        self.assertIn("@media (min-width: 901px) { #fiche:has(> .boite-entete) { position: relative; } }", css)
-        self.assertIn("#fiche:has(> .boite-entete) > * { flex-shrink: 0; }", css)
+        self.assertIn("@media (min-width: 901px) { #fiche.fiche-boite { position: relative; } }", css)
+        self.assertIn("#fiche.fiche-boite > * { flex-shrink: 0; }", css)
 
     def test_ajout_ramene_a_l_onglet_tubes(self):
         self.assertIn('ui.ongletBoite = "tubes"; dessiner(); }', source("app.js"))

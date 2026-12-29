@@ -802,7 +802,7 @@ function construireBoiteOuverte(b) {
   cibles = ciblesBoite = [];
   const tubes = Object.values(etat.tubes).filter((t) => t.boite === b.id && ["present", "sorti"].includes(t.statut));
   const parent = etat.tubes[ui.falcon];
-  const o = fabriquerBoiteOuverte(b, tubes, modeEconomie);
+  const o = fabriquerBoiteOuverte(b, tubes);
   const place = parent && o.positions.find((p) => p.tube?.id === parent.id);
   if (place) {
     // Conserver le repère de la case et les cibles de toutes les autres positions.
@@ -1765,6 +1765,7 @@ function rendre() {
 
 /** Noms des appareils : ils rétrécissent un peu quand ils se toucheraient, puis celui de derrière passe
  * au-dessus de l'autre. Renvoie vrai tant qu'un panneau n'a pas fini de monter ou de descendre. */
+const BARRE_HAUT = 66;   // pixels, marge comprise
 function ecarterPanneaux(panneaux, w, h) {
   camera.updateMatrixWorld();
   const angle = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -1779,6 +1780,8 @@ function ecarterPanneaux(panneaux, w, h) {
   vus.forEach((a, i) => { for (const b of vus.slice(i + 1)) taille = Math.min(taille, serre(a, b)); });
   taille = Math.max(0.8, taille);
   let bouge = false;
+  // Appareil ouvert : la barre du haut porte déjà son nom ; le panneau n'y passe pas derrière, à moitié caché.
+  if (ui.appareil) for (const v of vus) if (v.y + v.h / 2 > h / 2 - BARRE_HAUT) v.titre.visible = false;
   vus.forEach((v, i) => {
     v.l *= taille; v.h *= taille;
     const depart = v.y;
@@ -2668,7 +2671,7 @@ function brancher() {
     porte = glisse = true;
     if (source.type === "objet_pose") objetPosePorte = source.id;
     if (source.type === "tube" && niveau() === "boite" && boite3d) {
-      const corps = sansCibles(() => boite3d.plan.horizontal ? construireFalcon(item, undefined, modeEconomie) : objetTransit(source, item));
+      const corps = sansCibles(() => boite3d.plan.horizontal ? construireFalcon(item) : objetTransit(source, item));
       corps.traverse((o) => { o.raycast = () => {}; });
       boite3d.groupe.add(corps);
       porte3d = { entree: { x: 0, z: 0, corps, tube: item, transit: true }, x: 0, z: 0, cible: null };
@@ -3523,7 +3526,10 @@ function boutonsTelephone() {
 }
 
 function boutons() {
+  canvas.setAttribute("aria-label", traduire("Vue 3D de l'inventaire. Au clavier : Echap remonte d'un niveau ; dans une boîte, les flèches choisissent une position. La vue 2D offre toutes les actions."));
   if (enTelephone()) return boutonsTelephone();
+  etagere.setAttribute("aria-label", traduire("Étagère de déplacement"));
+  etagere.querySelector("summary").setAttribute("title", traduire("Autres objets"));
   afficherTransit();
   const n = niveau();
   corbeille3d.title=traduire("Corbeille");
@@ -3628,15 +3634,6 @@ function boutons() {
       h("span", { class: "adresse" }, texteBrut(etat.tubes[ui.revele.tube]?.adresse || montree.adresse))),
     h("button", { type: "button", onclick: () => revenirAuxResultats() }, "← Résultats"),
     h("button", { type: "button", class: "principal", onclick: () => ouvrirBoite(montree.id, ui.revele?.tube) }, "Ouvrir la boîte"));
-}
-
-function actualiserLangue() {
-  if (!conteneur?.isConnected) return;
-  boutons();
-  etagere?.setAttribute("aria-label", traduire("Étagère de déplacement"));
-  etagere?.querySelector("summary")?.setAttribute("title", traduire("Autres objets"));
-  corbeille3d?.setAttribute("aria-label", traduire("Corbeille"));
-  canvas.setAttribute("aria-label", traduire("Vue 3D de l'inventaire. Au clavier : Echap remonte d'un niveau ; dans une boîte, les flèches choisissent une position. La vue 2D offre toutes les actions."));
 }
 
 // --- Point d'entrée ------------------------------------------------------------------------------
@@ -4047,7 +4044,7 @@ function apercuObjetPose(id, champs = {}) {
   prolongerRendu(400);
 }
 window.Vue3D = { reveler, economie: () => modeEconomie, teintePortoir, enAttente, mettreDeCote: (type, id) => mettreDeCote(type, id, true),
-                 reposer: (type, id) => { if (enTransit.has(`${type}:${id}`)) { oublierTransit(`${type}:${id}`); actualiserDepot(); } }, afficher, fermerFalcon, langue: actualiserLangue, visuelDasri, invalider, animerRestauration,
+                 reposer: (type, id) => { if (enTransit.has(`${type}:${id}`)) { oublierTransit(`${type}:${id}`); actualiserDepot(); } }, afficher, fermerFalcon, visuelDasri, invalider, animerRestauration,
                  sauterRestauration, surlignerTube, oublierPosition, apercuDepotObjet, ecranCase, apercuObjetPose };
 // Le module se charge après app.js : redessiner si la 3D était demandée. La batterie d'abord : passer en
 // mode économie après coup ferait construire la scène trois fois.

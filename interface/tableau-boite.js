@@ -8,6 +8,7 @@
   // Ce qui est écrit sur l'étiquette ronde du bouchon, à côté du nom écrit sur le flanc du tube.
   const CHAMP_DESSUS = "personnel_dessus";
   let replacer = () => {};      // remet le défilement du tableau affiché, dès qu'il est dans la page
+  let montre = null;            // le tableau à l'écran : { enveloppe, reprendre() }, pour ne pas le refaire à chaque clic
   const cache = new Map();
   // Le préfixe « personnel_ » fait garder le champ dans Détails.xlsx (lecture.py).
   const CHAMP_MICROTUBES = "personnel_microtubes";
@@ -77,14 +78,14 @@
     return config;
   }
 
+  const reglages = (config) => JSON.stringify({
+    largeurs: config.largeurs, ordre: config.ordre, visibles: config.visibles, personnelles: config.personnelles, masquees: config.masquees,
+    selectionTubes: config.selectionTubes, replies: config.replies, vueActive: config.vueActive, sansDessus: config.sansDessus,
+    panneau: config.panneau, tri: config.tri, cellule: config.cellule,
+  });
+
   function sauver(b, config) {
-    try {
-      localStorage.setItem(PREFIXE + b.id, JSON.stringify({
-        largeurs: config.largeurs, ordre: config.ordre, visibles: config.visibles, personnelles: config.personnelles, masquees: config.masquees,
-        selectionTubes: config.selectionTubes, replies: config.replies, vueActive: config.vueActive, sansDessus: config.sansDessus,
-        panneau: config.panneau, tri: config.tri, cellule: config.cellule,
-      }));
-    } catch { /* le tableau reste utilisable si le navigateur bloque le stockage local */ }
+    try { localStorage.setItem(PREFIXE + b.id, reglages(config)); } catch { /* le tableau reste utilisable si le navigateur bloque le stockage local */ }
     // La vue 3D d'une plaque ou d'un portoir allume les puits cochés ici.
     window.dispatchEvent(new CustomEvent("cryo-selection-tableau", { detail: { id: b.id, selection: config.selectionTubes || [] } }));
   }
@@ -393,6 +394,7 @@
    */
   function dessiner(b, tubes, source = null) {
     const config = lire(b);
+    if (!source && montre?.reprendre(b, tubes, config)) return h("template", { class: "tableau-boite-garde" });
     // Redessiné (enregistrement, actualisation), le tableau reste où il était ; rouvert, il repart du haut.
     const affiche = document.querySelector(".tableau-boite");
     if (affiche?.dataset.boite !== b.id || !affiche.getClientRects().length) config.defilement = config.ligneMontree = null;
@@ -540,10 +542,8 @@
         if (config.railModeles) rail.scrollLeft = config.railModeles;
         if (fiche && fiche.scrollTop !== haut) fiche.scrollTop = haut;
       };
-      replacer = remettre;
-      remettre();
       // La case où l'on écrivait reste active après l'enregistrement (le tableau est redessiné).
-      requestAnimationFrame(() => {
+      const poser = () => { replacer = remettre; remettre(); requestAnimationFrame(() => {
         remettre();
         // Le tube qu'on vient de choisir, en 3D ou ailleurs, défile une fois jusqu'à l'écran.
         const ouvert = !source && ui.tube;
@@ -554,7 +554,27 @@
         if (!recent || (actif && actif !== document.body && !enveloppe.contains(actif))) return;
         const champ = enveloppe.querySelector(`[data-cible="${CSS.escape(config.reprise)}"]`);
         if (champ && champ !== actif) { champ.focus({ preventScroll: true }); champ.select?.(); montrerLigne(champ.closest("tr")); }
-      });
+      }); };
+      poser();
+      // Choisir un tube ou une place ne change rien d'autre : le même tableau resservira (100 lignes × 13 colonnes
+      // coûtent les deux tiers d'un redessin). Au moindre autre changement, il est refait.
+      const cle = () => JSON.stringify([document.documentElement.lang, reglages(config), config.ajoutMicro, labguruRelie(), presse.tubes, presse.tubes.length ? ui.position : null]);
+      const de = { etat, tubes: [...tubes], cle: cle() };
+      let placeMontree = ui.position;
+      if (!source) montre = { enveloppe, reprendre: (boite, actuels, c) => {
+        if (boite !== b || etat !== de.etat || c !== config || enveloppe.closest("#fiche") === null || cle() !== de.cle
+          || actuels.length !== de.tubes.length || actuels.some((t, i) => t !== de.tubes[i])) return false;
+        for (const tr of enveloppe.querySelectorAll(".tableau-boite-ligne")) {
+          const ouvert = tr.dataset.tube === ui.tube;
+          if (tr.classList.contains("est-ouvert") === ouvert) continue;
+          tr.classList.toggle("est-ouvert", ouvert);
+          tr.querySelector(".tableau-boite-pos").setAttribute("aria-pressed", String(ouvert));
+        }
+        if (placeMontree !== ui.position) enveloppe.querySelector("tr.tableau-boite-nouveau")?.replaceWith(ligneNouveau());
+        placeMontree = ui.position;
+        poser();
+        return true;
+      } };
       const reprendre = (cible) => { config.reprise = cible; config.repriseQuand = Date.now(); };
 
       /** Case modifiable sur place. */
@@ -659,7 +679,8 @@
                   attendu: { boite: tube.boite, statut: tube.statut } }] }) },
               h("span", {}, sorti ? "↩ " : "📤 ", traduire(sorti ? "Remettre" : "Sortir"))), boutonTags(tube, (tags) => source
                 ? source.modifier(tube, { tags }) : agir("modifier_tube", { tube: tube.id, tags: tags.join(", ") }))),
-          colonnesVisibles.map((col) => h("td", { "data-colonne": col.cle, class: col.cle === "nom" ? "tableau-boite-col-nom" : null },
+          colonnesVisibles.map((col) => h("td", { "data-colonne": col.cle, class: col.cle !== "nom" ? null
+            : `tableau-boite-col-nom${!micros ? "" : micros.length ? " avec-micros" : " avec-micros micros-vide"}` },
             col.cle === "nom" && micros ? boutonMicrotubes(tube, micros) : null,
             saisie(valeur(tube, col, config), `${tube.id}|${col.cle}`, (v) => enregistrerCellule(tube, col, v),
               { "data-colonne": col.cle, "aria-label": `${label(col)} · ${tube.position || ""}`,
@@ -734,7 +755,7 @@
           h("td", { class: "tableau-boite-commandes" },
             h("span", { class: "tableau-boite-branche fin", "aria-hidden": "true" }),
             h("span", { class: "tableau-boite-nouveau-plus", "aria-hidden": "true" }, "＋")),
-          h("td", { class: "micro-ajout" },
+          h("td", { class: "micro-ajout", colspan: Math.max(1, colonnesVisibles.length) },
             h("input", { class: "tableau-boite-micro-nom", "data-cible": `${tube.id}|microtube`, autocomplete: "off",
               placeholder: `${traduire("Ranger un microtube dans")} ${tube.nom || traduire("ce Falcon")}… (${traduire("Entrée")})`,
               "aria-label": traduire("Nom du microtube à ranger dans le Falcon"),
@@ -759,7 +780,7 @@
       /** Un tube existant est choisi : celui qui attendait son nom dans une case vide disparaît. */
       function oublierPlace() {
         if (!ui.position) return;
-        ui.position = null;
+        placeMontree = ui.position = null;
         window.Vue3D?.oublierPosition?.();
         enveloppe.querySelector("tr.tableau-boite-nouveau")?.replaceWith(ligneNouveau());
       }
@@ -987,5 +1008,21 @@
     return window.open(url, "_blank", "noopener");
   }
 
-  window.CryoTableauBoite = { selection, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse, dupliquer, replacer: () => replacer() };
+  /** Le tableau à l'écran entre dans la fiche refaite sans quitter la page : ni recréé, ni remis en page. */
+  function garder(fiche, contenu) {
+    const place = contenu.map((x) => x.querySelector?.(":scope > template.tableau-boite-garde")).find(Boolean);
+    if (!place) return false;
+    const neuf = place.parentNode, tableau = montre.enveloppe, ancien = tableau.parentNode;
+    const entourer = (parent, reste, enfants, rang) => {
+      for (const x of [...parent.childNodes]) if (x !== reste) x.remove();
+      reste.before(...enfants.slice(0, rang)); reste.after(...enfants.slice(rang + 1));
+    };
+    const dedans = [...neuf.childNodes];
+    ancien.className = neuf.className;
+    entourer(ancien, tableau, dedans, dedans.indexOf(place));
+    entourer(fiche, ancien, contenu, contenu.indexOf(neuf));
+    return true;
+  }
+
+  window.CryoTableauBoite = { selection, garder, estFalcon, microtubes, nouvelIdMicro, typesPossibles, dessiner, ouvrirPlanA4, copier, coller, presse, dupliquer, replacer: () => replacer() };
 })();

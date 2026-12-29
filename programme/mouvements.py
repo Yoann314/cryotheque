@@ -124,7 +124,7 @@ def lire_import(nom, contenu):
         raise Erreur("FICHIERS_INVALIDES", "Importe un fichier CSV ou Excel (.xlsx).")
     try:
         if extension == "csv":
-            texte_fichier = contenu.decode("utf-8-sig")
+            texte_fichier = classeur_recu.texte_recu(contenu)
             try:
                 delimiter = csv.Sniffer().sniff(texte_fichier[:8192], delimiters=";,\t").delimiter
             except csv.Error:

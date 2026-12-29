@@ -65,6 +65,32 @@ class TraductionsCompletes(unittest.TestCase):
                 self.assertEqual(len(re.findall(r"\{#?\}", source)), len(re.findall(r"\{\d?\}", valeur)), source)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
+    def test_mots_des_boutons_dans_la_bonne_table(self):
+        """« Bouchons » n'était traduit que dans le vocabulaire des échantillons : le bouton restait en français."""
+        script = """
+const fs = require('fs'), vm = require('vm');
+const c = {navigator: {language: 'en'}, localStorage: {getItem: () => 'en'}, window: {},
+  document: {documentElement: {}, querySelectorAll: () => [], getElementById: () => null}};
+vm.createContext(c);
+for (const f of ['interface/langues.js', 'interface/langues-v2.js', 'interface/langues-complement.js']) vm.runInContext(fs.readFileSync(f, 'utf8'), c);
+c.mots = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(vm.runInContext(`mots.filter((m) => ["en", "de", "es", "zh", "ko"].some((l) => { langueCryo = l;
+  return TEXTES[l][m] === undefined && TEXTES[l][TEXTES.en[m]] === undefined && traduire(m) === m; }))`, c)));
+"""
+        mots = set()
+        for f in (RACINE / "interface").glob("*.js"):
+            if not f.name.startswith("langues"):
+                source = f.read_text(encoding="utf-8")
+                mots |= {json.loads(m) for m in re.findall(r'traduire\(\s*' + CLE.rstrip(":") + r'\s*[),]', source)}
+                for paire in re.findall(r'traduire\([^()]{0,80}\?\s*' + CLE.rstrip(":") + r'\s*:\s*' + CLE.rstrip(":"), source):
+                    mots |= {json.loads(m) for m in paire}
+        mots = sorted(m for m in mots - {"Place"} if re.search(r"[^\W\d_]{3}", m))   # « Place 3 » se dit aussi en anglais
+        self.assertGreater(len(mots), 400)
+        r = subprocess.run([shutil.which("node"), "-e", script], cwd=RACINE, text=True, encoding="utf-8", capture_output=True, input=json.dumps(mots))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual([], json.loads(r.stdout))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js indisponible")
     def test_phrases_variables_vraiment_traduites(self):
         """Chaque phrase à trous, remplie, sort traduite ; un signe en tête (＋, ✓) ne l'empêche pas."""
         script = """

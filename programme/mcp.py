@@ -573,8 +573,10 @@ def _boucle(dossier, auteur, session):
         try:
             message = json.loads(ligne)
             reponse = traiter(message, dossier, auteur, session)
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             reponse = _reponse(None, erreur={"code": -32700, "message": "JSON invalide."})
         if reponse is not None:
-            sys.stdout.write(json.dumps(reponse, ensure_ascii=False, separators=(",", ":"), default=str) + "\n")
+            texte = json.dumps(reponse, ensure_ascii=False, separators=(",", ":"), default=str)
+            # Un demi-caractère venu de la demande (« \\ud800 ») repart écrit en toutes lettres, au lieu d'arrêter le branchement.
+            sys.stdout.write(texte.encode("utf-8", "backslashreplace").decode("utf-8") + "\n")
             sys.stdout.flush()

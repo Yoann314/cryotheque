@@ -65,6 +65,54 @@
     "es": "Ficha de una caja: la barra de pestañas ocupa todo el ancho y las acciones muestran su nombre cuando hay sitio.",
     "zh": "盒子详情：标签栏占满整个宽度，空间足够时操作按钮会显示名称。",
     "ko": "박스 정보: 탭 막대가 전체 너비를 채우고, 공간이 충분하면 작업 이름이 표시됩니다."
+   },
+   {
+    "fr": "Choisir un tube et enregistrer vont deux à trois fois plus vite, et la 3D occupe moins de mémoire.",
+    "en": "Selecting a tube and saving are two to three times faster, and the 3D view uses less memory.",
+    "de": "Tube auswählen und speichern gehen zwei- bis dreimal schneller, und die 3D-Ansicht braucht weniger Speicher.",
+    "es": "Elegir un tubo y guardar es de dos a tres veces más rápido, y la vista 3D ocupa menos memoria.",
+    "zh": "选择管子和保存的速度提高到原来的两到三倍，3D 视图占用的内存也更少。",
+    "ko": "튜브 선택과 저장이 두세 배 빨라지고 3D 보기의 메모리 사용량도 줄었습니다."
+   },
+   {
+    "fr": "Ordinateur partagé : une autre session ouverte en même temps ne peut plus lire ni modifier votre inventaire.",
+    "en": "Shared computer: another account logged in at the same time can no longer read or change your inventory.",
+    "de": "Gemeinsam genutzter Computer: Ein anderes gleichzeitig angemeldetes Konto kann Ihr Inventar nicht mehr lesen oder ändern.",
+    "es": "Ordenador compartido: otra sesión abierta al mismo tiempo ya no puede leer ni modificar su inventario.",
+    "zh": "共用电脑：同时登录的其他账户无法再读取或修改您的库存。",
+    "ko": "공용 컴퓨터: 동시에 로그인한 다른 계정이 더 이상 인벤토리를 읽거나 바꿀 수 없습니다."
+   },
+   {
+    "fr": "Un texte collé avec des caractères invisibles est nettoyé, et un texte trop long pour Excel est refusé avant d'écrire.",
+    "en": "Pasted text with invisible characters is cleaned, and text too long for Excel is refused before anything is written.",
+    "de": "Eingefügter Text mit unsichtbaren Zeichen wird bereinigt, und für Excel zu langer Text wird vor dem Schreiben abgelehnt.",
+    "es": "El texto pegado con caracteres invisibles se limpia, y el que es demasiado largo para Excel se rechaza antes de escribir.",
+    "zh": "粘贴的文本若含不可见字符会被清理，超出 Excel 长度限制的文本会在写入前被拒绝。",
+    "ko": "붙여넣은 텍스트의 보이지 않는 문자는 제거되고, Excel에 너무 긴 텍스트는 쓰기 전에 거부됩니다."
+   },
+   {
+    "fr": "Mode économie : les microtubes rangés dans un Falcon se voient de nouveau.",
+    "en": "Economy mode: microtubes stored in a Falcon tube are visible again.",
+    "de": "Sparmodus: In einem Falcon gelagerte Mikroröhrchen sind wieder sichtbar.",
+    "es": "Modo de ahorro: los microtubos guardados en un Falcon vuelven a verse.",
+    "zh": "节能模式：存放在 Falcon 管中的微量管重新可见。",
+    "ko": "절전 모드: Falcon 튜브 안에 보관한 마이크로튜브가 다시 보입니다."
+   },
+   {
+    "fr": "Un export dont le nom contient des caractères chinois ou coréens se télécharge normalement.",
+    "en": "Exports whose name contains Chinese or Korean characters now download normally.",
+    "de": "Exporte mit chinesischen oder koreanischen Zeichen im Namen lassen sich normal herunterladen.",
+    "es": "Las exportaciones con caracteres chinos o coreanos en el nombre se descargan con normalidad.",
+    "zh": "名称含有中文或韩文字符的导出文件现在可以正常下载。",
+    "ko": "이름에 중국어나 한국어 문자가 있는 내보내기 파일도 정상적으로 다운로드됩니다."
+   },
+   {
+    "fr": "Fiche d'une boîte : la case pour ranger un microtube n'est plus coupée, et quelques mots restés en français sont traduits.",
+    "en": "Box details: the field for storing a microtube is no longer cut off, and a few words left in French are translated.",
+    "de": "Box-Details: Das Feld zum Einlagern eines Mikroröhrchens ist nicht mehr abgeschnitten, und einige französische Wörter sind übersetzt.",
+    "es": "Ficha de una caja: el campo para guardar un microtubo ya no aparece cortado y se han traducido algunas palabras en francés.",
+    "zh": "盒子详情：存放微量管的输入框不再被截断，几处残留的法语也已翻译。",
+    "ko": "박스 정보: 마이크로튜브 보관 입력란이 더 이상 잘리지 않고, 프랑스어로 남아 있던 단어들이 번역되었습니다."
    }
   ]
  },

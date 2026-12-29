@@ -2,6 +2,18 @@
 const COMPLEMENT_LANGUES = Object.create(null);
 if (typeof TEXTES !== "undefined") {
   for (const [source, valeurs] of Object.entries({
+    "Bouchons": ["Caps", "Deckel", "Tapones", "管盖", "뚜껑"],
+    "Autre": ["Other", "Andere", "Otro", "其他", "기타"],
+    "Biologie moléculaire": ["Molecular biology", "Molekularbiologie", "Biología molecular", "分子生物学", "분자생물학"],
+    "1 case": ["1 cell", "1 Feld", "1 casilla", "1 格", "1칸"],
+    "cases": ["cells", "Felder", "casillas", "格", "칸"],
+    "inconnu": ["unknown", "unbekannt", "desconocido", "未知", "알 수 없음"],
+    "Ligne": ["Row", "Zeile", "Fila", "行", "행"],
+    "Renommer…": ["Rename…", "Umbenennen…", "Renombrar…", "重命名…", "이름 바꾸기…"],
+    "Tags…": ["Tags…", "Tags…", "Etiquetas…", "标签…", "태그…"],
+    "Mettre ce tube à la corbeille ?": ["Move this tube to the trash?", "Dieses Röhrchen in den Papierkorb verschieben?", "¿Mover este tubo a la papelera?", "将此试管移至回收站？", "이 튜브를 휴지통으로 옮길까요?"],
+    "Mettre ces tubes à la corbeille ?": ["Move these tubes to the trash?", "Diese Röhrchen in den Papierkorb verschieben?", "¿Mover estos tubos a la papelera?", "将这些试管移至回收站？", "이 튜브들을 휴지통으로 옮길까요?"],
+    "La valeur du tube a été effacée": ["The tube value was cleared", "Der Röhrchenwert wurde gelöscht", "Se ha borrado el valor del tubo", "试管值已被清除", "튜브 값이 지워졌습니다"],
     "Glissez pour tourner l'objet": ["Drag to rotate the object", "Ziehen, um das Objekt zu drehen", "Arrastra para girar el objeto", "拖动以旋转物体", "드래그하여 물체 회전"],
     "Bac ouvert": ["Open bin", "Offene Wanne", "Cubeta abierta", "敞口盒", "열린 통"],
     "Pot": ["Jar", "Dose", "Bote", "罐", "용기"],
@@ -1735,6 +1747,9 @@ if (typeof TEXTES !== "undefined") {
     "Le tube « {} » n'existait pas dans cette sauvegarde.": ["Tube “{}” did not exist in this backup.", "Das Röhrchen „{}“ gab es in dieser Sicherung nicht.", "El tubo «{}» no existía en esta copia.", "此备份中没有试管“{}”。", "이 백업에는 튜브 “{}”이(가) 없었습니다."],
     "La boîte historique {} n'existe plus. Restaurez-la d'abord.": ["The original box {} no longer exists. Restore it first.", "Die damalige Box {} existiert nicht mehr. Stellen Sie sie zuerst wieder her.", "La caja histórica {} ya no existe. Restáurala primero.", "原来的盒子 {} 已不存在。请先恢复它。", "당시 상자 {}이(가) 더 이상 없습니다. 먼저 복원하세요."],
     "Modèle de tubes introuvable.": ["Tube template not found.", "Röhrchenvorlage nicht gefunden.", "Plantilla de tubos no encontrada.", "未找到试管模板。", "튜브 템플릿을 찾을 수 없습니다."],
+    "Variable inconnue : « {} ». Créez-la d'abord dans les variables de l'inventaire.": ["Unknown variable: “{}”. Create it first in the inventory variables.", "Unbekannte Variable: „{}“. Legen Sie sie zuerst in den Variablen des Inventars an.", "Variable desconocida: «{}». Créela primero en las variables del inventario.", "未知变量：“{}”。请先在库存变量中创建它。", "알 수 없는 변수: “{}”. 먼저 인벤토리 변수에서 만드세요."],
+    "« {} » : ce texte est trop long. Une case d'Excel garde 32 767 caractères au plus. Rien n'a été enregistré : gardez-le dans un fichier et notez ici où il se trouve.": ["“{}”: this text is too long. An Excel cell holds 32,767 characters at most. Nothing was saved: keep the text in a file and note here where to find it.", "„{}“: Dieser Text ist zu lang. Eine Excel-Zelle fasst höchstens 32.767 Zeichen. Nichts wurde gespeichert: Bewahren Sie den Text in einer Datei auf und notieren Sie hier, wo sie liegt.", "«{}»: este texto es demasiado largo. Una celda de Excel admite 32.767 caracteres como máximo. No se ha guardado nada: conserve el texto en un archivo y anote aquí dónde está.", "“{}”：文本太长。Excel 单元格最多容纳 32,767 个字符。未保存任何内容：请将文本保存在文件中，并在此注明其位置。", "“{}”: 텍스트가 너무 깁니다. Excel 셀은 최대 32,767자까지 담을 수 있습니다. 아무것도 저장되지 않았습니다. 텍스트를 파일로 보관하고 여기에 위치를 적어 두세요."],
+    "Les paramètres d'une demande se donnent par leur nom.": ["Request parameters must be given by name.", "Die Parameter einer Anfrage müssen mit ihrem Namen angegeben werden.", "Los parámetros de una solicitud se indican por su nombre.", "请求参数必须按名称给出。", "요청 매개변수는 이름으로 지정해야 합니다."],
     "Variable inconnue.": ["Unknown variable.", "Unbekannte Variable.", "Variable desconocida.", "未知变量。", "알 수 없는 변수입니다."],
     "Donnez la liste des tubes à coller.": ["Provide the list of tubes to paste.", "Geben Sie die Liste der einzufügenden Röhrchen an.", "Indica la lista de tubos que se van a pegar.", "请提供要粘贴的试管列表。", "붙여넣을 튜브 목록을 입력하세요."],
     "Le nom du labo fait entre 1 et 80 caractères.": ["The lab name must have 1 to 80 characters.", "Der Laborname muss 1 bis 80 Zeichen lang sein.", "El nombre del laboratorio debe tener entre 1 y 80 caracteres.", "实验室名称须为 1 到 80 个字符。", "연구실 이름은 1~80자여야 합니다."],

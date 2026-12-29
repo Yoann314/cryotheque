@@ -1243,7 +1243,9 @@ def _lire_tags(conf, inv):
 def cle_champ(libelle):
     """Clé interne tirée d'un libellé : « Date de sacrifice » → date_de_sacrifice."""
     n = normaliser(libelle)
-    return "".join(c if c.isalnum() else "_" for c in n).strip("_") or "champ"
+    cle = "".join(c if c.isalnum() else "_" for c in n).strip("_") or "champ"
+    # « Notes », « Quantité », « ID »… ont déjà leur colonne parmi les tubes : la leur serait effacée.
+    return f"champ_{cle}" if cle in {c.cle for c in schema.COLS_TUBES_COMMUNES + schema.SUIVI} | {"id"} else cle
 
 
 def _lire_types(conf, inv):

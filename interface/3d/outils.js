@@ -26,10 +26,21 @@ export function trait(opacite) {
   return traits.get(opacite);
 }
 
+/** Chaque enregistrement reconstruit la salle, avec des centaines de blocs aux mêmes mesures : leur forme se partage. */
+const paves = new Map();
+function formePave(l, h, p, r) {
+  const cle = `${l}|${h}|${p}|${r}`;
+  if (!paves.has(cle)) {
+    if (paves.size > 3000) paves.clear();
+    paves.set(cle, r > 0.004 ? new RoundedBoxGeometry(l, h, p, r < 0.04 ? 1 : 2, r) : new THREE.BoxGeometry(l, h, p));
+  }
+  return paves.get(cle);
+}
+
 /** Pavé aux angles arrondis, qui porte et reçoit les ombres, avec un fin contour dessiné. */
 export function pave(l, h, p, mat, { rayon = 0, contour = 0, ombre = true } = {}) {
   const r = Math.min(rayon, l / 2.01, h / 2.01, p / 2.01);
-  const geo = r > 0.004 ? new RoundedBoxGeometry(l, h, p, r < 0.04 ? 1 : 2, r) : new THREE.BoxGeometry(l, h, p);
+  const geo = formePave(l, h, p, r);
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = ombre;
   m.receiveShadow = true;
@@ -61,8 +72,25 @@ export function creerToile(largeur, hauteur, points = POINTS_TELEPHONE, fine = 2
   return { c, g };
 }
 
-const poids = ({ image }) => image.width * image.height * 4;
-function garder(cle, tex) { etiquettes.set(cle, tex); octets += poids(tex); }
+/** Une étiquette ne se dessine que lorsqu'elle apparaît à l'écran : un grand laboratoire en a des milliers, presque
+ *  toutes derrière une porte fermée. Le moteur de rendu lit `source.data` au moment d'envoyer l'image à la carte graphique. */
+function textureDifferee(largeur, hauteur, points, fine, dessin) {
+  const tex = new THREE.CanvasTexture(null);
+  let image = null;
+  Object.defineProperty(tex.source, "data", { set: (v) => { image = v; }, get: () => {
+    if (image) return image;
+    const { c, g } = creerToile(largeur, hauteur, points, fine);
+    image = c;
+    octets += tex.userData.octets = c.width * c.height * 4;
+    // Un dessin manqué laisse une étiquette incomplète, jamais une vue arrêtée.
+    try { dessin(g); } catch (e) { console.error(e); }
+    return c;
+  } });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+const poids = (tex) => tex.userData.octets || 0;
 
 /** Texture d'étiquette : quelques lignes de texte centrées sur un fond. */
 export const etiquettes = new Map();
@@ -70,40 +98,38 @@ export const etiquettes = new Map();
 export function etiquette(lignes, { fond = "#ffffff", encre = "#111827", largeur = 256, hauteur = 128, taille = 34, rayon = 0 } = {}) {
   const cle = [lignes.join("\n"), fond, encre, largeur, hauteur, taille, rayon].join("|");
   if (etiquettes.has(cle)) return etiquettes.get(cle);
-  const { c, g } = creerToile(largeur, hauteur);
-  if (fond) {
-    g.fillStyle = fond;
-    if (rayon) { rectangleArrondi(g, 0, 0, largeur, hauteur, rayon); g.fill(); } else g.fillRect(0, 0, largeur, hauteur);
-  }
-  g.fillStyle = encre; g.textAlign = "center"; g.textBaseline = "middle";
-  const n = lignes.length;
-  lignes.forEach((texte, i) => {
-    let t = i === 0 ? taille : taille * 0.7;
-    g.font = `${i === 0 ? 700 : 500} ${t}px system-ui, sans-serif`;
-    let s = String(texte);
-    while (s.length > 2 && g.measureText(s).width > largeur * 0.92) {
-      if (t > taille * 0.55) { t -= 2; g.font = `${i === 0 ? 700 : 500} ${t}px system-ui, sans-serif`; }
-      else s = s.slice(0, -2) + "…";
+  const tex = textureDifferee(largeur, hauteur, undefined, undefined, (g) => {
+    if (fond) {
+      g.fillStyle = fond;
+      if (rayon) { rectangleArrondi(g, 0, 0, largeur, hauteur, rayon); g.fill(); } else g.fillRect(0, 0, largeur, hauteur);
     }
-    g.fillText(s, largeur / 2, hauteur * ((i + 0.5) / n) + (n > 1 ? (i === 0 ? 4 : -4) : 0));
+    g.fillStyle = encre; g.textAlign = "center"; g.textBaseline = "middle";
+    const n = lignes.length;
+    lignes.forEach((texte, i) => {
+      let t = i === 0 ? taille : taille * 0.7;
+      g.font = `${i === 0 ? 700 : 500} ${t}px system-ui, sans-serif`;
+      let s = String(texte);
+      while (s.length > 2 && g.measureText(s).width > largeur * 0.92) {
+        if (t > taille * 0.55) { t -= 2; g.font = `${i === 0 ? 700 : 500} ${t}px system-ui, sans-serif`; }
+        else s = s.slice(0, -2) + "…";
+      }
+      g.fillText(s, largeur / 2, hauteur * ((i + 0.5) / n) + (n > 1 ? (i === 0 ? 4 : -4) : 0));
+    });
   });
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  garder(cle, tex);
+  etiquettes.set(cle, tex);
   return tex;
 }
 
 /** Texture dessinée à la main (en points), gardée dans le même cache. */
 export function toile(cle, largeur, hauteur, dessin, points, fine) {
-  const c0 = `toile|${langue()}|${echelleTexte()}|${cle}|${largeur}x${hauteur}`;
+  const reglage = () => `${langue()}|${echelleTexte()}`, voulu = reglage();
+  const c0 = `toile|${voulu}|${cle}|${largeur}x${hauteur}`;
   if (etiquettes.has(c0)) return etiquettes.get(c0);
-  const { c, g } = creerToile(largeur, hauteur, points, fine);
-  dessin(g);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  garder(c0, tex);
+  const tex = textureDifferee(largeur, hauteur, points, fine, (g) => {
+    if (reglage() !== voulu) etiquettes.delete(c0);   // la langue a changé entre-temps : ne pas la resservir sous l'ancienne
+    dessin(g);
+  });
+  etiquettes.set(c0, tex);
   return tex;
 }
 
@@ -235,9 +261,12 @@ export function vider(scene) {
 /** Scènes affichées par l'application, et autres caches à vider avec les étiquettes. */
 export const scenesVues = new Set(), autresCaches = new Set();
 
-/** Quand le cache dépasse son budget, libère les textures qu'aucune scène affichée ne montre plus. */
+/** Quand le cache dépasse son budget, libère les textures qu'aucune scène affichée ne montre plus.
+ *  Si ce qui est à l'écran dépasse déjà le budget, recommencer à chaque enregistrement ne libérerait rien et ferait
+ *  refaire tous les objets : on attend d'avoir accumulé un quart de plus (sauf sur téléphone, où chaque Mo compte). */
+let restant = 0;
 export function alleger() {
-  if (octets < budget()) return;
+  if (octets < Math.max(budget(), memoireComptee() ? 0 : restant * 1.25)) return;
   const vues = new Set();
   for (const scene of scenesVues) scene.traverse((o) => {
     for (const m of Array.isArray(o.material) ? o.material : [o.material])
@@ -246,11 +275,12 @@ export function alleger() {
   for (const [cle, t] of etiquettes) if (!vues.has(t)) {
     t.dispose();
     etiquettes.delete(cle);
-    if (memoireComptee()) t.image.width = t.image.height = 0;   // Safari garde sinon la toile longtemps après
+    if (memoireComptee() && poids(t)) t.image.width = t.image.height = 0;   // Safari garde sinon la toile longtemps après
   }
   for (const cache of autresCaches) cache.clear();
   octets = 0;
   for (const t of etiquettes.values()) octets += poids(t);
+  restant = octets;
 }
 
 /** La carte graphique a tout perdu : les textures seront redessinées. */

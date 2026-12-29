@@ -11,7 +11,7 @@ from functools import cached_property
 
 from modeles.generateur import schema
 
-from . import accueil_differe, attente, avancement, excel, fichiers, fournisseurs, metier, pdf, stockage, structure
+from . import accueil_differe, attente, avancement, excel, fichiers, fournisseurs, metier, pdf, saisie, stockage, structure
 from .copie import copier
 from .erreurs import Erreur
 from .horloge import aujourdhui
@@ -847,6 +847,8 @@ def _derouler(dossier, operation, verrou, auteur, resolutions, apercu, origine, 
             objets_poses.verifier(inv, objet, cat)
     apres_op = metier.photo(inv)
     par_commande = metier.differences(avant_op, apres_op)
+    if operation:
+        saisie.exiger_place(inv, par_commande)
 
     champs_partis = champs_avant - _champs_de(inv)
 
