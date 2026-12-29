@@ -41,6 +41,30 @@
     "es": "El vapor del tanque de nitrógeno ahora desborda, baja por la pared y se extiende por el suelo como en la realidad.",
     "zh": "液氮罐的雾气现在会像真实情况一样溢出、沿罐壁流下并在地面翻滚。",
     "ko": "질소 탱크의 증기가 이제 실제처럼 넘쳐 벽을 타고 흘러내려 바닥에 퍼집니다."
+   },
+   {
+    "fr": "La croix qui ferme une boîte ouverte répond de nouveau.",
+    "en": "The cross that closes an open box works again.",
+    "de": "Das Kreuz zum Schließen einer geöffneten Box funktioniert wieder.",
+    "es": "La cruz que cierra una caja abierta vuelve a funcionar.",
+    "zh": "用于关闭已打开盒子的叉号恢复正常。",
+    "ko": "열린 박스를 닫는 X 버튼이 다시 작동합니다."
+   },
+   {
+    "fr": "Au survol d'un tag, il s'élargit un peu pour laisser la place à sa croix.",
+    "en": "Hovering over a tag widens it slightly to make room for its cross.",
+    "de": "Beim Überfahren wird ein Tag etwas breiter und macht Platz für sein Kreuz.",
+    "es": "Al pasar el cursor sobre una etiqueta, se ensancha un poco para dejar sitio a su cruz.",
+    "zh": "鼠标悬停在标签上时，标签会略微变宽，为叉号留出位置。",
+    "ko": "태그에 마우스를 올리면 살짝 넓어져 X 버튼이 들어갈 자리가 생깁니다."
+   },
+   {
+    "fr": "Fiche d'une boîte : la barre d'onglets occupe toute la largeur, et les actions affichent leur nom quand la place le permet.",
+    "en": "Box details: the tab bar fills the full width, and actions show their names when there is room.",
+    "de": "Box-Details: Die Registerleiste füllt die ganze Breite, und die Aktionen zeigen bei genug Platz ihren Namen.",
+    "es": "Ficha de una caja: la barra de pestañas ocupa todo el ancho y las acciones muestran su nombre cuando hay sitio.",
+    "zh": "盒子详情：标签栏占满整个宽度，空间足够时操作按钮会显示名称。",
+    "ko": "박스 정보: 탭 막대가 전체 너비를 채우고, 공간이 충분하면 작업 이름이 표시됩니다."
    }
   ]
  },

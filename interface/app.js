@@ -1403,6 +1403,20 @@ function puce(nom, herite = false) {
                      title: herite ? "Tag hérité du contenant" : null }, texteBrut(nom));
 }
 
+/** Au survol, le tag s'élargit et pousse ses voisins : la croix prend la place libérée. Si un bouton devait passer à
+ *  la ligne, rien ne bouge et la croix se pose sur le tag. */
+function elargirPuce({ currentTarget: p }) {
+  const rang = [...p.parentElement.children], lignes = () => rang.map((x) => x.offsetTop).join();
+  const avant = lignes();
+  p.style.transition = "none";
+  p.classList.add("elargie");
+  const tient = lignes() === avant;
+  p.classList.remove("elargie");
+  p.getBoundingClientRect();      // repart de sa largeur normale : l'élargissement est animé
+  p.style.transition = "";
+  p.classList.toggle("elargie", tient);
+}
+
 /** Les tags d'un objet : un clic sur l'un d'eux ouvre leur choix, la croix au survol en retire un, « + Tag » en ajoute. */
 function rangTags(nom, tags, enregistrer, herites = []) {
   const ouvrir = () => modifierTags(nom, tags, enregistrer);
@@ -1410,6 +1424,9 @@ function rangTags(nom, tags, enregistrer, herites = []) {
     const p = puce(t);
     p.classList.add("puce-modifiable");
     Object.assign(p, { tabIndex: 0, title: traduire("Changer les tags"), onclick: ouvrir,
+      onpointerenter: (e) => { if (e.pointerType !== "touch") elargirPuce(e); },
+      onpointerleave: () => p.classList.remove("elargie"), onfocusin: elargirPuce,
+      onfocusout: () => { if (!p.matches(":hover")) p.classList.remove("elargie"); },
       onkeydown: (e) => { if (e.target === p && ["Enter", " "].includes(e.key)) { e.preventDefault(); ouvrir(); } } });
     p.setAttribute("role", "button");
     p.append(h("button", { type: "button", class: "puce-retirer", title: "Retirer ce tag", "aria-label": texteBrut(`${traduire("Retirer")} ${t}`),
