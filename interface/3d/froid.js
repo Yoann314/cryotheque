@@ -3,8 +3,8 @@
  *   en tournoyant, rebondissent au sol et y fondent ; de la poudre de givre scintille derrière elles et une
  *   nappe d'air froid glisse hors de l'appareil et s'étale au sol (5 s) ;
  * - entre −50 °C et 0 °C : des volutes de buée sortent, gonflent et montent en se dissipant (3 s) ;
- * - azote liquide : un brouillard épais remplit le col, déborde, coule le long de la cuve et s'étale
- *   en nappe au sol, pendant qu'un léger panache monte, tant que la cuve est ouverte ;
+ * - azote liquide : un brouillard épais bouillonne dans le col, déborde, coule en voile le long de la cuve et
+ *   roule au sol en tapis, pendant qu'un léger panache monte, tant que la cuve est ouverte ;
  * - 4 °C : rien.
  * Coffre (congélateur horizontal) : l'air froid passe par-dessus le rebord et descend le long de la
  * façade ; la poudre s'élève un peu au-dessus de l'ouverture puis retombe, le givre du rebord tombe devant.
@@ -154,6 +154,162 @@ function couche(sorte, n, texture, couleur, placer) {
   return { sorte, n, bases, mesh };
 }
 
+// --- Brouillard d'azote : trois nappes continues, calculées par la carte graphique --------------------------
+// Comme la vraie vapeur d'azote : elle bouillonne à ras du col, passe le bord, coule en langues le long de la
+// cuve, puis roule au sol en un tapis qui s'effiloche. Des feuillets superposés lui donnent son épaisseur ; un
+// même bruit les creuse et le courant l'emporte, sans répétition visible.
+let textureBruitMemoire = null;
+/** Bruit qui se raccorde à ses bords : r et v, deux nuages différents ; b, un grain plus fin. */
+function textureBruit() {
+  if (textureBruitMemoire) return textureBruitMemoire;
+  const N = 256, donnees = new Uint8Array(N * N * 4);
+  const champ = (graine, premier, octaves) => {
+    const somme = new Float32Array(N * N);
+    let force = 0.5, total = 0;
+    for (let o = 0, mailles = premier; o < octaves; o++, mailles *= 2, force *= 0.52) {
+      const grille = Float32Array.from({ length: mailles * mailles }, (_, i) => alea(i % 4093 + o * 97, graine + (i >> 12)));
+      total += force;
+      for (let y = 0; y < N; y++) {
+        const v = y / N * mailles, Y = Math.floor(v), fv = lisse(v - Y), l0 = Y * mailles, l1 = (Y + 1) % mailles * mailles;
+        for (let x = 0; x < N; x++) {
+          const u = x / N * mailles, X = Math.floor(u), fu = lisse(u - X), X1 = (X + 1) % mailles;
+          somme[y * N + x] += force * ((grille[l0 + X] * (1 - fu) + grille[l0 + X1] * fu) * (1 - fv) + (grille[l1 + X] * (1 - fu) + grille[l1 + X1] * fu) * fv);
+        }
+      }
+    }
+    // Étalé sur toute l'échelle : de vrais creux et de vrais pleins.
+    return somme.map((x) => lisse((x / total - 0.24) / 0.52));
+  };
+  [champ(31, 4, 6), champ(47, 4, 6), champ(59, 16, 4)].forEach((c, k) => c.forEach((x, i) => { donnees[i * 4 + k] = x * 255; }));
+  for (let i = 3; i < donnees.length; i += 4) donnees[i] = 255;
+  const t = textureBruitMemoire = new THREE.DataTexture(donnees, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+const SOMMETS_NAPPE = `
+attribute float aFeuille;     // 0 : feuillet du dessous (ou contre la paroi) ; 1 : le plus haut (ou le plus loin)
+uniform float uRayon;
+uniform float uSol;
+varying vec3 vPos;
+varying vec2 vUv;
+varying float vFeuille;
+void main() {
+  vec3 p = position;
+  #ifdef TAPIS
+    p.y = uSol + 0.03 + aFeuille * 0.62;
+  #endif
+  #ifdef COL
+    p.y = -0.1 + aFeuille * 0.17;
+  #endif
+  #ifdef VOILE
+    // uv.y : 0 dans le col, 0.16 sur le bord, 1 au sol. Le voile roule par-dessus le bord, puis s'évase en bas.
+    float haut = clamp(uv.y / 0.16, 0.0, 1.0), chute = clamp((uv.y - 0.16) / 0.84, 0.0, 1.0);
+    float ecart = 0.03 + aFeuille * (0.1 + 0.2 * chute);
+    float r = mix(uRayon - 0.42, uRayon + ecart, sin(haut * 1.5708)) + 0.5 * pow(chute, 5.0) * (0.4 + aFeuille);
+    float y = (0.05 + 0.13 * aFeuille) * sin(haut * 2.6) + mix(0.0, uSol + 0.05, chute);
+    p = vec3(position.x * r, y, position.z * r);
+  #endif
+  vPos = p; vUv = uv; vFeuille = aFeuille;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`;
+const FRAGMENTS_NAPPE = `
+uniform sampler2D uBruit;
+uniform vec3 uCouleur;
+uniform vec3 uOmbre;
+uniform float uOpacite;
+uniform float uTemps;
+uniform float uRayon;
+uniform float uPortee;
+uniform float uJour;       // 1 : sol clair, où seules ses ombres la dessinent
+varying vec3 vPos;
+varying vec2 vUv;
+varying float vFeuille;
+// Le courant emporte le bruit ; deux copies décalées se relaient pour qu'il ne s'étire jamais.
+float porte(vec2 p, vec2 v, float periode, float decalage) {
+  float t = uTemps / periode + decalage, a = fract(t), b = fract(t + 0.5);
+  float na = texture2D(uBruit, p - v * (a - 0.5) * periode + floor(t) * vec2(0.37, 0.61)).r;
+  float nb = texture2D(uBruit, p - v * (b - 0.5) * periode + floor(t + 0.5) * vec2(0.37, 0.61) + 0.45).g;
+  return mix(na, nb, abs(a * 2.0 - 1.0));
+}
+void main() {
+  float a, corps, n, relief;
+  #ifdef VOILE
+    float chute = clamp((vUv.y - 0.16) / 0.84, 0.0, 1.0);
+    // La vapeur accélère en tombant : ses filets s'allongent vers le bas.
+    float trajet = 1.5 * sqrt(chute + 0.02) + min(vUv.y, 0.16);
+    vec2 p = vec2(vUv.x * 3.0, trajet * 0.42 - uTemps * 0.17);
+    vec2 pli = texture2D(uBruit, p * vec2(1.0, 0.7) + vec2(0.0, uTemps * 0.03)).rg - 0.5;
+    n = texture2D(uBruit, p + pli * 0.13 + vFeuille * 0.09).r;
+    float fin = texture2D(uBruit, vec2(vUv.x * 5.0, trajet * 0.8 - uTemps * 0.36) + pli * 0.2).b;
+    // Elle déborde par langues, qui se déplacent lentement autour du col.
+    float langue = texture2D(uBruit, vec2(vUv.x * 1.0 + uTemps * 0.006, uTemps * 0.017)).g;
+    corps = n * 0.75 + fin * 0.3 + (langue - 0.5) * 0.7 + 0.32 - vFeuille * 0.5 - chute * 0.08;
+    a = smoothstep(0.28, 0.85, corps) * smoothstep(0.0, 0.1, vUv.y) * (1.0 - smoothstep(0.93, 1.0, vUv.y));
+    a *= smoothstep(0.0, 0.25, (uTemps - 0.35) * 0.75 - vUv.y) * 0.5;
+    relief = n - texture2D(uBruit, p + pli * 0.13 + vFeuille * 0.09 + vec2(0.012, -0.02)).r;
+  #else
+    float r = length(vPos.xz);
+    vec2 sens = vPos.xz / max(r, 0.001);
+    #ifdef TAPIS
+      float loin = max(0.0, r - uRayon) / uPortee;
+      vec2 p = vPos.xz * 0.105;
+      vec2 v = sens * 0.105 * mix(0.62, 0.16, smoothstep(0.0, 0.9, loin));
+    #else
+      float loin = r / uRayon;
+      vec2 p = vPos.xz * 0.17;
+      vec2 v = sens * 0.05 * loin + vec2(-sens.y, sens.x) * 0.02;
+    #endif
+    vec2 pli = vec2(porte(p * 1.3 + 0.3, v, 7.0, 0.2), porte(p * 1.3 + 0.7, v, 7.0, 0.7)) - 0.5;
+    vec2 q = p + pli * 0.11;
+    n = porte(q, v, 6.0, 0.0);
+    float fin = porte(q * 2.7 + vFeuille * 0.05, v * 2.7, 4.0, 0.3);
+    relief = n - porte(q + vec2(0.012, 0.016), v, 6.0, 0.0);
+    #ifdef TAPIS
+      // Épais au pied de la cuve, il s'amincit en s'éloignant et finit en volutes éparses.
+      float bord = 0.62 * texture2D(uBruit, sens * 0.13 + uTemps * 0.004).r + 0.5;
+      float reste = min(bord, 1.25 * (1.0 - exp(-max(0.0, uTemps - 1.1) * 0.42))) - loin;
+      float epaisseur = mix(0.12, 1.0, smoothstep(0.0, 0.85, reste)) * mix(1.0, 0.75, loin);
+      corps = n * 0.95 + fin * 0.35 - 0.42 + 0.5 * smoothstep(0.0, 0.7, reste) - vFeuille / epaisseur * 0.62;
+      a = smoothstep(0.0, 0.5, corps) * smoothstep(0.0, 0.3, reste) * smoothstep(0.0, 0.04, r - uRayon * 0.5) * 0.34;
+    #else
+      corps = n * 1.05 + fin * 0.35 - 0.1 - vFeuille * 0.3 + 0.25 * loin * loin;
+      a = smoothstep(0.2, 0.9, corps) * (1.0 - smoothstep(0.9, 0.99, loin)) * smoothstep(0.0, 0.8, uTemps) * 0.36;
+    #endif
+  #endif
+  a *= uOpacite;
+  if (a < 0.004) discard;
+  // Éclairée d'en haut : crêtes blanches, creux et dessous gris bleuté.
+  float clarte = clamp(mix(0.5, 0.38, uJour) + relief * mix(2.6, 2.3, uJour) + (n - 0.5) * mix(0.35, 0.7, uJour) + vFeuille * 0.45, 0.0, 1.0);
+  gl_FragColor = vec4(mix(uOmbre, uCouleur, clarte), a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/** Une nappe du brouillard : TAPIS (au sol), VOILE (le long de la cuve) ou COL (à ras de l'azote). */
+function nappeAzote(genre, feuilles, rayon, sol) {
+  const portee = 2.1 + rayon * 0.75;
+  const forme = genre === "TAPIS" ? new THREE.RingGeometry(rayon * 0.5, rayon + portee * 1.15, 72, 1)
+    : genre === "COL" ? new THREE.CircleGeometry(rayon - 0.05, 48) : new THREE.CylinderGeometry(1, 1, 1, 72, 28, true);
+  if (genre === "VOILE") { const uv = forme.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); }
+  else forme.rotateX(-Math.PI / 2);
+  const geometrie = new THREE.InstancedBufferGeometry();
+  geometrie.index = forme.index;
+  for (const nom of ["position", "uv"]) geometrie.setAttribute(nom, forme.attributes[nom]);
+  geometrie.setAttribute("aFeuille", new THREE.InstancedBufferAttribute(Float32Array.from({ length: feuilles }, (_, i) => i / (feuilles - 1)), 1));
+  geometrie.instanceCount = feuilles;
+  const mesh = new THREE.Mesh(geometrie, new THREE.ShaderMaterial({ defines: { [genre]: 1 },
+    uniforms: { uBruit: { value: textureBruit() }, uCouleur: { value: new THREE.Color("#f7fbfd") }, uOmbre: { value: new THREE.Color("#8da4b4") },
+      uOpacite: { value: 0 }, uTemps: { value: 0 }, uRayon: { value: rayon }, uSol: { value: sol }, uPortee: { value: portee }, uJour: { value: 0 } },
+    vertexShader: SOMMETS_NAPPE, fragmentShader: FRAGMENTS_NAPPE, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  mesh.raycast = () => {};
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
 /** Plaque de givre : un éclat mince aux bords irréguliers, à facettes ; chaque exemplaire a ses proportions. */
 let formeGivre = null, matiereGivre = null;
 function plaquesDeGivre(n) {
@@ -246,14 +402,16 @@ export function creerEffetFroid(groupe, genre, cadre) {
     couches.push(couche("volutes", 72, textureVolute(), "#d2e4ee", (i) => dansOuverture(i, 0.2)));
   } else {
     const disque = (i) => { const a = alea(i, 1) * Math.PI * 2, r = Math.sqrt(alea(i, 2)) * R * 0.85; return [Math.cos(a) * r, 0.04, Math.sin(a) * r]; };
-    couches.push(couche("brouillard", 330, textureVolute(), "#f4f9fc", disque));
+    couches.push(couche("brouillard", 110, textureVolute(), "#f4f9fc", disque));
     couches.push(couche("panache", 34, textureVolute(), "#f7fbfd", (i) => disque(i + 300)));
   }
+  const nappes = genre === "azote" ? [nappeAzote("COL", 4, R, cadre.sol), nappeAzote("TAPIS", 10, R, cadre.sol), nappeAzote("VOILE", 5, R, cadre.sol)] : [];
+  for (const mesh of nappes) nuage.add(mesh);
   for (const c of couches) nuage.add(c.mesh);
   const plaques = genre === "neige" ? plaquesDeGivre(200) : null;
   if (plaques) nuage.add(plaques);
   groupe.add(nuage);
-  return { genre, nuage, couches, plaques, demarre: 0, duree: DUREES[genre], sol: cadre.sol, rayon: R, coffre, W, H, D,
+  return { genre, nuage, couches, nappes, plaques, demarre: 0, duree: DUREES[genre], sol: cadre.sol, rayon: R, coffre, W, H, D,
     origine: nuage.position.clone(), rack: null };
 }
 
@@ -315,6 +473,13 @@ export function animerEffetFroid(effet, ouverture, temps, reduit, repos = -1) {
   if (effet.plaques) {
     effet.plaques.visible = !reduit;
     if (!reduit) animerPlaques(effet, s, sol);
+  }
+  const jour = window.CryoPalettes?.modeActif() === "sombre" ? 0 : 1;
+  for (const { material: { uniforms: u } } of effet.nappes) {
+    u.uTemps.value = reduit ? 30 : s;       // mouvement réduit : la même brume, immobile
+    u.uOpacite.value = global;
+    u.uJour.value = jour;
+    u.uOmbre.value.set(jour ? "#80919e" : "#8da4b4");
   }
   for (const c of effet.couches) {
     const { aCentre, aForme } = c.mesh.geometry.attributes, p = aCentre.array, f = aForme.array;
@@ -407,8 +572,9 @@ export function animerEffetFroid(effet, ouverture, temps, reduit, repos = -1) {
           y = plancher; plat = 1 - 0.5 * lisse(etale);
         }
         x = Math.cos(ang) * r; z = Math.sin(ang) * r;
-        d = 2.6 + t * 1.05 + alea(i, 8) * 1.5;
-        a *= 0.47;
+        // Quelques volutes seulement : elles donnent du volume aux nappes, sur le bord et vues de côté.
+        d = 1.9 + t * 0.9 + alea(i, 8) * 1.3;
+        a *= 0.2;
       } else {
         // Panache : un peu de vapeur monte du col en s'enroulant puis se perd.
         [t, a] = vie((s + alea(i, 20) * 2.4) % 2.4, i, 0, 2.4);

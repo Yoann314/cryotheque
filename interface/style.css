@@ -260,7 +260,10 @@ main:has(#fiche[hidden]) #poignee-fiche { display: none; }
 .redimensionne-fiche #fiche { animation: none; }
 /* Fiche large : la grille des tubes ne grandit pas au-delà du lisible. */
 #fiche .grille { max-width: 620px; }
-@media (max-width: 900px) { #poignee-fiche { display: none; } }
+#poignee-fiche::after { content: ""; position: absolute; inset: 0 -4px; }      /* prise un peu plus large que l'espace */
+@media (max-width: 900px) { main:not(:has(#vue.vue-3d)) #poignee-fiche { display: none; } }
+@media (max-width: 600px) { #poignee-fiche { display: none; } }
+html.telephone #poignee-fiche { display: none; }
 
 /* Fiche de boîte : en-tête coloré, remplissage, barre d'outils, rubriques à pictogrammes. */
 .fiche-entete-texte { min-width: 0; }
@@ -698,6 +701,11 @@ input.selecteur-saisie { flex: 1; min-width: 9em; width: auto; border: 0; paddin
     box-shadow: 0 18px 50px rgb(0 0 0 / .28); }
   /* En 3D, elle prend sa place à côté : posée dessus, elle cacherait l'objet qu'on vient d'ouvrir. */
   main:has(#vue.vue-3d) #fiche { position: static; flex: 0 0 52%; width: auto; }
+}
+/* Fenêtre moyenne : la poignée y règle aussi la largeur. */
+@media (min-width: 601px) and (max-width: 900px) {
+  html:not(.telephone) main:has(#vue.vue-3d) #fiche { flex-basis: var(--largeur-fiche, 52%); max-width: calc(100vw - 224px); }
+  html:not(.telephone) main:has(#vue.vue-3d) #fiche:has(> .boite-entete) { flex-basis: var(--largeur-fiche-boite, 52%); }
 }
 @media (max-width: 1100px) {
   header .libelle { display: none; }
@@ -1873,6 +1881,8 @@ dialog.fiche-objet-pose { width: min(920px, 94vw); }
 /* Boîte ouverte : la colonne de droite prend la place par défaut ; la boîte n'en garde que le minimum. */
 @media (min-width: 901px) {
   #fiche:has(> .boite-entete) { width: var(--largeur-fiche-boite, min(64vw, calc(100vw - 420px))); }
+  /* Une largeur réglée sur un grand écran ne pousse pas la vue ni la poignée hors d'une fenêtre plus petite. */
+  #fiche { box-sizing: border-box; max-width: max(300px, calc(100vw - 224px)); }
 }
 
 /* Tube sorti de sa boîte : badge ambré avec son pictogramme, et action « Sortir/Remettre » dessinée. */

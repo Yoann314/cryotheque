@@ -3155,11 +3155,11 @@ const LARGEUR_FICHE_NORMALE = 400;
 
 function largeurFicheMax() {
   const main = document.querySelector("main");
-  return Math.max(LARGEUR_FICHE_NORMALE, (main?.clientWidth || 1200) - 280);
+  return Math.max(300, (main?.clientWidth || 1200) - 24 - 200);
 }
 
 function reglerLargeurFiche(largeur, memoriser = true) {
-  const l = Math.round(Math.max(320, Math.min(largeurFicheMax(), largeur)));
+  const l = Math.round(Math.max(300, Math.min(largeurFicheMax(), largeur)));
   // Boîte ouverte : sa colonne a sa propre largeur (large par défaut, la boîte en garde le minimum).
   const boite = Boolean(ui.boite && document.querySelector("#fiche > .boite-entete"));
   document.documentElement.style.setProperty(boite ? "--largeur-fiche-boite" : "--largeur-fiche", `${l}px`);
@@ -3181,7 +3181,7 @@ function largeurFiche() {
 function aplatirFiche(contenu) {
   return [contenu].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false);
 }
-// La largeur se règle uniquement avec la poignée (glisser, flèches, double-clic pour revenir à 400 px) :
+// La largeur se règle uniquement avec la poignée (glisser, flèches, double-clic pour revenir à la largeur de départ) :
 // l'ancien bouton « agrandir / réduire » de la fiche a été retiré.
 
 function installerPoigneeFiche() {
@@ -3206,7 +3206,13 @@ function installerPoigneeFiche() {
     poignee.addEventListener("pointerup", finir, { once: true });
     poignee.addEventListener("pointercancel", finir, { once: true });
   });
-  poignee.addEventListener("dblclick", () => { reglerLargeurFiche(LARGEUR_FICHE_NORMALE); dessinerFiche(); });
+  poignee.addEventListener("dblclick", () => {
+    if (ui.boite && document.querySelector("#fiche > .boite-entete")) {     // une boîte reprend sa largeur de départ
+      document.documentElement.style.removeProperty("--largeur-fiche-boite");
+      localStorage.removeItem(CLE_LARGEUR_FICHE + "-boite");
+    } else reglerLargeurFiche(LARGEUR_FICHE_NORMALE);
+    dessinerFiche();
+  });
   poignee.addEventListener("keydown", (e) => {
     const pas = e.shiftKey ? 80 : 24;
     if (e.key === "ArrowLeft") reglerLargeurFiche(largeurFiche() + pas);

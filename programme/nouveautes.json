@@ -25,6 +25,22 @@
     "es": "Ficha de una caja: las etiquetas y el botón Labguru ya no aparecen cortados.",
     "zh": "盒子详情：标签和 Labguru 按钮不再被截断。",
     "ko": "박스 정보: 태그와 Labguru 버튼이 더 이상 잘리지 않습니다."
+   },
+   {
+    "fr": "La largeur de la fiche d'une boîte se règle librement avec sa poignée, et un double-clic lui rend sa taille de départ.",
+    "en": "Drag its handle to set the width of the box panel freely; double-click to restore its original size.",
+    "de": "Die Breite des Box-Bereichs lässt sich am Griff frei einstellen; ein Doppelklick stellt die ursprüngliche Größe wieder her.",
+    "es": "El ancho de la ficha de una caja se ajusta libremente con su tirador; un doble clic recupera el tamaño inicial.",
+    "zh": "拖动手柄即可自由调整盒子面板的宽度，双击可恢复初始大小。",
+    "ko": "손잡이를 끌어 박스 패널의 너비를 자유롭게 조절하고, 두 번 클릭하면 처음 크기로 돌아갑니다."
+   },
+   {
+    "fr": "La vapeur de la cuve d'azote déborde, coule le long de la cuve et roule au sol comme en vrai.",
+    "en": "Vapour from the nitrogen tank now spills over, flows down the side and rolls across the floor like the real thing.",
+    "de": "Der Dampf des Stickstofftanks quillt nun über, fließt an der Wand hinab und zieht wie in echt über den Boden.",
+    "es": "El vapor del tanque de nitrógeno ahora desborda, baja por la pared y se extiende por el suelo como en la realidad.",
+    "zh": "液氮罐的雾气现在会像真实情况一样溢出、沿罐壁流下并在地面翻滚。",
+    "ko": "질소 탱크의 증기가 이제 실제처럼 넘쳐 벽을 타고 흘러내려 바닥에 퍼집니다."
    }
   ]
  },
