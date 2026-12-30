@@ -5954,11 +5954,16 @@ $("configuration").addEventListener("click", () => (ui.config && !PAGES_A_PART.i
 $("salle-attente").addEventListener("click", () => ouvrirSalleAttente());
 $("filtres-bouton").addEventListener("click", () => basculerFiltres());
 // Le menu ☰ se referme dès qu'on a choisi une action (les listes de préférences restent ouvertes).
+// Au téléphone, il s'ouvre sous le doigt : le second coup d'un double appui ne choisit rien.
+document.querySelector(".menu-contenu").addEventListener("click", (e) => {
+  if (enTelephone() && performance.now() - (ui.menuOuvert || 0) < 350) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 document.querySelector(".menu-contenu").addEventListener("click", (e) => {
   if (e.target.closest("button:not([data-garde])")) $("menu-principal").open = false;
 });
 $("menu-principal").addEventListener("toggle", (e) => {
   voletMenu(false);
+  if (e.currentTarget.open) ui.menuOuvert = performance.now();
   if (e.currentTarget.open && ui.panneauFiltres) basculerFiltres(false);
 });
 /** Le menu a deux volets : les actions, et les réglages d'affichage de cet ordinateur. */

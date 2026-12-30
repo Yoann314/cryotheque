@@ -28,12 +28,17 @@
     document.documentElement.classList.toggle("telephone-possible", petit.matches);
   };
   marquer();
-  petit.addEventListener("change", () => {
+  const changer = () => {
+    if (document.documentElement.classList.contains("telephone") === enTelephone()) return;
     marquer();
     if (typeof etat === "undefined" || !etat) return;
     window.Vue3D?.invalider?.();
     dessiner();
-  });
+  };
+  // Un navigateur en arrière-plan peut taire « change » : la taille de la fenêtre et le retour à l'écran le rattrapent.
+  petit.addEventListener("change", changer);
+  window.addEventListener("resize", changer);
+  document.addEventListener("visibilitychange", changer);
 
   function basculer() {
     if (enTelephone()) localStorage.setItem(CLE, "non"); else localStorage.removeItem(CLE);
@@ -96,14 +101,25 @@
     if (!barre) document.body.append(barre = h("nav", { id: "tel-nav", "aria-label": "Navigation" }));
     barre.hidden = Boolean(ui.boite);
     const sortis = tousSortis().length, page = ui.config || ui.recherche || pageLecture() ? "" : ui.telSortis ? "sortis" : "appareils";
-    const bouton = (cle, nom, onclick, nombre = 0) => h("button", { type: "button", class: `tel-nav-${cle}`, "aria-current": page === cle ? "page" : null, onclick },
-      picto(cle), h("span", {}, nom), nombre ? h("b", {}, String(nombre)) : null);
+    const langue = document.documentElement.lang;
+    // Les boutons restent les mêmes d'un dessin à l'autre : un redessin pendant l'appui ferait perdre le clic.
+    if (barre.dataset.langue !== langue || !barre.childElementCount) remplirBarre(barre, langue);
+    for (const b of barre.children) {
+      if (b.className === `tel-nav-${page}`) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    }
+    const nombre = barre.querySelector(".tel-nav-sortis > b");
+    nombre.textContent = sortis; nombre.hidden = !sortis;
+  }
+  function remplirBarre(barre, langue) {
+    barre.dataset.langue = langue;
+    const bouton = (cle, nom, onclick) => h("button", { type: "button", class: `tel-nav-${cle}`, onclick },
+      picto(cle), h("span", {}, nom), cle === "sortis" ? h("b", { hidden: true }) : null);
     barre.replaceChildren(
       bouton("appareils", "Appareils", () => { fermerFiche(); ui.liste = sans3d(); aller(null); }),
-      bouton("sortis", "Sortis", () => { fermerFiche(); aller(null); ui.telSortis = true; dessiner(); }, sortis),
+      bouton("sortis", "Sortis", () => { fermerFiche(); aller(null); ui.telSortis = true; dessiner(); }),
       bouton("scanner", "Scanner", ouvrirScanner),
       bouton("ajouter", "Ajouter", () => choisirPlace()),
-      bouton("plus", "Plus", () => { if (performance.now() - (ui.clicFermeture || 0) > 400) $("menu-principal").open = true; }));
+      bouton("plus", "Plus", () => { $("menu-principal").open = true; }));
   }
 
   const icone = (symbole) => iconeInterface(symbole);
