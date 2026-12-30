@@ -7,7 +7,9 @@
   // Réglages de l'appareil, pas de l'inventaire : sans « cryotheque- », preferences.js ne les renomme pas.
   const CLE = "telephone-cryotheque";      // « non » : la personne a demandé la version complète
   const petit = window.matchMedia("(max-width: 640px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)");
-  const enTelephone = () => petit.matches && localStorage.getItem(CLE) !== "non";
+  let mode = false;       // celui de l'écran ; il ne change qu'avec un dessin complet
+  const voulu = () => petit.matches && localStorage.getItem(CLE) !== "non";
+  const enTelephone = () => mode;
   window.enTelephone = enTelephone;
   window.memoireComptee = () => petit.matches;      // la version complète, sur un téléphone, n'a pas plus de mémoire
 
@@ -24,12 +26,17 @@
   }
 
   const marquer = () => {
+    mode = voulu();
     document.documentElement.classList.toggle("telephone", enTelephone());
     document.documentElement.classList.toggle("telephone-possible", petit.matches);
   };
   marquer();
   const changer = () => {
-    if (document.documentElement.classList.contains("telephone") === enTelephone()) return;
+    if (mode === voulu()) return;
+    // Sur une tablette, c'est souvent le clavier qui vient de réduire la fenêtre : redessiner effacerait la saisie.
+    if (document.activeElement?.matches("input, textarea, select, [contenteditable]")) {
+      return document.addEventListener("focusout", () => setTimeout(changer, 400), { once: true });
+    }
     marquer();
     if (typeof etat === "undefined" || !etat) return;
     window.Vue3D?.invalider?.();

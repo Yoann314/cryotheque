@@ -40,6 +40,7 @@ async function ouvrirCodeScanne(valeur) {
   ], "Ouvrir l'objet"))) return;
   if (o.petit) PetitsTubes.retenir([{ id: o.tube.id, microtubes: [{ id: o.petit }] }]);
   if (ui.controle) return allerControle((o.boite || etat.boites[o.tube.boite]).id);
+  fermerPages();          // comme la recherche : la boîte remplace la page où l'on était
   if (o.boite) ouvrirBoite(o.boite.id); else ouvrirBoite(o.tube.boite, o.tube.id);
 }
 

@@ -503,6 +503,14 @@ def _jours_parametre(lignes, cle, defaut, maximum):
 ROTATION_PAR_FOIS = 40      # le reste partira aux enregistrements suivants : aucun ne doit devenir interminable
 
 
+def _abime(etat):
+    try:
+        etat.manifeste()
+        return False
+    except ValueError:
+        return True
+
+
 def _rotation_sauvegardes(historique, parametres):
     """Garde chaque sauvegarde récente, puis une par semaine et par mois."""
     jours = _jours_parametre(parametres, "sauvegardes_journalieres_jours", 30, 3650)
@@ -514,6 +522,14 @@ def _rotation_sauvegardes(historique, parametres):
     sauvegardes = [(etat.date, etat) for etat in etats.dates(historique.parent)]
     if all(quand >= limite_journaliere for quand, _etat in sauvegardes):
         return []
+    # Coupé par une panne pendant son écriture : il ne doit ni prendre la place d'un bon, ni arrêter le ménage.
+    # Il reste là, à part : seule une erreur du réseau (OSError) fait remettre la rotation à plus tard.
+    try:
+        anciennes = [s for s in sauvegardes if s[0] < limite_journaliere]
+        abimees = {etat.nom for (_quand, etat), abime in zip(anciennes, ensemble(lambda s: _abime(s[1]), anciennes)) if abime}
+    except OSError:
+        return ["Rotation des sauvegardes suspendue : une sauvegarde n'a pas pu être lue."]
+    sauvegardes = [s for s in sauvegardes if s[1].nom not in abimees]
 
     garder = {dossier.nom for date_sauvegarde, dossier in sauvegardes
               if date_sauvegarde >= limite_journaliere}
@@ -856,7 +872,7 @@ def lire_manifeste(etat):
     raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {etat.nom} » est illisible.")
 
 
-def retrouver_octets(dossier, role, empreinte_voulue, sans=()):
+def retrouver_octets(dossier, role, empreinte_voulue):
     """Octets d'un classeur d'après son empreinte : copie de contrôle, puis sauvegardes, de la plus récente à la
     plus ancienne. None s'ils n'existent plus nulle part."""
     def bons(lire):
@@ -868,54 +884,59 @@ def retrouver_octets(dossier, role, empreinte_voulue, sans=()):
     trouves = bons(copie(dossier, role).read_bytes)
     if trouves is not None:
         return trouves
-    for etat in reversed(etats.dates(dossier)):
-        if etat.nom in sans:
-            continue
-        try:
-            f = (lire_manifeste(etat) or {}).get(role)
-            suite = (etat.manifeste() or {}).get("suite") or {}
-        except Erreur:
-            continue
-        if suite.get(role) == empreinte_voulue:
-            trouves = bons(lambda: etat.suite(role))
-        if trouves is None and f and f.get("ici") and f["empreinte"] == empreinte_voulue:
-            trouves = bons(lambda: etat.lire(f["chemin"]))
-        if trouves is not None:
-            return trouves
+    for relu in (False, True):
+        if relu:        # un collègue a pu compléter un état depuis qu'on l'a lu
+            etats.oublier(dossier)
+        for etat in reversed(etats.dates(dossier)):
+            try:
+                f = (lire_manifeste(etat) or {}).get(role)
+                suite = (etat.manifeste() or {}).get("suite") or {}
+            except (Erreur, OSError, ValueError):
+                continue
+            if suite.get(role) == empreinte_voulue:
+                trouves = bons(lambda: etat.suite(role))
+            if trouves is None and f and f.get("ici") and f["empreinte"] == empreinte_voulue:
+                trouves = bons(lambda: etat.lire(f["chemin"]))
+            if trouves is not None:
+                return trouves
     return None
 
 
 def _mettre_a_l_abri(dossier, a_supprimer):
-    """Avant d'effacer des sauvegardes, rend à celles qui restent les classeurs qu'elles seules gardaient encore."""
+    """Avant d'effacer des sauvegardes, passe à une de celles qui restent chaque classeur qu'elles sont seules à garder
+    et qu'une autre cite. Ni l'ordre des noms (les horloges diffèrent), ni les copies de contrôle (réécrites) ne comptent."""
     partantes = {e.nom for e in a_supprimer}
-    for etat in reversed(etats.dates(dossier)):
-        # Une sauvegarde ne compte que sur des plus récentes qu'elle : les classeurs y sont gardés quand on les remplace.
-        if etat.nom in partantes or etat.nom > max(partantes):
-            continue
-        fichiers, rendus = {r: dict(f) for r, f in (lire_manifeste(etat) or {}).items()}, {}
-        for role, f in fichiers.items():
-            if f.get("ici") or retrouver_octets(dossier, role, f["empreinte"], partantes) is not None:
-                continue
-            octets = retrouver_octets(dossier, role, f["empreinte"])
-            if octets is None:
-                continue
-            rendus[f["chemin"]] = octets
-            f["ici"] = True
-        if rendus:
-            etat.completer(rendus, dict(etat.manifeste(), fichiers=fichiers))
-    # Un appareil auquel personne n'a touché depuis : sa dernière version n'est peut-être que dans la suite d'une partante.
-    vus = set()
-    for etat in sorted(a_supprimer, key=lambda e: e.nom, reverse=True):
+
+    def contenu(etat):
+        """(état, son manifeste, {(rôle, empreinte)} gardés, {(rôle, empreinte)} cités sans être gardés)."""
         try:
-            suite = (etat.manifeste() or {}).get("suite") or {}
-        except ValueError:      # illisible : il n'a plus rien à donner
+            lu = etat.manifeste()
+        except ValueError:      # illisible : il n'a rien à donner et ne peut rien recevoir
+            return None
+        fichiers = (lu and lire_manifeste(etat)) or {}
+        gardes = {(r, f["empreinte"]) for r, f in fichiers.items() if f.get("ici") and (etat.reuni or etat.contient(f["chemin"]))}
+        cites = {(r, f["empreinte"]) for r, f in fichiers.items() if not f.get("ici")}
+        return etat, lu, gardes | set(((lu or {}).get("suite") or {}).items()), cites
+    connus = [c for c in ensemble(contenu, etats.dates(dossier)) if c]
+    partent, restent = [c for c in connus if c[0].nom in partantes], [c for c in connus if c[0].nom not in partantes]
+    seuls = set().union(*(c[2] for c in partent)) - set().union(*(c[2] for c in restent))
+    rendus = {}         # nom de l'état qui reçoit → ce qu'il reçoit
+    for role, voulue in sorted(seuls):
+        # La plus récente qui le cite : elle le gardera le plus longtemps.
+        cible = next((c for c in reversed(restent) if (role, voulue) in c[3]), None)
+        derniere = next((c for c in reversed(connus) if role in ((c[1] or {}).get("suite") or {})), None)
+        if not cible and not (derniere and derniere[1]["suite"][role] == voulue):
+            continue            # plus personne n'en a besoin
+        octets = retrouver_octets(dossier, role, voulue)
+        if octets is None:
             continue
-        for role, voulue in suite.items():
-            if role not in vus and retrouver_octets(dossier, role, voulue, partantes) is None:
-                octets = retrouver_octets(dossier, role, voulue)
-                if octets is not None:
-                    _garder_copie(copie(dossier, role), octets)
-            vus.add(role)
+        if cible:
+            rendus.setdefault(cible[0].nom, (cible, {}))[1][role] = octets
+        else:                   # un appareil auquel personne n'a touché depuis
+            _garder_copie(copie(dossier, role), octets)
+    for (etat, lu, _gardes, _cites), roles in rendus.values():
+        fichiers = {r: dict(f, ici=True) if r in roles else f for r, f in lu["fichiers"].items()}
+        etat.completer({fichiers[r]["chemin"]: octets for r, octets in roles.items()}, dict(lu, fichiers=fichiers))
 
 
 def interrompu(dossier):

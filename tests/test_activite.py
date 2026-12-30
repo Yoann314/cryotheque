@@ -1,6 +1,7 @@
 """L'historique raconté en gestes, le même geste sur plusieurs objets, les prêts groupés."""
 
 import unittest
+from unittest import mock
 
 from programme import api, application
 from programme.erreurs import Erreur
@@ -49,6 +50,12 @@ class Recit(Commune):
         api.agir_session(self.d, dict(action="annuler", appliquer=True), "Ada", session)
         self.assertEqual(self.dernier(), [("suppression", "boite", 1)])
         self.assertEqual(self.activite()["entrees"][0]["origine"], "annulation")
+
+    def test_serveur_coupe_en_listant_les_sauvegardes(self):
+        self.agir("modifier_tube", tube=self.pleine()[1][0].id, statut="sorti")
+        with mock.patch("programme.activite.etats.noms", side_effect=PermissionError("coupé")):
+            entree = self.activite()["entrees"][0]
+        self.assertEqual(entree["sauvegarde"], "")
 
     def test_filtres_et_histoire_d_une_boite(self):
         b, tubes, autres = self.pleine()

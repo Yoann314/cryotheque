@@ -49,6 +49,14 @@
     "es": "Una actualización también puede renovar el Python incluido con el programa, además de los lanzadores y las guías. El anterior queda listo para usarse.",
     "zh": "更新现在除启动器和指南外，还可以更新软件自带的 Python。旧版本仍可随时使用。",
     "ko": "이제 업데이트로 실행 파일과 안내서뿐 아니라 소프트웨어에 포함된 Python도 새로 바꿀 수 있습니다. 이전 버전도 계속 사용할 수 있습니다."
+   },
+   {
+    "fr": "Sur une tablette, ouvrir le clavier n'efface plus ce que vous écrivez. Un code scanné ferme la page ouverte et montre sa boîte.",
+    "en": "On a tablet, opening the keyboard no longer erases what you are typing. A scanned code closes the open page and shows its box.",
+    "de": "Auf einem Tablet löscht das Öffnen der Tastatur nicht mehr, was Sie gerade schreiben. Ein gescannter Code schließt die geöffnete Seite und zeigt seine Box.",
+    "es": "En una tableta, abrir el teclado ya no borra lo que escribe. Un código escaneado cierra la página abierta y muestra su caja.",
+    "zh": "在平板电脑上，打开键盘不再清除正在输入的内容。扫描代码后会关闭当前页面并显示对应的盒子。",
+    "ko": "태블릿에서 키보드를 열어도 입력 중인 내용이 지워지지 않습니다. 코드를 스캔하면 열린 페이지가 닫히고 해당 상자가 표시됩니다."
    }
   ]
  },

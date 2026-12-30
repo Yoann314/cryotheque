@@ -81,6 +81,60 @@ class UnSeulFichier(Base):
         stockage._mettre_a_l_abri(self.d, etats.dates(self.d))
         self.assertEqual(stockage.empreinte_fichier(fichiers.copie(self.d, role)), voulue)
 
+    def test_un_etat_coupe_n_arrete_pas_la_rotation_et_ne_remplace_pas_un_bon(self):
+        ordre = []      # le vrai : dans la même seconde, celui des noms est tiré au sort
+        for nom in ("Un", "Deux", "Trois"):
+            self.renommer(nom)
+            ordre += [e for e in etats.dates(self.d) if e.nom not in {x.nom for x in ordre}]
+        debut, noms = datetime.now() - timedelta(days=60), []
+        debut -= timedelta(days=debut.weekday())        # les trois la même semaine
+        for n, etat in enumerate(ordre):
+            noms.append(f"{debut + timedelta(seconds=n):%Y-%m-%d_%H%M%S}_" + etat.nom.split("_", 2)[2])
+            etat.chemin.rename(etat.chemin.with_name(noms[-1] + ".zip"))
+        coupe = etats.racine(self.d) / f"{noms[2]}.zip"       # le plus récent de la semaine
+        coupe.write_bytes(coupe.read_bytes()[:500])
+        etats._connus.clear()
+        self.assertEqual(stockage._rotation_sauvegardes(self.d / "historique", lecture.lire(self.d).parametres), [])
+        self.assertEqual([x["id"] for x in historique.lister(self.d)], [noms[1]])
+        self.assertTrue(coupe.exists())
+        self.assertTrue(historique.lire(self.d, noms[1]).inv.boites)
+
+    def restaurables(self):
+        """{état: noms de ses boîtes}, relu comme au démarrage."""
+        etats._connus.clear()
+        return {x["id"]: sorted(b.contenu for b in historique.lire(self.d, x["id"]).inv.boites) for x in historique.lister(self.d)}
+
+    def test_effacer_n_importe_lesquels_n_abime_jamais_ceux_qui_restent(self):
+        """Quel que soit l'ordre des départs, et même si les copies de contrôle sont réécrites entre-temps."""
+        for nom in ("Un", "Deux", "Un", "Trois"):
+            self.renommer(nom)
+            application.executer(self.d, lambda c: setattr(c.inv, "nom", f"Labo {nom}{len(etats.dates(self.d))}"), appliquer=True, auteur="Ana")
+        attendus = self.restaurables()
+        self.assertEqual(len(attendus), 8)
+        for rang in (3, 0, 4, 1, 2, 1):
+            parti = etats.dates(self.d)[rang]
+            stockage._mettre_a_l_abri(self.d, [parti])
+            parti.supprimer()
+            fichiers.copie(self.d, self.role()).unlink(missing_ok=True)
+            attendus.pop(parti.nom)
+            self.assertEqual(self.restaurables(), attendus)
+
+    def test_un_etat_complete_par_un_collegue_est_relu(self):
+        self.renommer("Un")
+        self.renommer("Deux")
+        role = self.role()
+        premier, second = etats.dates(self.d)
+        if second.manifeste()["fichiers"][role]["empreinte"] != premier.manifeste()["suite"][role]:
+            premier, second = second, premier       # deux gestes de la même seconde
+        voulue = premier.manifeste()["suite"][role]
+        self.assertTrue(second.manifeste()["fichiers"][role]["ici"])
+        vieux = json.loads(json.dumps(second.manifeste()))
+        vieux["fichiers"][role]["ici"] = False
+        second._retenir(vieux)          # ce que ce poste en savait avant que le collègue le complète
+        premier.supprimer()
+        fichiers.copie(self.d, role).unlink(missing_ok=True)
+        self.assertIsNotNone(stockage.retrouver_octets(self.d, role, voulue))
+
     def test_les_copies_de_controle_se_mettent_a_jour_au_menage(self):
         self.renommer("Au ménage")
         lot = lecture.lire(self.d)

@@ -172,7 +172,10 @@ def noms_connus(inv, journal):
 
 def _sauvegardes(dossier):
     """{opération : sauvegarde faite juste avant elle}, d'après les seuls noms de dossiers."""
-    noms = [n for n in etats.noms(dossier) if NOM_SAUVEGARDE.fullmatch(n)]
+    try:
+        noms = [n for n in etats.noms(dossier) if NOM_SAUVEGARDE.fullmatch(n)]
+    except OSError:         # serveur coupé un instant : l'activité s'affiche quand même, sans ses liens
+        return {}
     return {n.split("_", 2)[2]: n for n in noms}
 
 

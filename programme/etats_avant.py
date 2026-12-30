@@ -97,7 +97,7 @@ class Etat:
                 _connus.move_to_end(str(self.chemin))
                 return _connus[str(self.chemin)]
         try:
-            lu = json.loads(self.lire(MANIFESTE).decode("utf-8"))
+            lu = json.loads(self._manifeste_seul().decode("utf-8"))
         except FileNotFoundError:
             if self.reuni or not self.chemin.is_dir():
                 raise ValueError(f"« {self.nom} » est incomplet") from None
@@ -105,6 +105,16 @@ class Etat:
         if self.reuni:
             self._retenir(lu)
         return lu
+
+    def _manifeste_seul(self):
+        """Sans charger les classeurs : le ménage relit des centaines d'états d'affilée."""
+        if not self.reuni or self._ouvert is not None:
+            return self.lire(MANIFESTE)
+        try:
+            with zipfile.ZipFile(self.chemin) as z:
+                return z.read(MANIFESTE)
+        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError, KeyError) as e:
+            raise ValueError(f"« {self.nom} » est illisible") from e
 
     def _retenir(self, lu):
         with _verrou:
@@ -158,6 +168,13 @@ def noms(dossier):
     except (FileNotFoundError, NotADirectoryError):
         return {}
     return {e.nom: e for e in trouves if e.date}
+
+
+def oublier(dossier):
+    """Relire les manifestes de cet inventaire : un collègue a pu compléter un état."""
+    with _verrou:
+        for chemin in [c for c in _connus if Path(c).parent == racine(dossier)]:
+            _connus.pop(chemin)
 
 
 def dates(dossier):

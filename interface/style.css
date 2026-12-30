@@ -1757,6 +1757,8 @@ html[data-verre] #fiche { animation: givre-glisse .45s var(--souple) both; }
 html[data-verre] .carte { transition: transform .35s var(--souple), border-color .3s, box-shadow .35s; }
 html[data-verre] .carte:hover { transform: translateY(-3px); border-color: rgb(var(--lueur) / .38);
   box-shadow: 0 26px 60px rgb(var(--ombre) / .45), 0 0 0 1px rgb(var(--lueur) / .1); }
+/* Écran étroit : la fiche est posée sur la page, dont le texte se lirait à travers. */
+@media (max-width: 900px) { html[data-verre]:not(.telephone) #fiche { background-color: rgb(var(--nuit)); } }
 html[data-verre] .vue3d > .barre3d > * { background: rgb(var(--nuit) / .7); backdrop-filter: blur(12px);
   border: 1px solid rgb(var(--lueur) / .14); }
 html[data-verre] details.rubrique { border-top-color: rgb(var(--lueur) / .1); }
