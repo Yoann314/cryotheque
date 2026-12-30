@@ -5,11 +5,11 @@ Le journal garde une ligne par champ modifié. Ici, chaque enregistrement devien
 boîte bouge, les étages d'un appareil qu'on vient de créer) ne sont pas répétées.
 """
 
-import os
 import re
 from collections import OrderedDict
 from pathlib import Path
 
+from . import etats_avant as etats
 from .gabarits import normaliser
 from .historique import NOM_SAUVEGARDE
 
@@ -172,11 +172,7 @@ def noms_connus(inv, journal):
 
 def _sauvegardes(dossier):
     """{opération : sauvegarde faite juste avant elle}, d'après les seuls noms de dossiers."""
-    try:
-        with os.scandir(Path(dossier) / "historique" / "sauvegardes") as entrees:
-            noms = [e.name for e in entrees if NOM_SAUVEGARDE.fullmatch(e.name)]
-    except OSError:
-        return {}
+    noms = [n for n in etats.noms(dossier) if NOM_SAUVEGARDE.fullmatch(n)]
     return {n.split("_", 2)[2]: n for n in noms}
 
 

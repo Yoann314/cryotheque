@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from . import fichiers as fichiers_classeurs, historique, importation, lecture, noms_reseau, sauvegarde, stockage
+from . import etats_avant as etats, fichiers as fichiers_classeurs, historique, importation, lecture, noms_reseau, sauvegarde, stockage
 from .erreurs import Erreur
 
 ARCHIVES_MAX = 400
@@ -96,7 +96,7 @@ class Copie:
         actuel, ancien = dossier / "historique", self.dossier / "historique"
         with stockage.Verrou(dossier, "sauvegarde", reprendre=True):
             nouveau = stockage.joindre_journal(dossier, self.dossier)
-            connues = {p.name for p in (actuel / "sauvegardes").iterdir()} if (actuel / "sauvegardes").is_dir() else set()
+            connues = set(etats.noms(dossier))
             if (ancien / "sauvegardes").is_dir():
                 for etat in sorted((ancien / "sauvegardes").iterdir()):
                     if etat.name not in connues:

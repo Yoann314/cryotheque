@@ -20,13 +20,14 @@
     <button id="accueil" class="titre" title="Vue d'ensemble" data-i18n-title="Vue d'ensemble"><img class="logo" src="logo.png" alt="" width="28" height="28"><span id="nom">Cryothèque</span></button>
     <button id="renommer-labo" class="renommer-labo" type="button" title="Renommer le labo" aria-label="Renommer le labo" data-i18n-title="Renommer le labo" data-i18n-aria-label="Renommer le labo">✎</button>
     <div class="zone-recherche">
+      <svg class="loupe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13M15.300 15.300 20 20"/></svg>
       <input id="recherche" type="search" placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" aria-label="Chercher" data-i18n-placeholder="Chercher : cerveaux, @Alice, FIFI-2-*" data-i18n-aria-label="Chercher" autocomplete="off" aria-keyshortcuts="/ Meta+K Control+K">
       <kbd class="touche-recherche" aria-hidden="true">/</kbd>
     </div>
     <button id="filtres-bouton" class="bouton-filtres" aria-expanded="false" aria-controls="tags" title="Tags, risques, filtres détaillés et couleurs des tubes" data-i18n-title="Tags, risques, filtres détaillés et couleurs des tubes"><span class="icone-texte" aria-hidden="true">⚲</span> <span class="libelle" data-i18n="Filtres">Filtres</span><b id="filtres-compte" class="pastille-compte" hidden></b></button>
     <span class="groupe-boutons" role="group">
-      <button id="annuler" class="icone" aria-label="Annuler la dernière action" data-i18n-aria-label="Annuler la dernière action" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action">↶</button>
-      <button id="retablir" class="icone" aria-label="Rétablir" data-i18n-aria-label="Rétablir" title="Rétablir la dernière action annulée" data-i18n-title="Rétablir la dernière action annulée">↷</button>
+      <button id="annuler" class="icone" aria-label="Annuler la dernière action" data-i18n-aria-label="Annuler la dernière action" title="Annuler la dernière action" data-i18n-title="Annuler la dernière action"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button id="retablir" class="icone" aria-label="Rétablir" data-i18n-aria-label="Rétablir" title="Rétablir la dernière action annulée" data-i18n-title="Rétablir la dernière action annulée"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     </span>
     <button type="button" id="avis-bouton" class="avis-bouton" title="Signaler un problème ou demander une nouveauté" data-i18n-title="Signaler un problème ou demander une nouveauté" aria-label="Un bug, une idée ?" data-i18n-aria-label="Un bug, une idée ?"><svg class="icone-interface" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-5 4V6a1 1 0 0 1 1-1M8.500 9.200h7M8.500 12.200h4.500"/></svg><span class="libelle" data-i18n="Un bug, une idée ?">Un bug, une idée ?</span></button>
     <details id="menu-principal" class="menu-principal">
@@ -87,6 +88,11 @@
               <option value="C" data-i18n="Celsius (°C)">Celsius (°C)</option>
               <option value="F" data-i18n="Fahrenheit (°F)">Fahrenheit (°F)</option>
             </select></label>
+          <label class="en-segments"><span data-i18n="Montrer où je suis">Montrer où je suis</span>
+            <select id="presence-visible" aria-label="Montrer aux collègues où je suis" data-i18n-aria-label="Montrer aux collègues où je suis">
+              <option value="oui" data-i18n="Oui">Oui</option>
+              <option value="non" data-i18n="Non">Non</option>
+            </select></label>
           <button type="button" id="version-telephone"></button>
           <button type="button" id="effacer-donnees-locales" data-i18n="Effacer les données locales">Effacer les données locales</button>
         </div>
@@ -145,6 +151,7 @@
   <script src="labguru.js"></script>
   <script src="tournee.js"></script>
   <script src="telephone.js"></script>
+  <script src="presence.js"></script>
   <script src="mise-a-jour.js"></script>
   <script src="avis.js"></script>
   <script src="etiquettes.js"></script>

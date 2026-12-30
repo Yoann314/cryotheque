@@ -102,7 +102,7 @@ const cloreEntretien = (e) => dialogueReglage("Panne réparée", "Enregistrer", 
 
 async function retirerEntretien(e) {
   const r = await agir("retirer_entretien", { entretien: e.id });
-  if (r?.applique) message("Ligne retirée du carnet.", false, ["Annuler ce geste", () => agir("annuler")]);
+  if (r?.applique) message("Ligne retirée du carnet.");
 }
 
 // --- Rythmes --------------------------------------------------------------------------------------------

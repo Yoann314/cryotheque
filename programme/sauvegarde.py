@@ -7,7 +7,6 @@ Les relire tous à chaque copie prendrait, sur un serveur, un peu plus de temps 
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
 import time
@@ -17,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from modeles.generateur.ecriture import NOMS_ANCIENS, NOMS_FICHIERS
 from modeles.generateur.schema import ONGLETS
-from . import application, classeur_rapide, fichiers as fichiers_classeurs, lecture, stockage
+from . import application, classeur_rapide, etats_avant as etats_d_avant, fichiers as fichiers_classeurs, lecture, stockage
 from .erreurs import Erreur
 
 
@@ -89,12 +88,12 @@ def rassembler(source, telle_quelle=False, etats=True):
             raise Erreur("FICHIERS_INVALIDES", "Le dossier du journal ne doit pas être un lien symbolique.")
         if operations.exists():
             candidats.extend(operations.iterdir())
-        sauvegardes, noms_etats = historique / "sauvegardes", []
+        noms_etats = []
         if not etats:       # sous le verrou : aucun n'est en train de s'écrire
             noms_etats = _etats_presents(source)
-        elif sauvegardes.exists():
-            candidats.extend(p for dossier in sauvegardes.iterdir() if dossier.is_dir() and not dossier.is_symlink()
-                             for p in dossier.rglob("*"))
+        else:               # dépliés : une version plus ancienne du logiciel sait aussi les rendre
+            for contenus in fichiers_classeurs.ensemble(_contenus, etats_d_avant.dates(source)):
+                fichiers.update(contenus)
         # Une copie de contrôle identique au classeur courant se refait à la restauration : inutile de la joindre.
         presentes = {hashlib.sha256(b).hexdigest() for b in fichiers.values()}
         copies = historique / "copies"
@@ -123,12 +122,19 @@ def _lire(chemin):
 
 
 def _etats_presents(source):
-    racine = Path(source) / "historique" / "sauvegardes"
+    return [e.nom for e in etats_d_avant.dates(source) if NOM_ETAT.fullmatch(e.nom)]
+
+
+def _contenus(etat):
+    """{chemin dans l'archive: octets} d'un état d'avant ; vide s'il a disparu ou s'il est illisible."""
+    base, res = f"historique/sauvegardes/{etat.nom}/", {}
     try:
-        with os.scandir(racine) as entrees:
-            return sorted(e.name for e in entrees if NOM_ETAT.fullmatch(e.name) and e.is_dir(follow_symlinks=False))
-    except (FileNotFoundError, NotADirectoryError):
-        return []
+        for nom in etat.noms():
+            if _autorise(base + nom):
+                res[base + nom] = etat.lire(nom)
+    except (OSError, ValueError):
+        return {}
+    return res
 
 
 def copier_etats(source, rangement, noms, delai=None):
@@ -138,16 +144,17 @@ def copier_etats(source, rangement, noms, delai=None):
     par accident y reste entier. delai : le reste partira la prochaine fois."""
     source, cible = Path(source), Path(rangement) / ETATS
     cible.mkdir(parents=True, exist_ok=True)
-    limite = time.monotonic() + delai if delai else None
+    limite, presents = time.monotonic() + delai if delai else None, etats_d_avant.noms(source)
     ranges = {p.name[:-4] for p in cible.iterdir() if NOM_ETAT.fullmatch(p.name[:-4]) and p.suffix == ".zip"}
     retires = (ranges - set(noms)) & _etats_retires(source)
     a_faire = [n for n in noms if n not in ranges]
     if retires:     # avant de partir, un état rend à ceux qui restent les classeurs qu'il était seul à garder
-        a_faire += [n for n in noms if n in ranges and n < max(retires) and _incomplet(source, cible, n)]
+        a_faire += [n for n in noms if n in ranges and n < max(retires) and _incomplet(presents.get(n), cible)]
     for nom in a_faire:
         if limite and time.monotonic() > limite:
             return False
-        _ranger_etat(source / "historique" / "sauvegardes" / nom, cible / f"{nom}.zip")
+        if nom in presents:     # sinon, retiré entre-temps par la rotation
+            _ranger_etat(presents[nom], cible / f"{nom}.zip")
     for nom in retires:
         (cible / f"{nom}.zip").unlink(missing_ok=True)
     return True
@@ -162,24 +169,22 @@ def _etats_retires(source):
     return {l.split(";")[1] for l in journal.splitlines() if l.count(";") >= 2 and l.split(";")[2] == "supprimée"}
 
 
-def _incomplet(source, cible, nom):
+def _incomplet(etat, cible):
     try:
-        with zipfile.ZipFile(cible / f"{nom}.zip") as z:
-            return z.read(stockage.MANIFESTE_SAUVEGARDE) != (
-                source / "historique" / "sauvegardes" / nom / stockage.MANIFESTE_SAUVEGARDE).read_bytes()
-    except (OSError, KeyError, zipfile.BadZipFile):
+        with zipfile.ZipFile(cible / f"{etat.nom}.zip") as z:
+            return z.read(stockage.MANIFESTE_SAUVEGARDE) != etat.lire(stockage.MANIFESTE_SAUVEGARDE)
+    except (AttributeError, OSError, ValueError, KeyError, zipfile.BadZipFile):
         return True
 
 
 def _ranger_etat(etat, archive):
-    noms = [p for p in etat.rglob("*") if _autorise(f"historique/sauvegardes/{etat.name}/{p.relative_to(etat).as_posix()}")]
-    contenus = [(p, b) for p, b in zip(noms, fichiers_classeurs.ensemble(_lire, noms)) if b is not None]
-    if not contenus or not etat.is_dir():        # retiré entre-temps par la rotation
+    contenus = {n.split("/", 3)[3]: b for n, b in _contenus(etat).items()}
+    if not contenus:
         return
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
-        for p, octets in contenus:
-            z.writestr(p.relative_to(etat).as_posix(), octets)
+        for nom, octets in contenus.items():
+            z.writestr(nom, octets)
     partiel = archive.with_name(f".{uuid.uuid4().hex}.partiel")
     try:
         partiel.write_bytes(tampon.getvalue())

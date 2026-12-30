@@ -20,31 +20,17 @@ from outils import construire as distribution
 from outils.site_demo import inventaire
 from programme import mise_a_jour as maj
 from programme.installation import LANCEURS
+from programme.python_portable import ARCHIVES
 
-VERSION, EDITION = "3.14.11", "20261215"
-WINDOWS = f"https://www.python.org/ftp/python/{VERSION}/python-{VERSION}-embeddable-"
-AUTRES = f"https://github.com/astral-sh/python-build-standalone/releases/download/{EDITION}/cpython-{VERSION}%2B{EDITION}-"
-FIN = "-install_only_stripped.tar.gz"
-# système → [(adresse, nom local attendu par construire.py, empreinte SHA-256)]
-PYTHONS = {
-    "Mac": [
-        (AUTRES + "aarch64-apple-darwin" + FIN, "aarch64-apple-darwin" + FIN,
-         "31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c"),
-        (AUTRES + "x86_64-apple-darwin" + FIN, "x86_64-apple-darwin" + FIN,
-         "9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191")],
-    "Windows": [
-        (WINDOWS + "amd64.zip", "embed-amd64.zip", "516a66eb4ac3e0ae7d3ec16ae637f7857b4e7e50bfd7655a66a3c483cfbc8c47"),
-        (WINDOWS + "arm64.zip", "embed-arm64.zip", "1ee103a939207ca6a08889709bdb9b671cad97e15b41a67100794fcdac8cf915")],
-    "Linux": [
-        (AUTRES + "x86_64-unknown-linux-gnu" + FIN, "x86_64-unknown-linux-gnu" + FIN,
-         "af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19")],
-}
+PREFIXES = {"Mac": "mac-", "Windows": "windows-", "Linux": "linux-"}
 TOUS = "All-systems"   # un seul dossier à partager : chacun ouvre le lanceur de son ordinateur
 
 
 def recuperer(systeme, vers):
     vers.mkdir(parents=True)
-    for adresse, nom, empreinte in PYTHONS[systeme]:
+    for nom, (adresse, empreinte) in ARCHIVES.items():
+        if not nom.startswith(PREFIXES[systeme]):
+            continue
         with urllib.request.urlopen(adresse, timeout=120) as reponse:
             octets = reponse.read()
         if hashlib.sha256(octets).hexdigest() != empreinte:
@@ -87,7 +73,7 @@ def main(vers):
     with tempfile.TemporaryDirectory() as provisoire:
         labo = inventaire.creer(Path(provisoire) / "labo")
         tous = Path(provisoire) / TOUS
-        for systeme in PYTHONS:
+        for systeme in PREFIXES:
             pythons = recuperer(systeme, Path(provisoire) / systeme)
             print(paquet(systeme, labo, pythons, vers), flush=True)
             shutil.copytree(pythons, tous, dirs_exist_ok=True)

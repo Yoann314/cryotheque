@@ -46,11 +46,20 @@
       textContent: dire("Rapporter les mouvements", "Send the movements back"), onclick: () => window.rapporterTournee() }));
   }
 
+  /** Deux collègues inventés, pour montrer qui regarde ou modifie quoi. Personne d'autre n'est dans cette page. */
+  function collegues() {
+    if (typeof etat === "undefined" || !etat || tournee) return [];
+    const boites = Object.values(etat.boites).filter((b) => b.adresse), froid = etat.appareils.find((a) => /80/.test(`${a.nom}${a.temperature}`));
+    const b = boites.filter((x) => x.appareil === froid?.id)[2], autre = etat.appareils.find((a) => a !== froid);
+    return [b && { nom: "Alice Martin", appareil: b.appareil, boite: b.id, modifie: true },
+      autre && { nom: "Bruno", appareil: autre.id, boite: "", modifie: false }].filter(Boolean);
+  }
+
   const reseau = window.fetch.bind(window);
   window.fetch = async (cible, options = {}) => {
     const url = new URL(cible instanceof Request ? cible.url : cible, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return reseau(cible, options);
-    if (url.pathname === "/api/battement") return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    if (url.pathname === "/api/battement") return new Response(JSON.stringify({ autres: collegues() }), { headers: { "Content-Type": "application/json" } });
     const corps = options.body ?? "", geste = tournee && url.pathname === "/api/action" && JSON.parse(corps).appliquer;
     if (geste) tournee.commencer(corps);
     // Le délai limite de l'interface (options.signal) est ignoré : ici, un calcul long n'est pas une panne.

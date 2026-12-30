@@ -91,6 +91,7 @@ Quand un exécutable autonome est présent dans `logiciel`, le lanceur l'utilise
 
 ### Travailler à plusieurs
 
+- **Voir qui est là** : quand des collègues ont ouvert le même inventaire, leurs initiales apparaissent sur l'appareil et la boîte où ils sont. Un anneau orange veut dire qu'ils modifient. En ouvrant la même boîte, une ligne vous prévient ; rien n'est jamais bloqué. L'affichage a une dizaine de secondes de retard, un peu plus sur un serveur lent. Pour rester discret : **☰ › Affichage et langue › Montrer où je suis › Non**.
 - **Prêter** (fiche d'une boîte ou d'un tube, ou plusieurs lignes cochées dans une liste) note la personne, le motif et le retour prévu. **☰ › Prêts** montre ce qui est sorti chez quelqu'un ; l'accueil signale les retards. Le retour remet l'objet à sa place d'origine. Une boîte prêtée ne peut pas être déplacée ni retirée.
 - **☰ › Personnes** montre qui possède quoi. Ouvrez une personne pour voir toutes ses boîtes, cochez-en et choisissez **Donner à…**. Quelqu'un quitte l'équipe ? **Tout donner…** passe d'un coup ses appareils, boîtes et tubes à une autre personne. **Revue annuelle** prépare une liste Excel où écrire Garder, Jeter ou Transférer, puis applique les décisions.
 - Dans Configuration › Tags, **Rapport** sur un tag Personne liste ses boîtes et tubes par appareil et s'exporte en Excel/CSV. La réattribution en lot remplace ce propriétaire sur les appareils, la structure, les boîtes et les tubes, puis archive son ancien tag.
@@ -154,8 +155,9 @@ L'onglet montre ce qui change dans chaque version, et permet de revenir à la pr
 GitHub reçoit une demande de téléchargement, sans données du laboratoire.
 
 Les anciennes copies doivent être téléchargées une fois à la main pour obtenir cet onglet.
-Une mise à jour refait aussi les lanceurs, les guides et l'allure des fichiers Excel ; seul le Python portable demande
-un nouveau paquet. En mode partagé, effectuez la mise à jour sur l'ordinateur qui lance Cryothèque.
+Une mise à jour refait aussi les lanceurs, les guides et l'allure des fichiers Excel. Quand un Python plus récent est
+nécessaire, il est reçu de python.org (Windows) ou de GitHub (Mac, Linux), vérifié, essayé sur votre inventaire, puis posé
+à côté de l'ancien, qui reste prêt à servir. En mode partagé, effectuez la mise à jour sur l'ordinateur qui lance Cryothèque.
 
 ## Enregistrer sans perdre de données
 
@@ -218,6 +220,8 @@ Cryothèque s'ouvre dans le navigateur du téléphone (Safari, Chrome, Firefox�
 
 - **sans réseau** : le téléphone emporte une copie et rapporte vos mouvements ;
 - **en direct** : le téléphone et l'ordinateur sont sur le même réseau.
+
+Au téléphone aussi, tout se déplace : gardez le doigt appuyé sur un appareil, un rack, un tiroir, une pile, une boîte ou un tube, puis glissez. La flèche en haut à droite annule.
 
 ### Au congélateur, sans réseau
 

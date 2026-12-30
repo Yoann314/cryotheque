@@ -95,33 +95,7 @@ ressources.origine = posee if copie else None
 sys.exit(main())
 """
 
-UNIX = """#!/bin/sh
-# Double-clic : ouvre Cryothèque sur l'inventaire de ce dossier. Rien à installer :
-# le programme utilise le Python portable rangé dans logiciel/python/.
-ICI=$(cd "$(dirname "$0")@REMONTE@" && pwd)
-CIBLE="$ICI@CIBLE@"
-PYZ="$ICI/logiciel/cryotheque.pyz"
-case "$(uname -m)" in
-    arm64|aarch64) ARCH=aarch64 ;;
-    x86_64|amd64) ARCH=x86_64 ;;
-    *) ARCH=$(uname -m) ;;
-esac
-PY="$ICI/logiciel/python/@SYSTEME@-$ARCH/bin/python3.14"
-if [ -f "$PY" ]; then
-    [ -x "$PY" ] || chmod +x "$PY" 2>/dev/null
-    exec "$PY" -I "$PYZ" -d "$CIBLE" ouvrir --arret-auto "$@"
-fi
-if [ -x "$ICI/logiciel/@SYSTEME@/Cryotheque" ]; then
-    exec "$ICI/logiciel/@SYSTEME@/Cryotheque" -d "$CIBLE" ouvrir --arret-auto "$@"
-fi
-for P in python3.14 python3.13 python3.12 python3.11 python3.10 python3 /usr/bin/python3; do
-    if command -v "$P" >/dev/null 2>&1 && "$P" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-        exec "$P" -I "$PYZ" -d "$CIBLE" ouvrir --arret-auto "$@"
-    fi
-done
-echo "Aucun Python utilisable pour ce système ($(uname -s) $(uname -m)). Voir LISEZ-MOI.pdf."
-read -r _
-"""
+UNIX = (RACINE / "programme" / "lancement" / "depannage.sh").read_text(encoding="utf-8")
 
 # pushd accepte un chemin réseau \\serveur\partage (cd /d le refuse) : il lui donne une lettre
 # de lecteur provisoire. cmd affiche alors « Les chemins d'accès UNC ne sont pas pris en charge » :
@@ -278,78 +252,15 @@ def construire_executable(pyz, cible):
 SOUS_DOSSIER = {"fr": "Cryothèque (logiciel)", "en": "Cryothèque (software)"}
 
 
-PLATEFORMES_PYTHON = {
-    # archive téléchargée (python.org pour Windows, python-build-standalone ailleurs) → dossier
-    "embed-amd64.zip": "windows-amd64",
-    "embed-arm64.zip": "windows-arm64",
-    "aarch64-apple-darwin-install_only_stripped.tar.gz": "mac-aarch64",
-    "x86_64-apple-darwin-install_only_stripped.tar.gz": "mac-x86_64",
-    "x86_64-unknown-linux-gnu-install_only_stripped.tar.gz": "linux-x86_64",
-    "aarch64-unknown-linux-gnu-install_only_stripped.tar.gz": "linux-aarch64",
-}
-
-
-INUTILES_PYTHON = ("python/share/", "python/include/", "python/lib/tcl", "python/lib/tk", "python/lib/itcl",
-                   "python/lib/thread", "python/bin/idle", "python/bin/pydoc")
-INUTILES_STDLIB = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data")
-
-
-def _utile(nom):
-    """Écarte du Python portable ce dont Cryothèque n'a pas besoin (et terminfo, dont les liens
-    en boucle cassent la décompression sur un disque insensible à la casse)."""
-    if nom.startswith(INUTILES_PYTHON):
-        return False
-    parties = nom.split("/")
-    # Un seul exécutable (les lanceurs appellent python3.14) ; pas de pip ni de Tcl/Tk.
-    if len(parties) == 3 and parties[1] == "bin" and parties[2] != "python3.14":
-        return False
-    if len(parties) == 3 and parties[1] == "lib" and (parties[2].startswith(("libtcl", "libtk"))
-                                                       or parties[2] == "libpython3.14.so"):
-        return False
-    if len(parties) > 3 and parties[1] == "lib" and parties[3] == "site-packages":
-        return False
-    return not (len(parties) > 3 and parties[1] == "lib" and parties[2].startswith("python3")
-                and parties[3] in INUTILES_STDLIB)
-
-
-def _sans_liens(dossier):
-    """Remplace les liens symboliques par des copies : un partage réseau ne les garde pas toujours."""
-    for lien in sorted((p for p in dossier.rglob("*") if p.is_symlink()), key=lambda p: len(p.parts), reverse=True):
-        cible = lien.resolve()
-        lien.unlink()
-        if cible.is_dir():
-            shutil.copytree(cible, lien, symlinks=False)
-        elif cible.exists():
-            shutil.copy2(cible, lien)
-
-
 def embarquer_pythons(archives, logiciel):
     """Range un Python portable par système dans logiciel/python/, sans rien installer sur les postes."""
-    import tarfile
+    from programme import python_portable
     faits = []
-    for archive in sorted(Path(archives).iterdir()):
-        dossier = next((d for suffixe, d in PLATEFORMES_PYTHON.items() if archive.name.endswith(suffixe)), None)
-        if not dossier:
-            continue
-        cible = logiciel / "python" / dossier
-        cible.mkdir(parents=True)
-        if archive.suffix == ".zip":
-            with zipfile.ZipFile(archive) as z:
-                z.extractall(cible)
-            # Le fichier ._pth fixe sys.path du Python portable : on y ajoute le programme.
-            pth = next(cible.glob("python3*._pth"))
-            lignes = pth.read_text(encoding="utf-8").splitlines()
-            pth.write_text("\n".join(["..\\..\\cryotheque.pyz", *lignes]) + "\n", encoding="utf-8")
-        else:
-            with tarfile.open(archive) as t:
-                t.extractall(cible.parent / f".{dossier}", members=[m for m in t.getmembers() if _utile(m.name)],
-                             filter="data")
-            # L'archive contient un dossier « python/ » : son contenu devient logiciel/python/<système>/.
-            cible.rmdir()
-            shutil.move(str(cible.parent / f".{dossier}" / "python"), str(cible))
-            (cible.parent / f".{dossier}").rmdir()
-            _sans_liens(cible)
-        faits.append(dossier)
+    for dossier in sorted(python_portable.ARCHIVES):
+        archive = Path(archives) / dossier
+        if archive.is_file():
+            python_portable.deplier(archive, logiciel / "python" / dossier)
+            faits.append(dossier)
     return faits
 
 

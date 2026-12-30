@@ -24,7 +24,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import accueil_differe, api, application, avis, copies, enchainement, etats, gestes, installation, labguru, lecture, lecture_rapide, mise_a_jour, noms_reseau, poste, priorite, ressources, saisie, stockage, telephone, tournee, voisins
+from . import accueil_differe, api, application, avis, copies, enchainement, etats, gestes, installation, labguru, lecture, lecture_rapide, mise_a_jour, noms_reseau, poste, presence, priorite, ressources, saisie, stockage, telephone, tournee, voisins
 from .erreurs import Erreur
 from .fenetre import ouvrir as fenetre_application
 
@@ -34,6 +34,7 @@ FICHIERS = {
     "/mode-telephone.js": ("mode-telephone.js", "text/javascript"),
     "/lecteur-qr.js": ("lecteur-qr.js", "text/javascript"),
     "/telephone.js": ("telephone.js", "text/javascript"),
+    "/presence.js": ("presence.js", "text/javascript"),
     "/preferences.js": ("preferences.js", "text/javascript"),
     "/importation.js": ("importation.js", "text/javascript"),
     "/scanner.js": ("scanner.js", "text/javascript"),
@@ -484,7 +485,11 @@ def creer(dossier, auteur, port=0, partager=False, code=None, hote=None, securis
             if url.path == "/api/telephone":
                 return self._api(mobiles.etat, attendre=False)
             if url.path == "/api/battement":
-                return self._api(lambda: {}, attendre=False)
+                q = {cle: valeurs[0] for cle, valeurs in parse_qs(url.query).items()}
+                session = self._session()
+                return self._api(lambda: dict(autres=presence.de(dossier).signaler(
+                    (session["jeton"], q.get("page", "")[:20]), session["auteur"], q.get("appareil"), q.get("boite"),
+                    q.get("modifie") == "1", q.get("discret") == "1")), attendre=False)
             if url.path == "/api/ecritures":
                 session = self._session()
                 return self._api(lambda: gestes.de(dossier).etat(session["auteur"]), attendre=False)

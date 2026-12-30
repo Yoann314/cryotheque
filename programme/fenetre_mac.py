@@ -189,7 +189,7 @@ class Application:
         self.app = classe("NSApplication")("sharedApplication")
         self.mots = TEXTES["fr" if locale_francaise() else "en"]
         self.app("setActivationPolicy:", 0)
-        self.app("setApplicationIconImage:", self._image("interface/icone-ecran.png"))
+        self.app("setApplicationIconImage:", self._image("programme/lancement/Cryotheque.icns"))
         self.delegue = self._delegue()
         self.app("setDelegate:", self.delegue)
         self._menus()

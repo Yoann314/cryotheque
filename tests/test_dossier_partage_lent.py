@@ -72,7 +72,8 @@ class DossierPartage(Base):
                 self.ecrire("renommer_inventaire", nom=f"Encore {n}")
             with Compteur(self.d) as plus_tard:
                 self.ecrire("renommer_inventaire", nom="Compté aussi")
-        self.assertLess(peu.nombre("open", "listdir", "scandir", "mkdir", "replace", "unlink", "rmdir"), 60)
+        self.assertLess(peu.nombre("open", "listdir", "scandir", "mkdir", "replace", "unlink", "rmdir"), 40)
+        self.assertEqual(peu.nombre("mkdir", "rmdir"), 0)
         # Rien ne grandit avec le nombre d'enregistrements déjà faits.
         self.assertLessEqual(abs(plus_tard.nombre() - peu.nombre()), 3)
 

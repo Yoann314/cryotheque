@@ -19,9 +19,9 @@ from pathlib import Path
 from modeles.generateur.ecriture import ENTETE_JOURNAL
 from modeles.generateur.texte_securise import lire_csv, proteger_csv
 
-from . import attente, avancement
+from . import attente, avancement, etats_avant as etats
 from .erreurs import Erreur
-from .fichiers import ensemble, lire_octets, nom_portable, octets_sains, retenir_octets
+from .fichiers import copie, ensemble, lire_octets, nom_portable, octets_sains, retenir_octets
 from .lecture import empreinte, empreinte_fichier
 
 NOM_VERROU = "Cryotheque.verrou"
@@ -500,37 +500,22 @@ def _jours_parametre(lignes, cle, defaut, maximum):
     return nombre if 1 <= nombre <= maximum else defaut
 
 
-def _date_dossier_sauvegarde(dossier):
-    correspondance = re.match(r"^(\d{4}-\d{2}-\d{2})_(\d{6})_", dossier.name)
-    if not correspondance:
-        return None
-    try:
-        return datetime.strptime("_".join(correspondance.groups()), "%Y-%m-%d_%H%M%S")
-    except ValueError:
-        return None
-
-
 ROTATION_PAR_FOIS = 40      # le reste partira aux enregistrements suivants : aucun ne doit devenir interminable
 
 
 def _rotation_sauvegardes(historique, parametres):
     """Garde chaque sauvegarde récente, puis une par semaine et par mois."""
-    racine = historique / "sauvegardes"
-    if not racine.is_dir():
-        return []
     jours = _jours_parametre(parametres, "sauvegardes_journalieres_jours", 30, 3650)
     semaines = _jours_parametre(parametres, "sauvegardes_hebdomadaires_semaines", 52, 1040)
     maintenant = datetime.now()
     limite_journaliere = maintenant - timedelta(days=jours)
     limite_hebdomadaire = limite_journaliere - timedelta(weeks=semaines)
-    # Le nom porte la date : interroger chaque dossier prendrait, sur un serveur, un peu plus de temps chaque jour.
-    datees = [(_date_dossier_sauvegarde(racine / nom), racine / nom) for nom in os.listdir(racine)]
-    datees = [(quand, dossier) for quand, dossier in datees if quand is not None]
-    if all(quand >= limite_journaliere for quand, _dossier in datees):
+    # Le nom porte la date : interroger chaque état prendrait, sur un serveur, un peu plus de temps chaque jour.
+    sauvegardes = [(etat.date, etat) for etat in etats.dates(historique.parent)]
+    if all(quand >= limite_journaliere for quand, _etat in sauvegardes):
         return []
-    sauvegardes = [(quand, dossier) for quand, dossier in datees if not dossier.is_symlink() and dossier.is_dir()]
 
-    garder = {dossier.name for date_sauvegarde, dossier in sauvegardes
+    garder = {dossier.nom for date_sauvegarde, dossier in sauvegardes
               if date_sauvegarde >= limite_journaliere}
     par_semaine = {}
     par_mois = {}
@@ -545,9 +530,9 @@ def _rotation_sauvegardes(historique, parametres):
             cle = (date_sauvegarde.year, date_sauvegarde.month)
             if cle not in par_mois or date_sauvegarde > par_mois[cle][0]:
                 par_mois[cle] = (date_sauvegarde, dossier)
-    garder.update(dossier.name for _, dossier in par_semaine.values())
-    garder.update(dossier.name for _, dossier in par_mois.values())
-    a_supprimer = sorted(dossier for _, dossier in sauvegardes if dossier.name not in garder)[:ROTATION_PAR_FOIS]
+    garder.update(dossier.nom for _, dossier in par_semaine.values())
+    garder.update(dossier.nom for _, dossier in par_mois.values())
+    a_supprimer = [dossier for _, dossier in sauvegardes if dossier.nom not in garder][:ROTATION_PAR_FOIS]
     if not a_supprimer:
         return []
 
@@ -560,7 +545,7 @@ def _rotation_sauvegardes(historique, parametres):
             if nouveau:
                 ecrivain.writerow(["date", "sauvegarde", "état", "quotidien (jours)", "hebdomadaire (semaines)"])
             for dossier in a_supprimer:
-                ecrivain.writerow([maintenant.isoformat(timespec="seconds"), dossier.name,
+                ecrivain.writerow([maintenant.isoformat(timespec="seconds"), dossier.nom,
                                    "suppression prévue", jours, semaines])
             fichier.flush()
             os.fsync(fichier.fileno())
@@ -573,16 +558,16 @@ def _rotation_sauvegardes(historique, parametres):
 
     for dossier in a_supprimer:
         try:
-            shutil.rmtree(dossier)
+            dossier.supprimer()
         except OSError:
-            avertissements.append(f"Une sauvegarde ancienne n'a pas pu être tournée : {dossier.name}.")
+            avertissements.append(f"Une sauvegarde ancienne n'a pas pu être tournée : {dossier.nom}.")
             etat = "conservée : suppression impossible"
         else:
             etat = "supprimée"
         try:
             with open(journal_rotation, "a", encoding="utf-8", newline="") as fichier:
                 csv.writer(fichier, delimiter=";").writerow(
-                    [datetime.now().isoformat(timespec="seconds"), dossier.name, etat, jours, semaines])
+                    [datetime.now().isoformat(timespec="seconds"), dossier.nom, etat, jours, semaines])
                 fichier.flush()
                 os.fsync(fichier.fileno())
         except OSError:
@@ -609,7 +594,7 @@ def exiger_aucune_transaction(dossier, patience=5):
                      "Rouvrez Cryothèque pour l'achever.")
 
 
-MANIFESTE_SAUVEGARDE = "manifeste.json"
+MANIFESTE_SAUVEGARDE = etats.MANIFESTE
 
 
 def _relatif(chemin, dossier):
@@ -626,6 +611,9 @@ def _chemin_permis(relatif):
             and all(m not in ("", ".", "..") for m in morceaux))
 
 
+PREPARATION = "temporaire"      # dans historique/ ; permanent : le créer et l'effacer coûterait deux demandes de plus
+
+
 def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ensemble_de_gestes=False):
     """Remplace les classeurs touchés, d'un seul tenant, après avoir sauvegardé leur version actuelle.
     ensemble_de_gestes : le journal en décrit plusieurs, notés un à un ; il tient quand même dans un seul fichier.
@@ -636,15 +624,15 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ense
     dossier = lot.dossier
     historique = dossier / "historique"
     horodatage = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    sauvegarde = historique / "sauvegardes" / f"{horodatage}_{operation}"
-    temporaires = historique / "temporaire" / operation
+    sauvegarde = historique / "sauvegardes" / f"{horodatage}_{operation}.zip"
+    preparation = historique / PREPARATION
     anciens = dict(retraits)
     for role, (chemin, _octets) in nouveaux.items():
         if lot.empreintes.get(role) and role not in anciens:
             anciens[role] = lot.chemins[role]
 
     # La sauvegarde garde la version précédente de chaque classeur touché ; son manifeste dit où sont les autres.
-    gardes, a_ecrire = {}, []       # [(fichier, contenu)]
+    gardes, avant = {}, {}      # avant : {nom dans la sauvegarde: octets}
     for role in lot.chemins:
         nom, octets = nom_portable(lot, role), octets_sains(lot, role)
         ici = role in anciens or role in lot.ecarts
@@ -652,21 +640,25 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ense
             continue
         gardes[role] = dict(chemin=nom, empreinte=empreinte(octets), ici=ici)
         if ici:
-            a_ecrire.append((sauvegarde / nom, octets))
+            avant[nom] = octets
             if role in lot.ecarts and lot.octets.get(role):      # tel qu'il a été trouvé, pour qui voudrait y regarder
-                a_ecrire.append((sauvegarde / f"{nom[:-5]} (abîmé).xlsx", lot.octets[role]))
+                avant[f"{nom[:-5]} (abîmé).xlsx"] = lot.octets[role]
     if lot.octets_reference is not None:
-        a_ecrire.append((sauvegarde / "reference.json", lot.octets_reference))
-    if not lot.ancien:
-        a_ecrire.append((sauvegarde / MANIFESTE_SAUVEGARDE, json.dumps(
-            dict(format=1, inventaire=lot.inv.id, fichiers=gardes), ensure_ascii=False, indent=1).encode("utf-8")))
+        avant[etats.REFERENCE] = lot.octets_reference
+    # Sa suite : ce que les classeurs d'appareil deviennent. Quoi qu'il leur arrive ensuite, le logiciel sait les refaire.
+    suite = {role: octets for role, (_chemin, octets) in nouveaux.items() if role not in ("plans", "details")}
+    if lot.ancien:      # trois classeurs réunis, d'avant les manifestes : l'état complet reste un dossier
+        sauvegarde = sauvegarde.with_suffix("")
+        a_ecrire = [(sauvegarde / nom, octets) for nom, octets in avant.items()]
+        a_ecrire += [(_copie_preparee(historique, role, operation), octets) for role, octets in suite.items()]
+    else:
+        a_ecrire = [(sauvegarde, etats.coder(avant, dict(
+            format=2, inventaire=lot.inv.id, fichiers=gardes, suite={r: empreinte(o) for r, o in suite.items()}), suite))]
 
     fichiers = {}
     for role, (chemin, octets) in nouveaux.items():
-        temp = role.replace(":", "-") + ".xlsx"
-        a_ecrire.append((temporaires / temp, octets))
-        if role not in ("plans", "details"):
-            a_ecrire.append((_copie_preparee(historique, role, operation), octets))
+        temp = f"{operation}.{role.replace(':', '-')}.xlsx"
+        a_ecrire.append((preparation / temp, octets))
         remplace = role not in retraits and lot.empreintes.get(role)
         fichiers[role] = dict(nom=chemin.name, chemin=_relatif(chemin, dossier), temp=temp,
                               avant=lot.empreintes[role] if remplace else None, apres=empreinte(octets))
@@ -681,12 +673,10 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ense
             raise Erreur("SOURCE_MODIFIEE", f"{f['nom']} a été modifié pendant l'opération. "
                          "Rien n'a été écrit : relancez la commande.")
     manifeste = dict(operation=operation, fichiers=fichiers, reference=reference, journal=journal,
-                     sauvegarde=sauvegarde.name, **({"ensemble": True} if ensemble_de_gestes else {}))
+                     sauvegarde=sauvegarde.name, preparation=PREPARATION, copies=lot.ancien, **({"ensemble": True} if ensemble_de_gestes else {}))
     avancement.passer("copies", len(a_ecrire))
     try:
-        ensemble(lambda d: d.mkdir(parents=True), [sauvegarde, temporaires])
-        ensemble(lambda d: d.mkdir(exist_ok=True), {f.parent for f, _o in a_ecrire} - {sauvegarde, temporaires})
-        ensemble(avancement.compter(lambda x: _ecrire_sur(*x)), a_ecrire)
+        ensemble(avancement.compter(lambda x: _ecrire_dans(*x)), a_ecrire)
         ensemble(lambda verification: verification(), [
             verrou.verifier,
             lambda: exiger_excel_ferme({**anciens, **{role: chemin for role, (chemin, _octets) in nouveaux.items()}}),
@@ -694,14 +684,13 @@ def publier(lot, nouveaux, retraits, reference, journal, operation, verrou, ense
         _remplacer_texte(_manifeste(dossier), json.dumps(manifeste, ensure_ascii=False))
     except BaseException:       # rien n'a été touché : ce qui était préparé ne sert plus
         if not _manifeste(dossier).exists():
-            for prepare in (temporaires, sauvegarde):
-                shutil.rmtree(prepare, ignore_errors=True)
             for fichier, _o in a_ecrire:
-                if fichier.parent.name == "copies":
-                    try:
-                        fichier.unlink(missing_ok=True)
-                    except OSError:
-                        pass
+                try:
+                    fichier.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            if lot.ancien:
+                shutil.rmtree(sauvegarde, ignore_errors=True)
         raise
     avancement.passer("pose")
     _terminer(dossier, manifeste, nouvelle=True)
@@ -726,15 +715,53 @@ ENTRETIEN = 6 * 3600        # s entre deux passages, tant que l'application rest
 _entretenus = {}
 
 
-def entretenir_historique(dossier, parametres):
-    """Rotation des sauvegardes et réunion du journal : une fois par séance, puis de temps en temps."""
+def entretenir_historique(dossier, parametres, lot=None):
+    """Rotation des sauvegardes et réunion du journal : une fois par séance, puis de temps en temps.
+    lot : l'inventaire tel qu'il vient d'être écrit, pour remettre les copies de contrôle à jour."""
     cle, maintenant = str(absolu(dossier)), time.monotonic()
     if maintenant - _entretenus.get(cle, -ENTRETIEN) < ENTRETIEN:
         return []
     avertissements = _rotation_sauvegardes(Path(dossier) / "historique", parametres)
     regrouper_journal(dossier)
+    _ranger_preparation(dossier)
+    if lot is not None:
+        _ranger_copies(lot)
     _entretenus[cle] = maintenant
     return avertissements
+
+
+def _ranger_preparation(dossier):
+    """Un ordinateur éteint pendant qu'il préparait un enregistrement y a laissé des fichiers. À appeler sous le verrou."""
+    if _manifeste(dossier).exists():
+        return
+    try:
+        with os.scandir(Path(dossier) / "historique" / PREPARATION) as entrees:
+            restes = [e.path for e in entrees if e.is_file(follow_symlinks=False) and time.time() - e.stat().st_mtime > 86400]
+    except OSError:
+        return
+    ensemble(lambda c: Path(c).unlink(missing_ok=True), restes)
+
+
+def _ranger_copies(lot):
+    """Copies de contrôle : tenues à jour ici plutôt qu'à chaque enregistrement. Entre deux passages, la suite de la
+    dernière sauvegarde les remplace (retrouver_octets)."""
+    roles = [r for r, f in lot.registre.items() if r not in ("plans", "details", *lot.ecarts) and lot.octets.get(r)
+             and empreinte(lot.octets[r]) == f["empreinte"]]
+
+    def ranger(role):
+        cible = copie(lot.dossier, role)
+        if empreinte_fichier(cible) != lot.registre[role]["empreinte"]:
+            _garder_copie(cible, lot.octets[role])
+    ensemble(ranger, roles)
+
+
+def _garder_copie(cible, octets):
+    provisoire = cible.with_name(uuid.uuid4().hex + ".tmp")
+    try:
+        _ecrire_dans(provisoire, octets)
+        remplacer(provisoire, cible)
+    finally:
+        provisoire.unlink(missing_ok=True)
 
 
 def _copie_preparee(historique, role, operation):
@@ -748,7 +775,9 @@ def _terminer(dossier, manifeste, nouvelle=False):
     nouvelle : elle vient d'être préparée et contrôlée par ce programme ; sinon c'est une reprise après une panne,
     et chaque fichier est relu pour savoir où elle s'est arrêtée."""
     historique, operation = dossier / "historique", manifeste["operation"]
-    temporaires = historique / "temporaire" / operation
+    # Jusqu'à la 0.6.5, un dossier de préparation par enregistrement, et une copie de contrôle écrite à chaque fois.
+    commune = manifeste.get("preparation") == PREPARATION
+    temporaires = historique / PREPARATION if commune else historique / PREPARATION / operation
 
     def examiner(element):
         role, f = element
@@ -789,7 +818,7 @@ def _terminer(dossier, manifeste, nouvelle=False):
                 final.parent.mkdir(exist_ok=True)
             remplacer(temp, final)
     ensemble(lambda geste: geste[0](geste[1]),
-             [(garder_copie, x) for x in poses if x[0] not in ("plans", "details")] + [(poser, x) for x in poses if x[0] != "details"])
+             [(garder_copie, x) for x in poses if x[0] not in ("plans", "details") and manifeste.get("copies", True)] + [(poser, x) for x in poses if x[0] != "details"])
     ensemble(poser, [x for x in poses if x[0] == "details"])
 
     reference = json.dumps(manifeste["reference"], ensure_ascii=False, indent=1)
@@ -806,77 +835,87 @@ def _terminer(dossier, manifeste, nouvelle=False):
                 piece.rmdir()        # pièce vidée : son dossier part, sauf s'il contient autre chose
             except OSError:
                 pass
-    try:
-        temporaires.rmdir()
-    except OSError:
+    if commune:
+        if not nouvelle:        # repris après une panne : ce qui était déjà posé n'a plus besoin de sa préparation
+            for _role, _f, temp, _final, _deja in poses:
+                temp.unlink(missing_ok=True)
+    else:
         shutil.rmtree(temporaires, ignore_errors=True)
 
 
-def lire_manifeste(sauvegarde):
-    """{rôle: {chemin, empreinte, ici}} d'une sauvegarde partielle ; None pour une sauvegarde complète d'avant."""
+def lire_manifeste(etat):
+    """{rôle: {chemin, empreinte, ici}} d'un état d'avant ; None pour une sauvegarde complète d'avant les manifestes."""
     try:
-        lu = json.loads((Path(sauvegarde) / MANIFESTE_SAUVEGARDE).read_text(encoding="utf-8"))
-        fichiers = lu["fichiers"]
-        if all(_chemin_permis(f["chemin"]) and not f["chemin"].startswith("..") for f in fichiers.values()):
-            return fichiers
-    except FileNotFoundError:
-        return None
+        lu = etat.manifeste()
+        if lu is None:
+            return None
+        if all(_chemin_permis(f["chemin"]) and not f["chemin"].startswith("..") for f in lu["fichiers"].values()):
+            return lu["fichiers"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
-    raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {Path(sauvegarde).name} » est illisible.")
-
-
-def _sauvegardes_datees(historique):
-    racine = historique / "sauvegardes"
-    if not racine.is_dir():
-        return []
-    return sorted(d for d in racine.iterdir() if d.is_dir() and not d.is_symlink() and _date_dossier_sauvegarde(d))
+    raise Erreur("FICHIERS_INVALIDES", f"La sauvegarde « {etat.nom} » est illisible.")
 
 
 def retrouver_octets(dossier, role, empreinte_voulue, sans=()):
     """Octets d'un classeur d'après son empreinte : copie de contrôle, puis sauvegardes, de la plus récente à la
     plus ancienne. None s'ils n'existent plus nulle part."""
-    historique = Path(dossier) / "historique"
-    candidats = [historique / "copies" / (role.replace(":", "-") + ".xlsx")]
-    for d in reversed(_sauvegardes_datees(historique)):
-        if d.name in sans:
+    def bons(lire):
+        try:
+            octets = lire()
+        except (OSError, ValueError):
+            return None
+        return octets if empreinte(octets) == empreinte_voulue else None
+    trouves = bons(copie(dossier, role).read_bytes)
+    if trouves is not None:
+        return trouves
+    for etat in reversed(etats.dates(dossier)):
+        if etat.nom in sans:
             continue
         try:
-            f = (lire_manifeste(d) or {}).get(role)
+            f = (lire_manifeste(etat) or {}).get(role)
+            suite = (etat.manifeste() or {}).get("suite") or {}
         except Erreur:
             continue
-        if f and f.get("ici") and f["empreinte"] == empreinte_voulue:
-            candidats.append(d / f["chemin"])
-    for chemin in candidats:
-        try:
-            octets = chemin.read_bytes()
-        except OSError:
-            continue
-        if empreinte(octets) == empreinte_voulue:
-            return octets
+        if suite.get(role) == empreinte_voulue:
+            trouves = bons(lambda: etat.suite(role))
+        if trouves is None and f and f.get("ici") and f["empreinte"] == empreinte_voulue:
+            trouves = bons(lambda: etat.lire(f["chemin"]))
+        if trouves is not None:
+            return trouves
     return None
 
 
 def _mettre_a_l_abri(dossier, a_supprimer):
     """Avant d'effacer des sauvegardes, rend à celles qui restent les classeurs qu'elles seules gardaient encore."""
-    partantes = {d.name for d in a_supprimer}
-    for d in reversed(_sauvegardes_datees(dossier / "historique")):
+    partantes = {e.nom for e in a_supprimer}
+    for etat in reversed(etats.dates(dossier)):
         # Une sauvegarde ne compte que sur des plus récentes qu'elle : les classeurs y sont gardés quand on les remplace.
-        if d.name in partantes or d.name > max(partantes):
+        if etat.nom in partantes or etat.nom > max(partantes):
             continue
-        fichiers, change = lire_manifeste(d) or {}, False
+        fichiers, rendus = {r: dict(f) for r, f in (lire_manifeste(etat) or {}).items()}, {}
         for role, f in fichiers.items():
             if f.get("ici") or retrouver_octets(dossier, role, f["empreinte"], partantes) is not None:
                 continue
             octets = retrouver_octets(dossier, role, f["empreinte"])
             if octets is None:
                 continue
-            (d / f["chemin"]).parent.mkdir(exist_ok=True)
-            _ecrire_sur(d / f["chemin"], octets)
-            f["ici"] = change = True
-        if change:
-            lu = json.loads((d / MANIFESTE_SAUVEGARDE).read_text(encoding="utf-8"))
-            _remplacer_texte(d / MANIFESTE_SAUVEGARDE, json.dumps(dict(lu, fichiers=fichiers), ensure_ascii=False, indent=1))
+            rendus[f["chemin"]] = octets
+            f["ici"] = True
+        if rendus:
+            etat.completer(rendus, dict(etat.manifeste(), fichiers=fichiers))
+    # Un appareil auquel personne n'a touché depuis : sa dernière version n'est peut-être que dans la suite d'une partante.
+    vus = set()
+    for etat in sorted(a_supprimer, key=lambda e: e.nom, reverse=True):
+        try:
+            suite = (etat.manifeste() or {}).get("suite") or {}
+        except ValueError:      # illisible : il n'a plus rien à donner
+            continue
+        for role, voulue in suite.items():
+            if role not in vus and retrouver_octets(dossier, role, voulue, partantes) is None:
+                octets = retrouver_octets(dossier, role, voulue)
+                if octets is not None:
+                    _garder_copie(copie(dossier, role), octets)
+            vus.add(role)
 
 
 def interrompu(dossier):

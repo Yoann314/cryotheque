@@ -91,6 +91,17 @@ def poser_lanceurs(logiciel, langue, systemes=tuple(LANCEURS)):
             _poser(logiciel / LANCEURS[systeme] / relatif if relatif else logiciel / LANCEURS[systeme], octets, mode)
 
 
+def poser_depannage(logiciel):
+    """Les lanceurs avec un terminal que cette installation a déjà. Celui de Linux sert aussi à l'ouverture normale."""
+    for systeme, nom in (("mac", "Ouvrir Cryothèque (Mac).command"), ("linux", "Ouvrir Cryothèque (Linux).sh")):
+        chemin = Path(logiciel) / "logiciel" / "depannage" / nom
+        if chemin.is_file():
+            texte = ressources.lire("programme/lancement/depannage.sh").decode("utf-8")
+            for cle, valeur in dict(CIBLE="", REMONTE="/../..", SYSTEME=systeme).items():
+                texte = texte.replace(f"@{cle}@", valeur)
+            _poser(chemin, texte.encode("utf-8"), 0o755)
+
+
 def _est_lanceur(chemin):
     return (chemin / "Contents" / "MacOS" / "Cryotheque").is_file() if chemin.name.endswith(".app") else chemin.is_file()
 
@@ -111,6 +122,7 @@ def ranger_lanceurs(equipe, logiciel, langue):
         else:
             ancien.unlink(missing_ok=True)
     poser_lanceurs(logiciel, langue, [s for s, n in LANCEURS.items() if (logiciel / n).exists()])
+    poser_depannage(logiciel)
     for dossier in (equipe / d for d in ANCIENS_DOSSIERS):
         _retirer_si_vide(dossier)
 

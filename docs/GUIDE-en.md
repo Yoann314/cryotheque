@@ -55,7 +55,8 @@ signals an available update. The tab shows what changes in each version, and let
 GitHub receives a download request without lab data.
 
 Older copies must be downloaded once by hand to get this tab. An update also refreshes the launchers, the guides
-and the look of the Excel files. Only the portable Python needs a new package.
+and the look of the Excel files. When a newer Python is needed, it is received from python.org (Windows) or GitHub
+(Mac, Linux), checked, tried on your inventory, then placed next to the old one, which stays ready to use.
 In shared mode, update on the computer running Cryothèque.
 
 ## Back up automatically
@@ -115,6 +116,7 @@ finds the copies made elsewhere. Each computer has its own setting.
 ### Work as a team
 
 - Use **Loan** on a box or tube record to record the borrower, purpose, and due date. The overview highlights overdue loans; recording a return restores the item to its original location. A loaned box cannot be moved or removed.
+- **See who is here:** when colleagues have the same inventory open, their initials appear on the unit and the box they are in. An orange ring means they are editing. When you open the same box, a line tells you; nothing is ever blocked. The display runs about ten seconds late, a little more on a slow server. To stay private: **☰ › Display and language › Show where I am › No**.
 - **☰ › People** shows who owns what. Open a person to see all their boxes, tick some and choose **Give to…**. Someone is leaving? **Give everything…** hands their units, boxes and tubes to someone else in one go. **Yearly review** prepares an Excel list in which to write Keep, Discard or Transfer, then applies the decisions.
 - In Configuration › Tags, **Report** on a Person tag lists its boxes and tubes by equipment and can be exported to Excel/CSV. Bulk reassignment replaces the owner on equipment, structure, boxes, and tubes, then archives the old tag.
 - From this report, **Download annual review workbook** creates one row per box or tube associated with that person. Choose Keep, Discard or Transfer; for a transfer, enter the exact name of another active Person tag in “New owner.” Upload the workbook to review the decisions, then confirm applying them. Inherited owners are marked; transfer them from the container that carries the tag and generate a new review. Discarded boxes go to the trash; discarded tubes remain recorded in the inventory.
@@ -219,6 +221,8 @@ Cryothèque opens in the phone's browser (Safari, Chrome, Firefox…). There is 
 
 - **offline:** the phone takes a copy with it and brings your movements back;
 - **live:** the phone and the computer are on the same network.
+
+Everything can be moved on the phone too: press and hold a unit, a rack, a drawer, a stack, a box or a tube, then drag. The arrow at the top right undoes it.
 
 ### At the freezer, without a network
 

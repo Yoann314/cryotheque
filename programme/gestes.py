@@ -656,7 +656,7 @@ class Carnet:
             self.signal.notify_all()
         if self.menage:
             try:
-                stockage.entretenir_historique(self.dossier, reel[0].parametres)
+                stockage.entretenir_historique(self.dossier, reel[0].parametres, reel[0])
             except (OSError, Erreur):
                 pass            # la prochaine fois
             with self.signal:

@@ -58,7 +58,8 @@ function remplirMiseAJour(zone) {
   const etat = s.travail ? etatPage("⌛", "", travaux[s.travail] || "Mise à jour en cours…", version(s.publiee || s.version))
     : s.a_relancer ? etatPage("✓", "attention", "La nouvelle version est installée", "Elle démarrera à la prochaine ouverture, ou tout de suite si vous relancez Cryothèque.", bouton("Relancer", "relancer", "principal"))
       : s.nouvelle ? etatPage("↓", "attention", "Une nouvelle version est disponible", version(s.publiee), bouton("Installer et relancer", "installer", "principal"))
-        : etatPage("✓", "bon", s.publiee ? "Cryothèque est à jour" : "Aucune mise à jour trouvée pour l'instant", version(s.version));
+        : etatPage("✓", "bon", s.publiee ? "Cryothèque est à jour" : "Aucune mise à jour trouvée pour l'instant",
+          texteBrut(`${traduire("Version")} ${s.version.version}${du(s.version)}${s.python ? ` · Python ${s.python.split("-")[0]}` : ""}`));
   page([bouton("Rechercher", "rechercher"), s.precedente ? plusDActions(traduire("Mise à jour"), () => [["↶ Revenir à la version précédente", async () => {
     if (libre && await confirmer("Revenir à la version précédente ?", [version(s.precedente), "L'inventaire ne change pas."], "Revenir")) agirMiseAJour("revenir");
   }]]) : null], etat,

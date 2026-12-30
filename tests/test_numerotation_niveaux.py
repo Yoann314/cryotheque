@@ -10,7 +10,7 @@ from openpyxl.utils.cell import coordinate_to_tuple
 from modeles.generateur import demos, schema
 from modeles.generateur.ecriture import ecrire_inventaire
 from modeles.generateur.modele import etiquette
-from programme import application, lecture, metier, pdf, stockage
+from programme import application, etats_avant as etats, lecture, metier, pdf, stockage
 from programme.erreurs import Erreur
 from programme.excel import mettre_a_niveau_numerotation
 from programme.lecture import entetes, feuille, texte
@@ -88,14 +88,12 @@ class NumerotationNiveaux(unittest.TestCase):
         self.assertTrue(any(e.get("champ") == "structure : numero" for e in evenements))
         self.assertTrue(any(e.get("champ") == "adresse" for e in evenements))
 
-        sauvegardes = [p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
-                       if p.is_dir() and not p.name.startswith(".")]
+        sauvegardes = etats.dates(self.dossier)
         self.assertEqual(len(sauvegardes), 1)
         for role, chemin in self.chemins.items():
-            self.assertEqual((sauvegardes[0] / chemin.relative_to(self.dossier)).read_bytes(), avant[role])
+            self.assertEqual(sauvegardes[0].lire(chemin.relative_to(self.dossier).as_posix()), avant[role])
         self.assertFalse(mettre_a_niveau_numerotation(self.dossier))
-        self.assertEqual(len([p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
-                             if p.is_dir() and not p.name.startswith(".")]), 1)
+        self.assertEqual(len(etats.dates(self.dossier)), 1)
 
     def test_restaurer_avant_migration_conserve_le_sens_physique(self):
         from programme import api, historique
@@ -159,8 +157,7 @@ class NumerotationNiveaux(unittest.TestCase):
             mettre_a_niveau_numerotation(self.dossier)
         self.assertEqual(erreur.exception.code, "EXCEL_OUVERT")
         self.assertEqual(avant, {role: chemin.read_bytes() for role, chemin in self.chemins.items()})
-        sauvegardes = [p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
-                       if p.is_dir() and not p.name.startswith(".")]
+        sauvegardes = etats.dates(self.dossier)
         self.assertEqual(sauvegardes, [])
 
     def test_refuse_une_convention_inconnue_sans_ecriture(self):
@@ -184,8 +181,7 @@ class NumerotationNiveaux(unittest.TestCase):
             mettre_a_niveau_numerotation(self.dossier)
         self.assertEqual(erreur.exception.code, "FICHIERS_INVALIDES")
         self.assertEqual(avant, {role: path.read_bytes() for role, path in self.chemins.items()})
-        sauvegardes = [p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
-                       if p.is_dir() and not p.name.startswith(".")]
+        sauvegardes = etats.dates(self.dossier)
         self.assertEqual(sauvegardes, [])
 
     def test_premiere_ecriture_migre_avant_la_modification_demandee(self):
@@ -198,8 +194,7 @@ class NumerotationNiveaux(unittest.TestCase):
         boite = inv.boite("BX-HAUT")
         self.assertEqual(inv.adresse_boite(boite), "VERTICAL-3-1-4-1")
         self.assertEqual(boite.contenu, "Modifié après migration")
-        sauvegardes = [p for p in (self.dossier / "historique" / "sauvegardes").iterdir()
-                       if p.is_dir() and not p.name.startswith(".")]
+        sauvegardes = etats.dates(self.dossier)
         self.assertEqual(len(sauvegardes), 2)
 
     def test_pdf_et_excel_affichent_le_bas_au_dessus_dans_les_cannes(self):

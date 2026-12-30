@@ -9,7 +9,7 @@ from unittest import mock
 
 from openpyxl import load_workbook
 
-from programme import application, excel, fichiers, historique, lecture, metier, sauvegarde, stockage
+from programme import application, etats_avant as etats, excel, fichiers, historique, lecture, metier, sauvegarde, stockage
 from programme.erreurs import Erreur
 from tests import aides
 
@@ -45,9 +45,9 @@ class Conversion(unittest.TestCase):
                          {p.relative_to(self.racine).as_posix() for p in self.racine.glob("*/*.xlsx") if p.parent != self.d})
         self.assertIn("Chercher", load_workbook(self.racine / "Cryothèque.xlsx").sheetnames)
         # Les trois classeurs d'origine sont gardés à l'octet près, et la restauration les relit.
-        dates = stockage._sauvegardes_datees(self.d / "historique")
+        dates = etats.dates(self.d)
         self.assertEqual(len(dates), 1)
-        gardes = {p.name: p.read_bytes() for p in Path(dates[0]).glob("*.xlsx")}
+        gardes = {p.name: p.read_bytes() for p in dates[0].chemin.glob("*.xlsx")}
         self.assertEqual(gardes, {lot.chemins[r].name: o for r, o in octets.items()})
         application.executer(self.d, lambda c: metier.modifier(c.inv, c.inv.boites[0].id, "Changée").id, appliquer=True, auteur="T")
         premiere = historique.lister(self.d)[-1]["id"]
@@ -87,7 +87,7 @@ class Conversion(unittest.TestCase):
         self.assertEqual(refus.exception.code, "EXCEL_OUVERT")
         self.assertEqual(self.trois(), octets)
         self.assertEqual(len(list(self.racine.glob("*/*.xlsx"))), 2)      # Détails et Configuration
-        self.assertEqual(stockage._sauvegardes_datees(self.d / "historique"), [])
+        self.assertEqual(etats.dates(self.d), [])
         marque.unlink()
         self.assertTrue(excel.convertir_ancien(self.d))
 

@@ -57,6 +57,20 @@ lancer() {
     exec "$@" -d "$ICI" ouvrir --arret-auto --fenetre </dev/null >"$JOURNAL" 2>&1
 }
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; *) ARCH=x86_64 ;; esac
+# Une mise à jour a posé un Python plus récent : un seul fichier, déplié une fois sur ce Mac.
+N=$(/usr/bin/head -1 "$ICI/logiciel/python/mac-$ARCH.txt" 2>/dev/null)
+case "$N" in ""|*[!0-9.-]*) N= ;; esac
+if [ -n "$N" ]; then
+    NEUF="$HOME/Library/Caches/Cryotheque/portable-$N"
+    ARCHIVE="$ICI/logiciel/python/nouveau-mac-$ARCH-$N.tgz"
+    if [ ! -f "$NEUF/complet" ] && [ -f "$ARCHIVE" ]; then
+        mkdir -p "$NEUF.$$.tmp" && /usr/bin/tar -xzf "$ARCHIVE" -C "$NEUF.$$.tmp" 2>/dev/null &&
+            rm -rf "$NEUF" && mv "$NEUF.$$.tmp" "$NEUF"
+        rm -rf "$NEUF.$$.tmp"
+    fi
+    # S'il ne marche pas sur ce Mac, celui d'origine est toujours là.
+    [ -f "$NEUF/complet" ] && "$NEUF/bin/python3.14" -I -c 'import ssl, zlib' 2>/dev/null && lancer "$NEUF/bin/python3.14" -I "$PYZ"
+fi
 PY="$ICI/logiciel/python/mac-$ARCH/bin/python3.14"
 if [ -f "$PY" ]; then
     # Python déjà copié sur ce Mac par le programme : bien plus rapide qu'à travers le réseau.

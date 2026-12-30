@@ -1,5 +1,58 @@
 [
  {
+  "version": "0.6.6",
+  "notes": [
+   {
+    "fr": "Au téléphone, tout se déplace au doigt : appareils, racks, tiroirs, piles, boîtes et tubes. Chaque mouvement est animé.",
+    "en": "On the phone, everything moves with a finger: units, racks, drawers, stacks, boxes and tubes. Every move is animated.",
+    "de": "Am Telefon lässt sich alles mit dem Finger verschieben: Geräte, Racks, Schubladen, Stapel, Boxen und Röhrchen. Jede Bewegung ist animiert.",
+    "es": "En el teléfono, todo se mueve con el dedo: equipos, racks, cajones, pilas, cajas y tubos. Cada movimiento está animado.",
+    "zh": "在手机上，一切都可以用手指移动：设备、架子、抽屉、堆叠、盒子和管子。每次移动都有动画。",
+    "ko": "휴대폰에서 장비, 랙, 서랍, 더미, 상자, 튜브를 모두 손가락으로 옮길 수 있습니다. 모든 이동이 애니메이션으로 표시됩니다."
+   },
+   {
+    "fr": "Voyez qui est là : les initiales de vos collègues apparaissent sur l'appareil et la boîte qu'ils regardent ou modifient. Rien n'est bloqué, et vous pouvez rester discret.",
+    "en": "See who is here: your colleagues' initials appear on the unit and box they are viewing or editing. Nothing is blocked, and you can stay private.",
+    "de": "Sehen Sie, wer da ist: Die Initialen Ihrer Kollegen erscheinen auf dem Gerät und der Box, die sie ansehen oder bearbeiten. Nichts wird gesperrt, und Sie können unsichtbar bleiben.",
+    "es": "Vea quién está: las iniciales de sus colegas aparecen en el equipo y la caja que miran o modifican. Nada se bloquea y puede permanecer discreto.",
+    "zh": "查看谁在线：同事的姓名缩写会显示在他们正在查看或修改的设备和盒子上。不会锁定任何内容，您也可以保持隐身。",
+    "ko": "누가 있는지 확인하세요. 동료가 보거나 수정 중인 장비와 상자에 이니셜이 표시됩니다. 아무것도 잠기지 않으며, 내 위치를 숨길 수도 있습니다."
+   },
+   {
+    "fr": "Les enregistrements écrivent moins de fichiers : c'est plus léger pour un serveur.",
+    "en": "Saving writes fewer files, which is lighter on a server.",
+    "de": "Beim Speichern werden weniger Dateien geschrieben: Das entlastet den Server.",
+    "es": "Al guardar se escriben menos archivos, lo que aligera el servidor.",
+    "zh": "保存时写入的文件更少，减轻服务器负担。",
+    "ko": "저장할 때 쓰는 파일 수가 줄어 서버 부담이 작아집니다."
+   },
+   {
+    "fr": "Au téléphone, la barre du bas a de nouvelles icônes, et plus aucun message ne propose d'annuler : la flèche en haut suffit.",
+    "en": "On the phone, the bottom bar has new icons, and no message offers to undo any more: the arrow at the top is enough.",
+    "de": "Am Telefon hat die untere Leiste neue Symbole, und keine Meldung bietet mehr das Rückgängigmachen an: Der Pfeil oben genügt.",
+    "es": "En el teléfono, la barra inferior tiene nuevos iconos y ningún mensaje propone deshacer: basta la flecha de arriba.",
+    "zh": "手机底部栏换了新图标，也不再弹出撤销提示：使用顶部箭头即可。",
+    "ko": "휴대폰 하단 막대의 아이콘이 새로워졌고, 실행 취소를 묻는 메시지가 더 이상 나오지 않습니다. 위쪽 화살표만으로 충분합니다."
+   },
+   {
+    "fr": "L'icône de l'application a la forme arrondie des applications du Mac.",
+    "en": "The application icon has the rounded shape of Mac apps.",
+    "de": "Das Programmsymbol hat die abgerundete Form von Mac-Apps.",
+    "es": "El icono de la aplicación tiene la forma redondeada de las aplicaciones de Mac.",
+    "zh": "应用图标采用 Mac 应用的圆角形状。",
+    "ko": "애플리케이션 아이콘이 Mac 앱의 둥근 모양으로 바뀌었습니다."
+   },
+   {
+    "fr": "Une mise à jour peut aussi renouveler le Python livré avec le logiciel, en plus des lanceurs et des guides. L'ancien reste prêt à servir.",
+    "en": "An update can now also renew the Python supplied with the software, as well as the launchers and guides. The old one stays ready to use.",
+    "de": "Ein Update kann nun auch das mitgelieferte Python erneuern, zusätzlich zu Startern und Anleitungen. Das alte bleibt einsatzbereit.",
+    "es": "Una actualización también puede renovar el Python incluido con el programa, además de los lanzadores y las guías. El anterior queda listo para usarse.",
+    "zh": "更新现在除启动器和指南外，还可以更新软件自带的 Python。旧版本仍可随时使用。",
+    "ko": "이제 업데이트로 실행 파일과 안내서뿐 아니라 소프트웨어에 포함된 Python도 새로 바꿀 수 있습니다. 이전 버전도 계속 사용할 수 있습니다."
+   }
+  ]
+ },
+ {
   "version": "0.6.5",
   "notes": [
    {

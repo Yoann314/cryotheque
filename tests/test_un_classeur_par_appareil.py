@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from modeles.generateur import demos
 from modeles.generateur.ecriture import construire_classeur_appareil, ecrire_inventaire, encre_sur
-from programme import api, application, fichiers, lecture, metier, recherche, vue_spatiale
+from programme import api, application, etats_avant as etats, fichiers, lecture, metier, recherche, vue_spatiale
 from programme.erreurs import Erreur
 from tests import aides
 
@@ -284,7 +284,7 @@ class FichiersAbimes(Base):
         aides.plans(self.d, "FIFI").write_bytes(b"coupure au milieu")
         self.assertIn("Boîte de FIFI", self.noms())
         self.reparer()
-        abimes = [p for p in (self.d / "historique" / "sauvegardes").rglob("*") if p.is_file() and p.read_bytes() == b"coupure au milieu"]
+        abimes = [n for e in etats.dates(self.d) for n in e.noms() if e.lire(n) == b"coupure au milieu"]
         self.assertEqual(len(abimes), 1)
 
     def test_remplace_par_le_classeur_d_un_autre(self):

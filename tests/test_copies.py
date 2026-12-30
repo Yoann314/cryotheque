@@ -81,7 +81,7 @@ class Copies(unittest.TestCase):
 
         # Retiré par la rotation, un état part aussi d'ici ; perdu par accident, il y reste.
         premier, second = sorted(x["id"] for x in historique.lister(self.labo))[:2]
-        shutil.rmtree(self.labo / "historique" / "sauvegardes" / premier)
+        (self.labo / "historique" / "sauvegardes" / f"{premier}.zip").unlink()
         ecrire("Cinq")
         self.agir(action="copier")
         self.assertTrue((voisins / f"{premier}.zip").exists())

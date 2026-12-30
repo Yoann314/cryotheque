@@ -18,6 +18,7 @@ const nouveauIdOperationClient = () => "id", traduire = (t) => t, decrire = () =
 const message = (texte, erreur) => messages.push([texte, !!erreur]), charger = async () => {}, confirmer = async () => false;
 const mettreEnAttente = () => {}, enregistrerFileEnAttente = () => {};
 const CryoSaisies = { debutAction() {}, relever: () => null, remettre() {}, geste: () => bouton };
+const fleche = { disabled: true }, $ = () => fleche; let surTelephone = false; const enTelephone = () => surTelephone;
 const temoin = {}, performance = { now: () => Date.now() };
 const CryoEcritures = { partie() {
   Object.assign(temoin, { className: "en-cours", textContent: "" });
@@ -52,7 +53,7 @@ class EcrituresCroisees(unittest.TestCase):
         appel = re.search(r"async function appel\(.*?\n}\n", source, re.S)[0]
         etats = re.search(r"const etatsRecus.*?\nconst etatConnu.*?\n", source, re.S)[0]
         script = (DECOR + "let lacher; " + etats + appel + agir + f"reponses = {reponses}; prevu = {prevu}; {avant}; agir('{action}', {{}}, undefined, {apercu})"
-                  ".then(async (r) => { const main = { ferme: temoin.className, gris: bouton.disabled }; lacher?.();"
+                  ".then(async (r) => { const main = { ferme: temoin.className, gris: bouton.disabled, fleche: fleche.disabled }; lacher?.();"
                   " while (actionsEnCours) await null; Object.assign(main, { fin: temoin.textContent }); return [r, main]; })"
                   ".then(([r, main]) => dire(JSON.stringify({ r, main, appels, messages, vues, etat })));")
         p = subprocess.run([MOTEUR, "-e", script], capture_output=True, text=True, timeout=30)
@@ -80,6 +81,20 @@ class EcrituresCroisees(unittest.TestCase):
         self.assertFalse(vu["main"]["gris"])
         self.assertTrue(vu["r"]["applique"])
         self.assertEqual(vu["appels"], ["essai", "ecrire"])
+
+    def test_la_fleche_annuler_s_allume_des_le_geste(self):
+        vu = self.jouer("[null]", prevu="{ nom: 'après', boites: {}, tubes: {} }",
+                        avant="fleche.disabled = true; retenue = new Promise((s) => { lacher = s; })")
+        self.assertFalse(vu["main"]["fleche"])          # l'écriture n'est pas finie, on peut déjà revenir en arrière
+
+    def test_au_telephone_un_retour_visible_se_passe_de_phrase(self):
+        prevu = "{ nom: 'après', boites: { B1: { id: 'B1', appareil: 'AP1' } }, tubes: {} }"
+        for telephone, objet, phrase in ((True, "B1", False), (True, "B9", True), (False, "B1", True)):
+            with self.subTest(telephone=telephone, objet=objet):
+                avant = f"surTelephone = {json.dumps(telephone)}; ui.appareil = 'AP1'; etat.boites = {{ B1: {{ id: 'B1', appareil: 'AP1' }} }};" \
+                    f"const vrai = fetch; fetch = async (u, o) => {{ const r = await vrai(u, o); const j = await r.json(); return {{ ...r, json: async () => ({{ ...j, effets: [{{ objet: '{objet}' }}] }}) }}; }}"
+                vu = self.jouer("[null]", action="annuler", prevu=prevu, avant=avant)
+                self.assertEqual(any("annulée" in m[0] for m in vu["messages"]), phrase)
 
     def test_deja_ecrit_malgre_une_reponse_perdue(self):
         vu = self.jouer("[refus('VERROUILLE')]", avant="recu = true")

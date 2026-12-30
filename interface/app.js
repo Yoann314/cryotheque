@@ -234,6 +234,7 @@ const TRACES_ICONES = {
   "✥": "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
   "⧉": "M9 9h11v11H9zM5 15H4V4h11v1",
   "←": "M20 12H5m6-6-6 6 6 6",
+  "‹": "M14.500 5.500 8 12l6.500 6.500",
   "↶": "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   "↷": "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   "↩": "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
@@ -534,6 +535,9 @@ function occuperBouton() {
   return () => { bouton.disabled = false; bouton.removeAttribute("aria-busy"); };
 }
 
+/** La flèche s'allume dès le geste, sans attendre le serveur : un appui trop rapide n'est jamais perdu. */
+function flecheAnnuler(enRoute = false) { $("annuler").disabled = !enRoute && !etat?.annulation?.annuler; }
+
 /** Simule, fait confirmer les saisies Excel en attente, montre le résultat, puis enregistre.
  *
  *  Rend la main dès que le serveur a accepté le geste et que son résultat est à l'écran : une fenêtre se ferme, une
@@ -542,11 +546,12 @@ function occuperBouton() {
 async function agir(...demande) {
   const numero = ++numeroAction, liberer = occuperBouton();
   CryoSaisies.debutAction(demande[1]);
+  window.CryoPresence?.modifier();
   actionsEnCours++;
   let accepter;
   const acceptee = new Promise((suite) => { accepter = suite; });
   // Annuler vise le dernier geste : il doit d'abord être arrivé jusqu'au programme.
-  const precedents = /^(annuler|retablir)$/.test(demande[0]) ? [...gestesEnRoute] : [];
+  const retour = /^(annuler|retablir)$/.test(demande[0]), precedents = retour ? [...gestesEnRoute] : [];
   const terminee = (async () => {
     try {
       if (precedents.length) await Promise.allSettled(precedents);
@@ -555,10 +560,12 @@ async function agir(...demande) {
     finally {
       actionsEnCours--;
       gestesEnRoute.delete(terminee);
+      flecheAnnuler();
       if (relectureDue && numero === numeroAction) { relectureDue = false; await charger({ prevu: true, mode: "action" }); }
     }
   })();
   gestesEnRoute.add(terminee);
+  if (!retour) flecheAnnuler(true);
   try { return await Promise.race([acceptee, terminee]); }
   finally { liberer(); }
 }
@@ -640,7 +647,7 @@ async function executerAction(numero, accepter, action, parametres = {}, resolut
     if (action === "restaurer_historique" && ui.historique) await chargerHistorique();
     const fait = r.restauration?.adresse ? `${traduire("Restauration à une nouvelle adresse : ")}${r.restauration.adresse}`
       : !r.applique ? "Aucun changement." : action === "annuler" ? "Action annulée." : action === "retablir" ? "Action rétablie." : null;
-    if (fait) message(fait);
+    if (fait && !retourVisible(r)) message(fait);
     return r;
   } catch (e) {
     // Le réseau a pu couper après l'écriture : ce qui est enregistré ne doit pas passer pour un échec, ni partir deux fois.
@@ -681,6 +688,14 @@ async function executerAction(numero, accepter, action, parametres = {}, resolut
     await charger();
     return null;
   }
+}
+
+/** Au téléphone, un retour en arrière que l'écran montre (la pièce repart à sa place) n'a pas besoin d'une phrase. */
+function retourVisible(r) {
+  return enTelephone() && r.applique && !r.restauration && r.effets?.some((e) => {
+    const b = etat.boites[e.objet] || etat.boites[etat.tubes[e.objet]?.boite];
+    return b && (ui.boite ? b.id === ui.boite : b.appareil === ui.appareil);
+  });
 }
 
 /** Vrai si cette demande a bien été écrite, d'après le reçu laissé à côté de l'inventaire. */
@@ -1071,7 +1086,8 @@ async function cliquerPlace(place, gabaritDefaut = null, valeurs = null) {
     if (place.compatibles?.includes(etat.boites[id].gabarit) === false ||
         (place.boite && formatsPlace(etat.boites[id].adresse)?.includes(etat.boites[place.boite].gabarit) === false))
       return message("Ce format est incompatible avec cet emplacement de rack.", true);
-    if (place.boite && !(await confirmer("Échanger les deux boîtes ?",
+    // Au téléphone, l'étiquette sous le doigt a déjà dit avec quelle boîte : pas de question en plus.
+    if (place.boite && !enTelephone() && !(await confirmer("Échanger les deux boîtes ?",
       [etat.boites[id].contenu, etat.boites[place.boite].contenu], "Échanger"))) return;
     ui.deplacement = null;
     const echanger = Boolean(place.boite);
@@ -1124,11 +1140,15 @@ async function deplacerParListe(b) {
   let liste;
   try { liste = await rangementsLibres(b.gabarit); } catch (e) { return message(e.message, true); }
   if (!liste.length) return message("Aucune place libre pour ce format.", true, ["Faire de la place", () => ouvrirPlace()]);
+  const portees = Piles.dessus(etat, b.id).length;
   dialogueReglage(texteBrut(`${traduire("Déplacer")} « ${b.contenu} »`), "Déplacer", async (v) => {
-    const r = await agir("deplacer", { boite: b.id, vers: v.vers });
+    const pile = v.pile && caseEtagere(v.vers);     // un rack ou un tiroir ne prend qu'une boîte à la fois
+    const r = await agir("deplacer", { boite: b.id, vers: v.vers, ...(pile ? { empiler: true, avec_dessus: true } : {}) });
     if (r?.applique) { ui.deplacement = null; window.Vue3D?.reposer?.("boite", b.id); ouvrirBoite(b.id); }
     return r;
-  }, h("p", { class: "aide" }, traduire("Actuellement"), " : ", texteBrut(b.adresse)), champsPlaceLibre(liste));
+  }, h("p", { class: "aide" }, traduire("Actuellement"), " : ", texteBrut(b.adresse)), champsPlaceLibre(liste),
+  portees ? h("label", { class: "coche" }, h("input", { type: "checkbox", name: "pile", checked: true }), " ",
+    texteBrut(`${traduire("Avec ce qui est posé dessus")} (${portees})`)) : null, portees ? h("p", { class: "aide" }, "La pile reste ensemble sur une étagère. Dans un rack ou un tiroir, la boîte part seule.") : null);
 }
 
 /** Nouvelle boîte depuis le téléphone : le rangement et la place se choisissent dans des listes. */
@@ -1162,22 +1182,27 @@ function caseEtagere(adresse) {
 // data-glisse ; une cible porte data-depot et répond aux événements « depot-test » et « depot ».
 
 function glissable(attributs, objet) {
+  // Sur téléphone, un appui long prend l'objet et le doigt le porte ; un simple glissement fait défiler la page.
+  if (enTelephone()) Object.assign(attributs, { ontouchmove: (e) => { if (glisser2d.actif && e.cancelable) e.preventDefault(); },
+    oncontextmenu: (e) => e.preventDefault() });
   return Object.assign(attributs, { "data-glisse": JSON.stringify(objet) });
 }
 
 function deposable(attributs, accepte, deposer) {
   return Object.assign(attributs, {
     "data-depot": "",
-    "ondepot-test": (e) => { if (accepte(e.detail.objet)) e.detail.ok = true; },
+    "ondepot-test": (e) => { const ok = accepte(e.detail.objet); if (ok) { e.detail.ok = true; e.detail.texte = typeof ok === "string" ? ok : ""; } },
     ondepot: (e) => deposer(e.detail.objet),
   });
 }
 
 /** Une pièce entière (rack, tiroir, étage, appareil) : `poignee` la prend, `zone` en reçoit une autre. */
 const poigneePiece = (attributs, piece) => (piece ? glissable({ title: traduire("Glisser pour déplacer ou échanger"), ...attributs }, piece) : attributs);
-const zonePiece = (attributs, piece) => (piece ? deposable(attributs, (x) => Boolean(Pieces.essayer(x, piece)), (x) => Pieces.deposer(x, piece)) : attributs);
+const zonePiece = (attributs, piece) => (piece ? deposable(attributs, (x) => Pieces.essayer(x, piece)?.texte, (x) => Pieces.deposer(x, piece)) : attributs);
 
 const glisser2d = { depart: null, actif: false, fantome: null, cible: null, clicAIgnorer: 0 };
+const APPUI_LONG = 380;     // ms ; le doigt posé sans bouger prend ce qui est dessous
+const JEU_DU_DOIGT = 10;    // px ; un doigt posé n'est jamais tout à fait immobile
 
 function cibleDepot(x, y) {
   const g = glisser2d;
@@ -1188,7 +1213,7 @@ function cibleDepot(x, y) {
   for (; sous; sous = sous.parentElement?.closest("[data-depot]")) {
     const detail = { objet: g.depart.objet, ok: false };
     if (sous !== g.depart.element) sous.dispatchEvent(new CustomEvent("depot-test", { detail }));
-    if (detail.ok) return sous;
+    if (detail.ok) { g.effet = detail.texte; return sous; }
   }
   return null;
 }
@@ -1205,7 +1230,7 @@ function ongletSurvole(x, y) {
 
 /** Près du haut ou du bas du tableau des tubes, un glisser le fait défiler. */
 function defilerAuBord(x, y) {
-  const g = glisser2d, zone = document.querySelector(".tableau-boite-defilement"), r = zone?.getBoundingClientRect();
+  const g = glisser2d, zone = g.depart.doigt ? $("vue") : document.querySelector(".tableau-boite-defilement"), r = zone?.getBoundingClientRect();
   g.bord = r && x > r.left && x < r.right ? (y > r.top - 20 && y < r.top + 60 ? -9 : y > r.bottom - 36 && y < r.bottom + 30 ? 9 : 0) : 0;
   if (g.bord && !g.defile) {
     const pas = () => { if (!g.actif || !g.bord) { g.defile = 0; return; } zone.scrollTop += g.bord; g.defile = requestAnimationFrame(pas); };
@@ -1217,62 +1242,99 @@ function finirGlisser2d() {
   const g = glisser2d;
   g.bord = 0;
   clearTimeout(g.minuteur);
+  clearTimeout(g.appui);
   g.onglet = null;
   g.fantome?.remove();
+  g.mot?.remove();
   g.cible?.classList.remove("depot-survol");
   g.depart?.element.classList.remove("glisse-source");
   document.body.classList.remove("glisse-en-cours");
-  Object.assign(g, { depart: null, actif: false, fantome: null, cible: null });
+  Object.assign(g, { depart: null, actif: false, fantome: null, mot: null, cible: null });
+}
+
+/** L'objet quitte sa place : son double suit le pointeur. */
+function saisir2d() {
+  const g = glisser2d;
+  g.actif = true;
+  const source = g.depart.element, r = source.getBoundingClientRect();
+  g.fantome = source.cloneNode(true);
+  g.fantome.removeAttribute("data-glisse");
+  g.fantome.classList.add("fantome-glisse");
+  Object.assign(g.fantome.style, { width: `${r.width}px`, height: `${r.height}px` });
+  document.body.append(g.fantome);
+  g.depart.taille = [r.width, r.height];
+  source.classList.add("glisse-source");
+  document.body.classList.add("glisse-en-cours");
+  getSelection()?.removeAllRanges();
+}
+
+/** Le double sous la souris ; au-dessus du doigt, qui le cacherait, avec ce que ferait le geste. */
+function placerFantome(x, y) {
+  const g = glisser2d;
+  if (!g.depart.doigt) { g.fantome.style.transform = `translate(${x + 8}px, ${y + 8}px)`; return; }
+  const [l, h_] = g.depart.taille, gauche = Math.max(4, Math.min(innerWidth - l - 4, x - l / 2)), haut = Math.max(4, y - h_ - 26);
+  g.fantome.style.transform = `translate(${gauche}px, ${haut}px)`;
+  g.mot ||= document.body.appendChild(h("div", { class: "mot-glisse", role: "status" }));
+  g.mot.textContent = g.cible ? g.effet || "" : "";
+  g.mot.hidden = !g.mot.textContent;
+  const large = g.mot.offsetWidth;
+  g.mot.style.transform = `translate(${Math.max(6, Math.min(innerWidth - large - 6, x - large / 2))}px, ${haut > 40 ? haut - 34 : y + 34}px)`;
 }
 
 document.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !e.isPrimary) return;
+  glisser2d.clicAIgnorer = 0;       // un nouvel appui : son clic compte
   const element = e.target.closest?.("[data-glisse]");
   if (!element) return;
   glisser2d.depart = { element, objet: JSON.parse(element.dataset.glisse), x: e.clientX, y: e.clientY,
-                       pointeur: e.pointerId };
+                       pointeur: e.pointerId, doigt: enTelephone() };
+  if (glisser2d.depart.doigt) glisser2d.appui = setTimeout(() => {
+    const g = glisser2d;
+    if (!g.depart || g.actif || !g.depart.element.isConnected) return;
+    saisir2d();
+    placerFantome(g.depart.x, g.depart.y);
+    // La page peut se redessiner pendant le geste : c'est le document qui suit le doigt, pas l'élément pris.
+    try { document.documentElement.setPointerCapture(g.depart.pointeur); } catch { /* doigt déjà levé */ }
+    navigator.vibrate?.(20);
+  }, APPUI_LONG);
 });
 
 document.addEventListener("pointermove", (e) => {
   const g = glisser2d;
   if (!g.depart || e.pointerId !== g.depart.pointeur) return;
   if (!g.actif) {
-    if (Math.hypot(e.clientX - g.depart.x, e.clientY - g.depart.y) < 6) return;
-    g.actif = true;
-    const source = g.depart.element;
-    const r = source.getBoundingClientRect();
-    g.fantome = source.cloneNode(true);
-    g.fantome.removeAttribute("data-glisse");
-    g.fantome.classList.add("fantome-glisse");
-    Object.assign(g.fantome.style, { width: `${r.width}px`, height: `${r.height}px` });
-    document.body.append(g.fantome);
-    source.classList.add("glisse-source");
-    document.body.classList.add("glisse-en-cours");
-    getSelection()?.removeAllRanges();
+    const { doigt } = g.depart;
+    if (Math.hypot(e.clientX - g.depart.x, e.clientY - g.depart.y) < (doigt ? JEU_DU_DOIGT : 6)) return;
+    if (doigt) return finirGlisser2d();     // parti avant l'appui long : la page défile
+    saisir2d();
   }
+  if (!g.depart.bouge && g.depart.doigt && Math.hypot(e.clientX - g.depart.x, e.clientY - g.depart.y) < JEU_DU_DOIGT) return;
+  g.depart.bouge = true;
   e.preventDefault();
-  g.fantome.style.transform = `translate(${e.clientX + 8}px, ${e.clientY + 8}px)`;
   defilerAuBord(e.clientX, e.clientY);
   const cible = cibleDepot(e.clientX, e.clientY);
   ongletSurvole(e.clientX, e.clientY);
   if (cible !== g.cible) {
+    if (cible && g.depart.doigt) navigator.vibrate?.(8);      // un cran à chaque place possible
     g.cible?.classList.remove("depot-survol");
     cible?.classList.add("depot-survol");
     g.cible = cible;
   }
+  placerFantome(e.clientX, e.clientY);
 });
 
 document.addEventListener("pointerup", (e) => {
   const g = glisser2d;
   if (!g.depart || e.pointerId !== g.depart.pointeur) return;
-  if (!g.actif) { g.depart = null; return; }
-  const cible = cibleDepot(e.clientX, e.clientY);
-  const objet = g.depart.objet;
+  if (!g.actif) return finirGlisser2d();
+  const { objet, element, doigt, bouge } = g.depart;
+  const cible = doigt && !bouge ? null : cibleDepot(e.clientX, e.clientY);
   // Le relâchement produit un clic : il ne doit pas ouvrir ce qui se trouve dessous.
   g.clicAIgnorer = performance.now() + 400;
   // Ce que l'on vient de lâcher part de la main, pas de son ancienne place (glisser2dDepuis).
-  g.lache = cible && { cle: `${objet.piece || objet.type}:${objet.id}`, r: { left: e.clientX + 8, top: e.clientY + 8, width: 1 }, jusqua: performance.now() + 6000 };
+  g.lache = cible && { cle: cleGlisse(objet), r: doigt ? g.fantome.getBoundingClientRect() : { left: e.clientX + 8, top: e.clientY + 8, width: 1 }, jusqua: performance.now() + 6000 };
   finirGlisser2d();
+  if (doigt && !bouge) element.dispatchEvent(new CustomEvent("appui-long"));      // pris puis relâché sur place
   cible?.dispatchEvent(new CustomEvent("depot", { detail: { objet } }));
 });
 
@@ -1478,7 +1540,7 @@ function dessinerEntete() {
     compte.hidden = !n;
     compte.textContent = n;
   }
-  $("annuler").disabled = !etat.annulation?.annuler;
+  flecheAnnuler(gestesEnRoute.size > 0 && !$("annuler").disabled);
   $("annuler").title = libelleAction(etat.annulation?.annuler_description)
     ? `${traduire("Annuler la dernière action")} : ${libelleAction(etat.annulation.annuler_description)}`
     : traduire("Annuler la dernière action");
@@ -1506,25 +1568,31 @@ function dessiner(mode) {
   try { toutDessiner(); } finally { dessinEnCours = deja; }
   if (places) glisser2dDepuis(places);
   CryoSaisies.remettre(saisies, pourquoi);
+  window.CryoPresence?.suivre();
 }
 let dessinEnCours = false;
 let etatDessine = null, glisse2dJusqua = 0;
 
+const cleGlisse = (o) => `${o.piece || o.type}:${o.id || o.appareil}`;
+
 /** Vue 2D : où se trouve chaque rack, boîte, objet, tube et onglet d'appareil, pour les faire glisser à leur nouvelle place. */
 function relever2d() {
   const lieux = new Map();
-  if (ui.en3d && !ui.boite || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return lieux;
+  if ($("vue").className === "vue-3d" && !ui.boite || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return lieux;
   for (const el of document.querySelectorAll("#vue [data-glisse], #fiche [data-glisse], #appareils [data-appareil]")) {
     const o = el.dataset.glisse ? JSON.parse(el.dataset.glisse) : { type: "onglet", id: el.dataset.appareil };
-    if (!o.id || !(["boite", "objet_pose", "tube", "onglet"].includes(o.type) || o.piece === "rack")) continue;
+    if (!(["boite", "objet_pose", "tube", "onglet"].includes(o.type) && o.id || o.piece === "rack" && o.id || o.piece === "appareil")) continue;
     const corps = o.piece === "rack" ? el.closest(".casier-2d") || el : el;
-    const cle = `${o.piece || o.type}:${o.id}`;
-    if (!lieux.has(cle)) lieux.set(cle, { corps, r: corps.getBoundingClientRect() });
+    const cle = cleGlisse(o);
+    if (lieux.has(cle)) continue;
+    const r = corps.getBoundingClientRect();
+    if (r.width) lieux.set(cle, { corps, r });       // les onglets de l'ordinateur sont là, cachés, au téléphone
   }
   return lieux;
 }
 
 /** Après le redessin, chacun part de son ancienne place ; un rack emmène ses boîtes. */
+const DUREE_GLISSE_2D = 620;
 function glisser2dDepuis(avant) {
   if (!avant.size) return;
   const mobiles = [], { lache } = glisser2d;
@@ -1534,6 +1602,7 @@ function glisser2dDepuis(avant) {
     const de = avant.get(cle)?.r;
     if (de?.width && r.width) mobiles.push({ corps, x: de.left - r.left, y: de.top - r.top, rack: cle.startsWith("rack:") });
   }
+  // Un appareil qui glisse emmène son contenu : seule sa carte bouge.
   const loin = (m) => Math.hypot(m.x, m.y) > 4, racks = mobiles.filter((m) => m.rack && loin(m));
   for (const m of mobiles) if (!m.rack) {
     const parent = racks.find((r) => r.corps.contains(m.corps));
@@ -1541,13 +1610,16 @@ function glisser2dDepuis(avant) {
   }
   const bougent = mobiles.filter(loin);
   if (!bougent.length || bougent.length > 60) return;
-  glisse2dJusqua = performance.now() + 620;
+  glisse2dJusqua = performance.now() + DUREE_GLISSE_2D;
   bougent.forEach((m, i) => {
     const cote = i % 2 ? -1 : 1, d = Math.hypot(m.x, m.y), arc = Math.min(26, d * 0.14) * cote;
     // Deux éléments échangés se croisent sans se traverser : chacun passe d'un côté.
     m.corps.animate([{ transform: `translate(${m.x}px, ${m.y}px)`, position: "relative", zIndex: 20 },
       { transform: `translate(${m.x / 2 - m.y / d * arc}px, ${m.y / 2 + m.x / d * arc}px) scale(1.05)`, position: "relative", zIndex: 20, offset: 0.5 },
-      { transform: "none", position: "relative", zIndex: 20 }], { duration: 620, easing: "cubic-bezier(.45,.05,.3,1)" });
+      { transform: "none", position: "relative", zIndex: 20 }], { duration: DUREE_GLISSE_2D, easing: "cubic-bezier(.45,.05,.3,1)" });
+    // À l'arrivée, un anneau s'efface autour de la nouvelle place : l'œil sait où regarder.
+    if (bougent.length <= 12) m.corps.animate([{ outline: "2.5px solid var(--accent)", outlineOffset: "1px" }, { outline: "2.5px solid transparent", outlineOffset: "7px" }],
+      { duration: 700, delay: DUREE_GLISSE_2D - 80, easing: "ease-out" });
   });
 }
 
@@ -6042,8 +6114,6 @@ function suivreLesCollegues() {
   return charger({ siChange: true, discret: true });
 }
 setInterval(suivreLesCollegues, 60000);
-// Signes de vie : le programme lancé par double-clic s'arrête quand plus aucun onglet n'est ouvert.
-setInterval(() => fetch("/api/battement", { headers: { "X-Cryotheque": jeton } }).catch(() => {}), 20000);
 window.addEventListener("online", rejouerActionEnAttente);
 setInterval(rejouerActionEnAttente, 8000);
 window.addEventListener("pagehide", () => navigator.sendBeacon(`/api/fermer?jeton=${encodeURIComponent(jeton)}`));

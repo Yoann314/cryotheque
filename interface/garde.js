@@ -98,7 +98,7 @@ function barreGarde(lots) {
     // Une date écrite sur un tube l'emporte sur celle de sa boîte : on la met à jour aussi.
     const objets = [...entieres, ...tubes.filter((id) => !entieres.includes(etat.tubes[id].boite) || etat.tubes[id].garde_selon === "tube")];
     const r = await agir("modifier_lot", { objets, valeurs: { garder_jusqu_au: jusque } });
-    if (r?.applique) { vider(); message(`${traduire("À garder jusqu'au")} ${window.formaterDateLocale(jusque)}`, false, ["Annuler ce geste", () => agir("annuler")]); }
+    if (r?.applique) { vider(); message(`${traduire("À garder jusqu'au")} ${window.formaterDateLocale(jusque)}`); }
     return r;
   };
   const eliminer = async () => {

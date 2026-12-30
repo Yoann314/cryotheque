@@ -72,37 +72,49 @@
     navigation();
   }
 
+  /* Pictogrammes de la barre du bas : une forme teintée et son trait, aux angles ronds comme les cartes. */
+  const PICTOS = {
+    appareils: ["M7.5 2.750h9a2.500 2.500 0 0 1 2.500 2.500v13.500a2.500 2.500 0 0 1-2.500 2.500h-9a2.500 2.500 0 0 1-2.500-2.500V5.250a2.500 2.500 0 0 1 2.500-2.500z", "M5 10h14M8.500 6v1.250M8.500 13v3.250"],
+    sortis: ["M3.500 13.500h17v5A2.500 2.500 0 0 1 18 21H6a2.500 2.500 0 0 1-2.500-2.500z", "M9 3h6M10 3v11.500a2 2 0 0 0 4 0V3M18.500 9.750V4m-2.250 2.250L18.500 4l2.250 2.250", "M7 13.500H3.500v5A2.500 2.500 0 0 0 6 21h12a2.500 2.500 0 0 0 2.500-2.500v-5H17"],
+    scanner: ["", "M4 8.500v-2A2.500 2.500 0 0 1 6.500 4h2M15.500 4h2A2.500 2.500 0 0 1 20 6.500v2M20 15.500v2a2.500 2.500 0 0 1-2.500 2.500h-2M8.500 20h-2A2.500 2.500 0 0 1 4 17.500v-2M7.500 12h9"],
+    ajouter: ["M6.500 10.500h6v7a3 3 0 0 1-6 0z", "M5.250 3.250h8.500M6.500 3.250V17.500a3 3 0 0 0 6 0V3.250M6.500 10.500h6M18.500 9v6M15.500 12h6", ""],
+    plus: ["M5.75 4h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3A1.75 1.75 0 0 1 4 8.75v-3A1.75 1.75 0 0 1 5.75 4zM15.25 4h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3A1.75 1.75 0 0 1 13.5 8.75v-3A1.75 1.75 0 0 1 15.25 4zM5.75 13.5h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3A1.75 1.75 0 0 1 4 18.25v-3A1.75 1.75 0 0 1 5.75 13.5zM15.25 13.5h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3A1.75 1.75 0 0 1 13.5 18.25v-3A1.75 1.75 0 0 1 15.25 13.5z", ""],
+  };
+  function picto(cle) {
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), [fond, trait, contour = fond] = PICTOS[cle];
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "tel-picto"); svg.setAttribute("aria-hidden", "true");
+    for (const [classe, d] of [["fond", fond], ["trait", contour + trait]]) if (d) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("class", classe); p.setAttribute("d", d); svg.append(p);
+    }
+    return svg;
+  }
+
   /* La barre du bas, sous le pouce. Elle s'efface dans une boîte, où tout l'écran sert aux tubes. */
   function navigation() {
     let barre = $("tel-nav");
     if (!barre) document.body.append(barre = h("nav", { id: "tel-nav", "aria-label": "Navigation" }));
     barre.hidden = Boolean(ui.boite);
     const sortis = tousSortis().length, page = ui.config || ui.recherche || pageLecture() ? "" : ui.telSortis ? "sortis" : "appareils";
-    const bouton = (cle, symbole, nom, onclick, nombre = 0) => h("button", { type: "button", class: `tel-nav-${cle}`, "aria-current": page === cle ? "page" : null, onclick },
-      icone(symbole), h("span", {}, nom), nombre ? h("b", {}, String(nombre)) : null);
+    const bouton = (cle, nom, onclick, nombre = 0) => h("button", { type: "button", class: `tel-nav-${cle}`, "aria-current": page === cle ? "page" : null, onclick },
+      picto(cle), h("span", {}, nom), nombre ? h("b", {}, String(nombre)) : null);
     barre.replaceChildren(
-      bouton("appareils", "🗄", "Appareils", () => { fermerFiche(); ui.liste = sans3d(); aller(null); }),
-      bouton("sortis", "🧺", "Sortis", () => { fermerFiche(); aller(null); ui.telSortis = true; dessiner(); }, sortis),
-      bouton("scanner", "📷", "Scanner", ouvrirScanner),
-      bouton("ajouter", "➕", "Ajouter", () => choisirPlace()),
-      bouton("plus", "☰", "Plus", () => { if (performance.now() - (ui.clicFermeture || 0) > 400) $("menu-principal").open = true; }));
+      bouton("appareils", "Appareils", () => { fermerFiche(); ui.liste = sans3d(); aller(null); }),
+      bouton("sortis", "Sortis", () => { fermerFiche(); aller(null); ui.telSortis = true; dessiner(); }, sortis),
+      bouton("scanner", "Scanner", ouvrirScanner),
+      bouton("ajouter", "Ajouter", () => choisirPlace()),
+      bouton("plus", "Plus", () => { if (performance.now() - (ui.clicFermeture || 0) > 400) $("menu-principal").open = true; }));
   }
 
   const icone = (symbole) => iconeInterface(symbole);
   const pastille = (t) => h("i", { class: "tel-pastille", "aria-hidden": "true",
     style: couleurTube(t) ? `--couleur-tube:${couleurTube(t)}` : null });
   const carre = (b) => h("i", { class: "tel-pastille boite", "aria-hidden": "true", style: b.couleur ? `--couleur-tube:${b.couleur}` : null });
-  /** Un geste enregistré se dit, et se défait d'un doigt. */
-  const dit = (r, texte) => {
-    if (!r?.applique) return r;
-    navigator.vibrate?.(12);
-    message(texte, false, ["Annuler ce geste", () => agir("annuler")]);
-    return r;
-  };
-  const motStatut = (statut) => traduire(statut === "sorti" ? "sorti" : statut === "present" ? "remis à sa place" : statut === "epuise" ? "Épuisé" : "Dans la corbeille");
-  const poser = async (t, statut) => dit(await agir("modifier_tube", { tube: t.id, statut }), `${t.nom} · ${motStatut(statut)}`);
+  /** Un geste enregistré se sent, sans message : l'écran le montre déjà, et la flèche du haut le défait. */
+  const senti = (r) => { if (r?.applique && enTelephone()) navigator.vibrate?.(12); return r; };
+  const poser = async (t, statut) => senti(await agir("modifier_tube", { tube: t.id, statut }));
   const microtubes = (t) => (window.CryoTableauBoite?.estFalcon(t) ? CryoTableauBoite.microtubes(t) : []);
-  const poserPetit = async (t, m, statut) => dit(await PetitsTubes.poser(t, [m.id], statut), `${m.nom} · ${motStatut(statut)}`);
+  const poserPetit = async (t, m, statut) => senti(await PetitsTubes.poser(t, [m.id], statut));
   /** Tout ce qui est sorti : { t } pour un tube, { t, m } pour un petit tube pris dans un Falcon. */
   const tousSortis = () => Object.values(etat.tubes).filter((t) => etat.boites[t.boite] && ["present", "sorti"].includes(t.statut))
     .flatMap((t) => [...(t.statut === "sorti" ? [{ t }] : []), ...microtubes(t).filter((m) => m.statut === "sorti").map((m) => ({ t, m }))]);
@@ -115,7 +127,7 @@
       icone(sorti ? "📥" : "📤"), h("span", {}, sorti ? "Remettre" : "Sortir"));
   };
   /** Une ligne à toucher, avec son geste à droite. */
-  const ligne = (ouvrir, avant, titre, detail, geste = null) => h("li", { class: "tel-ligne" },
+  const ligne = (ouvrir, avant, titre, detail, geste = null, attributs = {}) => h("li", { class: "tel-ligne", ...attributs },
     h("button", { type: "button", class: "tel-ouvrir", onclick: ouvrir }, avant,
       h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(titre)), [detail].flat().filter(Boolean).map((x) => h("small", {}, texteBrut(x))))),
     geste);
@@ -169,6 +181,14 @@
       }) : [h("div", { class: "tel-vide" }, icone("🧺"), h("p", {}, "Tout est rangé."))]));
   }
 
+  /** Un appui long prend l'appareil : on le lâche à la place d'un autre de la même salle. */
+  function rangeable(attributs, a, visibles) {
+    if (visibles.length < 2) return attributs;
+    const piece = { piece: "appareil", appareil: a.id };
+    return deposable(glissable(attributs, piece), (x) => Pieces.essayer(x, piece)?.texte,
+      async (x) => senti(await Pieces.deposer(x, piece)));
+  }
+
   function accueil() {
     ui.telRetour = null;
     if (ui.telSortis) return pageSortis();
@@ -191,10 +211,10 @@
       salles.length > 1 ? h("div", { class: "tel-defile tel-salles", role: "group", "aria-label": "Salle" }, [null, ...salles].map((s) =>
         h("button", { type: "button", "aria-pressed": String((ui.salle ?? null) === s), onclick: () => choisirSalle(s) }, texteBrut(nomSalle(s))))) : null,
       visibles.length ? h("div", { class: "tel-appareils" }, visibles.map((a) =>
-        h("button", { type: "button", class: "tel-appareil", onclick: () => aller(a.id) }, vignetteAppareil(a),
-          h("span", { class: "tel-textes" }, h("strong", {}, texteBrut(a.nom)),
-            h("small", {}, texteBrut(`${compter(boites[a.id] || 0, "boîte", "boîtes")} · ${compter(tubes[a.id] || 0, "tube", "tubes")}`)), alerteEntretien(a)),
-          a.temperature ? h("span", { class: "tel-degres" }, texteBrut(afficherTemperature(a.temperature).replace(/\s*\(.*\)/, ""))) : null)))
+        h("button", rangeable({ type: "button", class: "tel-appareil", "data-presence": a.id, onclick: () => aller(a.id) }, a, visibles), vignetteAppareil(a),
+          h("span", { class: "tel-textes" }, h("span", { class: "tel-nom" }, h("strong", {}, texteBrut(a.nom)),
+            a.temperature ? h("span", { class: "tel-degres" }, texteBrut(afficherTemperature(a.temperature).replace(/\s*\(.*\)/, ""))) : null),
+            h("small", {}, texteBrut(`${compter(boites[a.id] || 0, "boîte", "boîtes")} · ${compter(tubes[a.id] || 0, "tube", "tubes")}`)), alerteEntretien(a)))))
         : h("p", { class: "aide" }, "Aucun appareil pour l'instant. Ajoutez-les depuis l'ordinateur."),
     ].filter(Boolean));
   }
@@ -252,20 +272,86 @@
     for (const t of Object.values(etat.tubes)) if (["present", "sorti"].includes(t.statut)) compte[t.boite] = (compte[t.boite] || 0) + 1;
     const boites = Object.values(etat.boites).filter((b) => b.appareil === a.id)
       .sort((x, y) => x.adresse.localeCompare(y.adresse, undefined, { numeric: true }));
+    const places = new Map(a.blocs.flatMap((bloc) => bloc.lignes.flatMap((l) => l.groupes.flat())).filter((p) => p?.boite).map((p) => [p.boite, p]));
     $("vue").className = "tel-boites";
     $("vue").replaceChildren(
       h("div", { class: "tel-barre" },
-        h("button", { type: "button", onclick: () => { ui.liste = false; aller(null); } }, "◀ ", traduire("Retour")),
+        h("button", { type: "button", onclick: () => { ui.liste = false; aller(null); } }, icone("‹"), traduire("Retour")),
         h("strong", {}, texteBrut(a.nom)),
         choixVue()),
       ...(boites.length ? [...parEtage(a, boites)].map(([titre, siennes]) => h("section", { class: "tel-groupe" },
         titre ? h("h2", {}, texteBrut(titre)) : null,
         h("ul", { class: "tel-liste" }, siennes.map((b) => ligne(() => ouvrirBoite(b.id), carre(b), b.contenu, adresseCourte(b),
           h("span", { class: "tel-compte" }, texteBrut(b.capacite ? `${compte[b.id] || 0} / ${b.capacite}` : String(compte[b.id] || 0)),
-            b.capacite ? h("i", { style: `--taux:${Math.min(100, Math.round(100 * (compte[b.id] || 0) / b.capacite))}%` }) : null))))))
+            b.capacite ? h("i", { style: `--taux:${Math.min(100, Math.round(100 * (compte[b.id] || 0) / b.capacite))}%` }) : null),
+          echangeable(b, places))))))
         : [h("div", { class: "tel-vide" }, icone("📦"), h("p", {}, "Aucune boîte dans cet appareil."))]),
-      h("div", { class: "tel-pied" }, h("button", { type: "button", onclick: () => dialogueEntretien({ appareil: a.id }) }, "🔧 Noter un entretien…"),
+      h("div", { class: "tel-pied" }, piecesDe(a).length > 1 ? h("button", { type: "button", onclick: () => deplacerPiece(a) }, "⇄ Déplacer un rack ou un tiroir…") : null,
+        h("button", { type: "button", onclick: () => dialogueEntretien({ appareil: a.id }) }, "🔧 Noter un entretien…"),
         boites.length ? h("button", { type: "button", onclick: () => ouvrirPlanUrgence(a.id) }, "🚨 Plan d'urgence") : null));
+  }
+
+  /** Un appui long prend une boîte de la liste : lâchée sur une autre, elles échangent leurs places. */
+  function echangeable(b, places) {
+    if (b.empruntee) return {};
+    const place = places.get(b.id);
+    const possible = (x) => {
+      const autre = x.type === "boite" && x.id !== b.id && etat.boites[x.id], sienne = places.get(x.id);
+      return autre && place && sienne && !b.empruntee && place.compatibles?.includes(autre.gabarit) !== false && sienne.compatibles?.includes(b.gabarit) !== false
+        && `${traduire(caseEtagere(place.adresse) ? "Poser dessus" : "Échanger avec")} ${b.contenu}`;
+    };
+    return deposable(glissable({}, { type: "boite", id: b.id }), possible, async (x) => senti(await deposerBoite(x.id, place)));
+  }
+
+  /** Les racks, tiroirs et étages d'un appareil, sous la forme que comprend deplacer.js. */
+  function piecesDe(a) {
+    if (a.description?.hierarchie_libre) return [];
+    if (a.genre === "tiroirs") return (a.rangees_tiroirs || []).flat().map((t) => ({ piece: "tiroir", appareil: a.id, tiroir: t.numero }));
+    const racks = [...(a.racks || [])].filter((r) => r.id && r.genre !== "pile").sort((x, y) => x.etage - y.etage || x.position - y.position);
+    return [...(a.etages || []).map((e) => ({ piece: "etage", appareil: a.id, etage: e.numero })),
+      ...racks.map((r) => ({ piece: "rack", id: r.id, appareil: a.id, etage: r.etage, position: r.position })),
+      ...racks.flatMap((r) => (r.tiroirs?.length > 1 ? r.tiroirs.map((_, i) => ({ piece: "tiroir", appareil: a.id, etage: r.etage, rack: r.position, tiroir: i + 1 })) : []))];
+  }
+  /** Les emplacements de rack restés vides. */
+  const placesDeRack = (a) => (a.etages || []).flatMap((e) => Array.from({ length: Number(a.description?.etages?.[e.numero - 1]?.racks) || 0 }, (_, i) => i + 1)
+    .filter((position) => !(a.racks || []).some((r) => r.etage === e.numero && r.position === position))
+    .map((position) => ({ piece: "rack", appareil: a.id, etage: e.numero, position })));
+
+  /** Déplacer une pièce entière sans viser dans la 3D : la pièce, puis où elle va. */
+  function deplacerPiece(a) {
+    const d = $("dialogue");
+    if (d.open) return;
+    const siennes = piecesDe(a), partout = [...siennes, ...etat.appareils.filter((x) => x.id !== a.id).flatMap(piecesDe), ...etat.appareils.flatMap(placesDeRack)];
+    const titre = (p) => {
+      const rack = p.rack && etat.appareils.find((x) => x.id === p.appareil).racks.find((r) => r.etage === p.etage && r.position === p.rack);
+      return [Pieces.nom(p), rack && termeFourni(rack.nom), p.piece !== "etage" && p.etage && Pieces.nom({ piece: "etage", appareil: p.appareil, etage: p.etage })].filter(Boolean).join(" · ");
+    };
+    const possibles = (p) => partout.map((c) => ({ c, effet: Pieces.essayer(p, c) })).filter((x) => x.effet);
+    const bougent = siennes.filter((p) => partout.some((c) => Pieces.essayer(p, c)));
+    if (!bougent.length) return message("Rien ne peut s'échanger dans cet appareil.", true);
+    const genres = [["rack", "Racks"], ["tiroir", "Tiroirs"], ["etage", "Étages"]];
+    const quoi = h("select", { name: "quoi", required: true }, genres.map(([genre, nom]) => {
+      const du = bougent.map((p, i) => [p, i]).filter(([p]) => p.piece === genre);
+      return du.length ? h("optgroup", { label: traduire(nom) }, du.map(([p, i]) => h("option", { value: i }, texteBrut(titre(p))))) : null;
+    }));
+    const vers = h("select", { name: "vers", required: true });
+    let choisies = [];
+    const remplir = () => {
+      choisies = possibles(bougent[Number(quoi.value)]);
+      const groupes = new Map();
+      choisies.forEach((x, i) => groupes.set(x.c.appareil, [...(groupes.get(x.c.appareil) || []), h("option", { value: i },
+        texteBrut(x.c.piece === "rack" && !x.c.id ? x.effet.texte : `${traduire("Échanger avec")} ${titre(x.c)}`))]));
+      vers.replaceChildren(...[...groupes].map(([id, options]) => h("optgroup", { label: texteBrut(etat.appareils.find((x) => x.id === id).nom) }, options)));
+    };
+    quoi.addEventListener("change", remplir);
+    remplir();
+    d.replaceChildren(h("h3", {}, "Déplacer un rack ou un tiroir"), formulaire(async () => {
+      const p = bougent[Number(quoi.value)], { c } = choisies[Number(vers.value)];
+      d.close();
+      senti(await Pieces.deposer(p, c));
+    }, h("p", { class: "aide" }, "Tout ce qu'il contient le suit."), champ("Quoi", quoi), champ("Où", vers),
+    h("div", { class: "actions" }, h("button", { class: "principal" }, "Déplacer"), h("button", { type: "button", onclick: () => d.close() }, "Annuler"))));
+    d.showModal();
   }
 
   /** Les boîtes sous le nom de leur étagère (ou canister), dans l'ordre de l'appareil. */
@@ -294,7 +380,7 @@
     const choisis = occupants(b).filter((t) => choix.ids.has(t.id)), dedans = choisis.filter((t) => t.statut === "present"), dehors = choisis.filter((t) => t.statut === "sorti");
     const poserTous = async (tubes, statut) => {
       const r = await agir("modifier_tubes", { modifications: tubes.map((t) => ({ tube: t.id, statut, attendu: { boite: t.boite, statut: t.statut } })) });
-      if (r?.applique) { choix = null; dessiner(); dit(r, `${compter(tubes.length, "tube", "tubes")} · ${traduire(statut === "sorti" ? "sortis" : "remis à leur place")}`); }
+      if (r?.applique) { choix = null; dessiner(); senti(r); }
     };
     const geste = (symbole, nom, n, onclick, classe = "") => h("button", { type: "button", class: `tel-grand ${classe}`, onclick }, icone(symbole), h("span", {}, `${traduire(nom)}${n > 1 ? ` (${n})` : ""}`));
     return h("div", { class: "tel-fiche" },
@@ -333,15 +419,18 @@
     const courts = b.colonnes <= 12 ? abreges([...parPlace.values()]) : new Map();
     const rond = (p) => {
       const t = parPlace.get(p.texte), choisi = choix ? Boolean(t && choix.ids.has(t.id)) : t ? ui.tube === t.id : ui.position === p.texte;
-      let appui = null;
-      const lacher = () => clearTimeout(appui);
-      return h("button", { type: "button", class: `tel-puits${t ? "" : " libre"}${enGrille && t && (courts.get(t.id) || "").length > 3 ? " serre" : ""}${t?.statut === "sorti" ? " sorti" : ""}`, disabled: choix && !t || null,
+      const attributs = { type: "button", class: `tel-puits${t ? "" : " libre"}${enGrille && t && (courts.get(t.id) || "").length > 3 ? " serre" : ""}${t?.statut === "sorti" ? " sorti" : ""}`, disabled: choix && !t || null,
         "aria-pressed": String(choisi), "aria-label": t ? `${p.texte} — ${t.nom}` : `${p.texte} — ${traduire("place libre")}`,
         style: [enGrille ? `grid-area:${p.ligne + 1}/${p.colonne + 1}` : "", t && couleurTube(t) ? `--couleur-tube:${couleurTube(t)};--encre-teinte:${contrasteCouleur(couleurTube(t))}` : ""].filter(Boolean).join(";") || null,
-        // Un appui long commence un choix de plusieurs tubes.
-        onpointerdown: t && !choix ? () => { appui = setTimeout(() => { navigator.vibrate?.(20); choisir(b, [t]); }, 480); } : null,
-        onpointerup: lacher, onpointerleave: lacher, onpointercancel: lacher, oncontextmenu: (e) => e.preventDefault(),
-        onclick: () => { if (choix) return choisir(b, [t]); ui.tube = t ? t.id : null; ui.position = t ? null : p.texte; dessiner(); } },
+        onclick: () => { if (choix) return choisir(b, [t]); ui.tube = t ? t.id : null; ui.position = t ? null : p.texte; dessiner(); } };
+      // Un appui long prend le tube : on le glisse vers une autre place, ou on le relâche pour en choisir plusieurs.
+      if (!choix) {
+        if (t) glissable(Object.assign(attributs, { "onappui-long": () => choisir(b, [t]) }), { type: "tube", id: t.id });
+        deposable(attributs, (o) => o.type === "tube" && o.id !== t?.id && etat.tubes[o.id]
+          && (t ? `${traduire("Échanger avec")} ${t.nom}` : `${traduire("Déposer en")} ${p.texte}`), async (o) =>
+          senti(await (t ? echangerTubes(o.id, t.id) : deposerTube(o.id, b.id, p.texte))));
+      }
+      return h("button", attributs,
         enGrille ? t ? texteBrut(courts.get(t.id) || "") : null : texteBrut(p.texte));
     };
     const repere = (texte, zone, tubes) => h("button", { type: "button", style: `grid-area:${zone}`, disabled: !tubes.length || null,
@@ -350,7 +439,7 @@
     const reperes = enGrille ? reperesGrille(b) : null;
     $("vue").className = "tel-plan";
     $("vue").replaceChildren(...[
-      h("div", { class: "tel-barre" }, h("button", { type: "button", onclick: choix ? finirChoix : refermer }, "◀ ", traduire("Retour")), h("strong", {}),
+      h("div", { class: "tel-barre" }, h("button", { type: "button", onclick: choix ? finirChoix : refermer }, icone("‹"), traduire("Retour")), h("strong", {}),
         parPlace.size > 1 ? h("button", { type: "button", class: "tel-choisir", "aria-pressed": String(Boolean(choix)), onclick: () => (choix ? finirChoix() : choisir(b, [])) }, "Choisir") : null, choixVue()),
       !places.length ? null : h("div", { class: `tel-grille${enGrille ? "" : " en-file"}`, role: "group", "aria-label": "Plan de la boîte",
         style: `--colonnes:${b.colonnes || 1};--lignes:${b.lignes || 1}` },
@@ -385,7 +474,7 @@
 
   function entete(retour, libelleRetour, ...contenu) {
     return h("div", { class: "tel-entete" },
-      h("button", { type: "button", class: "tel-retour", onclick: retour, "aria-label": libelleRetour }, texteBrut("‹")),
+      h("button", { type: "button", class: "tel-retour", onclick: retour, "aria-label": libelleRetour }, icone("‹")),
       h("div", { class: "tel-textes" }, contenu));
   }
 
@@ -406,6 +495,7 @@
         tuile(t.position, couleurTube(t)), t.nom,
         [termeFourni(t.type), t.quantite].filter(Boolean).join(" · "), boutonStatut(t, "discret"))))
         : h("p", { class: "aide" }, "Cette boîte est vide."),
+      emprunt ? null : h("button", { type: "button", class: "tel-grand", onclick: () => deplacerParListe(b) }, icone("📦"), h("span", {}, "Déplacer la boîte")),
       blocNote(`boite:${b.id}`, b.remarques, (remarques) => agir("modifier", { boite: b.id, remarques })));
   }
 
@@ -425,7 +515,7 @@
         const nom = String(v.nom || "").trim();
         if (!nom) return;
         const r = await agir("ajouter_tubes", { boite: b.id, noms: nom, position: v.position || null });
-        if (r) { ui.position = null; dessiner(); dit(r, `${nom} · ${traduire("rangé")}`); }
+        if (r) { ui.position = null; dessiner(); senti(r); }
       },
       h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200, placeholder: b.plaque ? "Contenu du puits" : "Nom du nouveau tube",
         "aria-label": b.plaque ? "Contenu du puits" : "Nom du nouveau tube" }),
@@ -536,7 +626,7 @@
         if (!r?.applique) return;
         choix = null;
         if (nouveau || ui.boite !== b.id) ouvrirBoite(b.id, nouveau ? r.resultat?.[0] : tubes.length === 1 ? tubes[0].id : null); else dessiner();
-        dit(r, `${nouveau ? nom : tubes.length > 1 ? compter(tubes.length, "tube", "tubes") : tubes[0].nom} → ${b.contenu}`);
+        senti(r);
       },
       nouveau ? champ("Nom du tube", h("input", { name: "nom", required: true, autocomplete: "off", maxlength: 200 })) : null,
       boites.length > 12 ? champ("Chercher une boîte", h("input", { type: "search", autocomplete: "off", oninput: (e) => remplirBoites(e.target.value) })) : null,
@@ -546,5 +636,5 @@
     ].filter(Boolean));
     d.showModal();
   }
-  window.ModeTelephone = Object.freeze({ preparer, accueil, resultats, liste, plan, fiche, basculer, choixVue });
+  window.ModeTelephone = Object.freeze({ senti, preparer, accueil, resultats, liste, plan, fiche, basculer, choixVue });
 })();

@@ -1,4 +1,7 @@
-"""Mises à jour depuis GitHub : seul logiciel/cryotheque.pyz change, jamais les classeurs.
+"""Mises à jour depuis GitHub : logiciel/cryotheque.pyz change, jamais les classeurs.
+
+Le programme posé remet ensuite à jour ce qui l'entoure : lanceurs et guides à l'ouverture (installation.py), et le Python
+de ce système (python_portable.py) quand il en connaît un plus récent.
 
 Le programme et son interface tiennent dans ce fichier. GitHub publie à côté une fiche (mise-a-jour.json)
 avec sa date et son empreinte. Une version est reçue et essayée sur le disque de ce poste ; elle n'est posée dans le
@@ -23,7 +26,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import __version__, lecture, noms_reseau, ressources, stockage
+from . import __version__, lecture, noms_reseau, python_portable, ressources, stockage
 from .erreurs import Erreur
 
 DEPOT = "https://github.com/Yoann314/cryotheque/releases/download/"
@@ -103,7 +106,10 @@ def _contexte():
 
 
 def _ouvrir(nom, canal="stable"):
-    adresse = source(canal) + nom
+    return _ouvrir_adresse(source(canal) + nom)
+
+
+def _ouvrir_adresse(adresse):
     prive = adresse.startswith("http://127.0.0.1")
     demande = urllib.request.Request(adresse, headers={"User-Agent": "Cryotheque", "Cache-Control": "no-cache"})
     try:
@@ -163,14 +169,15 @@ def telecharger(fiche, cible, avancer=lambda part: None):
         raise Erreur("MAJ_REFUSEE", "Le fichier reçu n'est pas celui qui est annoncé : il est refusé. Rien n'a été changé.")
 
 
-def commande(pyz, dossier, *suite):
-    return [sys.executable, "-I", str(noms_reseau.natif(pyz)), "-d", str(noms_reseau.natif(dossier)), "ouvrir", *suite]
+def commande(pyz, dossier, *suite, python=None):
+    return [str(python or sys.executable), "-I", str(noms_reseau.natif(pyz)), "-d", str(noms_reseau.natif(dossier)), "ouvrir", *suite]
 
 
-def essayer(pyz, dossier, refus="La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée."):
+def essayer(pyz, dossier, refus="La nouvelle version n'a pas réussi à ouvrir cet inventaire : elle n'est pas installée.",
+            python=None):
     """Ce programme doit savoir ouvrir cet inventaire, avec le Python de ce poste, avant d'être posé."""
     try:
-        essai = subprocess.run(commande(pyz, dossier, "--essai"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        essai = subprocess.run(commande(pyz, dossier, "--essai", python=python), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, timeout=ESSAI_MAX, creationflags=SANS_FENETRE)
         code, sortie = essai.returncode, essai.stdout.decode("utf-8", "replace")
     except (OSError, subprocess.SubprocessError) as e:
@@ -220,7 +227,7 @@ class Suivi:
             lus = {}
         lus = lus if isinstance(lus, dict) else {}
         return dict(automatique=lus.get("automatique") is not False, ignorer=str(lus.get("ignorer") or ""),
-                    echec=str(lus.get("echec") or ""), canal=lus["canal"] if lus.get("canal") in CANAUX else "stable")
+                    echec=str(lus.get("echec") or ""), python_echec=str(lus.get("python_echec") or ""), canal=lus["canal"] if lus.get("canal") in CANAUX else "stable")
 
     def regler(self, **changements):
         temporaire = self.base / f".{REGLAGES}.{os.getpid()}.tmp"
@@ -260,6 +267,7 @@ class Suivi:
                     echec=bool(reglages["echec"]), publiee=publiee and {k: publiee[k] for k in ("version", "date", "commit")},
                     nouvelle=nouvelle, ecartee=ecartee, verifiee=self.verifiee,
                     precedente=self._lire(self.base / PRECEDENT)[0],
+                    python=python_portable.installee(self.base / "python", python_portable.systeme()),
                     travail=self.travail, part=round(self.part, 3), erreur=self.erreur)
 
     # --- Recherche et installation
@@ -316,6 +324,31 @@ class Suivi:
                     stockage.insister(lambda chemin=reste: chemin.unlink())
                 except OSError:
                     pass
+
+    def poser_python(self):
+        """Le Python de ce système, s'il en existe un plus récent. Il servira à l'ouverture suivante."""
+        pythons, sys_ = self.base / "python", python_portable.systeme()
+        # Une autre version du programme est déjà posée : c'est elle qui dira quel Python il lui faut.
+        if (not python_portable.a_poser(pythons, sys_) or self.installee() != self.en_marche
+                or self.reglages()["python_echec"] == f"{sys_} {python_portable.voulue()}"):
+            return False
+        verrou = self._reserver()
+
+        def avancer(etape, part=0):
+            self.travail, self.part = etape, part
+
+        def ouvrir_avec(pyz, python):
+            try:
+                essayer(pyz, self.dossier, "Le nouveau Python n'a pas réussi à ouvrir cet inventaire : il n'est pas installé.",
+                        python)
+            except Erreur:      # inutile de le télécharger de nouveau chaque jour
+                self.regler(python_echec=f"{sys_} {python_portable.voulue()}")
+                raise
+        try:
+            python_portable.installer(self.pyz, sys_, _ouvrir_adresse, ouvrir_avec, avancer)
+            return True
+        finally:
+            verrou.unlink(missing_ok=True)
 
     def _poser(self, nouveau):
         """L'ancien programme est d'abord copié à côté : à aucun moment le dossier n'est sans programme."""
@@ -376,7 +409,7 @@ class Suivi:
         if action == "rechercher":
             self._lancer(self.rechercher)
         elif action == "installer":
-            self._lancer(lambda: self.rechercher() and self.installer())
+            self._lancer(lambda: self.installer() if self.rechercher() else self.poser_python())
         elif action == "revenir":
             self._lancer(self.revenir)
         elif action == "automatique":
@@ -411,6 +444,8 @@ class Suivi:
         reglages = self.reglages()
         if self.rechercher() and self.publiee["commit"] not in (reglages["ignorer"], reglages["echec"]):
             self.installer()
+        else:
+            self.poser_python()
 
     def au_demarrage(self):
         """Recherche à l'ouverture, puis une fois par jour ; installe si le réglage le permet."""
@@ -420,6 +455,10 @@ class Suivi:
         def veiller():
             time.sleep(AU_DEMARRAGE)
             self.figer()
+            if sys.platform != "win32":
+                python_portable.ranger_cet_ordinateur(
+                    noms_reseau._cache() if sys.platform == "darwin" else
+                    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "cryotheque")
             while True:
                 if self.reglages()["automatique"]:
                     self._lancer(self.suivre)
