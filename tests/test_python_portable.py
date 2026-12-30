@@ -100,7 +100,8 @@ class PythonPortable(unittest.TestCase):
         with tarfile.open(self.pythons / f"nouveau-mac-aarch64-{NOUVEAU}.tgz") as t:
             noms = {m.name: m for m in t.getmembers()}
         self.assertTrue(noms["./lib/lien.py"].isfile())
-        self.assertTrue(noms["./bin/python3.14"].mode & 0o100)
+        if os.name == "posix":          # Windows n'a pas ce droit, et n'y prépare jamais que son propre Python
+            self.assertTrue(noms["./bin/python3.14"].mode & 0o100)
         self.assertIn("./complet", noms)
         self.assertFalse([n for n in noms if "pip3" in n or "/test/" in n])
         self.assertEqual(len(self.essais), 1)
@@ -188,6 +189,22 @@ class PythonPortable(unittest.TestCase):
         script.write_bytes(b"ancien")
         installation.ranger_lanceurs(self.racine, self.vers, "fr")
         self.assertEqual(script.read_bytes(), attendu)
+
+    def test_programme_construit_sous_windows(self):
+        """Ses modèles ont des fins de ligne Windows ; les lanceurs de Mac et de Linux n'en gardent aucune."""
+        vrai = installation.ressources.lire
+        depannage = [self.vers / "logiciel" / "depannage" / f"Ouvrir Cryothèque ({s}" for s in ("Mac).command", "Linux).sh")]
+        for p in depannage:
+            p.write_bytes(b"ancien")
+        with patch.object(installation.ressources, "lire", lambda nom: vrai(nom) if nom.endswith(".icns")
+                          else vrai(nom).replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")):
+            installation.ranger_lanceurs(self.racine, self.vers, "fr")
+        mac = self.vers / "Cryothèque (Mac).app" / "Contents" / "MacOS" / "Cryotheque"
+        for p in (*depannage, mac, self.vers / installation.LANCEURS["Linux"]):
+            self.assertNotIn(b"\r", p.read_bytes(), p.name)
+        texte = (self.vers / "Cryothèque (Windows).vbs").read_bytes().decode("utf-16")
+        self.assertNotIn("\r\r", texte)
+        self.assertEqual(texte.count("\n"), texte.count("\r\n"))
 
     # --- Dans le suivi des mises à jour
 

@@ -3,6 +3,7 @@ import errno
 import json
 import os
 import shutil
+import zipfile
 from datetime import datetime, timedelta
 from unittest import mock
 
@@ -37,7 +38,7 @@ class UnSeulFichier(Base):
         self.renommer("Un")
         with Compteur(self.d) as vu:
             self.renommer("Deux")
-        ecrits = {c for n, c in vu.vus if n == "open" and "/historique/sauvegardes/" in c}
+        ecrits = {c for n, c in vu.vus if n == "open" and "/historique/sauvegardes/" in c.replace(os.sep, "/")}
         self.assertEqual(len(ecrits), 1)
         self.assertEqual(vu.nombre("mkdir", "rmdir"), 0)
         self.assertEqual([e.chemin.suffix for e in etats.dates(self.d)], [".zip", ".zip"])
@@ -98,6 +99,21 @@ class UnSeulFichier(Base):
         self.assertEqual([x["id"] for x in historique.lister(self.d)], [noms[1]])
         self.assertTrue(coupe.exists())
         self.assertTrue(historique.lire(self.d, noms[1]).inv.boites)
+
+    def test_un_etat_aux_octets_abimes_est_ecarte(self):
+        """Le .zip est entier, mais le disque en a changé quelques octets."""
+        self.renommer("Un")
+        self.renommer("Deux")
+        etat = etats.dates(self.d)[-1]
+        with zipfile.ZipFile(etat.chemin) as z:
+            m = z.getinfo(etats.MANIFESTE)
+        octets = bytearray(etat.chemin.read_bytes())
+        debut = m.header_offset + 30 + len(etats.MANIFESTE)
+        octets[debut:debut + m.compress_size] = b"\xff" * m.compress_size
+        etat.chemin.write_bytes(octets)
+        etats._connus.clear()
+        self.assertEqual(len(historique.lister(self.d)), 1)
+        self.assertTrue(stockage._abime(etats.Etat(etat.chemin)))
 
     def restaurables(self):
         """{état: noms de ses boîtes}, relu comme au démarrage."""

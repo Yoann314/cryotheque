@@ -67,10 +67,15 @@ def _poser(chemin, octets, mode=0o644):
     return True
 
 
+def _modele(nom):
+    """Fins de ligne d'Unix, même si le programme a été construit sous Windows : /bin/sh refuserait les autres."""
+    return ressources.lire(f"programme/lancement/{nom}").decode("utf-8").replace("\r\n", "\n")
+
+
 def _lanceur(systeme, langue, logiciel):
     """[(chemin dans le lanceur, octets, droits)] ; `logiciel` : nom du dossier du logiciel, où il se trouve."""
     def modele(nom):
-        texte = ressources.lire(f"programme/lancement/{nom}").decode("utf-8")
+        texte = _modele(nom)
         for cle, valeur in dict(MESSAGES[langue], VERSION=__version__, LOGICIEL=logiciel).items():
             texte = texte.replace(f"@{cle}@", valeur)
         return texte
@@ -79,7 +84,7 @@ def _lanceur(systeme, langue, logiciel):
                 ("Contents/Resources/Cryotheque.icns", ressources.lire("programme/lancement/Cryotheque.icns"), 0o644),
                 ("Contents/Info.plist", modele("Info.plist").encode("utf-8"), 0o644)]
     if systeme == "Windows":    # Windows Script Host ne lit les accents que dans un fichier UTF-16 avec sa marque d'ordre
-        return [("", modele("windows.vbs").replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-16"), 0o755)]
+        return [("", modele("windows.vbs").replace("\n", "\r\n").encode("utf-16"), 0o755)]
     return [("", modele("linux.desktop").encode("utf-8"), 0o755)]
 
 
@@ -96,7 +101,7 @@ def poser_depannage(logiciel):
     for systeme, nom in (("mac", "Ouvrir Cryothèque (Mac).command"), ("linux", "Ouvrir Cryothèque (Linux).sh")):
         chemin = Path(logiciel) / "logiciel" / "depannage" / nom
         if chemin.is_file():
-            texte = ressources.lire("programme/lancement/depannage.sh").decode("utf-8")
+            texte = _modele("depannage.sh")
             for cle, valeur in dict(CIBLE="", REMONTE="/../..", SYSTEME=systeme).items():
                 texte = texte.replace(f"@{cle}@", valeur)
             _poser(chemin, texte.encode("utf-8"), 0o755)

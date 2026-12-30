@@ -12,6 +12,7 @@ import shutil
 import threading
 import uuid
 import zipfile
+import zlib
 from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
@@ -71,7 +72,7 @@ class Etat:
                 return self._archive().read(nom)
             except KeyError:
                 raise FileNotFoundError(nom) from None
-            except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as e:
+            except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as e:
                 raise ValueError(f"« {nom} » est abîmé") from e
         fichier = self.chemin / nom
         if fichier.is_symlink() or self.chemin.resolve() not in fichier.resolve().parents:
@@ -113,7 +114,7 @@ class Etat:
         try:
             with zipfile.ZipFile(self.chemin) as z:
                 return z.read(MANIFESTE)
-        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError, KeyError) as e:
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, KeyError) as e:
             raise ValueError(f"« {self.nom} » est illisible") from e
 
     def _retenir(self, lu):
